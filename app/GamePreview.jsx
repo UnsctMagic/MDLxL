@@ -818,10 +818,10 @@ export default function GamePreview(inputProps) {
         }
       }
     }
-    let gizmoHoverAxis = null, hoverTool = latest.current.transformMode;
+    let gizmoHoverAxis = null, nodeHoverId = null, hoverTool = latest.current.transformMode;
     const clearGizmoHover = () => {
       nodeHoverMove = null;
-      if (gizmoHoverAxis !== null) { gizmoHoverAxis = null; invalidate(); }
+      if (gizmoHoverAxis !== null || nodeHoverId !== null) { gizmoHoverAxis = null; nodeHoverId = null; invalidate(); }
     };
     const nodePointerMove = event => {
       const p = latest.current;
@@ -865,13 +865,16 @@ export default function GamePreview(inputProps) {
       const event = nodeHoverMove; nodeHoverMove = null; if (!event || nodeGesture || selectionGesture) return;
       const p = latest.current;
       const pickable = nodePoints;
-      if ((!pickable.length && !poseHandles.length) || rotating || (p.cameraMode ?? 'work') !== 'work') { canvas.style.cursor = cursorFor(p); return; }
+      if ((!pickable.length && !poseHandles.length) || rotating || (p.cameraMode ?? 'work') !== 'work') { if (nodeHoverId !== null) { nodeHoverId = null; invalidate(); } canvas.style.cursor = cursorFor(p); return; }
       const rect = canvas.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top;
       const overHandle = (p.poseConfig?.enabled ? pickPoseHandle(poseHandles, x, y, p.poseConfig.target, nodePoints, true) : null) || pickMovementHandle(nodeHandles, x, y, p.transformMode);
       const nextAxis = overHandle?.axis || null; if (nextAxis !== gizmoHoverAxis) { gizmoHoverAxis = nextAxis; invalidate(); }
       const hovered = overHandle?.kind ? poseTargetStamp(poseHandleTarget(overHandle)) : null;
       if (hovered !== poseHoverTarget) { poseHoverTarget = hovered; invalidate(); }
-      canvas.style.cursor = overHandle || p.workplaneEnabled && ['move', 'rotate', 'scale'].includes(p.transformMode) || p.transformMode === 'scale' && p.selectedNodeIds?.length ? viewportCursor('work', p.transformMode) : pickMovementNode(pickable, x, y) ? 'pointer' : viewportCursor(p.cameraMode, p.transformMode);
+      // The bone under the pointer shows its name.
+      const overNode = overHandle ? null : pickMovementNode(pickable, x, y), nextNode = overNode?.node.ObjectId ?? null;
+      if (nextNode !== nodeHoverId) { nodeHoverId = nextNode; invalidate(); }
+      canvas.style.cursor = overHandle || p.workplaneEnabled && ['move', 'rotate', 'scale'].includes(p.transformMode) || p.transformMode === 'scale' && p.selectedNodeIds?.length ? viewportCursor('work', p.transformMode) : overNode ? 'pointer' : viewportCursor(p.cameraMode, p.transformMode);
     }, { request: callback => scheduler.frames.request(callback), cancel: id => scheduler?.frames.cancel(id) });
     // The marquee box re-renders the preview; once per frame.
     let selectionMove = null;
@@ -1881,7 +1884,7 @@ export default function GamePreview(inputProps) {
         const markerOptions = { ...overlayOptions, activeAxis, preferences: p.preferences, ...(poseVisible && !p.poseConfig.picking ? { boneHighlights: poseSkeletonHighlights(projectedNodes, markerModel, p.poseConfig), focusedBoneMarkers: false } : {}), ...(focusedPose ? { boneLines: false, bones: false } : {}), modelRadius:radius, wireframeMarkers: p.mode === 'wireframe' || p.mode === 'vertices' || p.mode === 'influence' || !!p.markersOnTop, occludedMarkerEdges: p.mode === 'solid' || p.mode === 'textured' };
         rigMarkers.draw(camera, projectedNodes, p.selectedNodeIds || [], markerOptions);
         drawBoneConnectors(connectorCanvas.getContext('2d'), projectedNodes, p.selectedNodeIds || [], camera, width, height, canvas.width / Math.max(1, width), { ...markerOptions, preferences: p.preferences });
-        drawMovementOverlay(nodeCanvas.getContext('2d'), projectedNodes, p.selectedNodeIds || [], activePose ? [] : rotationDisplayHandles(nodeHandles, nodeGesture?.rotationDrag), width, height, canvas.width / Math.max(1, width), { ...markerOptions, boneLines: false, glMarkers: true, nodeLabels: p.nodeLabels });
+        drawMovementOverlay(nodeCanvas.getContext('2d'), projectedNodes, p.selectedNodeIds || [], activePose ? [] : rotationDisplayHandles(nodeHandles, nodeGesture?.rotationDrag), width, height, canvas.width / Math.max(1, width), { ...markerOptions, boneLines: false, glMarkers: true, nodeLabels: p.nodeLabels, hoverNodeId: nodeGesture || p.attachSourceIds?.length ? null : nodeHoverId });
         if (focusHighlights) drawPivotCrosses(nodeCanvas.getContext('2d'), projectedNodes, focusHighlights, camera, width, height, canvas.width / Math.max(1, width));
         const pingAge = posePing ? ownerWindow.performance.now() - posePing.started : 1200;
         const ping = poseVisible && p.poseConfig.crosshair !== false && !p.poseConfig?.picking && pingAge < 1200 ? posePing : null;

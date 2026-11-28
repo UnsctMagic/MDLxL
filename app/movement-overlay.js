@@ -106,16 +106,20 @@ export function drawMovementOverlay(context, nodes, selectedIds, handles, width,
     else if (emitter) context.rect(point.x - 4.5, point.y - 4.5, 9, 9);
     else context.arc(point.x, point.y, isSelected ? 5 : 4, 0, Math.PI * 2);
     context.fill(); context.stroke();
-    // Tool previews that place a few named points (Attachemator) label those points.
-    if (isSelected || options.nodeLabels?.has?.(point.node.ObjectId)) {
-      const label = point.node.Name || `Node ${point.node.ObjectId}`;
-      context.font = isSelected ? '11px Tahoma, sans-serif' : '10px Tahoma, sans-serif'; context.lineWidth = 3; context.strokeStyle = '#17263d';
-      context.strokeText(label, point.x + 8, point.y - 8);
-      context.fillStyle = isSelected ? '#fff14e' : '#fff'; context.fillText(label, point.x + 8, point.y - 8);
+    // Tool previews that place a few named points (Attachemator) label those points; the hovered one is named too.
+    if (isSelected || options.nodeLabels?.has?.(point.node.ObjectId) || options.hoverNodeId === point.node.ObjectId) {
+      drawNodeName(context, point, isSelected);
     }
   }
   drawMovementGizmo(context, handles, 1, options.activeAxis, viewportAppearanceOptions(options.preferences).controllers);
   context.restore();
+}
+
+function drawNodeName(context, point, isSelected = false) {
+  const label = point.node.Name || `Node ${point.node.ObjectId}`;
+  context.font = isSelected ? '11px Tahoma, sans-serif' : '10px Tahoma, sans-serif'; context.lineWidth = 3; context.strokeStyle = '#17263d';
+  context.strokeText(label, point.x + 8, point.y - 8);
+  context.fillStyle = isSelected ? '#fff14e' : '#fff'; context.fillText(label, point.x + 8, point.y - 8);
 }
 
 export function drawMovementGizmo(context, handles, ratio = 1, activeAxis = null, appearance = null) {
@@ -248,6 +252,9 @@ export function drawAttachGuide(context, nodes, sourceIds, pointer, ratio = 1, t
     context.strokeStyle = '#ed2626'; context.lineWidth = 3; context.lineCap = 'round';
     context.setLineDash([.1, 8]); context.lineDashOffset = -(time * .035 % 8);
     for (const source of sources) { context.beginPath(); context.moveTo(source.x, source.y); context.lineTo(pointer.x, pointer.y); context.stroke(); }
+    // Name the bone the pointer is over, the one a click attaches to.
+    const target = pickMovementNode(nodes.filter(point => point.visible && point.overlayKind === 'bones' && !ids.has(point.node.ObjectId)), pointer.x, pointer.y);
+    if (target) { context.setLineDash([]); drawNodeName(context, target); }
   }
   context.restore();
 }
