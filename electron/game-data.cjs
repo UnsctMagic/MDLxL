@@ -88,8 +88,8 @@ async function beforeDeadline(operation, deadline) {
 }
 
 class GameDataDiscovery {
-  constructor({ cacheFile, appFolders = [], customSources = () => [], env = process.env, registry = registryGameFolders, drives = fixedDriveRoots, maxDirectories = 700, maxMilliseconds = 6500, readdir = (...args) => fs.readdir(...args) } = {}) {
-    Object.assign(this, { cacheFile, appFolders, customSources, env, registry, drives, maxDirectories, maxMilliseconds, readdir });
+  constructor({ cacheFile, appFolders = [], customSources = () => [], env = process.env, platform = process.platform, registry = registryGameFolders, drives = fixedDriveRoots, maxDirectories = 700, maxMilliseconds = 6500, readdir = (...args) => fs.readdir(...args) } = {}) {
+    Object.assign(this, { cacheFile, appFolders, customSources, env, platform, registry, drives, maxDirectories, maxMilliseconds, readdir });
     this.result = { folders: [], archives: [], searchedAt: null, truncated: false, directoriesChecked: 0 };
     this.pending = null;
     this.requestKey = null;
@@ -133,7 +133,9 @@ class GameDataDiscovery {
     const near = unique([...hints, ...this.appFolders].flatMap(folder => [folder, path.dirname(folder)]));
     const known = unique([...hints, ...cached, ...registered, ...near,
       this.env.ProgramFiles, this.env['ProgramFiles(x86)'], this.env.ProgramW6432,
-      ...[this.env.USERPROFILE].filter(Boolean).flatMap(folder => ['Desktop', 'Documents', 'Downloads', 'Games'].map(name => path.join(folder, name))),
+      ...[this.env.USERPROFILE, this.env.HOME].filter(Boolean).flatMap(folder => ['Desktop', 'Documents', 'Downloads', 'Games', 'Applications'].map(name => path.join(folder, name))),
+      // Battle.net installs the Mac game in /Applications/Warcraft III.
+      ...(this.platform === 'darwin' ? ['/Applications'] : []),
     ]);
     // Inspect likely folders first, then breadth-first inside game containers.
     const queue = known.map(folder => ({ folder, depth: 0, broad: GAME_NAME.test(path.basename(folder)) || CONTAINER_NAME.test(path.basename(folder)) }));

@@ -10,7 +10,19 @@ const APPLICATION_THEMES = require('../src/application-themes.json');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
 // Install folder (next to MDLxL.exe when packaged), and whether this is a person's own run rather than a test.
-const appFolder=app.isPackaged?path.dirname(process.execPath):app.getAppPath();
+// A Mac app bundle is read-only, so there the personal folders and profile live in ~/MDLxL instead.
+const macPackaged=app.isPackaged&&process.platform==='darwin';
+// A Mac program opened from Finder gets a bare PATH; add the usual install folders so the
+// AI console finds Codex, Claude and Node the way a Terminal does.
+if(process.platform==='darwin'){
+  const home=require('node:os').homedir(),extra=['/opt/homebrew/bin','/usr/local/bin',path.join(home,'.local/bin'),path.join(home,'.npm-global/bin'),path.join(home,'.claude/local'),path.join(home,'bin')];
+  process.env.PATH=[...new Set([...(process.env.PATH||'').split(':').filter(Boolean),...extra])].join(':');
+}
+const appFolder=macPackaged?path.join(require('node:os').homedir(),'MDLxL'):app.isPackaged?path.dirname(process.execPath):app.getAppPath();
+if(macPackaged)for(const name of ['Backgrounds','BitsAndParts','Addons']){
+  const bundled=path.join(process.resourcesPath,name),personal=path.join(appFolder,name);
+  if(existsSync(bundled)&&!existsSync(personal))try{require('node:fs').cpSync(bundled,personal,{recursive:true});}catch(error){console.warn(`${name}: ${error.message}`);}
+}
 const showcaseRecordings=path.join(appFolder,'Showcase Recordings');
 const headless=process.env.MDLVIS_HEADLESS==='1';
 const userRun=app.isPackaged&&!process.env.MDLXL_PROFILE&&!headless;
@@ -57,7 +69,7 @@ function getPreviewBackgroundLibrary() {
 }
 app.setName('MDLxL');
 if (process.platform === 'win32') app.setAppUserModelId('com.mdlxl.editor');
-const profile = process.env.MDLXL_PROFILE || path.resolve(__dirname,'../profile');
+const profile = process.env.MDLXL_PROFILE || (macPackaged ? path.join(appFolder,'profile') : path.resolve(__dirname,'../profile'));
 const legacySettings = path.resolve(__dirname,'../game-data.json');
 // Electron creates the profile directory. Check before assigning it so old
 // profiles without settings.json still keep the previous UV defaults.
@@ -214,6 +226,13 @@ ipcMain.on('model:externalReady',(event,ready)=>{if(!editorOnly(event))return;ex
 if(singleInstanceLock)app.on('second-instance',(_event,commandLine,workingDirectory,additionalData)=>{
   const supplied=Array.isArray(additionalData?.modelPaths)?additionalData.modelPaths:commandLine.slice(1);
   enqueueExternalModels(modelPathsFromArguments(supplied,workingDirectory||process.cwd()));
+});
+// macOS hands over double-clicked or Dock-dropped models as open-file events, at launch and later.
+let launchModelsRead=false;
+app.on('open-file',(event,file)=>{
+  event.preventDefault();
+  const files=modelPathsFromArguments([file]);
+  if(launchModelsRead)enqueueExternalModels(files);else launchModelPaths.push(...files.filter(found=>!launchModelPaths.includes(found)));
 });
 async function selectOpen(){const result=await dialog.showOpenDialog(win,{filters,properties:['openFile']});if(result.canceled)return [];return Promise.all(result.filePaths.map(file=>readModel(file)));}
 ipcMain.handle('model:open',selectOpen);
@@ -615,7 +634,8 @@ ipcMain.on('updates:startup',async event=>{
   if(userRun&&!settings.preferences.checkUpdatesOnStartup&&!settings.preferences.updateOfferAnswered){
     try{await offerStartupUpdates();}catch(error){console.error(error);}
   }
-  if(settings.preferences.checkUpdatesOnStartup)void updater.check(settings.preferences.language);
+  // Updates install only in the portable Windows app; a Mac copy is replaced by hand.
+  if(settings.preferences.checkUpdatesOnStartup&&process.platform!=='darwin')void updater.check(settings.preferences.language);
 });
 ipcMain.handle('updates:install',async event=>{
   editorOnly(event,'Updates require the main editor.');
@@ -780,6 +800,7 @@ if(singleInstanceLock)app.whenReady().then(async()=>{
   try{await recoveryStore.resetOnce(recoveryPrompt);}catch(error){console.warn('Recovery reset: '+error.message);}
   gameDataDiscovery=new GameDataDiscovery({cacheFile:path.join(profile,'game-data-discovery.json'),appFolders:[path.dirname(process.execPath),app.getAppPath()],customSources:()=>settings.gameDataSources||[]});
   for(const file of launchModelPaths)try{initialModels.push(await readModel(file));}catch(e){console.error(e.message);}
+  launchModelsRead=true;
   initialModel=initialModels[0]||null;
   // Discover game data only when textures are requested or the user rescans.
   // A blank editor starts without registry queries or a drive-search process.

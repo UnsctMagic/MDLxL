@@ -1,0 +1,108 @@
+name: Mac build
+
+# Builds, checks and packages MDLxL for macOS on GitHub's Mac machines: one build for Apple
+# Silicon (M1 and newer) and one for Intel Macs. The disk images are kept as run downloads.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/macos*']
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            chip: apple-silicon
+          - runner: macos-15-intel
+            chip: intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      MDLXL_TEMP: ${{ github.workspace }}/out/tmp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@10.28.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+
+      - name: Cache Mac helper builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            out/mac-build/ffmpeg-8.1.2.tar.xz
+            out/mac-build/ffmpeg-bin
+          key: mac-ffmpeg-${{ runner.arch }}-${{ hashFiles('scripts/mac/build-ffmpeg.sh') }}
+      - name: Build the game-file reader (CascLib)
+        run: bash scripts/mac/build-casc.sh
+      - name: Build FFmpeg for GIF recording
+        run: bash scripts/mac/build-ffmpeg.sh
+
+      - name: Package MDLxL.app
+        run: node scripts/package.mjs --out out/pkg --overwrite
+
+      - name: Compatibility tests
+        continue-on-error: true
+        run: pnpm test
+      - name: Source tests (compared with the Windows baseline)
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          mkdir -p out/mac-report
+          node --test --test-timeout=300000 \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=./.github/test-annotations.mjs --test-reporter-destination=out/mac-report/test-failures.txt \
+            "test/*.test.js" || true
+          node .github/check-test-baseline.mjs out/mac-report/test-failures.txt .github/known-test-failures.txt 2>&1 | tee out/mac-report/baseline.txt
+
+      - name: Install Playwright for the app checks
+        run: npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright-core
+      - name: Check the packaged app
+        env:
+          MDLXL_TEST_EXE: ${{ github.workspace }}/out/pkg/MDLxL-darwin-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/MDLxL.app/Contents/MacOS/MDLxL
+          MDLXL_PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright-core
+          MDLXL_MAC_OUT: ${{ github.workspace }}/out/mac-report/smoke
+        run: node scripts/mac/smoke.cjs
+      - name: Click sweep (built-in model and a real model)
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          MDLXL_TEST_EXE: ${{ github.workspace }}/out/pkg/MDLxL-darwin-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/MDLxL.app/Contents/MacOS/MDLxL
+          MDLXL_PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright-core
+          MDLXL_SWEEP_OUT: ${{ github.workspace }}/out/mac-report/click-sweep
+          MDLXL_SWEEP_SETUPS: baseline,footman
+          MDLXL_SWEEP_MINUTES: '15'
+          # No Blizzard Footman can live in this public repository; the owner's Tzeentch Knight stands in.
+          MDLXL_SUITE_FOOTMAN: ${{ github.workspace }}/test/fixtures/geoset-save/Tzeentch_Knight_Max_Reduced.mdx
+        run: node test/click-sweep.electron.cjs
+
+      - name: Make the disk image
+        id: dmg
+        run: |
+          version=$(node -p "require('./package.json').version")
+          arch=${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+          name="MDLxL-$version-mac-${{ matrix.chip }}"
+          mkdir -p out/dmg/stage
+          ditto "out/pkg/MDLxL-darwin-$arch/MDLxL.app" out/dmg/stage/MDLxL.app
+          ln -s /Applications out/dmg/stage/Applications
+          hdiutil create -volname "MDLxL $version" -srcfolder out/dmg/stage -ov -format UDZO "out/dmg/$name.dmg"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dmg.outputs.name }}
+          path: out/dmg/*.dmg
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-report-${{ matrix.chip }}
+          path: out/mac-report
+          retention-days: 14

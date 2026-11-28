@@ -37,3 +37,8 @@ Thumbs.db
 
 # User-created Showcase exports
 Showcase Recordings/
+
+# macOS helpers, built on a Mac by scripts/mac/*.sh (see .github/workflows/mac.yml).
+electron/ffmpeg/ffmpeg
+electron/ffmpeg/SOURCE-macos.txt
+electron/casc/CascBridge-0.9.0-mac
