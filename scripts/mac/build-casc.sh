@@ -14,7 +14,8 @@ test "$(git -C "$work/CascLib" rev-parse HEAD)" = "$commit"
 
 src="$work/CascLib/src" objects="$work/casc-objects"
 rm -rf "$objects"; mkdir -p "$objects"
-flags=(-O2 -mmacosx-version-min=12.0 -D_7ZIP_ST -DBZ_STRICT_ANSI -w)
+# CascLib 1.50 predates the strict headers of current Apple compilers; include what it uses.
+flags=(-O2 -mmacosx-version-min=12.0 -D_7ZIP_ST -DBZ_STRICT_ANSI -w -include stdio.h -include stdarg.h -include wchar.h -include string.h)
 for file in common/Common.cpp common/Directory.cpp common/Csv.cpp common/FileStream.cpp common/FileTree.cpp common/ListFile.cpp common/RootHandler.cpp \
   CascCommon.cpp CascDecompress.cpp CascDecrypt.cpp CascDumpData.cpp CascFiles.cpp CascFindFile.cpp CascIndexFiles.cpp CascOpenFile.cpp CascOpenStorage.cpp \
   CascReadFile.cpp CascRootFile_Diablo3.cpp CascRootFile_Install.cpp CascRootFile_MNDX.cpp CascRootFile_Text.cpp CascRootFile_TVFS.cpp CascRootFile_OW.cpp \
