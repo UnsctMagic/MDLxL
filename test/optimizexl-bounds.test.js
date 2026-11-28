@@ -64,7 +64,7 @@ test('a geoset with no extent records is not broken; Full fills it in from the g
  assert.equal(fix.targets.length,0);assert.equal(fix.choice,'full');
  const findings=hive(source).findings.filter(f=>f.message.startsWith('Number of sequence extents'));
  assert.equal(findings.length,1);
- const [note]=classifyHiveFindings(findings,[fix]);assert.equal(note.status,'note');assert.equal(note.fixId,undefined);
+ const [note]=classifyHiveFindings(findings,[fix]);assert.equal(note.status,'note');assert.equal(note.fixId,fix.id,'the note opens the extents choice');
  const bytes=runOptimizeStage(source,'sanity',{},fix).bytes,after=openDocument(bytes,'x.mdx').model;
  assert.equal(after.Geosets[0].Anims.length,2);assert.equal(after.Geosets[1].Anims.length,2);
  assert.ok(!hive(bytes).findings.some(f=>f.message.startsWith('Number of sequence extents')));

@@ -72,6 +72,31 @@ export function splineTrackProposals(model,entries,existing){
         straight(trial[i-1],trial[i],track.LineType,rotation);
         if(matches(trial,a,b)){baked.splice(0,baked.length,...trial);i=Math.max(1,i-1);}else i++;
       }
+      // A hold next to a small settle or lift can keep a near-equal resampled
+      // neighbour that cannot go. Then try removing that neighbour instead,
+      // so the hold keys sit beside keys that really move.
+      // At the top of a small lift, move a neighbour away from it instead.
+      // Every accepted change leaves fewer notices, so this ends.
+      const notices=keys=>keys.reduce((n,_,i)=>n+(redundant(keys,i)?1:0),0);
+      const restraight=(keys,lo,hi)=>{for(let k=lo;k<hi;k++)straight(keys[k],keys[k+1],track.LineType,rotation);};
+      for(let i=1;i<baked.length-1;){
+        if(!redundant(baked,i)){i++;continue;}
+        const count=notices(baked),trials=[];
+        for(const j of [i-1,i+1])if(j>0&&j<baked.length-1){
+          const removed=structuredClone(baked);removed.splice(j,1);trials.push([removed,j-1,j]);
+          const outer=j<i?j-1:j+1,frame=Math.round((baked[j].Frame+baked[outer].Frame)/2);
+          if(frame!==baked[j].Frame&&frame!==baked[outer].Frame){
+            const moved=structuredClone(baked);moved[j]={...moved[j],Frame:frame,Vector:sample(source,frame)};
+            trials.push([moved,Math.min(outer,i),Math.max(outer,i)]);
+          }
+        }
+        let done=false;
+        for(const [trial,lo,hi] of trials){
+          restraight(trial,lo,hi);
+          if(notices(trial)<count&&matches(trial,trial[lo].Frame,trial[hi].Frame)){baked.splice(0,baked.length,...trial);done=true;break;}
+        }
+        i=done?1:i+1;
+      }
       if(baked.some((_,i)=>redundant(baked,i))){valid=false;break;}
       // Reuse authored anchor values and exterior handles byte-for-byte.
       baked[0].Vector=new Float32Array(keys[0].Vector);baked[0].InTan=new Float32Array(keys[0].InTan);
