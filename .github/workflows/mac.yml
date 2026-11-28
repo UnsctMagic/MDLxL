@@ -22,10 +22,9 @@ jobs:
             chip: intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
-    env:
-      # Outside the checkout: the repo is an ES module package, and test helpers write CommonJS scripts there.
-      MDLXL_TEMP: ${{ runner.temp }}/mdlxl
     steps:
+      # Temporary files outside the checkout: the repo is an ES module package, and test helpers write CommonJS scripts there.
+      - run: echo "MDLXL_TEMP=$RUNNER_TEMP/mdlxl" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
