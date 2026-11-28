@@ -1,7 +1,7 @@
 // macOS build of the local-only Warcraft III CASC reader. Same line protocol as
 // CascBridge.cs (the Windows helper): base64 path lines in; READY, base64 bytes,
 // -, or !base64 error out. It opens local storage only and never goes online.
-// Built against CascLib 1.50 (static) by .github/workflows/mac.yml.
+// Built against CascLib 2.1 by .github/workflows/mac.yml.
 #include "CascLib.h"
 #include <cctype>
 #include <cstdio>

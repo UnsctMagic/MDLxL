@@ -28,7 +28,7 @@ Updated: 29 Nov 2026
 - Command as Ctrl: [app/mac-keys.js](../../app/mac-keys.js), installed first in `app/main.jsx`.
 - Mac menu bar: the `darwin` block in `buildMenuTemplate` ([electron/menu.cjs](../../electron/menu.cjs)).
 - Game files: [electron/CascBridge-mac.cpp](../../electron/CascBridge-mac.cpp) (same protocol as `CascBridge.cs`),
-  built by [scripts/mac/build-casc.sh](../../scripts/mac/build-casc.sh) from CascLib 1.50; `cascBridge()` in `electron/casc.cjs`.
+  built by [scripts/mac/build-casc.sh](../../scripts/mac/build-casc.sh) from CascLib 2.1 (the 1.50 tag lacks CascGetFileSize64; the Windows DLL matches the 2.x listing layout); `cascBridge()` in `electron/casc.cjs`.
 - GIF FFmpeg: [scripts/mac/build-ffmpeg.sh](../../scripts/mac/build-ffmpeg.sh); `verifyFFmpegBundle(dir, 'darwin')`.
 - Packaging: `mac`, `macOptions`, `macIcon`, `macSign` in [scripts/package.mjs](../../scripts/package.mjs); ad-hoc signature.
 - Checks: [scripts/mac/smoke.cjs](../../scripts/mac/smoke.cjs), `test/mac-support.test.js`, the click sweep.
