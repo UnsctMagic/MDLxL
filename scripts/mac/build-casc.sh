@@ -16,7 +16,9 @@ test "$(git -C "$work/CascLib" rev-parse HEAD)" = "$commit"
 lib="$work/CascLib" objects="$work/casc-objects"
 rm -rf "$objects"; mkdir -p "$objects"
 # The library's own source list (its CMake SRC_FILES); the Mac uses the system zlib and bzip2.
-sources=$(awk '/^set\(SRC_FILES/{on=1;next} on&&/\)/{exit} on{print $1}' "$lib/CMakeLists.txt")
+sources=$(tr -d '\r' < "$lib/CMakeLists.txt" | awk '/^set\(SRC_FILES/{on=1;next} on&&/\)/{exit} on&&NF{print $1}')
+count=$(echo "$sources" | grep -cE '\.(c|cpp)$' || true)
+[ "$count" -ge 20 ] || { echo "CascLib source list not found ($count files)."; exit 1; }
 case "$sources" in *md5*) ;; *) sources="$sources src/md5/md5.cpp";; esac
 # Older CascLib predates the strict headers of current Apple compilers; include what it uses.
 flags=(-O2 -mmacosx-version-min=12.0 -D_7ZIP_ST -DBZ_STRICT_ANSI -w -include stdio.h -include stdarg.h -include wchar.h -include string.h)
