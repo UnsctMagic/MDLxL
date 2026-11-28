@@ -23,7 +23,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
-      MDLXL_TEMP: ${{ github.workspace }}/out/tmp
+      # Outside the checkout: the repo is an ES module package, and test helpers write CommonJS scripts there.
+      MDLXL_TEMP: ${{ runner.temp }}/mdlxl
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
