@@ -15,7 +15,9 @@ echo "$sha  $tarball" | shasum -a 256 -c -
 if [ ! -x "$work/ffmpeg-bin/ffmpeg" ]; then
   rm -rf "$work/ffmpeg-$version"; tar -xf "$tarball" -C "$work"
   cd "$work/ffmpeg-$version"
-  ./configure --prefix="$work/ffmpeg-install" --disable-gpl --disable-nonfree --disable-version3 --disable-autodetect \
+  # Intel Macs have no nasm by default; GIF encoding does not need the hand-written assembly.
+  asm=(); [ "$(uname -m)" = x86_64 ] && ! command -v nasm > /dev/null && asm=(--disable-x86asm)
+  ./configure ${asm[@]+"${asm[@]}"} --prefix="$work/ffmpeg-install" --disable-gpl --disable-nonfree --disable-version3 --disable-autodetect \
     --enable-static --disable-shared --disable-programs --enable-ffmpeg --disable-doc --disable-debug --disable-network \
     --extra-cflags=-mmacosx-version-min=12.0 --extra-ldflags=-mmacosx-version-min=12.0
   make -j"$(sysctl -n hw.ncpu)"
