@@ -22,9 +22,20 @@ async function normalStart() {
   const app = await _electron.launch({ executablePath: exe, args: [], env: { ...process.env, MDLXL_PROFILE: '', MDLVIS_HEADLESS: '' }, timeout: 90000 });
   const errors = [];
   try {
-    const page = await app.firstWindow({ timeout: 60000 });
+    // The startup graphics check opens a short-lived blank page first; wait for the editor itself.
+    let page;
+    for (let tries = 0; tries < 90 && !page; tries++) {
+      page = app.windows().find(item => /index\.html/.test(item.url()));
+      if (!page) await wait(1000);
+    }
+    check('editor window opens without restarting', page && app.process().exitCode === null, page ? '' : 'no editor window (MDLxL may have restarted in software rendering)');
+    if (!page) return;
     page.on('pageerror', error => errors.push(error.message));
     await page.waitForLoadState('load');
+    // With a real graphics chip MDLxL must keep it; software rendering is only the fallback.
+    const renderer = await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); const info = gl?.getExtension('WEBGL_debug_renderer_info'); return gl ? String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'no WebGL 2'; });
+    const software = /swiftshader/i.test(renderer), expectSoftware = /swiftshader/.test(process.env.MDLXL_VARIANT_ARGS || '');
+    check(expectSoftware ? '3D drawing uses software rendering on a Mac without graphics' : '3D drawing uses the graphics chip', software === expectSoftware && renderer !== 'no WebGL 2', renderer);
     await wait(8000);
     await page.screenshot({ path: path.join(out, '01-first-start.png') });
     execFileSync('screencapture', ['-x', path.join(out, '01-first-start-screen.png')]);
