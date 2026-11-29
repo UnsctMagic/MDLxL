@@ -1,6 +1,6 @@
 # macOS version
 
-Status: active
+Status: ready for review
 Owner / consolidator: Claude Code
 Updated: 29 Nov 2026
 
@@ -47,9 +47,17 @@ Updated: 29 Nov 2026
 
 - Windows: `test/mac-support.test.js` plus the 30 tests that cover changed files pass (413/413);
   `node scripts/package.mjs --check` still passes.
-- Mac: see the latest Mac build run on `claude/macos`.
+- Mac (run 46211292281, revision of "Mac check: wait for the editor window"): both chips 18/18 smoke checks;
+  click sweep baseline + Tzeentch stand-in, 15 min each, 0 crashes, 0 freezes; dead controls are the known
+  correct ones (Fit when fitted, Refresh with nothing new, Open folder blocked). Apple Silicon draws with the
+  Metal GPU; GitHub's Intel Macs have no GPU, so the Intel checks run with the SwiftShader fallback.
+- Source suite on Mac: AI tests pass. Remaining failures are Windows-only (updater, file-types, external-model-open
+  case folding, test-helpers junctions), paint-blp's text-file hash (CRLF vs LF checkout) and, on Apple Silicon
+  only, three anim-xl-review exact-number tests (ANIM is switched off).
+- Gotchas: CascLib's "1.50" tag predates CascGetFileSize64; job-level `env` cannot use `runner.temp`;
+  MDLXL_TEMP must be outside the checkout (the repo is an ES module package).
 
 ## Blockers and next action
 
-- Next: read the Mac build reports, fix failures, hand the owner the disk-image link and a click list.
+- Next: the owner tries the disk image on the MacBook (copies in D:\Claude\TestBuilds\mac, test model TEST MAC 01).
 - On completion: merge only when the owner says "merge"; then mark this note completed.
