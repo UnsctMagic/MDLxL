@@ -50,3 +50,21 @@ test('a Mac FFmpeg bundle needs its own binary, licence and source note', async 
     await assert.rejects(verifyFFmpegBundle(folder, 'darwin'), /macOS FFmpeg file missing: ffmpeg/);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 });
+
+test('a Mac without working WebGL restarts with SwiftShader software rendering', async () => {
+  const { restartWithSoftwareRendering } = require('../electron/software-rendering.cjs');
+  const saved = process.env.MDLXL_TEST_HOOK; delete process.env.MDLXL_TEST_HOOK;
+  try {
+    const run = async (platform, usable) => {
+      const calls = [];
+      const api = { app: { commandLine: { hasSwitch: () => false }, relaunch: options => calls.push(options.args), exit: () => {} },
+        WebContentsView: class { constructor() { this.webContents = { loadURL: async () => {}, executeJavaScript: async () => usable, close: () => {} }; } } };
+      return [await restartWithSoftwareRendering(api, platform), calls];
+    };
+    const [restarted, [args]] = await run('darwin', false);
+    assert.equal(restarted, true);
+    assert.deepEqual(args.slice(-2), ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']);
+    assert.deepEqual(await run('darwin', true), [false, []]);
+    assert.deepEqual(await run('linux', false), [false, []]);
+  } finally { if (saved !== undefined) process.env.MDLXL_TEST_HOOK = saved; }
+});

@@ -18,13 +18,19 @@ jobs:
         include:
           - runner: macos-15
             chip: apple-silicon
+            render: ''
+          # GitHub's Intel Macs have no graphics chip; run the checks with the software
+          # rendering MDLxL falls back to on such a Mac (electron/software-rendering.cjs).
           - runner: macos-15-intel
             chip: intel
+            render: --use-angle=swiftshader --enable-unsafe-swiftshader
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
       # Temporary files outside the checkout: the repo is an ES module package, and test helpers write CommonJS scripts there.
-      - run: echo "MDLXL_TEMP=$RUNNER_TEMP/mdlxl" >> "$GITHUB_ENV"
+      - run: |
+          echo "MDLXL_TEMP=$RUNNER_TEMP/mdlxl" >> "$GITHUB_ENV"
+          echo "MDLXL_VARIANT_ARGS=${{ matrix.render }}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -67,7 +73,8 @@ jobs:
       - name: Check the packaged app
         env:
           MDLXL_TEST_EXE: ${{ github.workspace }}/out/pkg/MDLxL-darwin-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/MDLxL.app/Contents/MacOS/MDLxL
-          MDLXL_PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright-core
+          MDLXL_PLAYWRIGHT_MODULE: ${{ github.workspace }}/scripts/playwright-variant.cjs
+          MDLXL_REAL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
           MDLXL_MAC_OUT: ${{ github.workspace }}/out/mac-report/smoke
         run: node scripts/mac/smoke.cjs
       - name: Click sweep (built-in model and a real model)
@@ -75,7 +82,8 @@ jobs:
         timeout-minutes: 45
         env:
           MDLXL_TEST_EXE: ${{ github.workspace }}/out/pkg/MDLxL-darwin-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/MDLxL.app/Contents/MacOS/MDLxL
-          MDLXL_PLAYWRIGHT_MODULE: ${{ runner.temp }}/pw/node_modules/playwright-core
+          MDLXL_PLAYWRIGHT_MODULE: ${{ github.workspace }}/scripts/playwright-variant.cjs
+          MDLXL_REAL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
           MDLXL_SWEEP_OUT: ${{ github.workspace }}/out/mac-report/click-sweep
           MDLXL_SWEEP_SETUPS: baseline,footman
           MDLXL_SWEEP_MINUTES: '15'
