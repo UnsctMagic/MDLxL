@@ -1,6 +1,6 @@
 # macOS version
 
-Status: ready for review
+Status: completed (merged in PR #704)
 Owner / consolidator: Claude Code
 Updated: 29 Nov 2026
 
@@ -15,7 +15,7 @@ Updated: 29 Nov 2026
 
 ## Revision and local state
 
-- Branch: `claude/macos` (pushed to `origin` for the Mac build workflow only).
+- Merged into `main` by PR #704 (branch `claude/macos`).
 - Workflow: [.github/workflows/mac.yml](../../.github/workflows/mac.yml), runs on every push to `claude/macos*`.
 - Testing any change (owner, 29 Nov 2026: "set it up online so i can use codex/claude and say 'ok test this pr on the
   mac'"): `node scripts/mac/test-on-mac.mjs <branch or PR>` starts the workflow on `main` with that change merged in
@@ -66,4 +66,4 @@ Updated: 29 Nov 2026
 - Source suite compared with `.github/known-test-failures.txt` plus `.github/known-mac-test-failures.txt` (the
   failures listed above), so a change's summary shows only new Mac failures.
 - Next: the owner tries the disk image on the MacBook (copies in D:\Claude\TestBuilds\mac, test model TEST MAC 01).
-- On completion: merge only when the owner says "merge"; then mark this note completed.
+- Merged by PR #704. Fixes from the owner's MacBook use go in a new branch, tested with `test-on-mac.mjs`.
