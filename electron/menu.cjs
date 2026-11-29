@@ -51,6 +51,12 @@ function buildMenuTemplate(bindings, dispatch, platform = process.platform, rece
     { label: 'Settings', submenu: [item('Mouse and general…', 'settings'), item('Keyboard Shortcuts…', 'hotkeys'), item('Graphical settings…', 'graphics'), item('Recording and screenshots…','captureSettings'), item('Appearance…','appearanceSettings'), item('Configuration…','configurationSettings'), item('Grid…','gridSettings'), item('Warcraft III…','gameDataSettings'), item('Add-ons…','addons'), separator(), toolbar, language, { ...item('VIS look', 'visToggle'), type: 'checkbox', checked: !!editorState.vanilla }, separator(), item('Undo cache…', 'history'), item('Show pressed keys','pressedKeys'), item('Learn mode','learn'), item('Show hotkeys', 'showHotkeys'), item('Learn settings…', 'learnSettings'), item('Choose Warcraft III folder…', 'gameData'), item('Rescan game data', 'game-data-rescan')] },
     { label: 'Help', submenu: [item('Search commands…', 'launcher'), separator(), item('Hotkeys', 'help'), item('Sanity Check', 'sanityCheck'), item('Report a problem…', 'reportProblem'), item('About', 'about')] },
   ];
+  if (platform === 'darwin') {
+    // A Mac's first menu is always the program's own menu. Typing fields get Cut/Copy/Paste only
+    // through menu roles there; the editor's own shortcuts still run first outside typing fields.
+    template.unshift({ label: 'MDLxL', keepLabel: true, submenu: [{ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, separator(), { role: 'quit' }] });
+    template.find(menu => menu.label === '&Edit').submenu.push(separator(), { label: 'Text', submenu: [{ role: 'undo' }, { role: 'redo' }, separator(), { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] });
+  }
   function localized(items) {
     return items.map(({ keepLabel, shortcutLabel, ...entry }) => ({
       ...entry,

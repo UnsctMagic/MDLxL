@@ -220,6 +220,16 @@ the [task-note guide](docs/agent-tasks/README.md#switching-tools-or-checkouts).
   `origin`, open a PR into `main`, merge it through the PR, then verify the
   merged PR and its change on online `main` before reporting completion. Never
   push or merge directly to `main`.
+- **Testing on the Mac** (owner, 29 Nov 2026: "set it up online so i can use
+  codex/claude and say 'ok test this pr on the mac'"). When the owner asks to
+  test a change on the Mac, that request allows one online step: push that
+  feature branch to `origin` (no PR, merge, tag or post). Then run
+  `node scripts/mac/test-on-mac.mjs <branch or PR number>` in the background.
+  It tests the change merged into `main` on GitHub's Apple Silicon and Intel Macs
+  (about 45–60 minutes, free on this public repository), and `--dmg` also
+  downloads the disk images. Report its summary in plain words with the disk
+  image links. Known Mac-only test failures live in
+  [.github/known-mac-test-failures.txt](.github/known-mac-test-failures.txt).
 - Every PR description names the session that did the work in one line:
   `Session: claude local_<id>` or `Session: codex <task or chat name/link>`.
 - After merging, mark the task note completed with the merge revision and remove
