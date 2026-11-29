@@ -17,6 +17,10 @@ Updated: 29 Nov 2026
 
 - Branch: `claude/macos` (pushed to `origin` for the Mac build workflow only).
 - Workflow: [.github/workflows/mac.yml](../../.github/workflows/mac.yml), runs on every push to `claude/macos*`.
+- Testing any change (owner, 29 Nov 2026: "set it up online so i can use codex/claude and say 'ok test this pr on the
+  mac'"): `node scripts/mac/test-on-mac.mjs <branch or PR>` starts the workflow on `main` with that change merged in
+  (input `ref`), waits, downloads `mac-report-*` to `out/mac-test/<run>` and prints a summary. It works only once
+  `mac.yml` is on `main` (GitHub starts hand-run workflows from the default branch). Rule: "Testing on the Mac" in AGENTS.md.
 - Downloads: each run keeps `MDLxL-<version>-mac-apple-silicon` / `-intel` disk images and `mac-report-*` (screenshots,
   test failures, click sweep) for 14 days.
 
@@ -59,5 +63,7 @@ Updated: 29 Nov 2026
 
 ## Blockers and next action
 
+- Source suite compared with `.github/known-test-failures.txt` plus `.github/known-mac-test-failures.txt` (the
+  failures listed above), so a change's summary shows only new Mac failures.
 - Next: the owner tries the disk image on the MacBook (copies in D:\Claude\TestBuilds\mac, test model TEST MAC 01).
 - On completion: merge only when the owner says "merge"; then mark this note completed.

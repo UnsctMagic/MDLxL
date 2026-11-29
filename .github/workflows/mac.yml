@@ -2,8 +2,16 @@ name: Mac build
 
 # Builds, checks and packages MDLxL for macOS on GitHub's Mac machines: one build for Apple
 # Silicon (M1 and newer) and one for Intel Macs. The disk images are kept as run downloads.
+# To test any branch or PR on the Macs: node scripts/mac/test-on-mac.mjs <branch or PR number>
+# (it starts this workflow on main with that change merged in, waits, and sums up the result).
+run-name: Mac build ${{ inputs.ref || github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch name or PR number to test, merged into the branch this runs on (empty = that branch alone)
+        required: false
+        default: ''
   push:
     branches: ['claude/macos*']
 
@@ -32,6 +40,20 @@ jobs:
           echo "MDLXL_TEMP=$RUNNER_TEMP/mdlxl" >> "$GITHUB_ENV"
           echo "MDLXL_VARIANT_ARGS=${{ matrix.render }}" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The change is tested as it would be after merging, so a branch made before the Mac
+      # support still gets the Mac build parts from main.
+      - name: Take the change to test
+        if: github.event_name == 'workflow_dispatch' && inputs.ref != ''
+        env:
+          CHANGE: ${{ inputs.ref }}
+        run: |
+          if [[ "$CHANGE" =~ ^[0-9]+$ ]]; then source="refs/pull/$CHANGE/head"; else source="refs/heads/$CHANGE"; fi
+          git fetch --no-tags origin "+$source:refs/remotes/change/head"
+          git -c user.name="Mac build" -c user.email="mac-build@localhost" merge --no-edit refs/remotes/change/head \
+            || { echo "::error title=Change conflicts with ${GITHUB_REF_NAME}::Update $CHANGE with ${GITHUB_REF_NAME} first."; exit 1; }
+          echo "Testing $CHANGE ($(git rev-parse --short refs/remotes/change/head)) merged into ${GITHUB_REF_NAME}." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,7 +79,7 @@ jobs:
       - name: Compatibility tests
         continue-on-error: true
         run: pnpm test
-      - name: Source tests (compared with the Windows baseline)
+      - name: Source tests (compared with the known Windows and Mac failures)
         continue-on-error: true
         timeout-minutes: 40
         run: |
@@ -66,7 +88,8 @@ jobs:
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=./.github/test-annotations.mjs --test-reporter-destination=out/mac-report/test-failures.txt \
             "test/*.test.js" || true
-          node .github/check-test-baseline.mjs out/mac-report/test-failures.txt .github/known-test-failures.txt 2>&1 | tee out/mac-report/baseline.txt
+          cat .github/known-test-failures.txt .github/known-mac-test-failures.txt > "$RUNNER_TEMP/known-failures.txt"
+          node .github/check-test-baseline.mjs out/mac-report/test-failures.txt "$RUNNER_TEMP/known-failures.txt" 2>&1 | tee out/mac-report/baseline.txt
 
       - name: Install Playwright for the app checks
         run: npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright-core
