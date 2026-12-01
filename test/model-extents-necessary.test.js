@@ -104,7 +104,8 @@ test('a table with no records is not damage; a partial table still is', () => {
   assert.ok(!invalidBoundsTargets(model).some(t => t.sequenceExtents), 'empty tables are not targets');
   const zero = hive(bytes).findings.filter(f => f.message.startsWith('Number of sequence extents (0) does not match'));
   assert.ok(zero.length > 0, 'Hive reports the empty table');
-  for (const f of classifyHiveFindings(zero, sanityProposals(model))) { assert.equal(f.status, 'note'); assert.equal(f.fixId, undefined); assert.equal(f.kind, 'sequenceExtents'); }
+  const zeroProposals = sanityProposals(model), boundsChoice = zeroProposals.find(f => f.kind === 'bounds' && f.choices);
+  for (const f of classifyHiveFindings(zero, zeroProposals)) { assert.equal(f.status, 'note'); assert.equal(f.fixId, boundsChoice?.id, 'the note opens the extents choice'); assert.equal(f.kind, 'sequenceExtents'); }
 
   const doc = open(bytes), complete = model.Geosets.findIndex(g => g.Anims.length === 13);
   assert.ok(complete >= 0);
@@ -154,13 +155,14 @@ test('the default choice follows the model\'s own state', () => {
   for (const geoset of after.Geosets) assert.equal(geoset.Anims.length, 0);
 });
 
-test('after Necessary only the model is not offered Calculate extents again', () => {
+test('after Necessary only the model is offered only the optional way back to Full', () => {
   const nurgleBytes = nurgle();
   const cases = [['archnathid', archnathid(), { choice: 'necessary' }], ['nurgle flail', nurgleBytes, {}]];
   for (const [name, bytes, settings] of cases) {
     const fix = boundsFix(modelOf(bytes)), after = modelOf(apply(bytes, settings, fix).bytes);
     for (const geoset of after.Geosets) assert.equal(geoset.Anims.length, 0, name);
-    assert.ok(!sanityProposals(after).some(f => f.kind === 'bounds'), `${name} is not offered Calculate extents again`);
+    const offered = sanityProposals(after).filter(f => f.kind === 'bounds');
+    assert.deepEqual(offered.map(f => [f.optional, f.choice]), [[true, 'full']], `${name} is offered only the optional Full choice`);
     assert.equal(defaultExtentsChoice(after), 'necessary', name);
     assert.equal(extentsDiffer(after), false, name);
   }
@@ -222,6 +224,10 @@ test('fine extents with tables offer only an optional size saving', async () => 
   assert.equal(after.Geosets.length, fineModel.Geosets.length);
   for (const geoset of after.Geosets) assert.equal(geoset.Anims.length, 0);
   assert.equal(fine.length - necessary.afterBytes, saved);
-  assert.ok(!sanityProposals(after).some(f => f.kind === 'bounds'), 'nothing offered after Necessary only');
-  assert.ok(!boundsProposals(after).length);
+  const back = boundsProposals(after);
+  assert.deepEqual(back.map(f => [f.optional, f.choice]), [[true, 'full']], 'only the optional way back to Full is offered');
+  assert.equal(back[0].label, `Geoset animation bounds left out (Full adds ${kb(saved)} KB)`);
+  // Choosing Full there brings every box back.
+  const restored = modelOf(apply(necessary.bytes, { choice: 'full' }, back[0]).bytes);
+  for (const geoset of restored.Geosets) assert.equal(geoset.Anims.length, 10);
 });
