@@ -51,14 +51,13 @@ export const EXPERIMENTAL_LOOKS=[
   {id:'splashes',name:'Splashes',layers:[pattern('Blood splashes',tex('BloodSput'),3)]},
   {id:'spray',name:'Spray',layers:[pattern('Blood spray',tex('BloodBlobs1'),3)]},
  ]),
- // Part stone, part skin: one corner piece of a terrain sheet (the owner's Basalt). Dark rock is Basalt's own piece.
+ // Part stone, part skin: one corner piece of a terrain sheet (the owner's Basalt). Dark rock (Basalt's own piece) and
+ // Snow were removed at the owner's request, 1 December 2026.
  vary(make('terrain-patches','Terrain patches'),[
-  {id:'dark-rock',name:'Dark rock',layers:[patch('Dark rock','Dungeon\\Cave_DarkRocks',[.625,.25,.125,.25])]},
   {id:'grey-stone',name:'Grey stone',layers:[patch('Grey stone','Dungeon\\Cave_GreyStones',[.0625,.75,.0625,.25])]},
   {id:'lava',name:'Lava',layers:[patch('Lava patches','Dungeon\\Cave_Lava',[.875,0,.125,.25])]},
   {id:'lava-cracks',name:'Lava cracks',layers:[patch('Lava crack patches','Dungeon\\Cave_LavaCracks',[.29688,.25,.0625,.25])]},
   {id:'ice',name:'Cracked ice',layers:[patch('Ice patches','Icecrown\\Ice_Cracks',[.84375,.5,.125,.25])]},
-  {id:'snow',name:'Snow',layers:[patch('Snow patches','Northrend\\North_Snow',[.40625,.25,.0625,.25])]},
   {id:'vines',name:'Vine mat',layers:[patch('Vine patches','Ashenvale\\Ashen_Vines',[.375,.5,.125,.25])]},
   {id:'poison',name:'Poison',layers:[patch('Poison patches','Felwood\\Felwood_Poison',[.29688,.25,.0625,.25])]},
  ]),

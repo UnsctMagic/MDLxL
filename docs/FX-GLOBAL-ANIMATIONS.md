@@ -359,7 +359,7 @@ Stone: Cracks, Terrain patches; Death & spirit: Blood splatter, Chains. Nine loo
 - Hanging vines: Vines, with Roots offered (off).
 - Shells: Shells, with Coral offered (off).
 - Blood splatter: variations Smears, Drops, Fine drops, Splashes, Spray.
-- Terrain patches: variations Dark rock, Grey stone, Lava, Lava cracks, Cracked ice, Snow, Vine mat, Poison.
+- Terrain patches: variations Grey stone, Lava, Lava cracks, Cracked ice, Vine mat, Poison (Dark rock, the same piece as Basalt, and Snow removed by the owner, 1 December 2026).
 
 Each look starts with one still surface layer, drawn See-through (the Blend of the dragon's own overlays) and
 created as an overlay.
