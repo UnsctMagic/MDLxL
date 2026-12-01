@@ -302,7 +302,7 @@ test('the provider table keeps the settings order, labels and what each connecti
     ['anthropic', 'Claude API'],
     ['codex', 'Codex / ChatGPT'],
     ['openai', 'OpenAI API'],
-    ['gemini', 'Gemini CLI'],
+    ['antigravity', 'Antigravity'],
     ['copilot', 'GitHub Copilot CLI'],
     ['google', 'Google Gemini API'],
     ['xai', 'xAI Grok API'],
@@ -317,7 +317,7 @@ test('the provider table keeps the settings order, labels and what each connecti
     ['compatible', 'Other AI / local model'],
   ]);
   const has = flag => PROVIDERS.filter(p => p[flag]).map(p => p.id);
-  assert.deepEqual(has('native'), ['claude', 'codex', 'gemini', 'copilot']);
+  assert.deepEqual(has('native'), ['claude', 'codex', 'antigravity', 'copilot']);
   assert.deepEqual(has('apiKey'), ['anthropic', 'openai', 'google', 'xai', 'mistral', 'deepseek', 'qwen', 'openrouter', 'groq', 'azure', 'compatible']);
   assert.deepEqual(has('baseUrl'), ['qwen', 'azure', 'ollama', 'lmstudio', 'compatible']);
   assert.deepEqual(has('effort'), ['claude', 'anthropic', 'codex', 'openai', 'google']);

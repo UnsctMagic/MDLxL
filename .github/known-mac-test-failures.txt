@@ -1,0 +1,24 @@
+# Tests in test/ that fail on GitHub's Macs for reasons that are not Mac faults: Windows-only
+# parts (updater, file types, junctions, drive-letter paths), the line endings of a Mac checkout
+# (paint-blp file hashes) and, on Apple Silicon only, exact-number ANIM checks (ANIM is switched
+# off). The Mac build compares its source suite with this list plus known-test-failures.txt.
+# Remove a line once its test passes on both Macs.
+test/anim-xl-review.test.js › Overlap 100 and Collapse Full retain the exact baseline output
+test/anim-xl-review.test.js › Overlap preserves reaction-only output at the existing minimum
+test/anim-xl-review.test.js › every rescaled Overlap preset retains its exact internal value and baseline tracks
+test/external-model-open.test.js › desktop launch arguments resolve only unique model and paint paths in order
+test/file-types.test.js › MDL and MDX get their own file types and labelled icons
+test/file-types.test.js › file type points at the chosen icon or the program icon
+test/file-types.test.js › registration writes once, then skips until the icon changes
+test/file-types.test.js › the Open with > Always entry for MDLxL.exe shows the same icon
+test/paint-blp.test.js › encoder metadata pins the audited profile and shipped WASM hashes
+test/test-helpers.test.js › tempDir stays under out/tmp by default and under MDLXL_TEMP when set
+test/test-helpers.test.js › wrapper launches keep seeded profiles across restart and remove library junctions without touching their target
+test/updater.test.js › Windows archive extraction rejects traversal before writing any entry
+test/updater.test.js › checksum-verified legacy ZIPs get a local manifest without changing the installed program
+test/updater.test.js › corruption and local program edits prevent installation before any files change
+test/updater.test.js › download checksum mismatch never prepares an installer
+test/updater.test.js › installation preserves all profile, libraries, settings, saves and untracked files
+test/updater.test.js › the Windows helper rolls back program files on a partial copy failure
+test/updater.test.js › two updates retain exactly one previous version and offline revert restores it
+test/updater.test.js › updates install when TEMP is an 8.3 short path

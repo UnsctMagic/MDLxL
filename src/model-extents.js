@@ -131,7 +131,15 @@ export function boundsProposals(model) {
   if (!targets.length && !differs) {
     // Extents are right: only the size saving is left. It is optional, so Fix
     // everything, Select all, the stage star and the clean state ignore it.
-    if (!bytes) return [];
+    if (!bytes) {
+      // Left out already: offer Full back, so the choice stays reachable after a first run.
+      const meshes = (model.Geosets || []).filter(geoset => geoset.Vertices?.length).length;
+      if (!offered || !meshes) return [];
+      const adds = meshes * model.Sequences.length * GEOSET_ANIMATION_BOX_BYTES, addKb = (adds / 1024).toFixed(adds < 10240 ? 1 : 0);
+      return [{ id: 'extents', kind: 'bounds', optional: true, targets, sequence: 0, frame: model.Sequences[0]?.Interval[0] || 0,
+        choiceLabel: 'Geoset animation bounds', choice: 'full', choices: [['full', `Full (adds ${addKb} KB)`], ['necessary', 'Necessary only']], label: `Geoset animation bounds left out (Full adds ${addKb} KB)`,
+        detail: 'The extents are already right. Full adds a box per animation to every geoset, which clears the checker\'s sequence extents notes; model and animation boxes stay the same. Fix everything skips this.' }];
+    }
     return [{ id: 'extents', kind: 'bounds', optional: true, targets, sequence: 0, frame: model.Sequences[0]?.Interval[0] || 0,
       choiceLabel: 'Geoset animation bounds', choice: 'necessary', choices: options, label: `Geoset animation bounds (saves ${kb} KB)`,
       detail: 'The extents are already right. Necessary only leaves out the geoset animation bounds to make the file smaller; model and animation boxes stay the same. Fix everything skips this.' }];

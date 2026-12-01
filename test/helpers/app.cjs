@@ -15,8 +15,11 @@ function appTarget(env = process.env) {
   return { executablePath: devElectron(), args: [root], packaged: false };
 }
 
-// The built renderer the target loads: resources/app/dist beside a packaged exe, this repo's dist/ otherwise.
-const appDist = (target = appTarget()) => target.packaged ? path.join(path.dirname(target.executablePath), 'resources/app/dist') : path.join(root, 'dist');
+// The built renderer the target loads: resources/app/dist beside a packaged exe (Contents/Resources/app/dist
+// in a Mac MDLxL.app, whose program is Contents/MacOS/MDLxL), this repo's dist/ otherwise.
+const appDist = (target = appTarget()) => !target.packaged ? path.join(root, 'dist')
+  : path.basename(path.dirname(target.executablePath)) === 'MacOS' ? path.join(path.dirname(target.executablePath), '../Resources/app/dist')
+  : path.join(path.dirname(target.executablePath), 'resources/app/dist');
 
 function sha256File(file) { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); }
 
