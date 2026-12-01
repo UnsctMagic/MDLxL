@@ -50,10 +50,11 @@
     "logFolders": []
   },
   {
-    "id": "gemini",
-    "label": "Gemini CLI",
+    "id": "antigravity",
+    "label": "Antigravity",
     "native": true,
-    "cli": "gemini",
+    "cli": "agy",
+    "acp": true,
     "apiKey": false,
     "baseUrl": false,
     "effort": false,
@@ -61,7 +62,7 @@
     "stepLimit": false,
     "web": false,
     "ownSignIn": true,
-    "signInHint": "gemini",
+    "signInHint": "agy",
     "logFolders": []
   },
   {

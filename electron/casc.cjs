@@ -64,9 +64,12 @@ function soundMatches(name, listing, locales) {
   return [...soundCandidates(name, nearby, locales), ...soundFallbacks(name, nearby, locales)];
 }
 
+// The local reader helper: the Windows build beside CascLib.dll, or the macOS build (CascBridge-mac.cpp).
+const cascBridge = (platform = process.platform) => path.join(__dirname, 'casc', platform === 'darwin' ? 'CascBridge-0.9.0-mac' : 'CascBridge-0.9.0.exe');
+
 class CascReader {
   constructor(folder, cwd) {
-    this.process = spawn(path.join(__dirname, 'casc', 'CascBridge-0.9.0.exe'), [path.resolve(folder)], { cwd, windowsHide: true, stdio: ['pipe','pipe','pipe'] });
+    this.process = spawn(cascBridge(), [path.resolve(folder)], { cwd, windowsHide: true, stdio: ['pipe','pipe','pipe'] });
     this.lines = []; this.waiters = []; this.error = null;
     createInterface({ input: this.process.stdout }).on('line', line => {
       const waiter = this.waiters.shift(); if (waiter) waiter.resolve(line); else this.lines.push(line);

@@ -553,7 +553,7 @@ Reference models remain open as ordinary tabs. Image paste also works.
 | Claude API | Enter a workspace-scoped Claude API key and choose a model that supports tools. |
 | Codex / ChatGPT | Install the [Codex CLI](https://developers.openai.com/codex/cli), or use the installed Codex desktop app on Windows, then click **Sign in**. Complete the provider's sign-in page in your browser. |
 | OpenAI API | Enter an OpenAI API key and choose a model that supports tools. |
-| Gemini CLI | Install [Gemini CLI](https://github.com/google-gemini/gemini-cli) and sign in to it in your own terminal (run `gemini` and choose your Google account), then click **Check sign-in**. Each prompt is one run of the CLI's non-interactive mode with MDLxL's tools over the local link. |
+| Antigravity | Install [Antigravity](https://antigravity.google) with its CLI and sign in to it in your own terminal (run `agy`), then click **Check sign-in** and **Load models**. Each prompt is a session of `agy acp` with MDLxL's tools over the local link; the chat continues in the same session. Only MDLxL's tools are allowed unless the chat has a work folder. A saved Gemini CLI connection (Google no longer accepts its free Google-account sign-in) moves to Antigravity. |
 | GitHub Copilot CLI | Install [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli) and sign in with `copilot login` in your own terminal, then click **Check sign-in**. Its answer is shown when it is ready; its tool steps are listed as MDLxL receives them. Each prompt is a new Copilot session (the chat's earlier requests are passed along). |
 | Google Gemini API | Enter a Gemini API key from Google AI Studio and choose a model. |
 | xAI Grok API | Enter an xAI API key and choose a Grok model. |

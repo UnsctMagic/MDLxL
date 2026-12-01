@@ -168,7 +168,8 @@ export const AI_TOOLS = [
             value: {},
             index: { type: 'integer', minimum: 0 },
             deleteCount: { type: 'integer', minimum: 0 },
-            items: { type: 'array' },
+            // Gemini rejects an array without "items"; {} still takes any value.
+            items: { type: 'array', items: {} },
           },
           required: ['op', 'path'],
           additionalProperties: false,

@@ -13,6 +13,10 @@ const runtimeFolders = ['dist', 'electron', 'src'];
 const externalFolders = ['Backgrounds', 'BitsAndParts', 'Addons'];
 const runtimeGuides = await listRuntimeGuides(path.join(source, 'docs'), manifest.version);
 const stageEntries = [...runtimeFolders, 'docs', 'package.json', 'README.md', 'MERGER_NOTES.md', 'THIRD_PARTY_NOTICES.md', 'LICENSES.bundled.txt'].sort();
+// Windows builds the portable folder; a Mac builds MDLxL.app for its own chip (see .github/workflows/mac.yml).
+const mac = process.platform === 'darwin';
+const target = mac ? { platform: 'darwin', arch: process.arch } : { platform: 'win32', arch: 'x64' };
+const cascFiles = mac ? ['electron/casc/CascBridge-0.9.0-mac'] : ['electron/casc/CascBridge-0.9.0.exe', 'electron/casc/CascLib.dll'];
 const exists = async file => { try { await fs.access(file); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } };
 
 function options(args) {
@@ -84,7 +88,7 @@ async function bundledLicenses() {
 
 async function makeStage(stage) {
   if (!await exists(path.join(source, 'dist', 'index.html'))) throw Error('Run npm run build before packaging.');
-  if (!await exists(path.join(source, 'electron', 'ffmpeg', 'ffmpeg.exe'))) throw Error('Run pnpm run fetch-ffmpeg before packaging.');
+  if (!await exists(path.join(source, 'electron', 'ffmpeg', mac ? 'ffmpeg' : 'ffmpeg.exe'))) throw Error(mac ? 'Build the macOS FFmpeg before packaging (scripts/mac/build-ffmpeg.sh).' : 'Run pnpm run fetch-ffmpeg before packaging.');
   for (const folder of runtimeFolders) await fs.cp(path.join(source, folder), path.join(stage, folder), { recursive: true });
   const runtimeManifest = Object.fromEntries(['name', 'version', 'private', 'type', 'description', 'main', 'productName'].filter(key => key in manifest).map(key => [key, manifest[key]]));
   await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify(runtimeManifest, null, 2) + '\n');
@@ -100,7 +104,7 @@ async function makeStage(stage) {
 async function verifyStage(stage) {
   for(const file of ['dist/ai-sandbox.html','electron/ai-service.cjs','electron/ai-providers.cjs','electron/ai-mcp.cjs','electron/ai-process.cjs','electron/ai-sandbox.cjs','electron/ai-sandbox-preload.cjs','electron/ai-chats.cjs','src/ai-tools.js','src/ai-transcript.js','src/ai-providers.json'])if(!await exists(path.join(stage,file)))throw Error('AI runtime file missing: '+file);
   await verifyFFmpegBundle(path.join(stage, 'electron', 'ffmpeg'));
-  if (!await exists(path.join(stage, 'dist', 'capture-regions.exe'))) throw Error('Windows capture regions helper is missing. Build on Windows before packaging.');
+  if (!mac && !await exists(path.join(stage, 'dist', 'capture-regions.exe'))) throw Error('Windows capture regions helper is missing. Build on Windows before packaging.');
   const particles=await import(pathToFileURL(path.join(stage,'dist','particle-runtime.mjs')).href);
   for(const name of ['openDocument','effectNodes','extractParticleRecipe','validateParticleRecipe','activeParticleSample'])if(typeof particles[name]!=='function')throw Error(`Packaged particle runtime missing ${name}`);
   await import(pathToFileURL(path.join(stage,'electron','particle-library-worker.mjs')).href);
@@ -116,7 +120,7 @@ async function verifyStage(stage) {
     const bytes = await fs.readFile(file);
     if (bytes.length < 128 || bytes.toString('ascii', 0, 4) !== 'DDS ') throw Error(`Invalid local Human portrait asset: ${name}`);
   }
-  for (const relative of ['electron/main.cjs', 'electron/preload.cjs', 'electron/casc/CascBridge-0.9.0.exe', 'electron/casc/CascLib.dll', 'electron/data/texture-library-catalog.json', ...['preferences', 'commands', 'localization', 'hotkey-defaults', 'preview-lighting', 'capture-settings'].map(name => `src/${name}.js`), ...['ru', 'es', 'zh', 'fr', 'de'].map(name => `src/locales/${name}.json`), 'dist/index.html', 'dist/update-popup-effects.js', 'src/update-helmet.css', 'dist/branding/MDLxL.ico', 'dist/classic/wc3-bits-and-parts.png', ...tengwarPackage]) {
+  for (const relative of ['electron/main.cjs', 'electron/preload.cjs', ...cascFiles, 'electron/data/texture-library-catalog.json', ...['preferences', 'commands', 'localization', 'hotkey-defaults', 'preview-lighting', 'capture-settings'].map(name => `src/${name}.js`), ...['ru', 'es', 'zh', 'fr', 'de'].map(name => `src/locales/${name}.json`), 'dist/index.html', 'dist/update-popup-effects.js', 'src/update-helmet.css', 'dist/branding/MDLxL.ico', 'dist/classic/wc3-bits-and-parts.png', ...tengwarPackage]) {
     if (!await exists(path.join(stage, relative))) throw Error(`Runtime file missing: ${relative}`);
   }
   for (const relative of ['electron/paint-textures.cjs', 'electron/data/paint-legacy-stock.json', 'dist/branding/citadel-paint.svg', 'dist/paint-assets/manifest.json', 'dist/paint-brushes/manifest.json', 'dist/whiteout/whiteout-paint-blp.js', 'dist/whiteout/whiteout-paint-blp.wasm', 'dist/whiteout/LICENSE', 'dist/whiteout/build.json']) {
@@ -129,7 +133,7 @@ async function verifyStage(stage) {
 }
 
 async function cachedElectron(version, explicit) {
-  const filename = `electron-v${version}-win32-x64.zip`;
+  const filename = `electron-v${version}-${target.platform}-${target.arch}.zip`;
   if (explicit) {
     if (!await exists(path.join(explicit, filename))) throw Error(`Cached Electron ZIP missing: ${path.join(explicit, filename)}`);
     return explicit;
@@ -143,6 +147,38 @@ async function cachedElectron(version, explicit) {
     }
   }
   return undefined; // Packager uses its normal Electron cache/download behavior.
+}
+
+// Mac packaging: the bundle icon, document types for Finder, and an ad-hoc signature, which Apple
+// Silicon requires before any program runs. (Signing with a paid Apple identity is not set up.)
+const macOptions = {
+  appBundleId: 'com.mdlxl.editor', appCategoryType: 'public.app-category.graphics-design', darwinDarkModeSupport: true,
+  extendInfo: { CFBundleDocumentTypes: [
+    { CFBundleTypeName: 'Warcraft III model', CFBundleTypeRole: 'Editor', LSHandlerRank: 'Alternate', CFBundleTypeExtensions: ['mdx', 'mdl'] },
+    { CFBundleTypeName: 'MDLxL Paint Project', CFBundleTypeRole: 'Editor', LSHandlerRank: 'Owner', CFBundleTypeExtensions: ['mdlxlpaint'] },
+  ] },
+};
+async function run(file, args) {
+  const { execFile } = await import('node:child_process');
+  return new Promise((resolve, reject) => execFile(file, args, { maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => error ? reject(Error(`${file} ${args.join(' ')}: ${stderr || error.message}`)) : resolve(stdout)));
+}
+async function macIcon(folder) {
+  const set = path.join(folder, `MDLxL-${process.pid}.iconset`), icon = path.join(folder, `MDLxL-${process.pid}.icns`);
+  await fs.rm(set, { recursive: true, force: true }); await fs.mkdir(set);
+  for (const size of [16, 32, 128, 256, 512]) for (const scale of [1, 2]) {
+    const pixels = String(size * scale);
+    await run('sips', ['-z', pixels, pixels, path.join(source, 'dist/branding/MDLxL.png'), '--out', path.join(set, `icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`)]);
+  }
+  await run('iconutil', ['-c', 'icns', set, '-o', icon]);
+  await fs.rm(set, { recursive: true, force: true });
+  return icon;
+}
+async function macSign(bundle) {
+  await run('xattr', ['-cr', bundle]);
+  // The helper programs inside the app run on their own, so each carries its own signature first.
+  for (const helper of ['electron/casc/CascBridge-0.9.0-mac', 'electron/ffmpeg/ffmpeg']) await run('codesign', ['--force', '--sign', '-', path.join(bundle, 'Contents/Resources/app', helper)]);
+  await run('codesign', ['--force', '--deep', '--sign', '-', bundle]);
+  await run('codesign', ['--verify', '--deep', '--strict', bundle]);
 }
 
 async function verifyCopiedTree(original, copied) {
@@ -161,35 +197,44 @@ async function main() {
     if (opts.check) { console.log('Runtime whitelist and complete bundled dependency licenses verified.'); return; }
     await fs.mkdir(opts.out, { recursive: true });
     const outputRoot = await fs.realpath(opts.out);
-    const expectedPackage = path.join(outputRoot, 'MDLxL-win32-x64');
+    const expectedPackage = path.join(outputRoot, `MDLxL-${target.platform}-${target.arch}`);
+    // Inside a Mac package the program is MDLxL.app; its Resources folder holds the app and extras.
+    const resources = mac ? path.join(expectedPackage, 'MDLxL.app/Contents/Resources') : expectedPackage;
     if (path.dirname(expectedPackage) !== outputRoot) throw Error('Invalid package output path.');
     if (await exists(expectedPackage)) {
       if (!opts.overwrite) throw Error(`${expectedPackage} exists. Use --overwrite to replace this generated package.`);
       if ((await fs.lstat(expectedPackage)).isSymbolicLink() || await fs.realpath(expectedPackage) !== expectedPackage) throw Error('Cannot replace a linked package directory.');
-      const existing = JSON.parse(await fs.readFile(path.join(expectedPackage, 'resources/app/package.json'), 'utf8'));
-      if (existing.name !== manifest.name || !await exists(path.join(expectedPackage, 'MDLxL.exe'))) throw Error('Refusing to replace a directory that is not an MDLxL package.');
+      const existing = JSON.parse(await fs.readFile(path.join(resources, mac ? 'app/package.json' : 'resources/app/package.json'), 'utf8'));
+      if (existing.name !== manifest.name || !await exists(path.join(expectedPackage, mac ? 'MDLxL.app' : 'MDLxL.exe'))) throw Error('Refusing to replace a directory that is not an MDLxL package.');
     }
     const electronVersion = JSON.parse(await fs.readFile(path.join(source, 'node_modules/electron/package.json'), 'utf8')).version;
     const electronZipDir = await cachedElectron(electronVersion, opts.electronZipDir);
     const { packager } = await import('@electron/packager');
-    const output = await packager({ dir: stage, name: 'MDLxL', platform: 'win32', arch: 'x64', electronVersion, electronZipDir, out: outputRoot, overwrite: opts.overwrite, asar: false, prune: false, icon: path.join(source, 'dist/branding/MDLxL.ico') });
+    const icon = mac ? await macIcon(temporaryRoot) : path.join(source, 'dist/branding/MDLxL.ico');
+    const output = await packager({ dir: stage, name: 'MDLxL', ...target, electronVersion, electronZipDir, out: outputRoot, overwrite: opts.overwrite, asar: false, prune: false, icon, ...(mac ? macOptions : {}) });
     if (output.length !== 1 || path.resolve(output[0]) !== expectedPackage) throw Error('Unexpected package destination.');
-    for (const folder of externalFolders) await fs.cp(path.join(source, folder), path.join(expectedPackage, folder), { recursive: true });
-    await fs.copyFile(path.join(source, 'MERGER_NOTES.md'), path.join(expectedPackage, 'MERGER_NOTES.md'));
-    const packagedApp = path.join(expectedPackage, 'resources/app');
+    for (const folder of externalFolders) await fs.cp(path.join(source, folder), path.join(resources, folder), { recursive: true });
+    await fs.copyFile(path.join(source, 'MERGER_NOTES.md'), path.join(resources, 'MERGER_NOTES.md'));
+    const packagedApp = mac ? path.join(resources, 'app') : path.join(expectedPackage, 'resources/app');
     await verifyStage(packagedApp);
     let verifiedFiles = await verifyCopiedTree(stage, packagedApp);
-    for (const folder of externalFolders) verifiedFiles += await verifyCopiedTree(path.join(source, folder), path.join(expectedPackage, folder));
-    const addonGuide = path.join(source, 'docs/ADDONS.md'), packagedGuide = path.join(expectedPackage, 'Addons/ADDONS.md');
+    for (const folder of externalFolders) verifiedFiles += await verifyCopiedTree(path.join(source, folder), path.join(resources, folder));
+    const addonGuide = path.join(source, 'docs/ADDONS.md'), packagedGuide = path.join(resources, 'Addons/ADDONS.md');
     await fs.copyFile(addonGuide, packagedGuide);
     if (await hash(addonGuide) !== await hash(packagedGuide)) throw Error('Packaged Addons guide differs.');
     verifiedFiles++;
     // Packager copies Electron's complete locale set from its runtime archive.
     // A portable rebuild may not retain Electron's postinstall-only source
     // runtime tree, so validate the actual packaged runtime instead.
-    const localeCount = (await files(path.join(expectedPackage, 'locales'))).length;
+    const localeCount = mac ? (await fs.readdir(path.join(expectedPackage, 'MDLxL.app/Contents/Frameworks/Electron Framework.framework/Resources'))).filter(name => name.endsWith('.lproj')).length : (await files(path.join(expectedPackage, 'locales'))).length;
     if (!localeCount) throw Error('Packaged Electron locales are missing.');
-    if (await exists(path.join(expectedPackage, 'resources/app.asar'))) throw Error('ASAR must stay disabled for native helpers and portable profile storage.');
+    if (await exists(path.join(resources, mac ? 'app.asar' : 'resources/app.asar'))) throw Error('ASAR must stay disabled for native helpers and portable profile storage.');
+    if (mac) {
+      for (const name of ['MDLxL.app', 'LICENSE', 'LICENSES.chromium.html']) if (!await exists(path.join(expectedPackage, name))) throw Error(`Electron runtime file missing: ${name}`);
+      await macSign(path.join(expectedPackage, 'MDLxL.app'));
+      console.log(JSON.stringify({ package: expectedPackage, verifiedRuntimeAndAssetFiles: verifiedFiles, preservedLocaleFiles: localeCount, signed: 'ad-hoc', asar: false }, null, 2));
+      return;
+    }
     for (const name of ['MDLxL.exe', 'LICENSE', 'LICENSES.chromium.html']) if (!await exists(path.join(expectedPackage, name))) throw Error(`Electron runtime file missing: ${name}`);
     const updateFiles = Object.fromEntries(await Promise.all((await files(expectedPackage)).map(async file => [file.split(path.sep).join('/'), await hash(path.join(expectedPackage, file))])));
     const updateManifest = validateManifest({ schema: 1, product: manifest.name, version: manifest.version, platform: 'win32', arch: 'x64', files: updateFiles }, manifest.version);
