@@ -10,6 +10,7 @@ import {surfaceFitInputs} from './fx-emitter-surface.js';
 
 import {SORT_LOOKS,SORT_EMITTERS,inkSeal} from './fx-sort-looks.js';
 import {CLAUDE_LOOKS,CLAUDE_EMITTERS,FEL_EDGE} from './claude-fx-looks.js';
+import {EXPERIMENTAL_LOOKS} from './fx-experimental-looks.js';
 import {TECHNIQUE_LOOKS,FIRE_FLAME_CARDS,DRIP,EMBER_NATIVE,orbSpray,flameCards,lingeringEmbers,fireHair,spray,orbit,vary,breath,breathSpit,EMITTER_UNFOGGED,EMITTER_CARRIED,PUFF_FRAMES} from './fx-technique-looks.js';
 
 const existing=id=>SURFACE_EFFECTS.find(e=>e.id===id);
@@ -448,7 +449,7 @@ for(const e of SURFACE_EFFECTS.filter(e=>RETAINED_CARD_IDS.includes(e.id)||e.cat
  const variations=nativeSurfaceVariations[e.id]?.(()=>layers[0]);
  (impact?retiredImpacts:GLOBAL_LOOKS).push(variations?vary(look,variations):look);
 }
-GLOBAL_LOOKS.push(...SORT_LOOKS.filter(look=>look.group),...CLAUDE_LOOKS,...TECHNIQUE_LOOKS);
+GLOBAL_LOOKS.push(...SORT_LOOKS.filter(look=>look.group),...CLAUDE_LOOKS,...TECHNIQUE_LOOKS,...EXPERIMENTAL_LOOKS);
 {
  const i=GLOBAL_LOOKS.findIndex(l=>l.id==='claude-tidal-blade'),tidal=GLOBAL_LOOKS[i],drip=tidal.layers.find(l=>l.label==='Dripping water');
  const sea=drip.tint;
@@ -1025,16 +1026,16 @@ const growth=(label,shape,image,extra={})=>({type:'Growth',label,shape,image,...
 // The one table that files the library: folder, order and display name. A look missing here is retired:
 // not listed, counted or found by search, but a model saved with it still opens and edits (Ground glow, owner 12 November).
 export const LIBRARY=[
- ['Fire',[['flaming-sword','Fire'],['claude-fel-blade','Fel fire'],['lava','Lava'],['fx-burning-cracks'],['rising-embers','Embers']]],
+ ['Fire',[['flaming-sword','Fire'],['claude-fel-blade','Fel fire'],['lava','Lava'],['fx-burning-cracks'],['rising-embers','Embers'],['exp-scorch-marks']]],
  ['Ice',[['frost-blade','Frost'],['fx-lit-crystal','Crystal'],['frost-mist']]],
- ['Water',[['claude-tidal-blade','Water']]],
+ ['Water',[['claude-tidal-blade','Water'],['exp-shells']]],
  ['Lightning',[['lightning-blade','Lightning'],['fx-lightning-cage'],['sort-rift','Void']]],
  ['Arcane',[['arcane-blade','Arcane'],['rune-blade','Runes'],['fx-rune-circle'],['spell-ward','Wards'],['sort-astral','Night sky']]],
  ['Light',[['fx-glow-shell'],['fx-star-flare'],['fx-orbs'],['motes']]],
  ['Team colour',[['fx-team-colour'],['fx-team-fog'],['fx-team-lights'],['fx-team-orb'],['fx-team-swirl']]],
- ['Poison & nature',[['poison-skin','Poison'],['claude-plague-swarm'],['fly-swarm'],['sort-briar','Vines'],['fx-leaves']]],
- ['Stone',[['sort-basalt','Stone']]],
- ['Death & spirit',[['claude-wraith-form','Spirit'],['fx-soul-vortex','Souls'],['fx-dark-smoke','Shadow'],['sort-blood','Blood']]],
+ ['Poison & nature',[['poison-skin','Poison'],['claude-plague-swarm'],['fly-swarm'],['sort-briar','Vines'],['fx-leaves'],['exp-webbing'],['exp-hanging-vines'],['exp-netting']]],
+ ['Stone',[['sort-basalt','Stone'],['exp-cracks'],['exp-terrain-patches']]],
+ ['Death & spirit',[['claude-wraith-form','Spirit'],['fx-soul-vortex','Souls'],['fx-dark-smoke','Shadow'],['sort-blood','Blood'],['exp-blood-splatter'],['exp-chains']]],
  ['Build your own',[['empty','Empty'],['moving-own','Moving texture'],['colour-pulse'],['fade-pulse'],['fx-tint']]],
 ];
 {

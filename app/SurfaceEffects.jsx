@@ -1,7 +1,7 @@
 import Dialog from './Dialog.jsx';
 import {deleteEmitterSite,emitterEditOverlaps,resolveEmitterEdit,clearGroupFieldEdits,emitterGroup} from '../src/fx-emitter-placement.js';
 import React,{Suspense,lazy,useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Folder,FolderOpen,Sparkles} from 'lucide-react';
+import {Folder,FolderOpen} from 'lucide-react';
 import ToolWindow from './ToolWindow.jsx';
 import {ChoiceSelect,SelectField} from './Fields.jsx';
 import {CameraTools} from './EditorControls.jsx';
@@ -253,7 +253,7 @@ export default function SurfaceEffects({doc,edit,initialGeoset,initialGroup=[],t
     <input data-hotkey="surface-effects:find-a-surface-effect" data-hotkey-manual data-hotkey-label="Find a surface effect" className="sfx-search" type="search" aria-label="Find a surface effect" placeholder="Search…" value={search} onChange={e=>setSearch(e.target.value)}/>
     <div className="gf-tree sfx-cards" aria-label="Effects library">{groups.map(group=>{const entries=matches.filter(e=>e.group===group),open=!!query||folders.has(group);return <section key={group}>
      <GameLibraryRow as="button" className="gf-row folder" folder open={open} aria-expanded={open} name={translate(group)} count={entries.length} icon={<GameIcon fallback={open?FolderOpen:Folder}/>} onClick={()=>setFolders(old=>{const next=new Set(old);next.has(group)?next.delete(group):next.add(group);return next;})}/>
-     {open&&entries.map(entry=>{const icon=entry.layers.find(l=>l.image)?.image,row=<GameLibraryRow as="button" key={entry.id} name={entry.own?entry.name:translate(entry.name)} className={'gf-row sfx-card'+(stack.look===entry.id?' selected':'')} aria-label={entry.name+(entry.impact?' impact':' global animation')} aria-pressed={stack.look===entry.id} icon={<GameIcon iconKey={icon?'fx:'+icon:null} read={icon?async()=>(await resolveGameFiles([icon]))[0]:null} fallback={Sparkles}/>} onClick={()=>choose(entry)}/>;return entry.own&&stack.look===entry.id?<div className="sfx-own-row" key={entry.id}>{row}<button type="button" className="preset-bar-delete" aria-label="Delete this look" title="Deletes this saved look. Models that use it keep their effect." onClick={()=>removeLook(entry.id)}>×</button></div>:row;})}
+     {open&&entries.map(entry=>{const row=<GameLibraryRow as="button" key={entry.id} name={entry.own?entry.name:translate(entry.name)} className={'gf-row sfx-card'+(stack.look===entry.id?' selected':'')} aria-label={entry.name+(entry.impact?' impact':' global animation')} aria-pressed={stack.look===entry.id} onClick={()=>choose(entry)}/>;return entry.own&&stack.look===entry.id?<div className="sfx-own-row" key={entry.id}>{row}<button type="button" className="preset-bar-delete" aria-label="Delete this look" title="Deletes this saved look. Models that use it keep their effect." onClick={()=>removeLook(entry.id)}>×</button></div>:row;})}
     </section>;})}{!matches.length&&<span className="sfx-empty">No matching effects</span>}</div>
    </aside>
    <main className="sfx-center"><div className="sfx-stage">

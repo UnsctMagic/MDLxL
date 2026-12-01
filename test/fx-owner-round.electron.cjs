@@ -12,7 +12,8 @@ const {launchApp,closeApp,root}=require('./helpers/app.cjs');const {testModel}=r
  try{
   await page.getByRole('button',{name:'Surface Effects',exact:true}).click();await ready();await fx.getByLabel('Geoset',{exact:true}).selectOption('28');await choose('Fire');await addEmitter(page,fx,'Flames (recommended)',ready);
   await fx.locator('.sfx-cards .folder svg').first().waitFor({state:'visible',timeout:3000});
-  await page.waitForFunction(()=>document.querySelector('.sfx-card img.gf-icon')?.naturalWidth>0);
+  // Owner, 1 December 2026: the look names show no icon; the folder rows keep their glyph.
+  assert.equal(await fx.locator('.sfx-card :is(img,svg,canvas)').count(),0,'look names show no icon');
   for(const [i,name] of ['Born','Halfway','End'].entries()){
    assert.equal(await fx.getByLabel(name+' color',{exact:true}).count(),1,'FX exposes EMTR '+name+' color');
    const colour=['#ff0000','#00ff00','#0000ff'][i];
