@@ -9,10 +9,12 @@ const splat=name=>'ReplaceableTextures\\Splats\\'+name+'.blp';
 // A still picture over the skin, drawn see-through so its own gaps stay open (the Blend the owner's dragon overlays use).
 // even: the picture keeps one size all over the part (repeats across the square root of the part's surface).
 const pattern=(label,image,even,extra={})=>({type:'Moving skin',label,image,bodyUV:true,fixed:true,filter:2,even,strength:1,tint:[1,1,1],...extra});
-// The corner pieces of a terrain sheet (its left square: sixteen cells whose edges are see-through). Every piece of the
-// part gets the left half of them, so about half of it is covered, with the sheet's own ragged edge. wide: a sheet
-// twice as wide as tall keeps its corner pieces in the left half.
-const patch=(label,path,wide=false)=>({type:'Moving skin',label,image:'TerrainArt\\'+path+'.blp',atlasRect:wide?[0,0,.25,1]:[0,0,.5,1],bodyUV:true,fixed:true,base:true,filter:2,strength:1,tint:[1,1,1]});
+// One corner piece of a terrain sheet, as Basalt's Black stone uses it: half of one of the sheet's sixteen corner cells
+// (24 x 47 texels reach the part), so every piece of the part shows a few large stones and one ragged gap. area: the
+// half cell on that sheet covered most like Basalt's piece of Cave_DarkRocks (73%), measured on the game's own sheets.
+// Round 3 (owner: the first patches were "nothing like the screenshot"): those took eight whole cells, so the stones
+// came out as fine gravel in large blobs with straight cuts between cells.
+const patch=(label,path,area)=>({type:'Moving skin',label,image:'TerrainArt\\'+path+'.blp',atlasRect:area,bodyUV:true,fixed:true,base:true,filter:2,strength:1,tint:[1,1,1]});
 const make=(id,name,...layers)=>({id:'exp-'+id,name,group:'Experimental',loop:3000,palette:'native',asOverlay:true,layers});
 const CHAIN='UI\\Glues\\SinglePlayer\\HumanCampaign3D\\Chains.blp',SILVER='UI\\Glues\\MainMenu\\MainMenu3d_exp\\Chains_silver.blp';
 
@@ -48,15 +50,15 @@ export const EXPERIMENTAL_LOOKS=[
   {id:'splashes',name:'Splashes',layers:[pattern('Blood splashes',tex('BloodSput'),3)]},
   {id:'spray',name:'Spray',layers:[pattern('Blood spray',tex('BloodBlobs1'),3)]},
  ]),
- // Part stone, part skin: the corner pieces of a terrain sheet (the owner's Basalt technique).
+ // Part stone, part skin: one corner piece of a terrain sheet (the owner's Basalt). Dark rock is Basalt's own piece.
  vary(make('terrain-patches','Terrain patches'),[
-  {id:'dark-rock',name:'Dark rock',layers:[patch('Dark rock','Dungeon\\Cave_DarkRocks')]},
-  {id:'grey-stone',name:'Grey stone',layers:[patch('Grey stone','Dungeon\\Cave_GreyStones',true)]},
-  {id:'lava',name:'Lava',layers:[patch('Lava patches','Dungeon\\Cave_Lava')]},
-  {id:'lava-cracks',name:'Lava cracks',layers:[patch('Lava crack patches','Dungeon\\Cave_LavaCracks',true)]},
-  {id:'ice',name:'Cracked ice',layers:[patch('Ice patches','Icecrown\\Ice_Cracks')]},
-  {id:'snow',name:'Snow',layers:[patch('Snow patches','Northrend\\North_Snow',true)]},
-  {id:'vines',name:'Vine mat',layers:[patch('Vine patches','Ashenvale\\Ashen_Vines')]},
-  {id:'poison',name:'Poison',layers:[patch('Poison patches','Felwood\\Felwood_Poison',true)]},
+  {id:'dark-rock',name:'Dark rock',layers:[patch('Dark rock','Dungeon\\Cave_DarkRocks',[.625,.25,.125,.25])]},
+  {id:'grey-stone',name:'Grey stone',layers:[patch('Grey stone','Dungeon\\Cave_GreyStones',[.0625,.75,.0625,.25])]},
+  {id:'lava',name:'Lava',layers:[patch('Lava patches','Dungeon\\Cave_Lava',[.875,0,.125,.25])]},
+  {id:'lava-cracks',name:'Lava cracks',layers:[patch('Lava crack patches','Dungeon\\Cave_LavaCracks',[.29688,.25,.0625,.25])]},
+  {id:'ice',name:'Cracked ice',layers:[patch('Ice patches','Icecrown\\Ice_Cracks',[.84375,.5,.125,.25])]},
+  {id:'snow',name:'Snow',layers:[patch('Snow patches','Northrend\\North_Snow',[.40625,.25,.0625,.25])]},
+  {id:'vines',name:'Vine mat',layers:[patch('Vine patches','Ashenvale\\Ashen_Vines',[.375,.5,.125,.25])]},
+  {id:'poison',name:'Poison',layers:[patch('Poison patches','Felwood\\Felwood_Poison',[.29688,.25,.0625,.25])]},
  ]),
 ];
