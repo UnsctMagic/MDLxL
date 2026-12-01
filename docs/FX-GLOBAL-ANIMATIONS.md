@@ -347,12 +347,25 @@ Saved stacks made before per-layer editing compile byte-identically.
 
 ### Experimental folder (owner, 1 December 2026)
 
-The owner asked for ten new kinds of skin layering "under experimental", after the layered skins of his Chaos
+The owner asked for new kinds of skin layering "under experimental", after the layered skins of his Chaos
 Dragon: one native picture with gaps laid over the part's own skin, so the skin shows through. They are filed in
-the **Experimental** folder (`src/fx-experimental-looks.js`): Netting, Webbing, Chains, Hanging vines, Feathers,
-Shells, Cracks, Scorch marks, Frost lace and Blood splatter. Each look starts with one still surface layer, drawn
-See-through (the Blend of the dragon's own overlays) and created as an overlay; Hanging vines offers Roots and
-Shells offers Coral, both off. Frost lace is added light with the shallow Crystal swell.
+the **Experimental** folder (`src/fx-experimental-looks.js`), nine looks:
+
+- Netting, Webbing, Cracks, Scorch marks: one layer each.
+- Chains: variations Iron chains, Silver chains, Chain mail, Ropes.
+- Hanging vines: Vines, with Roots offered (off).
+- Shells: Shells, with Coral offered (off).
+- Blood splatter: variations Smears, Drops, Fine drops, Splashes, Spray.
+- Terrain patches: variations Dark rock, Grey stone, Lava, Lava cracks, Cracked ice, Snow, Vine mat, Poison.
+
+Each look starts with one still surface layer, drawn See-through (the Blend of the dragon's own overlays) and
+created as an overlay.
+
+Round 2 (owner, 1 December 2026, after hand-testing): Feathers and Frost lace were removed at his request. Blood
+splatter's first variation, Smears, follows his Khorne basher: the blood trail picture, see-through at 75%.
+Chains gained other chain kinds. Terrain patches uses the corner pieces of a terrain sheet, the technique he uses
+by hand with Basalt: every piece of the part gets the left half of the sheet's sixteen corner cells through the
+layer's area, so about half of it is covered; the area control moves or resizes it.
 
 Look-only fit fields for these pictures (`evenCoordinates` in `src/global-animation-model.js`), saved with the
 layer; layers without them compile as before:
@@ -360,7 +373,13 @@ layer; layers without them compile as before:
 - `even`: the picture keeps one size all over the part. Every UV island keeps the modeller's unwrap and is
   rescaled by how far its UVs stretch over the surface. The value is the number of repeats across the square root
   of the part's surface, or `[across, along]` for a picture that is not square. Tiling and Direction still apply.
-- `upright`: on every island the picture's top points up the model (vines and feathers hang down).
+  An island whose UVs stretch more than eight times further one way than the other (painted from a line or a point
+  of its texture) has no unwrap to keep: it is laid flat as it faces, top up. Each island's place in the picture
+  comes from where it sits on the model, so islands do not all show the picture's middle.
+- `upright`: on every island the picture's top points up the model (vines and chains hang down).
+
+Density: an evenly fitted layer's Tiling, shown once in the main controls under Intensity as **Density**
+(0.25 to 6), like Glow shell's Thickness.
 
 The good terrain looks are the quality bar. Reuse their technique when it produces
 a better skin, including Felwood poison. Do not preserve a weak card merely to

@@ -64,6 +64,8 @@ export default function GlobalAnimationControls({lookActions,overlayLocked=false
  const compiled=graph?.model.Materials[surface?.MaterialID]?.Layers[0];
  const canTile=l?.nativeSurface?typeof compiled?.TextureID!=='number'||textureRepeats(graph.model,compiled.TextureID):!l?.own||(surface&&textureRepeats(graph.model,graph.model.Materials[surface.MaterialID].Layers[0].TextureID));
  const controls=surf?surfaceControls(l,!!canTile):{};
+ // An evenly fitted picture's Tiling is its Density, shown once in the main controls.
+ const dense=surf&&l.even!=null&&!!controls.tiling;
  // The area of the picture an atlas layer shows; Reset returns to the area it started with.
  const area=controls.area?l.atlasRect||l.nativeSurface.atlas:null,startArea=l?.nativeSurface?l.nativeSurface.atlas:ingredient?.image===l?.image?ingredient?.atlasRect:undefined;
  const areaChanged=!!area&&(!!l.uvMatrix||(l.nativeSurface?!!l.atlasRect:!!startArea&&area.join()!==startArea.join()));
@@ -217,6 +219,7 @@ export default function GlobalAnimationControls({lookActions,overlayLocked=false
    onDraft={v=>previewStrength(l,v,selectedSite)} onCommit={v=>p?setLayer(withParticleStrength(l,real.Alpha,v)):update('strength',v)}/>}
   {particleLayer&&<RangeField disabled={!countable} label="Emitters" title={selectedSite?'Choose All emitters to change how many emitters the layer has.':'Number of emitter sites in this layer.'} min={0} max={Math.max(MAX_EMITTER_SITES,siteCount??0)} step={1} value={siteCount??0} output={value=>swarm||siteCount==null?'N/A':value} onCommit={changeSiteCount}/>}
   {particleLayer&&<RangeField disabled={!!selectedSite||!!stack.impact} label="Formation" title={selectedSite?'Choose All emitters to pull the emitters together or spread them apart.':'Pull the emitters together or spread them apart.'} min={swarm?4:0} max={swarm?Math.max(200,(frame?.length||100)*2,l.size):2} step={swarm ? .5 : .01} value={swarm?l.size:l.formation??1} output={v=>swarm?v.toFixed(1):Math.round(v*100)+'%'} onCommit={v=>swarm?update('size',v):setLayer(withEmitterPlacement(l,{...l,formation:v}))}/>}
+  {dense&&<RangeField key={l.id+'density'} title="How many times the skin repeats across the part." label="Density" output={v=>v.toFixed(2)+'×'} min={.25} max={6} step={.05} value={l.tiling??1} onCommit={v=>update('tiling',v)}/>}
   {shell&&<RangeField key={l.id+'thickness'} title="Distance of this layer above the surface." label="Thickness" output={v=>v.toFixed(1)} min={0} max={shellReach(frame,l.inflate)} step={.05} value={l.inflate??0} onCommit={v=>update('inflate',v)}/>}
   {particleLayer&&!tattoo&&<>
    <LifeTable unavailable={!real||swarm} emitter={live?.emitter||real} lifeStage={lifeStage} setLifeStage={setLifeStage}
@@ -263,7 +266,7 @@ export default function GlobalAnimationControls({lookActions,overlayLocked=false
    {controls.moving&&<label title="Move the texture across the part on the loop."><input type="checkbox" checked={layerMoves(l)} onChange={e=>update('fixed',!e.target.checked)}/>Moving</label>}
    {controls.speed&&row('Speed','speed',0,8,.05,'Texture passes per loop. Below 1 moves slower than the loop.')}
    {controls.direction&&row('Direction','direction',0,359,1,'Direction of travel on the surface, in degrees.')}
-   {controls.tiling&&row('Tiling','tiling',.5,4,.01,'How many times the skin repeats across the part.')}
+   {controls.tiling&&!dense&&row('Tiling','tiling',.5,4,.01,'How many times the skin repeats across the part.')}
    {!l.glyphs&&!controls.area&&<GlobalTextureFit key={l.id} geoset={surface} asset={uvAsset} canScale={canTile} layer={l} preferences={preferences} change={update}/>}
    {controls.area&&<>
     <GlobalTextureFit key={l.id} geoset={surface} asset={uvAsset} layer={l} preferences={preferences} change={update} area={area} onArea={rect=>update('atlasRect',rect)}/>

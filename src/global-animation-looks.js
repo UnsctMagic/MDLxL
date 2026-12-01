@@ -1038,7 +1038,7 @@ export const LIBRARY=[
  ['Death & spirit',[['claude-wraith-form','Spirit'],['fx-soul-vortex','Souls'],['fx-dark-smoke','Shadow'],['sort-blood','Blood']]],
  ['Build your own',[['empty','Empty'],['moving-own','Moving texture'],['colour-pulse'],['fade-pulse'],['fx-tint']]],
  // Experimental (owner, 1 December 2026): ten kinds of skin layering to try.
- ['Experimental',[['exp-netting'],['exp-webbing'],['exp-chains'],['exp-hanging-vines'],['exp-feathers'],['exp-shells'],['exp-cracks'],['exp-scorch-marks'],['exp-frost-lace'],['exp-blood-splatter']]],
+ ['Experimental',[['exp-netting'],['exp-webbing'],['exp-chains'],['exp-hanging-vines'],['exp-shells'],['exp-cracks'],['exp-scorch-marks'],['exp-blood-splatter'],['exp-terrain-patches']]],
 ];
 {
  const all=new Map(GLOBAL_LOOKS.map(l=>[l.id,l])),listed=new Set(LIBRARY.flatMap(([,rows])=>rows.map(([id])=>id)));
