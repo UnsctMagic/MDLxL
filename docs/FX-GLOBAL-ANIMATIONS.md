@@ -348,8 +348,11 @@ Saved stacks made before per-layer editing compile byte-identically.
 ### Experimental folder (owner, 1 December 2026)
 
 The owner asked for new kinds of skin layering "under experimental", after the layered skins of his Chaos
-Dragon: one native picture with gaps laid over the part's own skin, so the skin shows through. They are filed in
-the **Experimental** folder (`src/fx-experimental-looks.js`), nine looks:
+Dragon: one native picture with gaps laid over the part's own skin, so the skin shows through. They are defined in
+`src/fx-experimental-looks.js` and were first shown in an **Experimental** folder. At the owner's request the same
+day ("categorize them into the stuff we have") `LIBRARY` files them at the end of existing folders, and the
+Experimental folder is gone: Fire: Scorch marks; Water: Shells; Poison & nature: Webbing, Hanging vines, Netting;
+Stone: Cracks, Terrain patches; Death & spirit: Blood splatter, Chains. Nine looks:
 
 - Netting, Webbing, Cracks, Scorch marks: one layer each.
 - Chains: variations Iron chains, Silver chains, Chain mail, Ropes.
@@ -363,9 +366,11 @@ created as an overlay.
 
 Round 2 (owner, 1 December 2026, after hand-testing): Feathers and Frost lace were removed at his request. Blood
 splatter's first variation, Smears, follows his Khorne basher: the blood trail picture, see-through at 75%.
-Chains gained other chain kinds. Terrain patches uses the corner pieces of a terrain sheet, the technique he uses
-by hand with Basalt: every piece of the part gets the left half of the sheet's sixteen corner cells through the
-layer's area, so about half of it is covered; the area control moves or resizes it.
+Chains gained other chain kinds. Terrain patches uses a corner piece of a terrain sheet, the technique he uses
+by hand with Basalt: each variation's layer area is one half of one of the sheet's sixteen corner cells, as Basalt's
+Black stone uses it, so every piece of the part shows a few large stones and one ragged gap. The half cell is the
+one on that sheet covered most like Basalt's piece of Cave_DarkRocks (measured on the game's own sheets); the area
+control moves or resizes it. (An earlier version took eight whole cells, which came out as fine gravel.)
 
 Look-only fit fields for these pictures (`evenCoordinates` in `src/global-animation-model.js`), saved with the
 layer; layers without them compile as before:
@@ -454,8 +459,9 @@ The packaged save/reopen harness accepts `FX_LOOKS` for testing a batch in one a
 ## Window and text
 
 Same FX window, size, preview and controls. Replace the mixed starter buttons and
-large cards with one compact library: grouped folders, a small native icon or
-thumbnail and name for every entry, plus search. Reuse the game-file model
+large cards with one compact library: grouped folders, the name of every entry
+(owner, 1 December 2026: icons removed from the look names; folder rows keep
+their folder glyph), plus search. Reuse the game-file model
 library's components and style (`GameFileBrowser.jsx`, shared `GameIcon.jsx`).
 No new panel, tabs or toolbar. Global looks and retained cards share this list.
 

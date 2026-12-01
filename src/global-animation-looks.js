@@ -1026,19 +1026,17 @@ const growth=(label,shape,image,extra={})=>({type:'Growth',label,shape,image,...
 // The one table that files the library: folder, order and display name. A look missing here is retired:
 // not listed, counted or found by search, but a model saved with it still opens and edits (Ground glow, owner 12 November).
 export const LIBRARY=[
- ['Fire',[['flaming-sword','Fire'],['claude-fel-blade','Fel fire'],['lava','Lava'],['fx-burning-cracks'],['rising-embers','Embers']]],
+ ['Fire',[['flaming-sword','Fire'],['claude-fel-blade','Fel fire'],['lava','Lava'],['fx-burning-cracks'],['rising-embers','Embers'],['exp-scorch-marks']]],
  ['Ice',[['frost-blade','Frost'],['fx-lit-crystal','Crystal'],['frost-mist']]],
- ['Water',[['claude-tidal-blade','Water']]],
+ ['Water',[['claude-tidal-blade','Water'],['exp-shells']]],
  ['Lightning',[['lightning-blade','Lightning'],['fx-lightning-cage'],['sort-rift','Void']]],
  ['Arcane',[['arcane-blade','Arcane'],['rune-blade','Runes'],['fx-rune-circle'],['spell-ward','Wards'],['sort-astral','Night sky']]],
  ['Light',[['fx-glow-shell'],['fx-star-flare'],['fx-orbs'],['motes']]],
  ['Team colour',[['fx-team-colour'],['fx-team-fog'],['fx-team-lights'],['fx-team-orb'],['fx-team-swirl']]],
- ['Poison & nature',[['poison-skin','Poison'],['claude-plague-swarm'],['fly-swarm'],['sort-briar','Vines'],['fx-leaves']]],
- ['Stone',[['sort-basalt','Stone']]],
- ['Death & spirit',[['claude-wraith-form','Spirit'],['fx-soul-vortex','Souls'],['fx-dark-smoke','Shadow'],['sort-blood','Blood']]],
+ ['Poison & nature',[['poison-skin','Poison'],['claude-plague-swarm'],['fly-swarm'],['sort-briar','Vines'],['fx-leaves'],['exp-webbing'],['exp-hanging-vines'],['exp-netting']]],
+ ['Stone',[['sort-basalt','Stone'],['exp-cracks'],['exp-terrain-patches']]],
+ ['Death & spirit',[['claude-wraith-form','Spirit'],['fx-soul-vortex','Souls'],['fx-dark-smoke','Shadow'],['sort-blood','Blood'],['exp-blood-splatter'],['exp-chains']]],
  ['Build your own',[['empty','Empty'],['moving-own','Moving texture'],['colour-pulse'],['fade-pulse'],['fx-tint']]],
- // Experimental (owner, 1 December 2026): ten kinds of skin layering to try.
- ['Experimental',[['exp-netting'],['exp-webbing'],['exp-chains'],['exp-hanging-vines'],['exp-shells'],['exp-cracks'],['exp-scorch-marks'],['exp-blood-splatter'],['exp-terrain-patches']]],
 ];
 {
  const all=new Map(GLOBAL_LOOKS.map(l=>[l.id,l])),listed=new Set(LIBRARY.flatMap(([,rows])=>rows.map(([id])=>id)));

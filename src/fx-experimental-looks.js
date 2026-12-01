@@ -3,6 +3,7 @@
 // Round 2 (owner, same day): Feathers and Frost lace left; Blood splatter and Chains gained variations (other native
 // pictures of the same kind); Terrain patches lays the corner pieces of a terrain sheet over the skin, as he does by
 // hand with Basalt; every repeating picture shows Density in its main controls.
+// Same day the owner had them filed into the existing folders; LIBRARY in global-animation-looks.js places them.
 import {vary} from './fx-technique-looks.js';
 const tex=name=>'Textures\\'+name+'.blp';
 const splat=name=>'ReplaceableTextures\\Splats\\'+name+'.blp';
@@ -15,7 +16,7 @@ const pattern=(label,image,even,extra={})=>({type:'Moving skin',label,image,body
 // Round 3 (owner: the first patches were "nothing like the screenshot"): those took eight whole cells, so the stones
 // came out as fine gravel in large blobs with straight cuts between cells.
 const patch=(label,path,area)=>({type:'Moving skin',label,image:'TerrainArt\\'+path+'.blp',atlasRect:area,bodyUV:true,fixed:true,base:true,filter:2,strength:1,tint:[1,1,1]});
-const make=(id,name,...layers)=>({id:'exp-'+id,name,group:'Experimental',loop:3000,palette:'native',asOverlay:true,layers});
+const make=(id,name,...layers)=>({id:'exp-'+id,name,group:'',loop:3000,palette:'native',asOverlay:true,layers});
 const CHAIN='UI\\Glues\\SinglePlayer\\HumanCampaign3D\\Chains.blp',SILVER='UI\\Glues\\MainMenu\\MainMenu3d_exp\\Chains_silver.blp';
 
 export const EXPERIMENTAL_LOOKS=[
