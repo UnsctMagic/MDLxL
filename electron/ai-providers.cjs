@@ -1657,6 +1657,9 @@ async function runCli({ mcp: jobMcp, workDirectory, shellVariables, settings, di
         ...(workDirectory ? {} : { excludeTools: GEMINI_OWN_TOOLS, tools: { exclude: GEMINI_OWN_TOOLS } }),
       }));
       env.GEMINI_SYSTEM_MD = instructions;
+      // Newer Gemini CLI refuses unattended runs in a folder it has not been told to trust;
+      // this trusts only the folder MDLxL starts it in, for this run.
+      env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
       args = ['-o', 'stream-json', '--approval-mode', 'yolo', '--allowed-mcp-server-names', 'mdlxl'];
       if (settings.model) args.push('-m', settings.model);
       if (resume) args.push('--resume', resume);
