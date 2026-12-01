@@ -191,6 +191,9 @@ class AiService {
           if (error.code !== 'ENOENT') throw error;
           this.config = { provider: PROVIDERS[0].id, enabled: false, port: 0, providers: {} };
         }
+        // A connection MDLxL no longer offers: Gemini CLI moves to Antigravity, its successor from Google.
+        if (!providerInfo(this.config.provider)) this.config.provider = this.config.provider === 'gemini' ? 'antigravity' : PROVIDERS[0].id;
+        delete this.config.providers?.gemini;
         // Drop obsolete delegation preferences on the next save.
         delete this.config.offload;
         delete this.config.routing;
@@ -757,7 +760,7 @@ class AiService {
     // A new request on a long chat starts a fresh provider history (see FRESH_HISTORY_AT).
     let restarted = '';
     const work = conversation.toolsOff ? null : workFolderOf(this.directory, id);
-    const movedThread = work && ['claude', 'gemini', 'antigravity'].includes(settings.provider) && conversation.threadId && conversation.threadFolder !== work;
+    const movedThread = work && ['claude', 'antigravity'].includes(settings.provider) && conversation.threadId && conversation.threadFolder !== work;
     if (movedThread || (!resume && !conversation.toolsOff && (conversation.usage?.used || 0) > FRESH_HISTORY_AT && (conversation.threadId || conversation.messages?.length))) {
       restarted = lastExchange(conversation);
       conversation.messages = [];
@@ -1087,8 +1090,8 @@ class AiService {
         await prepareWorkFolder(work, connection);
         shellVariables = bridgeVariables(work, connection);
         if (computerTools.length) computer = createComputer({ folder: work, env: { ...(await prepareEnvironment(this.directory, settings.provider)), ...shellVariables } });
-        // Claude Code, Gemini CLI and Antigravity keep a session with the folder it ran in.
-        if (['claude', 'gemini', 'antigravity'].includes(settings.provider)) conversation.threadFolder = work;
+        // Claude Code and Antigravity keep a session with the folder it ran in.
+        if (['claude', 'antigravity'].includes(settings.provider)) conversation.threadFolder = work;
       }
       await progress('inspecting');
       let runs = 0;

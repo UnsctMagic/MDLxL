@@ -8,9 +8,9 @@ Updated: 1 Dec 2026
 
 - Owner, 1 Dec 2026: Gemini CLI sign-in failed. Google now refuses Gemini CLI's free Google-account
   login ("This client is no longer supported for Gemini Code Assist for individuals ... migrate to the
-  Antigravity suite"). The owner asked to add Antigravity ("Yes, build it"), and to remove Gemini CLI
-  from the PC ("since i dont need Gemini CLI remove it"; the npm program was uninstalled. Whether the
-  "Gemini CLI" choice should also leave MDLxL's provider list is still open).
+  Antigravity suite"). The owner asked to add Antigravity ("Yes, build it"), to remove Gemini CLI
+  from the PC ("since i dont need Gemini CLI remove it"; the npm program was uninstalled) and then from
+  MDLxL's provider list ("cli"). A saved Gemini CLI connection moves to Antigravity (`electron/ai-service.cjs`).
 - Done when the owner picks **Antigravity** in AI connection settings, Check sign-in and Load models work,
   and a chat edits a model through MDLxL's tools.
 
@@ -34,13 +34,14 @@ Updated: 1 Dec 2026
 - `agy.exe` is found on PATH or in `%LOCALAPPDATA%\agy\bin` (`electron/ai-process.cjs`).
 - Gemini rejects a tool schema array without `items`. `mdlxl_patch` `operations[].items` now says
   `items: {}`; it was the only one among the 23 tools.
-- Gemini CLI runs also set `GEMINI_CLI_TRUST_WORKSPACE` (newer Gemini CLI refuses untrusted folders headless).
+- Gemini CLI is removed: `runCli` now serves GitHub Copilot CLI only.
 
 ## Checks run
 
 - `test/ai-more-providers.test.js` stand-in `agy` (tools, permission answers, picture, resume, lost
-  session, steering, work folder, model list). All `test/ai-*.test.js` pass (512, 1 skipped).
-- `test/ai-connection-settings.test.js` hashes updated: every earlier hash matched with only the new option removed.
+  session, steering, work folder, model list). All `test/ai-*.test.js` pass (507, 1 skipped, after the Gemini CLI removal).
+- `test/ai-connection-settings.test.js` hashes updated twice; each time every earlier hash matched with only the provider option change undone.
+- The test build in `TestBuilds\antigravity` predates the Gemini CLI removal (it still lists Gemini CLI); not rebuilt because the owner had it open.
 - Real Antigravity (owner's sign-in), hidden packaged build: chose Antigravity, Check sign-in, Load models
   (20 models), asked about the open test model; it answered through MDLxL's tools, no page errors.
 

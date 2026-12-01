@@ -1,5 +1,5 @@
 // More AI providers: the order of the list, each provider's address and prices, the
-// request and answer formats against a local mock server, and the Gemini CLI and GitHub
+// request and answer formats against a local mock server, the Antigravity and GitHub
 // Copilot CLI routes against stand-in programs. No real keys, logins or AI requests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,7 +54,7 @@ const job = (settings, extra = {}) => {
 test('the list starts with Claude, then Codex, and ends with the custom connection', () => {
   assert.deepEqual(ids.slice(0, 4), ['claude', 'anthropic', 'codex', 'openai']);
   assert.equal(ids.at(-1), 'compatible');
-  assert.deepEqual(ids.slice(4, -1), ['gemini', 'antigravity', 'copilot', 'google', 'xai', 'mistral', 'deepseek', 'qwen', 'openrouter', 'groq', 'azure', 'ollama', 'lmstudio']);
+  assert.deepEqual(ids.slice(4, -1), ['antigravity', 'copilot', 'google', 'xai', 'mistral', 'deepseek', 'qwen', 'openrouter', 'groq', 'azure', 'ollama', 'lmstudio']);
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(PROVIDERS[0].id, 'claude', 'a new profile starts on Claude');
   for (const provider of providers) {
@@ -171,38 +171,22 @@ test('model lists keep the chat models', async t => {
   assert.equal(api.requests[0].url, '/v1/models');
   const mistral = await mock(t, () => [], [{ id: 'mistral-large-latest' }, { id: 'mistral-embed' }, { id: 'mistral-moderation-latest' }]);
   assert.deepEqual((await providerModels({ provider: 'mistral', baseUrl: mistral.baseUrl }, 'k')).map(model => model.id), ['mistral-large-latest']);
-  assert.ok((await providerModels({ provider: 'gemini' })).length >= 1);
   assert.deepEqual(await providerModels({ provider: 'copilot' }), []);
 });
 
-// Stand-in command-line programs: they check the options MDLxL passes, call one MDLxL tool
-// over the MCP link they were given, and answer in the CLI's own published output format.
+// A stand-in Copilot CLI: it checks the options MDLxL passes, calls one MDLxL tool over the
+// MCP link it was given, and prints its answer as plain text, as the real CLI does.
 const cliFixture = String.raw`
 const fs=require('node:fs'),path=require('node:path');const args=process.argv.slice(2);
-const copilot=args.includes('-s');const send=value=>process.stdout.write(JSON.stringify(value)+'\n');
-fs.appendFileSync(path.join(__dirname,'cli-args.jsonl'),JSON.stringify({args,cwd:process.cwd(),system:process.env.GEMINI_SYSTEM_MD?fs.readFileSync(process.env.GEMINI_SYSTEM_MD,'utf8'):null})+'\n');
+fs.appendFileSync(path.join(__dirname,'cli-args.jsonl'),JSON.stringify({args,cwd:process.cwd()})+'\n');
 async function tool(url,headers){const response=await fetch(url,{method:'POST',headers:{...headers,'content-type':'application/json',accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'mdlxl_read',arguments:{path:'/Info'}}})});const text=await response.text();if(!response.ok)throw Error('tool '+response.status+' '+text);return text;}
-let input='';process.stdin.on('data',chunk=>input+=chunk).on('end',async()=>{try{
- if(copilot){
+process.stdin.on('data',()=>{}).on('end',async()=>{try{
   const config=JSON.parse(fs.readFileSync(args[args.indexOf('--additional-mcp-config')+1].slice(1),'utf8')).mcpServers.mdlxl;
   if(!fs.readFileSync('AGENTS.md','utf8').includes('MDLxL tools only'))process.exit(5);
   if(!args.includes('--no-ask-user')||args[args.indexOf('--allow-tool')+1]!=='mdlxl')process.exit(6);
   await tool(config.url,config.headers);
   process.stdout.write('Copilot answer for: '+args[args.indexOf('-p')+1].slice(0,40));
- }else{
-  const settings=JSON.parse(fs.readFileSync(path.join('.gemini','settings.json'),'utf8'));const link=settings.mcpServers.mdlxl;
-  if(args[args.indexOf('-o')+1]!=='stream-json'||args[args.indexOf('--approval-mode')+1]!=='yolo'||args[args.indexOf('--allowed-mcp-server-names')+1]!=='mdlxl')process.exit(6);
-  if(args.includes('--resume')&&args[args.indexOf('--resume')+1]==='gone'){send({type:'result',status:'error',error:{type:'x',message:'Session gone not found; cannot resume.'}});process.exit(1);}
-  send({type:'init',session_id:'gemini-fixture',model:'gemini-4-hydrogen'});
-  send({type:'message',role:'user',content:input});
-  send({type:'tool_use',tool_name:'mdlxl__mdlxl_read',tool_id:'t1',parameters:{path:'/Info'}});
-  const output=await tool(link.httpUrl,link.headers);
-  send({type:'tool_result',tool_id:'t1',status:'success',output});
-  send({type:'message',role:'assistant',content:'Gemini answer ',delta:true});
-  send({type:'message',role:'assistant',content:'for: '+input.slice(0,20),delta:true});
-  send({type:'error',severity:'warning',message:'A small warning.'});
-  send({type:'result',status:'success',stats:{total_tokens:120,input_tokens:100,output_tokens:20,cached:0,input:100,duration_ms:5,tool_calls:1,models:{}}});
- }}catch(error){process.stderr.write(String(error.stack||error));process.exit(9);}});
+ }catch(error){process.stderr.write(String(error.stack||error));process.exit(9);}});
 `;
 async function cli(t, name, source = cliFixture) {
   const directory = tempDir('mdlxl-ai-cli-');
@@ -225,37 +209,6 @@ const cliJob = (provider, config, extra = {}) => {
     signal: new AbortController().signal, event: event => events.push(event), ...extra } };
 };
 
-test('Gemini CLI: one run per prompt, MDLxL tools over its MCP link, the answer streamed', async t => {
-  const config = await cli(t, 'gemini'), run = cliJob('gemini', config);
-  await runProvider(run.options);
-  assert.deepEqual(run.calls, [{ name: 'mdlxl_read', args: { path: '/Info' } }], 'the CLI reached MDLxL through the link it was given');
-  const [seen] = await config.seen();
-  assert.equal(seen.system, 'MDLxL tools only');
-  assert.deepEqual(seen.args.slice(seen.args.indexOf('-m'), seen.args.indexOf('-m') + 2), ['-m', 'm-1']);
-  assert.ok(!seen.args.includes('--resume'));
-  assert.equal(run.conversation.threadId, 'gemini-fixture');
-  assert.equal(run.events.filter(event => event.type === 'text').map(event => event.text).join(''), 'Gemini answer for: Describe the model.');
-  const step = run.events.find(event => event.type === 'tool'), result = run.events.find(event => event.type === 'tool-result');
-  assert.equal(step.name, 'mdlxl_read', 'the step shows under the tool\'s own name');
-  assert.ok(result.callId === step.callId && result.name === 'mdlxl_read' && result.error === false);
-  assert.ok(run.events.some(event => event.type === 'provider-notice' && event.text === 'A small warning.'));
-  assert.equal(run.events.find(event => event.type === 'cost').tokens, 120);
-  // The link's token does not stay behind in the work folder.
-  await assert.rejects(fs.stat(path.join(seen.cwd, '.gemini', 'settings.json')));
-  // The next prompt continues the same session; a steering message becomes one more run.
-  let steered = 'And its size?';
-  const again = cliJob('gemini', config, { conversation: run.conversation, steering: { take: () => { const text = steered; steered = ''; return text; } } });
-  await runProvider(again.options);
-  const runs = await config.seen();
-  assert.equal(runs.length, 3);
-  assert.deepEqual(runs[1].args.slice(runs[1].args.indexOf('--resume'), runs[1].args.indexOf('--resume') + 2), ['--resume', 'gemini-fixture']);
-  assert.ok(again.events.filter(event => event.type === 'text').some(event => event.text.includes('And its size?')));
-  // A session the CLI has lost is started afresh instead of failing the prompt.
-  const thread = { threadId: 'gone' };
-  await runProvider(cliJob('gemini', config, { conversation: thread }).options);
-  assert.equal(thread.threadId, 'gemini-fixture');
-});
-
 test('GitHub Copilot CLI: its answer is shown and its tool steps are reported from MDLxL\'s side', async t => {
   const config = await cli(t, 'copilot'), run = cliJob('copilot', config);
   await runCli(run.options);
@@ -271,6 +224,12 @@ test('GitHub Copilot CLI: its answer is shown and its tool steps are reported fr
   await runCli(long.options);
   const second = (await config.seen())[1];
   assert.ok(second.args[second.args.indexOf('-p') + 1].length < 200 && second.args.includes('read'));
+  // A message sent while it worked becomes one more run.
+  let steered = 'And its size?';
+  const again = cliJob('copilot', config, { steering: { take: () => { const text = steered; steered = ''; return text; } } });
+  await runProvider(again.options);
+  assert.equal((await config.seen()).length, 4);
+  assert.ok(again.events.filter(event => event.type === 'text').some(event => event.text.includes('And its size?')));
 });
 
 // A stand-in Antigravity CLI: `models` prints its list; `acp` speaks the Agent Client Protocol,
@@ -349,10 +308,10 @@ test('the CLIs are signed in to by their user: MDLxL only checks, and says how',
   const config = await cli(t, 'copilot');
   assert.deepEqual(await providerAuth({ provider: 'copilot', executable: config.executable }, 'status', { directory: config.directory, signal: new AbortController().signal }), { loggedIn: true });
   await assert.rejects(providerAuth({ provider: 'copilot', executable: config.executable }, 'login', { directory: config.directory, signal: new AbortController().signal }), /your own terminal with: copilot login/);
-  await assert.rejects(providerAuth({ provider: 'gemini' }, 'logout', { directory: config.directory, signal: new AbortController().signal }), /your own terminal with: gemini/);
+  await assert.rejects(providerAuth({ provider: 'antigravity' }, 'logout', { directory: config.directory, signal: new AbortController().signal }), /your own terminal with: agy/);
   const missing = await providerAuth({ provider: 'copilot', executable: path.join(config.directory, 'nowhere', 'copilot.cmd') }, 'status', { directory: config.directory, signal: new AbortController().signal });
   assert.equal(missing.loggedIn, false);
-  assert.match(authenticationRequired('gemini').message, /Gemini CLI in your own terminal with: gemini\. Then press Check sign-in\. Your prompt has been kept\./);
+  assert.match(authenticationRequired('antigravity').message, /Antigravity in your own terminal with: agy\. Then press Check sign-in\. Your prompt has been kept\./);
   assert.match(authenticationRequired('claude').message, /claude auth login/);
   assert.match(authenticationRequired('codex').message, /^Sign in to connect your AI/);
 });

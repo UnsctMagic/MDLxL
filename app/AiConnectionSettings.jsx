@@ -32,7 +32,7 @@ export default function AiConnectionSettings({ settings, setSettings, authBusy, 
                       </select>
                     </label>
                     {native && provider.ownSignIn ? (
-                      // Claude Code, Gemini CLI, Copilot CLI: the user signs in in their own terminal; MDLxL only checks.
+                      // Claude Code, Antigravity, Copilot CLI: the user signs in in their own terminal; MDLxL only checks.
                       <div className="ai-row">
                         <button
                           className={signedIn ? '' : 'ai-primary'}

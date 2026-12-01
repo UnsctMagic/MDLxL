@@ -1587,36 +1587,22 @@ async function runClaude({
     await fs.rm(runDirectory, { recursive: true, force: true });
   }
 }
-// Gemini CLI and GitHub Copilot CLI (src/ai-providers.json "cli"): each prompt is one run
-// of the CLI's non-interactive mode, with MDLxL's tools over the local MCP link. Built to
-// each CLI's published options; the user's own sign-in is used as it is and never copied.
-const CLI_MODELS = {
-  gemini: [
-    { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
-    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
-  ],
-};
-// Gemini CLI's own shell, file and web tools stay off unless the chat has a work folder.
-const GEMINI_OWN_TOOLS = ['run_shell_command', 'write_file', 'replace', 'save_memory', 'web_fetch', 'google_web_search'];
+// GitHub Copilot CLI (src/ai-providers.json "cli"): each prompt is one run of the CLI's
+// non-interactive mode, with MDLxL's tools over the local MCP link. Built to the CLI's
+// published options; the user's own sign-in is used as it is and never copied.
 const CLI_PROMPT_LIMIT = 24000;
-const cliToolName = name => String(name || '').replace(/^(?:mcp__)?mdlxl__/, '');
-// Whether the CLI is installed and has been set up by its user. The sign-in itself is
-// only known to the CLI: a signed-out CLI says so in its answer to the first prompt.
+// Whether the CLI is installed. The sign-in itself is only known to the CLI: a
+// signed-out CLI says so in its answer to the first prompt.
 async function cliSignedIn(settings) {
-  const kind = providerInfo(settings.provider).cli;
   try {
-    resolveExecutable(settings.executable || kind);
+    resolveExecutable(settings.executable || providerInfo(settings.provider).cli);
   } catch (error) {
     return { loggedIn: false, error: error.message };
   }
-  if (kind !== 'gemini') return { loggedIn: true };
-  const home = process.env.GEMINI_CLI_HOME || require('node:os').homedir();
-  const known = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) || (await fs.stat(path.join(home, '.gemini')).then(() => true, () => false));
-  return { loggedIn: known };
+  return { loggedIn: true };
 }
-async function runCli({ mcp: jobMcp, workDirectory, shellVariables, settings, directory, event, tools, call, system, prompt, images, conversation, signal, awareness, steering }) {
-  const kind = providerInfo(settings.provider).cli, gemini = kind === 'gemini';
+async function runCli({ workDirectory, shellVariables, settings, directory, event, tools, call, system, prompt, images, conversation, signal, awareness, steering }) {
+  const kind = providerInfo(settings.provider).cli;
   await fs.mkdir(directory, { recursive: true });
   // Copilot prints only its answer, so its tool steps are reported from MDLxL's end of the link.
   let serial = 0;
@@ -1632,7 +1618,7 @@ async function runCli({ mcp: jobMcp, workDirectory, shellVariables, settings, di
       throw error;
     }
   };
-  const mcp = gemini && jobMcp ? jobMcp : await startMcpServer({ tools, call: gemini ? call : reported, awareness });
+  const mcp = await startMcpServer({ tools, call: reported, awareness });
   const cwd = workDirectory || conversation.threadFolder || path.join(directory, kind + '-work');
   await fs.mkdir(cwd, { recursive: true });
   const runDirectory = await fs.mkdtemp(path.join(directory, kind + '-run-'));
@@ -1645,91 +1631,38 @@ async function runCli({ mcp: jobMcp, workDirectory, shellVariables, settings, di
   if (images?.length) event({ type: 'provider-notice', text: 'Pictures attached to the prompt are not passed to this CLI.', severity: 'warning' });
   let child;
   // One run of the CLI for one message; resolves with whether it answered.
-  const turn = async (message, resume) => {
+  const turn = async message => {
     const env = { ...(await prepareEnvironment(directory, settings.provider)), ...(shellVariables || {}) };
-    let args, input = null;
-    if (gemini) {
-      const instructions = path.join(runDirectory, 'system.md');
-      await write(instructions, system);
-      // Gemini CLI reads its MCP servers from the folder it runs in.
-      await write(path.join(cwd, '.gemini', 'settings.json'), JSON.stringify({
-        mcpServers: { mdlxl: { httpUrl: link.url, headers: link.headers, timeout: MCP_TOOL_TIMEOUT_MS, trust: true } },
-        ...(workDirectory ? {} : { excludeTools: GEMINI_OWN_TOOLS, tools: { exclude: GEMINI_OWN_TOOLS } }),
-      }));
-      env.GEMINI_SYSTEM_MD = instructions;
-      // Newer Gemini CLI refuses unattended runs in a folder it has not been told to trust;
-      // this trusts only the folder MDLxL starts it in, for this run.
-      env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
-      args = ['-o', 'stream-json', '--approval-mode', 'yolo', '--allowed-mcp-server-names', 'mdlxl'];
-      if (settings.model) args.push('-m', settings.model);
-      if (resume) args.push('--resume', resume);
-      // The prompt goes in on standard input, which also selects the non-interactive mode.
-      input = message;
-    } else {
-      const config = path.join(runDirectory, 'mcp.json');
-      await write(config, JSON.stringify({ mcpServers: { mdlxl: { type: 'http', url: link.url, headers: link.headers, tools: ['*'] } } }));
-      // Copilot CLI reads AGENTS.md in the folder it runs in as its instructions.
-      await write(path.join(cwd, 'AGENTS.md'), system);
-      let text = message;
-      if (text.length > CLI_PROMPT_LIMIT) {
-        // Too long for a command line: the request waits in a file the CLI is told to read.
-        await write(path.join(cwd, 'MDLXL-REQUEST.md'), message);
-        text = 'Read the file MDLXL-REQUEST.md in the current folder and carry out the request in it exactly.';
-      }
-      args = ['-p', text, '-s', '--no-ask-user', '--additional-mcp-config', '@' + config, '--allow-tool', 'mdlxl'];
-      if (text !== message) args.push('--allow-tool', 'read');
-      if (workDirectory) args.push('--allow-all-tools');
-      else args.push('--deny-tool', 'shell', '--deny-tool', 'write');
-      if (settings.model) args.push('--model', settings.model);
+    const config = path.join(runDirectory, 'mcp.json');
+    await write(config, JSON.stringify({ mcpServers: { mdlxl: { type: 'http', url: link.url, headers: link.headers, tools: ['*'] } } }));
+    // Copilot CLI reads AGENTS.md in the folder it runs in as its instructions.
+    await write(path.join(cwd, 'AGENTS.md'), system);
+    let text = message;
+    if (text.length > CLI_PROMPT_LIMIT) {
+      // Too long for a command line: the request waits in a file the CLI is told to read.
+      await write(path.join(cwd, 'MDLXL-REQUEST.md'), message);
+      text = 'Read the file MDLXL-REQUEST.md in the current folder and carry out the request in it exactly.';
     }
+    const args = ['-p', text, '-s', '--no-ask-user', '--additional-mcp-config', '@' + config, '--allow-tool', 'mdlxl'];
+    if (text !== message) args.push('--allow-tool', 'read');
+    if (workDirectory) args.push('--allow-all-tools');
+    else args.push('--deny-tool', 'shell', '--deny-tool', 'write');
+    if (settings.model) args.push('--model', settings.model);
     child = spawnAgent(settings.executable || kind, args, { cwd, env });
-    const running = child, toolNames = new Map();
-    let failure = '', answered = false, streamedText = false, stderr = '';
+    const running = child;
+    let answered = false, stderr = '';
     const abort = () => stopAgent(running);
     signal.addEventListener('abort', abort, { once: true });
     try {
       await new Promise((resolve, reject) => {
         running.on('error', reject);
-        running.once('close', code => (signal.aborted ? reject(Error(CANCELLED)) : failure || code !== 0 ? reject(Error(failure || stderr.trim().slice(-1500) || providerInfo(settings.provider).label + ' ended with code ' + code + '.')) : resolve()));
+        running.once('close', code => (signal.aborted ? reject(Error(CANCELLED)) : code !== 0 ? reject(Error(stderr.trim().slice(-1500) || providerInfo(settings.provider).label + ' ended with code ' + code + '.')) : resolve()));
         running.stdin.on('error', () => {});
         running.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
-        if (!gemini) {
-          // Plain text: the answer as it is printed.
-          running.stdout.setEncoding('utf8');
-          running.stdout.on('data', text => { if (text) { answered = true; event({ type: 'text', text }); } });
-        } else
-          lines(running.stdout, line => {
-            let data;
-            try {
-              data = JSON.parse(line);
-            } catch {
-              return;
-            }
-            if (data.type === 'init' && data.session_id) conversation.threadId = data.session_id;
-            if (data.type === 'message' && data.role === 'assistant' && data.content) {
-              if (!data.delta && streamedText) event({ type: 'text', text: '\n\n' });
-              streamedText = true;
-              answered = true;
-              event({ type: 'text', text: data.content });
-            }
-            if (data.type === 'tool_use') {
-              toolNames.set(data.tool_id, cliToolName(data.tool_name));
-              event({ type: 'tool', name: cliToolName(data.tool_name), callId: data.tool_id, ...toolDetail(data.parameters) });
-            }
-            if (data.type === 'tool_result')
-              event({ type: 'tool-result', name: toolNames.get(data.tool_id), callId: data.tool_id, error: data.status === 'error', summary: toolSummary(data.output || data.error?.message || '') });
-            if (data.type === 'error') event({ type: 'provider-notice', text: data.message || 'Gemini CLI reported a problem.', severity: data.severity === 'error' ? 'error' : 'warning' });
-            if (data.type === 'result') {
-              if (data.status === 'error') failure = data.error?.message || 'Gemini CLI ended with an error.';
-              const stats = data.stats;
-              if (stats) {
-                event({ type: 'cost', usd: null, tokens: stats.total_tokens || (stats.input_tokens || 0) + (stats.output_tokens || 0) });
-                if (stats.input_tokens) event({ type: 'usage', used: stats.input_tokens, window: 1000000 });
-              }
-            }
-          }, reject);
+        // Plain text: the answer as it is printed.
+        running.stdout.setEncoding('utf8');
+        running.stdout.on('data', text => { if (text) { answered = true; event({ type: 'text', text }); } });
         if (signal.aborted) return abort();
-        if (input !== null) running.stdin.write(input);
         running.stdin.end();
       });
       return answered;
@@ -1742,20 +1675,13 @@ async function runCli({ mcp: jobMcp, workDirectory, shellVariables, settings, di
     event({ type: 'request', model: settings.model });
     let message = prompt;
     while (message) {
-      try {
-        await turn(message, gemini ? conversation.threadId : null);
-      } catch (error) {
-        // A session the CLI no longer has: say it again in a new one.
-        if (!gemini || !conversation.threadId || signal.aborted || !/session|resume/i.test(error.message)) throw error;
-        conversation.threadId = null;
-        await turn(message, null);
-      }
+      await turn(message);
       // A message sent while the CLI worked becomes the next run.
       message = steering?.take() || '';
     }
   } finally {
     stopAgent(child);
-    if (mcp !== jobMcp) await mcp.close();
+    await mcp.close();
     for (const file of written) await fs.rm(file, { force: true });
     await fs.rm(runDirectory, { recursive: true, force: true });
   }
@@ -1929,8 +1855,8 @@ async function providerModels(settings, key, signal, { directory } = {}) {
       { id: 'fable', name: 'Fable (newest, most capable)' },
     ];
   if (providerInfo(settings.provider)?.acp) return acpModels(settings, signal);
-  // The other CLIs choose their own default; a model ID can still be typed.
-  if (providerInfo(settings.provider)?.cli) return CLI_MODELS[settings.provider] || [];
+  // Copilot CLI chooses its own default; a model ID can still be typed.
+  if (providerInfo(settings.provider)?.cli) return [];
   if (settings.provider === 'codex') {
     const client = new CodexProcess(settings, { directory, signal });
     try {
@@ -2003,7 +1929,7 @@ async function providerAuth(settings, action, { directory, signal, openExternal,
       await client.close();
     }
   }
-  // MDLxL never signs in or out of Claude Code, Gemini CLI or Copilot CLI: the user
+  // MDLxL never signs in or out of Claude Code, Antigravity or Copilot CLI: the user
   // does that in their own terminal, and MDLxL only checks the result.
   if (action !== 'status') throw Error(ownSignIn(settings.provider));
   if (providerInfo(settings.provider)?.cli) return cliSignedIn(settings);
