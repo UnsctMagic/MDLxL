@@ -24,7 +24,7 @@ function quadDefaults(background) {
 export const BONE_STYLES = Object.freeze(['cubes', 'diamond']);
 export const BONE_CONNECTORS = Object.freeze(['shaded', 'tapered', 'cone', 'stick']);
 export const WIRE_MODES = Object.freeze(['all', 'hidden-line']);
-export const DEFAULT_BONE_APPEARANCE = Object.freeze({ style: 'cubes', connector: 'shaded', ...rigNodeColorsForTheme(), selected: '#ff0000', parent: '#000000', child: '#ffff00', thickness: 3, highlightThickness: 6 });
+export const DEFAULT_BONE_APPEARANCE = Object.freeze({ style: 'cubes', connector: 'shaded', ...rigNodeColorsForTheme(), selected: '#ff0000', parent: '#000000', child: '#ffff00', thickness: 3, highlightThickness: 6, hoverNames: true });
 export const boneAppearanceForTheme = theme => ({ ...DEFAULT_BONE_APPEARANCE, ...rigNodeColorsForTheme(theme) });
 export const DEFAULT_BONE_INFLUENCE = Object.freeze({ opacity: .5, ghost: '#a9b6c1', direct: '#f08c1f', follow: '#facc80' });
 
@@ -154,6 +154,7 @@ function normalizeBones(value, fallback) {
     connector: legacyConnector || choice(input.connector, BONE_CONNECTORS, base.connector),
     ...Object.fromEntries(['bone', 'root', 'helper', 'ref', 'selected', 'parent', 'child'].map(key => [key, color(input[key], base[key])])),
     thickness: number(input.thickness, 1, 12, base.thickness), highlightThickness: number(input.highlightThickness, 1, 16, base.highlightThickness),
+    hoverNames: typeof input.hoverNames === 'boolean' ? input.hoverNames : base.hoverNames !== false,
   };
 }
 

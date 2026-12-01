@@ -107,7 +107,7 @@ export function drawMovementOverlay(context, nodes, selectedIds, handles, width,
     else context.arc(point.x, point.y, isSelected ? 5 : 4, 0, Math.PI * 2);
     context.fill(); context.stroke();
     // Tool previews that place a few named points (Attachemator) label those points; the hovered one is named too.
-    if (isSelected || options.nodeLabels?.has?.(point.node.ObjectId) || options.hoverNodeId === point.node.ObjectId) {
+    if (isSelected || options.nodeLabels?.has?.(point.node.ObjectId) || bones.hoverNames && options.hoverNodeId === point.node.ObjectId) {
       drawNodeName(context, point, isSelected);
     }
   }
@@ -237,7 +237,7 @@ export function drawBoneConnectors(context, nodes, selectedIds, camera, width, h
   context.restore();
 }
 
-export function drawAttachGuide(context, nodes, sourceIds, pointer, ratio = 1, time = 0, helperSize = 6) {
+export function drawAttachGuide(context, nodes, sourceIds, pointer, ratio = 1, time = 0, helperSize = 6, hoverNames = true) {
   const ids = new Set(Array.isArray(sourceIds) ? sourceIds : [sourceIds]);
   const sources = nodes.filter(point => point.visible && ids.has(point.node.ObjectId));
   if (!sources.length) return;
@@ -253,7 +253,7 @@ export function drawAttachGuide(context, nodes, sourceIds, pointer, ratio = 1, t
     context.setLineDash([.1, 8]); context.lineDashOffset = -(time * .035 % 8);
     for (const source of sources) { context.beginPath(); context.moveTo(source.x, source.y); context.lineTo(pointer.x, pointer.y); context.stroke(); }
     // Name the bone the pointer is over, the one a click attaches to.
-    const target = pickMovementNode(nodes.filter(point => point.visible && point.overlayKind === 'bones' && !ids.has(point.node.ObjectId)), pointer.x, pointer.y);
+    const target = hoverNames && pickMovementNode(nodes.filter(point => point.visible && point.overlayKind === 'bones' && !ids.has(point.node.ObjectId)), pointer.x, pointer.y);
     if (target) { context.setLineDash([]); drawNodeName(context, target); }
   }
   context.restore();
