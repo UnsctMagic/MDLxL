@@ -10,6 +10,7 @@ import {surfaceFitInputs} from './fx-emitter-surface.js';
 
 import {SORT_LOOKS,SORT_EMITTERS,inkSeal} from './fx-sort-looks.js';
 import {CLAUDE_LOOKS,CLAUDE_EMITTERS,FEL_EDGE} from './claude-fx-looks.js';
+import {EXPERIMENTAL_LOOKS} from './fx-experimental-looks.js';
 import {TECHNIQUE_LOOKS,FIRE_FLAME_CARDS,DRIP,EMBER_NATIVE,orbSpray,flameCards,lingeringEmbers,fireHair,spray,orbit,vary,breath,breathSpit,EMITTER_UNFOGGED,EMITTER_CARRIED,PUFF_FRAMES} from './fx-technique-looks.js';
 
 const existing=id=>SURFACE_EFFECTS.find(e=>e.id===id);
@@ -448,7 +449,7 @@ for(const e of SURFACE_EFFECTS.filter(e=>RETAINED_CARD_IDS.includes(e.id)||e.cat
  const variations=nativeSurfaceVariations[e.id]?.(()=>layers[0]);
  (impact?retiredImpacts:GLOBAL_LOOKS).push(variations?vary(look,variations):look);
 }
-GLOBAL_LOOKS.push(...SORT_LOOKS.filter(look=>look.group),...CLAUDE_LOOKS,...TECHNIQUE_LOOKS);
+GLOBAL_LOOKS.push(...SORT_LOOKS.filter(look=>look.group),...CLAUDE_LOOKS,...TECHNIQUE_LOOKS,...EXPERIMENTAL_LOOKS);
 {
  const i=GLOBAL_LOOKS.findIndex(l=>l.id==='claude-tidal-blade'),tidal=GLOBAL_LOOKS[i],drip=tidal.layers.find(l=>l.label==='Dripping water');
  const sea=drip.tint;
@@ -1036,6 +1037,8 @@ export const LIBRARY=[
  ['Stone',[['sort-basalt','Stone']]],
  ['Death & spirit',[['claude-wraith-form','Spirit'],['fx-soul-vortex','Souls'],['fx-dark-smoke','Shadow'],['sort-blood','Blood']]],
  ['Build your own',[['empty','Empty'],['moving-own','Moving texture'],['colour-pulse'],['fade-pulse'],['fx-tint']]],
+ // Experimental (owner, 1 December 2026): ten kinds of skin layering to try.
+ ['Experimental',[['exp-netting'],['exp-webbing'],['exp-chains'],['exp-hanging-vines'],['exp-feathers'],['exp-shells'],['exp-cracks'],['exp-scorch-marks'],['exp-frost-lace'],['exp-blood-splatter']]],
 ];
 {
  const all=new Map(GLOBAL_LOOKS.map(l=>[l.id,l])),listed=new Set(LIBRARY.flatMap(([,rows])=>rows.map(([id])=>id)));

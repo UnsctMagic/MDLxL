@@ -345,6 +345,23 @@ part-fitted size; ground cards fit the unit's footprint), emitter `scale` (multi
 the part-fitted size, speed and gravity), and Edge `orbit` (starts as Orbit switched on).
 Saved stacks made before per-layer editing compile byte-identically.
 
+### Experimental folder (owner, 1 December 2026)
+
+The owner asked for ten new kinds of skin layering "under experimental", after the layered skins of his Chaos
+Dragon: one native picture with gaps laid over the part's own skin, so the skin shows through. They are filed in
+the **Experimental** folder (`src/fx-experimental-looks.js`): Netting, Webbing, Chains, Hanging vines, Feathers,
+Shells, Cracks, Scorch marks, Frost lace and Blood splatter. Each look starts with one still surface layer, drawn
+See-through (the Blend of the dragon's own overlays) and created as an overlay; Hanging vines offers Roots and
+Shells offers Coral, both off. Frost lace is added light with the shallow Crystal swell.
+
+Look-only fit fields for these pictures (`evenCoordinates` in `src/global-animation-model.js`), saved with the
+layer; layers without them compile as before:
+
+- `even`: the picture keeps one size all over the part. Every UV island keeps the modeller's unwrap and is
+  rescaled by how far its UVs stretch over the surface. The value is the number of repeats across the square root
+  of the part's surface, or `[across, along]` for a picture that is not square. Tiling and Direction still apply.
+- `upright`: on every island the picture's top points up the model (vines and feathers hang down).
+
 The good terrain looks are the quality bar. Reuse their technique when it produces
 a better skin, including Felwood poison. Do not preserve a weak card merely to
 keep its count.

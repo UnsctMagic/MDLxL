@@ -182,6 +182,70 @@ export function withGlyphGesture(l,gesture){
  const turn=-Math.atan2(b,a)*180/Math.PI;
  return {...l,glyphScale:round(1/s,.001),glyphTurn:round(((turn+540)%360)-180,.1),glyphAcross:round(x-.5+a*.5+c*.5,1e-4),glyphSlide:round(y-.5+b*.5+d*.5,1e-4)};
 }
+/**
+ * Even fit (fresh recipes, `even`): a repeating picture keeps one size all over the part. Every island keeps the
+ * modeller's unwrap; its UVs are rescaled by how far they stretch over the surface, so one repeat covers the same
+ * piece of skin on a hand as on a chest. even: repeats across the square root of the part's surface, or [across, along]
+ * for a picture that is not square. upright: the picture's top points up the model on every island (hanging pictures).
+ */
+function evenCoordinates(source,coords,even,upright){
+ const V=source.Vertices,F=source.Faces,[across,along]=Array.isArray(even)?even:[even,even];
+ const islands=indexedSurfaceIslands(source),islandOf=new Int32Array(V.length/3).fill(-1);
+ islands.forEach((ids,i)=>{for(const v of ids)islandOf[v]=i;});
+ // Per island: UV area squared, the surface metric of the UVs (m00, m01, m11), how height changes over them, and its facing.
+ const sums=islands.map(()=>[0,0,0,0,0,0,0,0,0]);
+ let surface=0;
+ for(let f=0;f<F.length;f+=3){
+  const a=F[f],b=F[f+1],c=F[f+2],s=sums[islandOf[a]];
+  const e1=[V[b*3]-V[a*3],V[b*3+1]-V[a*3+1],V[b*3+2]-V[a*3+2]],e2=[V[c*3]-V[a*3],V[c*3+1]-V[a*3+1],V[c*3+2]-V[a*3+2]];
+  const du1=coords[b*2]-coords[a*2],dv1=coords[b*2+1]-coords[a*2+1],du2=coords[c*2]-coords[a*2],dv2=coords[c*2+1]-coords[a*2+1],det=du1*dv2-du2*dv1;
+  const n=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
+  surface+=Math.hypot(...n)/2;
+  if(!s)continue;
+  s[6]+=n[0];s[7]+=n[1];s[8]+=n[2];
+  // The surface direction of one step in U and in V, times det: no division, so a collapsed UV triangle adds nothing.
+  const ju=[0,1,2].map(i=>e1[i]*dv2-e2[i]*dv1),jv=[0,1,2].map(i=>e2[i]*du1-e1[i]*du2);
+  s[0]+=det*det;s[1]+=ju[0]*ju[0]+ju[1]*ju[1]+ju[2]*ju[2];s[2]+=ju[0]*jv[0]+ju[1]*jv[1]+ju[2]*jv[2];s[3]+=jv[0]*jv[0]+jv[1]*jv[1]+jv[2]*jv[2];
+  s[4]+=ju[2]*det;s[5]+=jv[2]*det;
+ }
+ const reach=Math.sqrt(surface)||1;
+ islands.forEach((ids,i)=>{
+  const [d,a,b,c,zu,zv,nx,ny,nz]=sums[i];
+  let cu=0,cv=0;for(const v of ids){cu+=coords[v*2];cv+=coords[v*2+1];}cu/=ids.length;cv/=ids.length;
+  let cx=0,cy=0,cz=0;for(const v of ids){cx+=V[v*3];cy+=V[v*3+1];cz+=V[v*3+2];}cx/=ids.length;cy/=ids.length;cz/=ids.length;
+  // Where the island sits on the model picks its place in the picture: higher islands take a higher piece of it, so
+  // islands do not all show the picture's middle (a blotch would cover every one of them).
+  const pu=.5+(cx+cy)/reach*across,pv=.5-cz/reach*along;
+  const m00=d>1e-18?a/d:0,m01=d>1e-18?b/d:0,m11=d>1e-18?c/d:0,root=Math.sqrt(Math.max(0,m00*m11-m01*m01)),t=Math.sqrt(m00+m11+2*root)||1;
+  // An island painted from a line or a point of its texture (its UVs stretch more than eight times further one way
+  // than the other) has no unwrap to keep. It is laid flat as it faces, top up.
+  const spread=Math.sqrt(Math.max(0,(m00+m11)**2/4-root*root)),least=(m00+m11)/2-spread;
+  if(!(d>1e-18)||!(least*64>(m00+m11)/2+spread)){
+   const facing=Math.hypot(nx,ny,nz)||1,n=[nx/facing,ny/facing,nz/facing];
+   // Side: level and along the face. A face that looks straight up or down takes the model's X as its side.
+   let side=[-n[1],n[0],0];if(Math.hypot(...side)<.2)side=[1,0,0];
+   const sl=Math.hypot(...side);side=side.map(v=>v/sl);
+   const rise=[n[1]*side[2]-n[2]*side[1],n[2]*side[0]-n[0]*side[2],n[0]*side[1]-n[1]*side[0]];
+   for(const v of ids){
+    const p=[V[v*3]-cx,V[v*3+1]-cy,V[v*3+2]-cz];
+    coords[v*2]=pu+(p[0]*side[0]+p[1]*side[1]+p[2]*side[2])/reach*across;coords[v*2+1]=pv-(p[0]*rise[0]+p[1]*rise[1]+p[2]*rise[2])/reach*along;
+   }
+   return;
+  }
+  // The square root of the metric flattens the island onto the surface without turning it.
+  const l00=(m00+root)/t,l01=m01/t,l11=(m11+root)/t;
+  // Upright: the flattened direction in which the model rises turns to the picture's top (V runs down the picture).
+  let cos=1,sin=0;
+  if(upright){
+   const inv=l00*l11-l01*l01||1,gx=(l11*zu-l01*zv)/inv/d,gy=(l00*zv-l01*zu)/inv/d,g=Math.hypot(gx,gy);
+   if(g>.2){cos=-gy/g;sin=gx/g;}
+  }
+  for(const v of ids){
+   const u0=coords[v*2]-cu,v0=coords[v*2+1]-cv,x=l00*u0+l01*v0,y=l01*u0+l11*v0;
+   coords[v*2]=pu+(cos*x+sin*y)/reach*across;coords[v*2+1]=pv+(cos*y-sin*x)/reach*along;
+  }
+ });
+}
 function fitCoordinates(c,l){
  const {model:m,source}=c;
  const mat=m.Materials[c.base],original=mat?.Layers.findLast(layer=>typeof layer.TextureID==='number'&&!m.Textures[layer.TextureID]?.ReplaceableId)||mat?.Layers.at(-1);
@@ -199,7 +263,8 @@ function fitCoordinates(c,l){
   const offsets=Array.from({length:source.Vertices.length/3},(_,i)=>new Vector3().fromArray(source.Vertices,i*3).sub(center));
   const side=offsets.map(v=>v.clone().addScaledVector(axis,-v.dot(axis))).reduce((a,b)=>a.lengthSq()>b.lengthSq()?a:b).normalize();
   for(let i=0;i<offsets.length;i++){coords[2*i]=.5+offsets[i].dot(side)/(length*.55);coords[2*i+1]=.5+offsets[i].dot(axis)/(length*.55);}
- }else if(l.bodyUV&&!own)for(const island of indexedSurfaceIslands(source)){
+ }else if(l.bodyUV&&!own&&l.even)evenCoordinates(source,coords,l.even,l.upright);
+ else if(l.bodyUV&&!own)for(const island of indexedSurfaceIslands(source)){
   for(let axis=0;axis<2;axis++){
    let lo=Infinity,hi=-Infinity;
    for(const v of island){const n=coords[v*2+axis];lo=Math.min(lo,n);hi=Math.max(hi,n);}
