@@ -1760,10 +1760,162 @@ async function runCli({ mcp: jobMcp, workDirectory, shellVariables, settings, di
     await fs.rm(runDirectory, { recursive: true, force: true });
   }
 }
+// Antigravity CLI (src/ai-providers.json "acp"): one `agy acp` process per prompt, spoken to
+// over the Agent Client Protocol. Each session gets MDLxL's tools over the local MCP link;
+// the session continues on the next prompt. The user's own Antigravity sign-in is used.
+const ACP_TOOL_PREFIX = /^mcp_mdlxl_/;
+function acpImages(images = []) {
+  return images.map(image => {
+    const match = IMAGE_DATA_URL.exec(image);
+    if (!match) throw Error('Attach PNG, JPEG or WebP images.');
+    return { type: 'image', mimeType: match[1], data: match[2] };
+  });
+}
+async function runAcp({ mcp: jobMcp, workDirectory, shellVariables, settings, directory, event, tools, call, system, prompt, images, conversation, signal, awareness, steering }) {
+  const label = providerInfo(settings.provider).label;
+  await fs.mkdir(directory, { recursive: true });
+  const mcp = jobMcp || (await startMcpServer({ tools, call, awareness }));
+  const cwd = workDirectory || conversation.threadFolder || path.join(directory, 'antigravity-work');
+  await fs.mkdir(cwd, { recursive: true });
+  const link = mcp.config.mcpServers.mdlxl;
+  const mcpServers = [{ type: 'http', name: 'mdlxl', url: link.url, headers: Object.entries(link.headers).map(([name, value]) => ({ name, value })) }];
+  const env = { ...(await prepareEnvironment(directory, settings.provider)), ...(shellVariables || {}) };
+  const child = spawnAgent(settings.executable || providerInfo(settings.provider).cli, ['acp'], { cwd, env });
+  const pending = new Map(), toolNames = new Map();
+  let serial = 0, stderr = '', sessionId = null, ended = null;
+  const write = message => child.stdin.writable && child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+  const request = (method, params) =>
+    new Promise((resolve, reject) => {
+      if (ended) return reject(ended);
+      const id = ++serial;
+      pending.set(id, { resolve, reject });
+      write({ id, method, params });
+    });
+  const fail = error => {
+    ended ||= error;
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+  };
+  const update = u => {
+    if (!u) return;
+    const kind = u.sessionUpdate;
+    if (kind === 'agent_message_chunk' && u.content?.type === 'text' && u.content.text) event({ type: 'text', text: u.content.text });
+    else if (kind === 'agent_thought_chunk' && u.content?.text) event({ type: 'thinking', text: u.content.text });
+    else if (kind === 'usage_update' && u.size) event({ type: 'usage', used: u.used || 0, window: u.size });
+    else if (kind === 'tool_call' || kind === 'tool_call_update') {
+      const name = String(u.name || toolNames.get(u.toolCallId) || u.title || 'tool').replace(ACP_TOOL_PREFIX, '');
+      if (!toolNames.has(u.toolCallId)) {
+        toolNames.set(u.toolCallId, name);
+        event({ type: 'tool', name, callId: u.toolCallId, ...toolDetail(u.rawInput ?? u.args ?? {}) });
+      }
+      if (u.status === 'completed' || u.status === 'failed') {
+        const output = (u.content || []).map(c => c?.content?.text || c?.text || '').join('\n') || (u.rawOutput ? JSON.stringify(u.rawOutput) : '');
+        event({ type: 'tool-result', name, callId: u.toolCallId, error: u.status === 'failed', summary: toolSummary(output) });
+      }
+    }
+  };
+  // MDLxL's own tools run; Antigravity's shell and file tools only in a chat with a work folder.
+  const permission = params => {
+    const name = String(params?.toolCall?.name || '');
+    const allowed = ACP_TOOL_PREFIX.test(name) || !!workDirectory;
+    const option = (params?.options || []).find(o => o.kind === (allowed ? 'allow_once' : 'reject_once')) || (params?.options || []).find(o => (allowed ? /^allow/ : /^reject/).test(o.kind));
+    return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : { outcome: { outcome: 'cancelled' } };
+  };
+  const abort = () => {
+    if (sessionId) write({ method: 'session/cancel', params: { sessionId } });
+    fail(Error(CANCELLED));
+    stopAgent(child);
+  };
+  child.on('error', fail);
+  child.once('close', code => fail(Error(stderr.trim().slice(-1500) || label + ' ended with code ' + code + '.')));
+  child.stdin.on('error', () => {});
+  child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
+  lines(child.stdout, line => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message.method === 'session/update') return update(message.params?.update);
+    if (message.method === 'session/request_permission') return write({ id: message.id, result: permission(message.params) });
+    // Anything else Antigravity asks of MDLxL (files, terminals) is not offered.
+    if (message.method && message.id != null) return write({ id: message.id, error: { code: -32601, message: TOOLS_ONLY } });
+    const waiting = pending.get(message.id);
+    if (!waiting) return;
+    pending.delete(message.id);
+    if (message.error) waiting.reject(Object.assign(Error(message.error.message || label + ' reported a problem.'), { acpCode: message.error.code }));
+    else waiting.resolve(message.result || {});
+  }, fail);
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    if (signal.aborted) throw Error(CANCELLED);
+    await request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } });
+    const _meta = { antigravity: { systemPrompt: { append: system } } };
+    if (conversation.threadId)
+      try {
+        await request('session/resume', { sessionId: conversation.threadId, cwd, mcpServers, _meta });
+        sessionId = conversation.threadId;
+      } catch (error) {
+        // A session Antigravity no longer has: start a new one.
+        if (signal.aborted || ended) throw error;
+        conversation.threadId = null;
+      }
+    if (!sessionId) {
+      sessionId = (await request('session/new', { cwd, mcpServers, _meta })).sessionId;
+      conversation.threadId = sessionId;
+    }
+    if (settings.model) await request('session/set_model', { sessionId, modelId: settings.model });
+    event({ type: 'request', model: settings.model });
+    let content = [{ type: 'text', text: prompt }, ...acpImages(images)];
+    while (content) {
+      const result = await request('session/prompt', { sessionId, prompt: content });
+      if (result.usage) event({ type: 'cost', usd: null, tokens: result.usage.totalTokens || (result.usage.inputTokens || 0) + (result.usage.outputTokens || 0) });
+      if (result.stopReason === 'refusal') event({ type: 'provider-notice', text: label + ' declined this request.', severity: 'warning' });
+      // A message sent while Antigravity worked becomes the next prompt in the same session.
+      const next = steering?.take() || '';
+      content = next ? [{ type: 'text', text: next }] : null;
+    }
+  } catch (error) {
+    if (signal.aborted) throw Error(CANCELLED);
+    if (/auth|sign.?in|log.?in/i.test(error.message) && error.acpCode !== undefined) throw authenticationRequired(settings.provider);
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', abort);
+    // Wait (briefly) until it has closed, so its folder is free again.
+    const closed = new Promise(resolve => (child.exitCode !== null || child.signalCode !== null ? resolve() : child.once('close', resolve)));
+    stopAgent(child);
+    await Promise.race([closed, new Promise(resolve => setTimeout(resolve, 5000).unref())]);
+    if (mcp !== jobMcp) await mcp.close();
+  }
+}
+// Antigravity lists its models, each with its thinking level, without starting a session.
+async function acpModels(settings, signal) {
+  const child = spawnAgent(settings.executable || providerInfo(settings.provider).cli, ['models'], { cwd: require('node:os').tmpdir() });
+  const models = [];
+  const abort = () => stopAgent(child);
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    await new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.once('close', code => (code === 0 ? resolve() : reject(Error(providerInfo(settings.provider).label + ' could not list its models.'))));
+      child.stderr.on('data', () => {});
+      child.stdin.end();
+      lines(child.stdout, line => {
+        const [id, name] = line.split('\t');
+        if (id && name && /^[\w.-]+$/.test(id)) models.push({ id, name: name.trim() });
+      });
+    });
+    return models;
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    stopAgent(child);
+  }
+}
 // One provider turn through the connection's own route: Codex, Claude Code, another CLI or an API.
 function runProvider(options) {
-  const provider = options.settings.provider;
-  return provider === 'codex' ? runCodex(options) : provider === 'claude' ? runClaude(options) : providerInfo(provider)?.cli ? runCli(options) : runApi(options);
+  const provider = options.settings.provider, info = providerInfo(provider);
+  return provider === 'codex' ? runCodex(options) : provider === 'claude' ? runClaude(options) : info?.acp ? runAcp(options) : info?.cli ? runCli(options) : runApi(options);
 }
 // The models a connection offers: Codex asks its app server, Claude Code takes
 // aliases, and APIs list their own.
@@ -1776,6 +1928,7 @@ async function providerModels(settings, key, signal, { directory } = {}) {
       { id: 'haiku', name: 'Haiku (newest, cheapest)' },
       { id: 'fable', name: 'Fable (newest, most capable)' },
     ];
+  if (providerInfo(settings.provider)?.acp) return acpModels(settings, signal);
   // The other CLIs choose their own default; a model ID can still be typed.
   if (providerInfo(settings.provider)?.cli) return CLI_MODELS[settings.provider] || [];
   if (settings.provider === 'codex') {
@@ -1904,6 +2057,7 @@ module.exports = {
   runCodex,
   runClaude,
   runCli,
+  runAcp,
   apiBase,
   compatibleCost,
   runProvider,

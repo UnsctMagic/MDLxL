@@ -327,7 +327,7 @@ class AiService {
       ? ''
       : requested === (previous.executable || '')
         ? requested
-        : checkAgentExecutable(input.provider, requested);
+        : checkAgentExecutable(providerInfo(input.provider).cli || input.provider, requested);
     // A saved key belongs to the server it was entered for; never send it to a new address.
     const next = {
       ...previous,
@@ -757,7 +757,7 @@ class AiService {
     // A new request on a long chat starts a fresh provider history (see FRESH_HISTORY_AT).
     let restarted = '';
     const work = conversation.toolsOff ? null : workFolderOf(this.directory, id);
-    const movedThread = work && ['claude', 'gemini'].includes(settings.provider) && conversation.threadId && conversation.threadFolder !== work;
+    const movedThread = work && ['claude', 'gemini', 'antigravity'].includes(settings.provider) && conversation.threadId && conversation.threadFolder !== work;
     if (movedThread || (!resume && !conversation.toolsOff && (conversation.usage?.used || 0) > FRESH_HISTORY_AT && (conversation.threadId || conversation.messages?.length))) {
       restarted = lastExchange(conversation);
       conversation.messages = [];
@@ -1087,8 +1087,8 @@ class AiService {
         await prepareWorkFolder(work, connection);
         shellVariables = bridgeVariables(work, connection);
         if (computerTools.length) computer = createComputer({ folder: work, env: { ...(await prepareEnvironment(this.directory, settings.provider)), ...shellVariables } });
-        // Claude Code and Gemini CLI keep a session with the folder it ran in.
-        if (['claude', 'gemini'].includes(settings.provider)) conversation.threadFolder = work;
+        // Claude Code, Gemini CLI and Antigravity keep a session with the folder it ran in.
+        if (['claude', 'gemini', 'antigravity'].includes(settings.provider)) conversation.threadFolder = work;
       }
       await progress('inspecting');
       let runs = 0;

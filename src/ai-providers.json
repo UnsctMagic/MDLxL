@@ -65,6 +65,22 @@
     "logFolders": []
   },
   {
+    "id": "antigravity",
+    "label": "Antigravity",
+    "native": true,
+    "cli": "agy",
+    "acp": true,
+    "apiKey": false,
+    "baseUrl": false,
+    "effort": false,
+    "spendLimit": false,
+    "stepLimit": false,
+    "web": false,
+    "ownSignIn": true,
+    "signInHint": "agy",
+    "logFolders": []
+  },
+  {
     "id": "copilot",
     "label": "GitHub Copilot CLI",
     "native": true,
