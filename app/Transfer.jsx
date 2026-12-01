@@ -1035,7 +1035,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
         <span className="xf-spacer"/>
         <button disabled={adding} onClick={onClose} title="Close. Parts not added are lost.">Cancel</button>
         <label className="xf-check xf-keep-own" title="On: Add all adds only the animations this model does not have. Off: an animation of the same name is replaced."><input data-hotkey="transfer:keep-own" data-hotkey-manual data-hotkey-label="Keep own animations" type="checkbox" checked={keepOwn} disabled={adding} onChange={event => setKeepOwn(event.target.checked)}/> Keep own animations</label>
-        <button data-hotkey="transfer:add-all" data-hotkey-manual data-hotkey-label="Add all" className="xf-add-all" disabled={adding || !plan.clips.length || doc.readOnly || !built} title={addAllTip} onClick={addAll}>{adding ? 'Adding…' : <>Add all <span translate="no">({plan.clips.length})</span></>}</button>
+        <button data-hotkey="transfer:add-all" data-hotkey-manual data-hotkey-label="Add all" className="xf-add-all" disabled={adding || !plan.clips.length || doc.readOnly || !built} title={addAllTip} onClick={addAll}>{adding ? 'Adding…' : <>{translate('Add all')} <span translate="no">({plan.clips.length})</span></>}</button>
         <button data-hotkey="transfer:add-animation" data-hotkey-manual data-hotkey-label="Add animation" className="xf-add" disabled={adding || !built || !taken.length || doc.readOnly} title="Add the result to this model as a new animation. One Undo removes it." onClick={add}>Add animation</button>
       </footer>}
     </>}

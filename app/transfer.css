@@ -36,8 +36,8 @@
 .transfer-xl .xf-controls{overflow:auto;padding:0 4px 0 2px}
 .transfer-xl .xf-field{display:flex;align-items:center;gap:5px}
 .transfer-xl .xf-field select{flex:1;min-width:0}
-.transfer-xl .xf-row-buttons{display:flex;gap:4px}
-.transfer-xl .xf-row-buttons>button{flex:1 1 auto;min-width:0;padding:3px 4px;white-space:nowrap}
+.transfer-xl .xf-row-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.transfer-xl .xf-row-buttons>button{flex:1 1 auto;padding:3px 4px;white-space:nowrap}
 .transfer-xl .xf-clip-name{margin-left:6px;font-weight:normal;color:var(--ui-muted,#555)}
 .transfer-xl .xf-reason{font-size:11px}
 .transfer-xl .xf-parts{flex:none}
