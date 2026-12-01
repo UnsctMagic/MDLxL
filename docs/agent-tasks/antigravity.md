@@ -1,6 +1,6 @@
 # Antigravity as an AI provider
 
-Status: built, awaiting the owner's hand test
+Status: completed (merged in PR #705, owner: "you can go ahead and merge")
 Owner / consolidator: Claude Code
 Updated: 1 Dec 2026
 
@@ -47,4 +47,4 @@ Updated: 1 Dec 2026
 
 ## Next
 
-- Owner hand test, then "merge".
+- None. Merged in PR #705.
