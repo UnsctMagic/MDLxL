@@ -100,7 +100,7 @@ import { prepareClipboardPaste } from '../src/clipboard-paste.js';
 import { captureUVSelection } from '../src/uv-selection.js';
 import { allGeosets, chooseGeosets, initialGeosetSelection, filterVertexSelection } from '../src/classic-selection.js';
 import { createEmptyDocument } from '../src/starter-model.js';
-import { bodyToDocument } from '../src/model-maker-commit.js';
+import { applyBodyAnimations, bodyToDocument } from '../src/model-maker-commit.js';
 import { bindDropdownWheel } from '../src/dropdown-wheel.js';
 import { prepareModelSaveAsync } from './model-save.js';
 import { clearEditorData, EDITOR_DATA_SECTIONS } from '../src/editor-data.js';
@@ -1401,8 +1401,10 @@ export default function App() {
     } catch (error) { say(error.message, true); }
   }
   function showHistory() { setHistoryMB(Math.round(doc.historyStats.budgetBytes / 1048576)); setHistorySteps(doc.historyStats.maxSteps); setDialog({ type: 'history' }); }
-  function createBody(recipe, body) {
-    const created = newSession(bodyToDocument(body, {version: preferences.newModelVersion, name: recipe.name + ' body'}));
+  function createBody(recipe, body, extras = {}) {
+    const document = bodyToDocument(body, {version: preferences.newModelVersion, name: recipe.name + ' body', recipe});
+    if (extras.staged) applyBodyAnimations(document, extras.staged);
+    const created = newSession(document);
     created.viewState.renderMode = 'textured';
     created.viewState.selection = {0: Array.from({length: body.counts.vertices}, (_,i) => i)};
     install(created);

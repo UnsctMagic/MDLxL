@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { appTarget, bundleHashes, launchApp, closeApp, stubDialogs } = require('./helpers/app.cjs');
-const { fixturePath } = require('./helpers/fixtures.cjs');
+const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
 
 const out = process.env.MDLXL_MODEL_MAKER_QA || path.resolve('out/model-maker');
 const stageSelector = '.model-maker-stage';
@@ -149,12 +149,44 @@ function activeDocument() {
 
 const difference = (a, b) => a.length !== b.length || a.some((value, index) => value !== b[index]);
 
+async function verifyDonor(page, app, maker, action) {
+  const before = (await settledPreview(page)).camera;
+  const sameView = async label => assert.deepEqual((await settledPreview(page)).camera,before,label+' moved the camera');
+  const none = action('animations-none');
+  assert.equal(await none.count(),1,'Model Maker offers an Animations choice');
+  assert.equal(await none.getAttribute('aria-pressed'),'true');
+  await stubDialogs(app,{open:fixturePath('transfer-footman')});
+  await click(page,action('animations-open'));
+  await action('animations-chosen').waitFor();
+  await sameView('Open file');
+  await click(page,none);
+  await action('animations-chosen').waitFor({state:'hidden'});
+  await sameView('None');
+  await click(page,action('animations-library'));
+  const library = page.getByRole('dialog',{name:'Library',exact:true});
+  await click(page,library.getByRole('button',{name:'Standard',exact:true}));
+  for (const name of ['Units','Human','Footman','Footman.mdx']) {
+    const row = library.locator('.gf-row').filter({ has:page.locator('.gf-name').filter({hasText:new RegExp('^'+name.replace('.', '\\.')+'$')}) });
+    await click(page,row.first());
+  }
+  await click(page,library.getByRole('button',{name:'Use this model',exact:true}));
+  await library.waitFor({state:'hidden'});
+  await action('animations-chosen').waitFor();
+  assert.match(await action('animations-chosen').textContent(),/Footman/i);
+  await sameView('Library');
+  await click(page,action('create'));
+  await maker.waitFor({state:'hidden'});
+  const animations = await page.evaluate(() => window.__mdlxl.model().Sequences.map(seq=>seq.Name));
+  assert.ok(animations.length>1 && animations.some(name=>/^Walk/i.test(name)),animations.join(', '));
+  console.log('PASS Create with library Footman: '+animations.length+' animations');
+}
+
 async function main() {
   const target = appTarget();
   assert.ok(target.packaged, 'Set MDLXL_TEST_EXE or MDLXL_SUITE_PKG to the packaged build.');
   os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   console.log(JSON.stringify({ executable: target.executablePath, ...bundleHashes(target) }));
-  const { app, page, errors } = await launchApp({ out, target });
+  const { app, page, errors } = await launchApp({ out, target, env:{ MDLVIS_GAME_DATA:process.env.MDLVIS_GAME_DATA || await gameFolder() } });
   const fixture = process.env.MDLXL_MODEL_MAKER_FIXTURE || fixturePath('footman');
   const maker = page.locator('.model-maker-window');
   const dock = page.locator('button[data-hotkey="modelMaker"]');
@@ -167,6 +199,11 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--donor')) {
+      await verifyDonor(page,app,maker,action);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     console.log('PASS stage and footer layout ' + JSON.stringify(await checkLayout(app, page)));
     await click(page, action('cancel'));
     await maker.waitFor({ state: 'hidden' });
@@ -333,7 +370,7 @@ async function main() {
     let sliders = 0;
     for (const id of Object.keys(partNames)) {
       if (id === 'body') await wholeBody(); else await pickPart(id);
-      const ranges = maker.getByRole('slider');
+      const ranges = maker.locator('input[type="range"]:not([data-hotkey="model-maker:slider-polygons"])');
       const count = await ranges.count();
       assert.ok(count, id + ' shows no sliders');
       for (let index = 0; index < count; index++) {
@@ -443,6 +480,8 @@ async function main() {
     await click(page, earlierTab);
     assert.deepEqual(await earlierBytes(), earlier, 'Earlier model tab bytes changed');
     assert.deepEqual(fs.readFileSync(fixture), diskBytes, 'Earlier file bytes changed');
+    await click(page,dock);
+    await verifyDonor(page,app,maker,action);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ pass: 1, fail: 0, skip: 0, molds: molds.length, details: 3, parts: Object.keys(partNames).length, handleDrags: handles, sliderDrags: sliders, releasesWithoutReupload: sliders, sliderSteps: sliders * 2, beforeQuaternion: initial.camera.slice(0, 4), afterQuaternion: rotated.camera.slice(0, 4) }));
   } finally {

@@ -5,6 +5,7 @@ import ToolWindow from './ToolWindow.jsx';
 import { RangeField, Section } from './Fields.jsx';
 import GameLibraryRow from './GameLibraryRow.jsx';
 import TransferTimeline from './TransferTimeline.jsx';
+import LibraryPicker from './TransferLibraryPicker.jsx';
 import TransferViewStrip from './TransferViewStrip.jsx';
 import { FrontLegs, METHOD_PARTS, MethodRow, PartChip, methodOf } from './TransferMethods.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
@@ -23,7 +24,7 @@ import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, 
 import { transplantSkeleton } from '../src/skeleton-transplant.js';
 import { AUTO_FIX_LABELS, defaultRepairKeys, LEG_TIMING, repairFlags, toggleRepair } from '../src/transplant-autofix.js';
 import { createTransplantBuilder } from './transplant-builder.js';
-import { engineOptions, replaceModelContents, transplantOptions, transplantRepairOptions, transplantSequence } from '../src/transfer-window.js';
+import { TRANSFER_SECTIONS as SECTIONS, TRANSPLANT_SECTIONS, engineOptions, replaceModelContents, transplantOptions, transplantRepairOptions, transplantSequence } from '../src/transfer-window.js';
 import { suggestEngineRegions } from '../src/transplant-engine2.js';
 import { poseOf, withPose, sequenceIndexAfter, PART_WIDE, partsLostByReading, seatedMatch, chainedClip, clipOfPart, partClips, withClip, withoutClip, withPartWide, addAllPlan, chipOrder, parseSetup, recipeFromSetup, setupFromRecipe, clipBlocks, clipLanes, dropPoint, handlePart, jointPath, partHandle, pathMarker, rigFor, sourcePartKey, takenPoseConfig, takenSummary, wholeBodyParts, withNodeTracks } from '../src/transfer-window.js';
 import './resource-editors.css';
@@ -31,10 +32,8 @@ import './texture-library.css';
 import './transfer.css';
 
 const GamePreview = lazy(() => import('./GamePreview.jsx'));
-const GameFileBrowser = lazy(() => import('./GameFileBrowser.jsx'));
-// Everything applyTransfer can write: the new animation, and the body animation copied
-// into every track (geosets, materials, texture animations, every node kind, cameras).
-const SECTIONS = ['Sequences', 'Geosets', 'GeosetAnims', 'Materials', 'TextureAnims', 'Nodes', 'Bones', 'Helpers', 'Attachments', 'Lights', 'ParticleEmitters', 'ParticleEmitters2', 'ParticleEmitterPopcorns', 'RibbonEmitters', 'EventObjects', 'CollisionShapes', 'Cameras'];
+
+
 const HIGHLIGHT = '#ffe14d';
 const noop = () => {};
 const sequenceName = (model, index) => model?.Sequences?.[index]?.Name || `Animation ${index + 1}`;
@@ -59,8 +58,7 @@ const OWN_RIDER_TIP = 'The rider alone, hips and legs included.';
 const SOUNDS_TIP = 'The donor\'s sounds and footprints.';
 const EFFECTS_TIP = 'The donor\'s particle effects, ribbons and lights.';
 const KEEP_TIP = 'Keeps this piece on its own bone instead of the donor\'s.';
-// The transplant replaces the whole model (src/skeleton-transplant.js keeps only the model's own camera and effects).
-const TRANSPLANT_SECTIONS = [...SECTIONS, 'Info', 'GlobalSequences', 'Textures', 'PivotPoints', 'BindPoses'];
+
 const removedSentence = keys => translate('Removed with this choice: {0}.').replace('{0}', () => keys.map(transferPartLabel).join(', '));
 
 /** A switch shared by several parts (All taken parts): on when all are, a dash when they differ. */
@@ -117,13 +115,6 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
       value={String(sequence)} options={options} onChange={value => onSequence(Number(value))} selectTitle="The donor animation to look at and take from. The same choice as the Animations list."/>
   </>;
 });
-
-/** The Library's game-model browser, picking a donor instead of opening a tab. */
-function LibraryPicker({ onPick, onClose }) {
-  return <ToolWindow title="Library" overlayClass="tl-overlay xf-library" className="tl-dialog" headerClass="tl-header xf-library-header" onClose={onClose}>
-    <Suspense fallback={<p className="tl-empty">Loading game files…</p>}><GameFileBrowser preset="models" pickLabel="Use this model" onOpenGameModel={onPick} onClose={onClose}/></Suspense>
-  </ToolWindow>;
-}
 
 /** A slider in the shared look; double-click puts its default back. */
 function PartSlider({ field, kind, value, mixed, onDraft, onCommit, onReset }) {

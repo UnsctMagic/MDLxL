@@ -2,6 +2,11 @@ import { createEmptyDocument } from './starter-model.js';
 import { createNode, recalculateExtents, validateModel } from './editor-document.js';
 import { FORGE_ITEM_KEY, NO_MATERIAL } from './forge-clay.js';
 import { createSequence } from './sequence-editor.js';
+import { TRANSPLANT_SECTIONS, replaceModelContents } from './transfer-window.js';
+
+export function applyBodyAnimations(doc, staged) {
+  doc.apply('Transplant', TRANSPLANT_SECTIONS, model => { replaceModelContents(model, staged); });
+}
 
 export function bodyToDocument(body, {version = 800, name = 'Human body'} = {}) {
   const doc = createEmptyDocument(version);

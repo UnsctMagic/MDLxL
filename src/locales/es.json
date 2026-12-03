@@ -9139,5 +9139,9 @@
   "Bends the knees and sets the feet back, as hoofed legs stand.": "Dobla las rodillas y retrasa los pies, como en las patas con pezuñas.",
   "Turns the knees outward.": "Gira las rodillas hacia fuera.",
   "Polygons": "Polígonos",
-  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "Añade puntos a esta parte para modelarla con más detalle. Cada paso divide un triángulo en cuatro."
+  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "Añade puntos a esta parte para modelarla con más detalle. Cada paso divide un triángulo en cuatro.",
+  "A still body with its own bones.": "Un cuerpo inmóvil con sus propios huesos.",
+  "Use the skeleton and animations of a Warcraft III unit.": "Usa el esqueleto y las animaciones de una unidad de Warcraft III.",
+  "Use the skeleton and animations of a model file.": "Usa el esqueleto y las animaciones de un archivo de modelo.",
+  "Adding animations…": "Añadiendo animaciones…"
 }

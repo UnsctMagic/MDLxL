@@ -12,6 +12,8 @@ import useStoredState from './useStoredState.js';
 import Dialog from './Dialog.jsx';
 import ToolWindow from './ToolWindow.jsx';
 import ModelMakerStage from './ModelMakerStage.jsx';
+import TransferLibraryPicker from './TransferLibraryPicker.jsx';
+import { useBodyAnimations } from './model-maker-animations.js';
 import './resource-editors.css';
 import './model-maker.css';
 
@@ -66,6 +68,10 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
   const active = draft || recipe;
   const body = useMemo(() => makeBody(active),[active]);
+  const committedBody = useRef(body);
+  if (!draft) committedBody.current = body;
+  const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,onCreate);
+  const [picker,setPicker] = useState(false);
   const measured = useRef(body.height), lastPreview = useRef(null);
   if (!draft) measured.current = body.height;
   const height = measured.current;
@@ -117,7 +123,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
     overlayClass="resource-editor model-maker" onClose={onClose} sectionProps={{ 'data-hotkey-scope': 'model-maker' }}
     unapplied={JSON.stringify(recipe) !== JSON.stringify(opened.current)}
-    after={replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
+    after={picker ? <TransferLibraryPicker onPick={animations.pick} onClose={() => setPicker(false)}/> : replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
       onClose={() => setReplace(null)} onSubmit={() => acceptMold(replace)}/>}>
     <div className="model-maker-detail">
       <span title={detailTip}>Detail</span>
@@ -130,6 +136,14 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
       <div className="model-maker-molds">
         {BODY_MOLDS.map(item => <button key={item.id} {...manual('mold-' + item.id,item.name)}
           aria-pressed={recipe.name === item.name} onClick={() => chooseMold(item)}>{item.name}</button>)}
+        <span>Animations</span>
+        {animations.donor && <button {...manual('animations-chosen','Animations')} aria-pressed="true">{animations.donor.name.replace(/\.(mdx|mdl)$/i,'')}</button>}
+        <button {...manual('animations-none','None')} aria-pressed={!animations.donor} onClick={animations.clear}
+          title="A still body with its own bones.">None</button>
+        <button {...manual('animations-library','Library...')} aria-pressed="false" onClick={() => setPicker(true)}
+          title="Use the skeleton and animations of a Warcraft III unit.">Library...</button>
+        <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
+          title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
       <ModelMakerStage body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
@@ -143,8 +157,9 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
       </div>
     </div>
     <footer className="model-maker-footer">
-      <button data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
-      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" onClick={() => onCreate(active,body)}>Create</button>
+      {animations.message && <span role="status">{animations.message}</span>}
+      <button disabled={animations.waiting} data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
+      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" disabled={animations.waiting} onClick={animations.create}>Create</button>
     </footer>
   </ToolWindow>;
 }

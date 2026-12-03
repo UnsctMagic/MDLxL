@@ -9129,5 +9129,9 @@
   "Bends the knees and sets the feet back, as hoofed legs stand.": "Сгибает колени и отводит ступни назад, как у копытных.",
   "Turns the knees outward.": "Разворачивает колени наружу.",
   "Polygons": "Полигоны",
-  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "Добавляет точки для более детальной проработки этой части. Каждый шаг делит один треугольник на четыре."
+  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "Добавляет точки для более детальной проработки этой части. Каждый шаг делит один треугольник на четыре.",
+  "A still body with its own bones.": "Неподвижное тело с собственными костями.",
+  "Use the skeleton and animations of a Warcraft III unit.": "Использовать скелет и анимации юнита Warcraft III.",
+  "Use the skeleton and animations of a model file.": "Использовать скелет и анимации из файла модели.",
+  "Adding animations…": "Добавление анимаций…"
 }
