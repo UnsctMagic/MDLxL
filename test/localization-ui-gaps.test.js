@@ -5,6 +5,8 @@ import { transformSync } from 'esbuild';
 import * as browse from '../src/particle-library-browse.js';
 import { plainTrackValues } from '../src/plain-track-values.js';
 import { translate } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 
 test('Fix model exposes the authored owner separately from its translatable property', () => {
   const item = plainTrackValues({ Bones: [{ ObjectId: 0, Name: 'Translation', Translation: [0, 0, 5] }] })[0];

@@ -1,5 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {translate,setLanguage} from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 import {localizedCreateElement} from '../app/localized-element.js';
 import {DESCRIPTORS,CONTEXTS} from '../src/texture-library/search-language.mjs';
 import {EXTRA_CONTEXTS} from '../src/texture-library/ultra-vocabulary.mjs';

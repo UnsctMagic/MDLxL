@@ -56,6 +56,8 @@
 .classic-modules .module-icon-badge{color:#39ff14}
 .classic-modules :is(.ai-tool,.library-tool,.forge-tool,.bits-tool,.optimizer-tool,.transfer-tool) .module-icon-badge{font-size:10px;text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000}
 .classic-modules .ai-tool .module-icon-badge{color:#c58cff}
+/* The AI icon; here so its placeholder looks the same while the AI console loads. */
+.ai-open{min-width:28px}
 .classic-modules .library-tool .module-icon-badge{color:#ffc928}
 .classic-modules .forge-tool .module-icon-badge{color:#54c8ff}
 .classic-modules .bits-tool .module-icon-badge{color:#f0f3f5}

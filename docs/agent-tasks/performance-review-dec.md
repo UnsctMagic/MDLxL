@@ -1,6 +1,6 @@
 # Performance and plumbing review (Dec 2026)
 
-Status: batches 1 (quick wins + ANIM removal) and 2 (playback and drags) ready to test; 3-5 not started
+Status: batches 1 (quick wins + ANIM removal), 2 (playback and drags) and 3 (startup) ready to test; 4-5 not started
 Owner / consolidator: Claude Code
 Updated: 2026-12-03
 
@@ -16,8 +16,8 @@ Updated: 2026-12-03
 ## Revision and local state
 
 - Branch: `claude/quick-wins-perf` (worktree `.claude/worktrees/quick-wins-perf`), from main 030ab736. Local only.
-- Test build: `TestBuilds\quick-wins-02` (batches 1-2; `quick-wins-01` removed), model
-  `TestBuilds\test-models\TEST QUICK WINS 02.mdx` (dragon copy).
+- Test build: `TestBuilds\quick-wins-03` (batches 1-3; earlier builds removed), model
+  `TestBuilds\test-models\TEST QUICK WINS 03.mdx` (dragon copy).
 - Batch 2 scripts also in `out/perf/`: `play-cpu-bench.cjs` (CPU per drawn frame, Animations and Movement),
   `move-profile.cjs` (CPU profile of Movement playback), `click-check-b2.cjs`.
 - Measuring scripts (untracked, in the worktree's `out/perf/`): `edit-bench.mjs` (rename-bone edit + undo,
@@ -72,10 +72,37 @@ Updated: 2026-12-03
   `out/perf/click-check-b2.cjs` passes on batch 1 and 2 builds alike. `pose-ik` failed once on an earlier
   batch 2 build ("commit-throw discards every preview track") and passed the next two runs; batch 1 passed once.
 
+## Batch 3: done on the branch (owner, 3 Dec: "Start batch 3")
+
+- Languages: `src/localization.js` loads a catalog on demand (`loadLanguage(id)`, `languageReady`, `catalog`;
+  the `russian` export is gone). `app/main.jsx` reads the language from the first-paint cache and loads it before
+  the first render. `usePreferences` hands out the language that is loaded and switches once the new one has
+  arrived (switching `App` alone left memoized parts, e.g. the Citadel texture shelf, in the old language).
+  `electron/main.cjs` loads it after reading settings and again on a change, before rebuilding the menus.
+  Source tests that read catalogs load them all at the top of the file; so do the packaged `localization`,
+  `citadel-locales`, `welcome-prompt`, `appearance-contrast` and `manager-menu-hotkeys` tests. `localization`'s
+  menu poll asks again after Playwright's "Resulting promise was garbage collected" (seen in about half the runs
+  while the main process loads a language; 3 of 3 pass with it).
+- On first use: the AI console (`lazy`, with a same-size placeholder icon so the toolbar does not shift) and its
+  editor bridge; Forge shapes, Auto Corpse and Bone Namer engines through `app/lazy-engine.js` when their window
+  opens. POSE, paint project and Glow Up stay: screens use them while drawing. The update helmet images
+  (~39 KB) stay too: moving them needs an update-window change.
+- Startup JS (files the window loads before its first paint): 6.49 MB → 2.57 MB.
+- Checks: `out/perf/click-check-b3.cjs` passes (second Russian start shows Russian toolbar and menus from the
+  first paint, AI icon does not move and opens the console, switching to German changes window and menus, no
+  errors).
+- Startup to a usable window (`test/startup-benchmark.electron.cjs`, 7 runs, hidden, alternating builds):
+  median 1.64 / 1.61 s (batch 2) → 1.55 / 1.53 s (batch 3).
+- Source suite: the same 30 failures as main 030ab736, nothing new. Packaged, hidden: ai-console, citadel-locales,
+  localization, welcome-prompt, appearance-contrast, startup and window-hotkeys pass on the final build;
+  auto-corpse, bone-namer, forge-double-click, forge-shape and forge-shape-hotkeys passed on the build before the
+  language-switch fix (which does not touch them). `manager-menu-hotkeys`
+  fails on the batch 2 build too ("element is not enabled" on a menu click); not looked into.
+- Noticed, not changed: `zh.json` has "Shadow" and "Spirit" twice with different words (the later one wins);
+  es/ru/zh repeat a few RGB preview keys with the same words.
+
 ## Next batches (from the review; owner picks order)
 
-3. Startup: load only the chosen language (renderer and `electron/main.cjs` before the window); AI bridge,
-   Forge/Corpse and POSE engines on first use.
 4. Edits and saves: limit `validateModel`/`createChanges` to changed sections; fewer copies around save
    (`markSaved` re-parses); autosave diff by dirty sections.
 5. Bigger: wire/vertex overlays in GamePreview on the GPU; in-place scene updates after edits; split

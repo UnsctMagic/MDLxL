@@ -1,11 +1,18 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
 import { createValueStore } from './value-store.js';
+import { lazyEngine } from './lazy-engine.js';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import Viewport from './Viewport.jsx';
-import { appendVertexForgeShape } from '../src/forge-vertex.js';
-import { buildForgePrimitive } from '../src/forge-primitives.js';
 const ForgeVertexTools = lazy(() => import('./ForgeVertexTools.jsx'));
+// The AI console and the editor bridge it drives load right after the first paint, not before it.
+const AiAssistant = lazy(() => import('./AiAssistant.jsx'));
+// Engines used only when their window commits; they load when the window opens (lazy-engine.js).
+const forgeEngine = lazyEngine(() => Promise.all([import('../src/forge-vertex.js'), import('../src/forge-primitives.js')]).then(([vertex, primitives]) => ({ ...vertex, ...primitives })));
+const corpseEngine = lazyEngine(() => import('../src/auto-corpse.js'));
+const boneNamerEngine = lazyEngine(() => import('../src/bone-namer.js'));
+// Holds the AI icon's place (same look) until the console has loaded, so the module icons never shift.
+const aiButtonPlaceholder = <button type="button" className="classic-tool ai-open ai-tool" aria-label="AI assistant" title="AI console: ask an AI to edit your model." tabIndex={-1}><img src="./classic/btn-metamorphosis.png" alt="" draggable={false}/><span className="module-icon-badge" aria-hidden="true">AI</span></button>;
 import {visiblePaintGeosets} from '../src/paint-view.js';
 import PaintBoundary from './PaintBoundary.jsx';
 import {validatePaintAssignments,repairPaintMaterials} from '../src/paint-materials.js';
@@ -13,17 +20,13 @@ import {preparePaintModelCommit,commitPaintModel,adoptCommittedPaintUVs,adoptCom
 import Addons from './Addons.jsx';
 import ModelTabs from './ModelTabs.jsx';
 import WarningToasts from './WarningToasts.jsx';
-import AiAssistant from './AiAssistant.jsx';
-import { AiEditorBridge } from './ai-editor.js';
 import AiOffscreenRender from './AiOffscreenRender.jsx';
 import { sketchStore } from '../src/ai-sketch.js';
 import { directlyBoundBoneIds } from '../src/binding-inspection.js';
 import { applyPortraitModelTransform, modelControlGroups, modelControlRoots } from '../src/portrait-model-control.js';
 import { nodeSectionsChanged, refreshPortraitExtentsAfterRigEdit } from '../src/portrait-extents.js';
 import { attachToBone, changeVertexBinding, createRigNode, deleteRigNode, detachFromBone, renameRigNode, setBoneBillboarded } from '../src/bone-tools.js';
-import { applyBoneNames } from '../src/bone-namer.js';
 import { applyAttachmentPlan, attachematorStandSequence } from '../src/attachemator.js';
-import { autoCorpse, AUTO_CORPSE_SECTIONS } from '../src/auto-corpse.js';
 import { builtinTextureAssets } from '../src/builtin-textures.js';
 // Keep UV window styles available before its lazy workspace mounts.
 import './uv-workspace.css';
@@ -196,6 +199,7 @@ export default function App() {
   useEffect(() => installTextureLibraryDecoder(window.desktop), []);
   const settings = useRef({});
   const { preferences, preferencesReady, openHotkeySettings, settingsTab, setSettingsTab, setPreferencesReady, preferencesRef, changePreferences, loadPreferences, flushPreferences } = usePreferences({ settings, say: (...args) => say(...args) });
+  // A newly chosen language shows once its catalog has loaded; until then the previous one stays.
   setLanguage(preferences.language);
   useEffect(()=>{document.documentElement.lang=preferences.language;},[preferences.language]);
   const updates = useUpdates({ disableSounds: preferences.disableSounds, preferencesReady });
@@ -545,8 +549,12 @@ export default function App() {
       if (type === 'Attachment') showAttachments();
     }
   };
+  useEffect(() => { if (boneNamerOpen) boneNamerEngine.load().catch(error => say('Bone Namer: ' + error.message, true)); }, [boneNamerOpen]);
+  useEffect(() => { if (autoCorpseOpen) corpseEngine.load().catch(error => say('Auto Corpse: ' + error.message, true)); }, [autoCorpseOpen]);
+  useEffect(() => { if (forgeToolsOpen) forgeEngine.load().catch(error => say('Forge: ' + error.message, true)); }, [forgeToolsOpen]);
   const openBoneNamer = () => { setBoneCreateOpen(false); setAttachSourceIds([]); setBoneNamerOpen(true); };
   const commitBoneNamer = ({ rows, chosen }) => {
+    const { applyBoneNames } = boneNamerEngine.get();
     const result = edit('Bone Namer', ['Nodes'], current => applyBoneNames(current, rows, chosen), { rethrow: true });
     if (result === false) return false;
     say(`Bone Namer renamed ${result.changed} bone${result.changed === 1 ? '' : 's'}.`);
@@ -842,7 +850,7 @@ export default function App() {
   const uvAction = (kind, value) => window.dispatchEvent(new CustomEvent('mdlvis-uv-action', { detail: { kind, value } }));
 
   function releaseUnusedTextureUrls() {
-    const keep = new Set([...[...(latest.current.sessions || []), latest.current.session, ...aiReferences.current, ...aiDrafts.current.values(), ...Array.from(aiBridge.targets.values(), t => t.job).filter(Boolean)].flatMap(item => [...item.assets.values()]), ...(latest.current.showcaseSession?.assets.values()||[]), ...(clipboard.current?.assets.values() || [])].map(asset=>asset.url));
+    const keep = new Set([...[...(latest.current.sessions || []), latest.current.session, ...aiReferences.current, ...aiDrafts.current.values(), ...Array.from(aiBridge?.targets.values() || [], t => t.job).filter(Boolean)].flatMap(item => [...item.assets.values()]), ...(latest.current.showcaseSession?.assets.values()||[]), ...(clipboard.current?.assets.values() || [])].map(asset=>asset.url));
     for(const url of textureUrls.current) if(!keep.has(url)) {URL.revokeObjectURL(url);textureUrls.current.delete(url);}
   }
   useEffect(() => {
@@ -958,7 +966,7 @@ export default function App() {
   function removeSession(target) {
     const currentSessions = latest.current.sessions || sessions, index = currentSessions.indexOf(target);
     if (index < 0) return;
-    aiBridge.closeDocument(target.id);
+    aiBridge?.closeDocument(target.id);
     const remaining = currentSessions.filter(item => item !== target);
     setSessions(remaining);
     if (target === (latest.current.bitReplacement?.original ?? latest.current.session ?? session)) {
@@ -1815,7 +1823,7 @@ export default function App() {
       nextTextureResolution(target);
       aiReferences.current = aiReferences.current.filter(item => item !== target);
       releaseUnusedTextureUrls();
-      aiBridge.editorChanged();
+      aiBridge?.editorChanged();
     },
     addReference: async (record, scope = { documentId: latest.current.session.id, chatId: null }) => {
       if (!latest.current.sessions.some(item => item.id === scope.documentId)) throw Error('The model this reference belongs to was closed.');
@@ -1828,7 +1836,7 @@ export default function App() {
         if (record.textures?.length) await loadTextures(record.textures, next, { source: 'gameFile', resolutionGeneration: nextTextureResolution(next) });
         if (aiReferences.current.includes(next)) await resolveTextures(next);
         if (!aiReferences.current.includes(next)) throw Error('This reference was removed while loading.');
-        aiBridge.editorChanged();
+        aiBridge?.editorChanged();
         return { id: next.id, name: next.doc.name };
       } catch (error) {
         aiHost.current.removeReference(next.id);
@@ -1836,9 +1844,11 @@ export default function App() {
       }
     },
   };
-  const aiBridge = useMemo(() => new AiEditorBridge(() => aiHost.current), []);
-  useEffect(() => aiBridge.attach(window.desktop), [aiBridge]);
-  useEffect(() => {aiBridge.editorChanged();});
+  // AI tool requests wait for the bridge's ready signal (preload `onAiTool`), so loading it after the first paint loses none.
+  const [aiBridge, setAiBridge] = useState(null);
+  useEffect(() => { let live = true; import('./ai-editor.js').then(({ AiEditorBridge }) => { if (live) setAiBridge(new AiEditorBridge(() => aiHost.current)); }); return () => { live = false; }; }, []);
+  useEffect(() => aiBridge?.attach(window.desktop), [aiBridge]);
+  useEffect(() => {aiBridge?.editorChanged();});
 
 
   const menuChecks = {shaded:overlays.shaded,'display:bones':overlays.bones,'display:boneTypesBones':overlays.boneTypesBones !== false,'display:boneTypesHelpers':overlays.boneTypesHelpers !== false,'display:skeleton':overlays.skeleton,'display:focusedSkeleton':overlays.focusedSkeleton,'display:wires':overlays.wires,'display:nodes':overlays.nodes,'display:attachments':overlays.attachments,'display:particles':overlays.particles,'display:sounds':overlays.sounds,'display:events':overlays.events,showVertices:overlays.vertices,grid:overlays.grid,axes:axesEnabled,normals:overlays.normals,rgb:mode==='vertices'?rgbShown:!visUI&&displayMode==='animations'&&!!overlays.rgb,'display:objects':overlays.objects,'display:lights':overlays.lights,...Object.fromEntries(OBJECT_TYPE_KEYS.map(key=>['display:'+key,overlays[key]!==false]))};
@@ -2075,9 +2085,10 @@ export default function App() {
       placeCorpse: () => setAutoCorpseOpen(true),
       onHiddenTeamColor: () => setLauncherQuery(translate('Team color')),
       onCallForge: async () => { await selectMode('vertices'); setNormalizer(null); setForgeToolsOpen(true); }
-    }} aiControl={doc && <AiAssistant bridge={aiBridge} visUI={visUI}/>}/>
+    }} aiControl={doc && (aiBridge ? <Suspense fallback={aiButtonPlaceholder}><AiAssistant bridge={aiBridge} visUI={visUI}/></Suspense> : aiButtonPlaceholder)}/>
     <Addons open={addonsOpen} onClose={() => setAddonsOpen(false)} onCommand={runCommand} isEnabled={id=>!dialog&&!settingsTab&&commandEnabled(id)}/>
     {autoCorpseOpen && <Suspense fallback={null}><AutoCorpse key={session.id} doc={doc} modelPath={session.path} textureAssets={session.assets} teamColor={teamColor} onCommit={options => {
+      const { autoCorpse, AUTO_CORPSE_SECTIONS } = corpseEngine.get();
       const result = edit('Auto Corpse', AUTO_CORPSE_SECTIONS, current => autoCorpse(current, options), { rethrow: true });
       if (result) Promise.resolve(selectAnimationPanel('animations')).then(() => selectSequence(result.corpses[0].bone));
       return !!result;
@@ -2091,6 +2102,7 @@ export default function App() {
         const changed=edit(`Forge ${label}`,['Geosets'],m=>{for(let i=0;i<result.Geosets.length;i++)if(result.Geosets[i]!==model.Geosets[i])m.Geosets[i]=result.Geosets[i];});
         if(changed!==false)setSelection(previous=>({...previous,...result.forgeSelection}));return changed;
       }} onAdd={settings=>{
+        const { appendVertexForgeShape, buildForgePrimitive } = forgeEngine.get();
         const added=edit('Forge add '+settings.shape,['Geosets'],m=>appendVertexForgeShape(m,activeGeoset,validSelection[activeGeoset]||[],buildForgePrimitive(settings),selectionCount?centroid:[0,0,0]),{rethrow:true});
         if(added){setSelection(added.selection);setSelectable(previous=>new Set([...previous,activeGeoset]));setTool('translate');}return added;
       }}/></Suspense>}<section className="classic-view" ref={captureViewport}>

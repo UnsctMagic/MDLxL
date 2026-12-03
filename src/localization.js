@@ -1,12 +1,13 @@
 // One reviewed catalog per language: English source text -> translation.
 // Key order is meaningful: equal-weight {0} templates are tried in this order.
-import ru from './locales/ru.json' with { type: 'json' };
-import es from './locales/es.json' with { type: 'json' };
-import zh from './locales/zh.json' with { type: 'json' };
-import fr from './locales/fr.json' with { type: 'json' };
-import de from './locales/de.json' with { type: 'json' };
-
-export const russian = Object.freeze({ ...ru });
+// Each catalog loads on demand (loadLanguage), so a start reads only the language in use, not all five.
+const CATALOGS = {
+  ru: () => import('./locales/ru.json', { with: { type: 'json' } }),
+  es: () => import('./locales/es.json', { with: { type: 'json' } }),
+  zh: () => import('./locales/zh.json', { with: { type: 'json' } }),
+  fr: () => import('./locales/fr.json', { with: { type: 'json' } }),
+  de: () => import('./locales/de.json', { with: { type: 'json' } }),
+};
 export const LANGUAGES = Object.freeze([
   Object.freeze({ id: 'en', label: 'English', nativeLabel: 'English' }),
   Object.freeze({ id: 'ru', label: 'Russian', nativeLabel: 'Русский' }),
@@ -33,16 +34,24 @@ function blackSpeechCipher(text) {
   });
 }
 // Mordor ciphers every translated source: Russian order first, then Spanish-only keys.
-const mordorKeys = Object.freeze({ ...russian, ...es });
-const blackSpeech = Object.freeze({ ...Object.fromEntries(Object.keys(mordorKeys).map(key => [key, blackSpeechCipher(key)])), 'Image/Video': blackSpeechCipher('Image') + '/' + blackSpeechCipher('Video') });
-const dictionaries = Object.freeze({
-  ru: russian,
-  es: Object.freeze({ ...es }),
-  zh: Object.freeze({ ...zh }),
-  fr: Object.freeze({ ...fr }),
-  de: Object.freeze({ ...de }),
-  mordor: blackSpeech,
-});
+const mordorDictionary = (ru, es) => Object.freeze({ ...Object.fromEntries(Object.keys({ ...ru, ...es }).map(key => [key, blackSpeechCipher(key)])), 'Image/Video': blackSpeechCipher('Image') + '/' + blackSpeechCipher('Video') });
+// Loaded catalogs; a language without one translates nothing (shows English) until loadLanguage finishes.
+const dictionaries = {}, loading = {};
+async function loadCatalog(id) {
+  if (!dictionaries[id]) dictionaries[id] = Object.freeze({ ...(await CATALOGS[id]()).default });
+  return dictionaries[id];
+}
+/** Load a language's catalog (Mordor needs Russian and Spanish). Safe to call again; English needs nothing. */
+export function loadLanguage(id) {
+  if (id === 'en' || !isLanguage(id) || dictionaries[id]) return Promise.resolve();
+  return loading[id] ||= (id === 'mordor'
+    ? Promise.all([loadCatalog('ru'), loadCatalog('es')]).then(([ru, es]) => { dictionaries.mordor = mordorDictionary(ru, es); })
+    : loadCatalog(id).then(() => {})).finally(() => { delete loading[id]; });
+}
+/** True when `id` translates now (English always does). */
+export function languageReady(id) { return id === 'en' || !!dictionaries[id]; }
+/** The loaded catalog of `id` (for tests and checks), after loadLanguage. */
+export function catalog(id) { return dictionaries[id] || null; }
 let language = 'en';
 export function isLanguage(value) { return LANGUAGES.some(item => item.id === value); }
 export function setLanguage(value) { language = isLanguage(value) ? value : 'en'; }
