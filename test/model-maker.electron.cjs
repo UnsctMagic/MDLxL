@@ -40,8 +40,7 @@ async function settledPreview(page) {
   }, 'Position buffer did not settle');
 }
 
-const partNames = { body: 'Body', head: 'Head', face: 'Face', neck: 'Neck', chest: 'Chest', waist: 'Waist', hips: 'Hips',
-  'upper-arm': 'Upper arm', forearm: 'Forearm', hand: 'Hand', thigh: 'Thigh', shin: 'Shin', foot: 'Foot' };
+
 
 const sleep = wait => new Promise(resolve => setTimeout(resolve, wait));
 
@@ -189,6 +188,7 @@ async function verifyPlay(page,app,maker,action) {
   await click(page,action('play'));
   const moving = await result(page,playSample,x=>x.playing && !x.handles,'Play did not start');
   // The owner's report: "Play stays play when i press it, never pause."
+  assert.deepEqual(moving.camera,original.camera,'Play moved camera');
   assert.equal(await word(),'Pause','The Play button must read Pause while the body moves');
   assert.match(await chosen(),/^Stand/i,'Play from Still starts the Stand animation');
   await click(page,select);
@@ -205,6 +205,7 @@ async function verifyPlay(page,app,maker,action) {
   // The stage settles on the last frame it reported (at most two display frames back), then holds.
   await sleep(150);
   const held = await page.evaluate(playSample);
+  assert.deepEqual(held.camera,original.camera,'Pause moved camera');
   assert.equal(await word(),'Play');
   assert.match(await chosen(),/^Walk/i,'Pause keeps the chosen animation');
   await sleep(300);
@@ -216,6 +217,7 @@ async function verifyPlay(page,app,maker,action) {
   const resumed = await result(page,playSample,x=>x.playing && x.frame!==held.frame,'Play did not go on after Pause');
   assert.ok(resumed.frame>held.frame || resumed.frame-resumed.span[0]<held.frame-held.span[0],
     'Play after Pause must go on from the held frame: '+JSON.stringify([held.frame,resumed.frame]));
+  assert.deepEqual(resumed.camera,original.camera,'Resume moved camera');
   assert.equal(await word(),'Pause');
 
   // Observe the actual still stage between the committed slider change and the worker result.
@@ -242,6 +244,7 @@ async function verifyPlay(page,app,maker,action) {
   await page.keyboard.press('Home'); await page.keyboard.press('Enter');
   await result(page,playSample,x=>!x.playing && x.handles>0,'Part handles did not return');
   assert.deepEqual([await word(),await chosen()],['Play','Still']);
+  assert.deepEqual((await page.evaluate(playSample)).camera,original.camera,'Still moved camera');
   const handle = (await page.evaluate(stagePoints,null)).handles.find(h=>h.inside && h.id==='chestWidth');
   assert.ok(handle);
   const width = await slider.inputValue();
@@ -431,10 +434,15 @@ async function ringIds(){
 async function verifyCuts(page,maker,action) {
   const ids=await ringIds();
   assert.equal(await action('tool-cut').count(),1,'Cut must be the sixth tool');
-  const rows=async(expected)=>result(page,cutState,s=>JSON.stringify(s.rows)===JSON.stringify(expected) && s.geosets===expected.length,'Piece rows '+expected.join(', '));
+  let camera;
+  const rows = async expected => {
+    const state = await result(page,cutState,s=>JSON.stringify(s.rows)===JSON.stringify(expected) && s.geosets===expected.length,'Piece rows '+expected.join(', '));
+    assert.deepEqual((await settledPreview(page)).camera,camera,'Cut action moved camera');
+    return state;
+  };
   for(const face of [true,false]){
     if(!face) {await pickVisiblePart(page,'face'); await click(page,action('face-detail'));}
-    const camera=(await settledPreview(page)).camera;
+    camera=(await settledPreview(page)).camera;
     await click(page,action('tool-cut')); const joined=await rows(['Body']);
     assert.equal(joined.handles,0); assert.ok(joined.lines.every(l=>l[2]));
     const move=await hitRing(page,face?ids.faceNeck:ids.neck,ids.neck);
@@ -443,8 +451,10 @@ async function verifyCuts(page,maker,action) {
     assert.ok(neckLines.length && neckLines.every(l=>l[1]==='#ffffff'),'Entire neck ring highlights');
     await page.mouse.click(...move);
     const head=await result(page,cutState,s=>s.rows.includes('Head'),'Neck cut');
+    assert.deepEqual((await settledPreview(page)).camera,camera,'Neck cut moved camera');
     assert.equal(head.cuts.includes(ids.faceNeck),face); assert.ok(head.cuts.includes(ids.neck)); assert.ok(!head.cuts.includes(ids.face));
     await page.mouse.click(...await hitRing(page,ids.shoulder));
+    assert.deepEqual((await settledPreview(page)).camera,camera,'Shoulder cut moved camera');
     await page.mouse.click(...await hitRing(page,ids.hip));
     await rows(['Head','Torso','Arms','Legs']);
     const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox();
@@ -467,6 +477,7 @@ async function verifyCuts(page,maker,action) {
     const from=await hitRing(page,ids.shoulder);
     await page.mouse.down(); await page.mouse.move(from[0]+30,from[1]+4,{steps:5}); await page.mouse.up();
     await result(page,preview,s=>difference(s.camera.slice(0,4),camera.slice(0,4)),'Drag on seam must rotate');
+    camera=(await settledPreview(page)).camera;
     await rows(['Torso','Arms','Legs']);
     await page.mouse.click(...await hitRing(page,ids.shoulder)); await result(page,cutState,s=>s.cuts.length===1 && s.cuts.includes(ids.hip),'Rejoin shoulder after orbit');
     await page.mouse.click(...await hitRing(page,ids.hip)); await rows(['Body']);
@@ -520,7 +531,9 @@ async function verifyTextures(page,maker,action) {
     await result(page,cutState,s=>s.rows.join(',')==='Head,Torso,Arms,Legs','Four cut pieces');
     await click(page,action('tool-parts')); await selectChest(page);
     assert.equal(await action('texture-choose').textContent(),'Choose...');
+    const sameView=async label=>assert.deepEqual((await settledPreview(page)).camera,camera,label+' moved camera');
     const first=await pickImage(0);
+    await sameView('Texture chooser');
     const before=(await page.evaluate(textureState)).entries.find(e=>e.name==='Torso');
     const slider=action('slider-texture-size'), oldSize=Number(await slider.inputValue());
     await slider.scrollIntoViewIfNeeded();
@@ -533,7 +546,9 @@ async function verifyTextures(page,maker,action) {
     assert.deepEqual((await settledPreview(page)).camera,camera);
     await click(page,action('texture-clear'));await result(page,textureState,s=>s.entries.every(e=>e.clay),'Clear must restore clay');
     assert.equal(await action('texture-choose').textContent(),'Choose...');
+    await sameView('Clear texture');
     await page.keyboard.press('Control+z');await result(page,textureState,s=>s.entries.some(e=>e.loaded),'Undo Clear');
+    await sameView('Undo Clear');
     if(face) {
       await pickVisiblePart(page,'forearm');const second=await pickImage(1);
       assert.notEqual(first,second);
@@ -554,13 +569,59 @@ async function verifyTextures(page,maker,action) {
   console.log('PASS texture library, live maps and UV size, Clear and Undo, two textured pieces, saved recipe reload, textured and clay Create on both head meshes');
 }
 
+async function verifyPolygons(page,maker,action,expectedVertices,faceDetail) {
+  await click(page,action('mold-orc'));
+  await result(page,preview,m=>m.positions.length===expectedVertices*3,'Medium Orc cage');
+  await settledPreview(page);
+  if (faceDetail) await maker.screenshot({path:path.join(out,'look.png')});
+  else {
+    await pickVisiblePart(page,'face');
+    await click(page,action('face-detail'));
+    await result(page,preview,m=>m.positions.length<expectedVertices*3,'Simple Orc cage');
+  }
+  await selectChest(page);
+  const read = () => {
+    const {body,recipe}=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
+    return {levels:recipe.polygons,triangles:body.counts.triangles};
+  };
+  const before = await page.evaluate(read), view=(await settledPreview(page)).camera;
+  for (const level of [1,2]) {
+    await click(page,action('polygons-up'));
+    await result(page,read,m=>m.levels.chest===level && m.triangles>before.triangles,'Chest refinement '+level);
+    assert.deepEqual((await settledPreview(page)).camera,view);
+  }
+  assert.equal(await maker.locator('.model-maker-controls output').last().textContent(),'×16');
+  if (faceDetail) await maker.screenshot({path:path.join(out,'polygons.png')});
+  for (const level of [1,0]) {
+    await page.keyboard.press('Control+z');
+    await result(page,read,m=>m.levels.chest===level,'Undo chest refinement');
+  }
+  const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox();
+  await page.mouse.click(stage.x+12,stage.y+12);
+  await page.waitForFunction(()=>document.querySelector('.model-maker-stage').dataset.part==='body');
+  await click(page,action('polygons-up'));
+  await result(page,read,m=>Object.values(m.levels).every(v=>v===1) && m.triangles===4*before.triangles,'Whole-body refinement');
+  assert.deepEqual((await settledPreview(page)).camera,view);
+  await page.keyboard.press('Control+z');
+  await result(page,read,m=>m.triangles===before.triangles,'Undo whole-body refinement');
+  if (!faceDetail) {
+    await page.keyboard.press('Control+z');
+    await result(page,preview,m=>m.positions.length===expectedVertices*3,'Undo simple Orc head');
+  }
+  await click(page,action('mold-human'));
+  await settledPreview(page);
+  console.log('PASS Polygons: Orc chest ×16, whole body ×4, Undo and camera.');
+}
+
 async function main() {
+  const started = Date.now();
   const target = appTarget();
   assert.ok(target.packaged, 'Set MDLXL_TEST_EXE or MDLXL_SUITE_PKG to the packaged build.');
   os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   console.log(JSON.stringify({ executable: target.executablePath, ...bundleHashes(target) }));
-  const { app, page, errors } = await launchApp({ out, target, env:{ MDLVIS_GAME_DATA:process.env.MDLVIS_GAME_DATA || await gameFolder() } });
-  const fixture = process.env.MDLXL_MODEL_MAKER_FIXTURE || fixturePath('footman');
+  const env = { MDLVIS_GAME_DATA: process.env.MDLVIS_GAME_DATA || await gameFolder() };
+  const { app, page, errors } = await launchApp({ out, target, env });
+  const fixture = path.resolve(process.env.MDLXL_MODEL_MAKER_FIXTURE || fixturePath('footman'));
   const maker = page.locator('.model-maker-window');
   const dock = page.locator('button[data-hotkey="modelMaker"]');
   const tabs = page.locator('.model-tabs [role="tab"]');
@@ -587,6 +648,30 @@ async function main() {
       assert.deepEqual(errors,[]);
       return;
     }
+    const { BODY_PARAMS, BODY_PARTS, BODY_DETAILS } = await import('../src/model-maker-params.js');
+    const { BODY_MOLDS } = await import('../src/model-maker-molds.js');
+    const { bodyHandles } = await import('../src/model-maker-handles.js');
+    const { makeBody } = await import('../src/model-maker-make.js');
+    const { normalizeRecipe } = await import('../src/model-maker-recipe.js');
+    const partNames = Object.fromEntries(BODY_PARTS.map(part => [part.id, part.name]));
+    const reopen = async () => {
+      await click(page, action('cancel'));
+      await maker.waitFor({state:'hidden'});
+      await click(page, dock);
+      await settledPreview(page);
+    };
+    const orc = BODY_MOLDS.find(mold => mold.id === 'orc');
+    for (const face of [true, false]) {
+      await verifyPolygons(page, maker, action, makeBody(normalizeRecipe(orc)).counts.vertices, face);
+    }
+    await verifyBrushes(page, maker, action);
+    await reopen();
+    await verifyCuts(page, maker, action);
+    const captureIsFresh = name => {
+      const file = path.join(out, name + '.png');
+      return fs.existsSync(file) && fs.statSync(file).mtimeMs >= started;
+    };
+    for (const name of ['sculpt', 'polygons']) assert.ok(captureIsFresh(name), 'Default click-through must capture ' + name);
     console.log('PASS stage and footer layout ' + JSON.stringify(await checkLayout(app, page)));
     await click(page, action('cancel'));
     await maker.waitFor({ state: 'hidden' });
@@ -648,14 +733,16 @@ async function main() {
         await maker.screenshot({path: path.join(out, 'look.png')});
       }
     };
-    for (const [detail, vertices] of [['low', 304], ['high', 416], ['medium', 360]]) {
+    const initialRecipe = normalizeRecipe();
+    for (const detail of [...Object.keys(BODY_DETAILS).filter(d => d !== initialRecipe.detail), initialRecipe.detail]) {
+      const vertices = makeBody({...initialRecipe, detail}).counts.vertices;
       await click(page, action('detail-' + detail));
       await expectChange(detail, value => value.positions.length === vertices * 3);
     }
     const ids = prefix => maker.locator(`[data-hotkey^="model-maker:${prefix}"]`)
       .evaluateAll(elements => elements.map(element => element.dataset.hotkey.split(':')[1]));
     const molds = await ids('mold-');
-    assert.equal(molds.length, 10);
+    assert.deepEqual(molds, BODY_MOLDS.map(mold => 'mold-' + mold.id));
     for (const id of [...molds.slice(1), molds[0]]) await chooseMold(id);
     assert.equal(await maker.locator('[data-hotkey^="model-maker:part-"]').count(), 0, 'Parts are picked on the body, not from a button row');
     const hovering = async (x, y, name) => {
@@ -766,7 +853,12 @@ async function main() {
     for (const key of await handleKeys()) if (!dragged.has(key)) { await dragHandle(key); dragged.add(key); handles++; }
     assert.ok(dragged.has('bust'), 'The Human woman must show a Bust handle on the chest');
     await wholeBody();
-    assert.equal(handles, 45, 'Every handle must be dragged: ' + [...dragged].join(' '));
+    const requiredHandles = new Set();
+    for (const mold of BODY_MOLDS) {
+      const body = makeBody(normalizeRecipe(mold));
+      for (const {id} of BODY_PARTS) for (const handle of bodyHandles(body, id)) requiredHandles.add(handle.key);
+    }
+    assert.deepEqual(dragged, requiredHandles, 'Every handle must be dragged');
     await chooseMold('mold-orc');
     assert.equal(await page.getByRole('dialog', { name: 'Replace the current body?', exact: true }).count(), 0, 'Undone handle drags left the body edited');
     let sliders = 0;
@@ -842,7 +934,7 @@ async function main() {
     const humanHead = await ids('slider-');
     for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
     await exerciseSliders(Object.keys(partNames));
-    assert.equal(sliders, 71, 'Every slider must be exercised');
+    assert.deepEqual(exercised, new Set(BODY_PARAMS.map(field => 'slider-' + field.key)), 'Every slider must be exercised');
     // Face detail: off gives the simple head back and leaves no face to pick; it is one Undo step.
     await pickPart('face');
     const faceDetail = action('face-detail'), withFace = current.positions.length;
@@ -934,16 +1026,25 @@ async function main() {
     await click(page,action('animations-none'));
     await verifyDonor(page,app,maker,action);
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ pass: 1, fail: 0, skip: 0, molds: molds.length, details: 3, parts: Object.keys(partNames).length, handleDrags: handles, sliderDrags: sliders, releasesWithoutReupload: sliders, sliderSteps: sliders * 2, beforeQuaternion: initial.camera.slice(0, 4), afterQuaternion: rotated.camera.slice(0, 4) }));
+    console.log(JSON.stringify({ pass: 1, fail: 0, skip: 0, molds: molds.length, details: Object.keys(BODY_DETAILS).length, parts: BODY_PARTS.length, handleDrags: handles, sliderDrags: sliders, releasesWithoutReupload: sliders, sliderSteps: sliders * 2, beforeQuaternion: initial.camera.slice(0, 4), afterQuaternion: rotated.camera.slice(0, 4) }));
   } finally {
     await closeApp(app);
   }
-  const startup = await launchApp({ fixture, out, target });
+  const startup = await launchApp({ fixture, out, target, env });
   try {
     await startup.page.getByRole('tab', { name: path.basename(fixture), exact: true }).waitFor();
     assert.equal(await startup.page.evaluate(() => window.__mdlxl.session()?.path), fixture);
     assert.deepEqual(startup.errors, []);
     console.log('PASS packaged command-line Footman startup');
+    const window = startup.page.locator('.model-maker-window');
+    await click(startup.page, startup.page.locator('button[data-hotkey="modelMaker"]'));
+    await settledPreview(startup.page);
+    await verifyTextures(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
+    assert.deepEqual(startup.errors, []);
+    for (const name of ['look', 'polygons', 'sculpt', 'pieces', 'play']) {
+      assert.ok(fs.statSync(path.join(out, name + '.png')).mtimeMs >= started, 'Missing current ' + name + ' capture');
+    }
+    console.log('PASS full packaged Model Maker click-through, five captures and zero page errors');
   } finally {
     await closeApp(startup.app);
   }
