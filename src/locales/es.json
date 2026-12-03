@@ -9237,5 +9237,26 @@
   "Click a ring to cut the body into separate pieces there, or to join them again.": "Haz clic en un anillo para separar el cuerpo por ahí o volver a unir las piezas.",
   "Choose...": "Elegir...",
   "Back to clay.": "Vuelve a la arcilla.",
-  "Pick a picture for this piece from the model's own or the game's textures.": "Elige una imagen para esta pieza entre las texturas del modelo o del juego."
+  "Pick a picture for this piece from the model's own or the game's textures.": "Elige una imagen para esta pieza entre las texturas del modelo o del juego.",
+  "Ear thickness": "Grosor de las orejas",
+  "How thick the ears are from front to back.": "Lo gruesas que son las orejas de delante a atrás.",
+  "Thickness of the neck from front to back. Thickness changes both.": "Grosor del cuello de delante a atrás. Grosor cambia ambos.",
+  "Bust width": "Ancho del busto",
+  "Width of each side of the bust. It follows the chest until you move it.": "Ancho de cada lado del busto. Sigue al pecho hasta que lo muevas.",
+  "Bust height": "Alto del busto",
+  "Height of each side of the bust. It follows the chest until you move it.": "Alto de cada lado del busto. Sigue al pecho hasta que lo muevas.",
+  "Bust lift": "Elevación del busto",
+  "Moves the bust up, or down below zero.": "Sube el busto, o lo baja por debajo de cero.",
+  "Bust gap": "Separación del busto",
+  "Moves the two sides of the bust apart, or together below zero.": "Separa los dos lados del busto, o los junta por debajo de cero.",
+  "Length of the waist. The torso grows or shrinks with it.": "Longitud de la cintura. El torso crece o se acorta con ella.",
+  "Length of the hips. The torso grows or shrinks with it.": "Longitud de las caderas. El torso crece o se acorta con ella.",
+  "Thickness of the upper arm from front to back. Thickness changes both.": "Grosor del brazo de delante a atrás. Grosor cambia ambos.",
+  "Thickness of the forearm from front to back. Thickness changes both.": "Grosor del antebrazo de delante a atrás. Grosor cambia ambos.",
+  "Thickness of the thigh from front to back. Thickness changes both.": "Grosor del muslo de delante a atrás. Grosor cambia ambos.",
+  "Thickness of the shin from front to back. Thickness changes both.": "Grosor de la espinilla de delante a atrás. Grosor cambia ambos.",
+  "Shapes a bust on the chest: how far it stands out.": "Da forma a un busto en el pecho: cuánto sobresale.",
+  "Finish shaping": "Terminar de modelar",
+  "Makes the body a model and opens it in Vertices, with every vertex tool. The sliders do not come with it.": "Convierte el cuerpo en un modelo y lo abre en Vértices, con todas sus herramientas. Los deslizadores no se conservan.",
+  "Finishes shaping and opens this piece in the UV Wrapper.": "Termina de modelar y abre esta pieza en el Editor UV."
 }

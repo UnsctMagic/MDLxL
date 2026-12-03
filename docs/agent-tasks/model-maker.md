@@ -1267,3 +1267,49 @@ handles was offered and **not** ordered; do not build it unasked.
 - An edited UV map is dropped when the piece's mesh changes (Polygons, Detail, cuts, pieces on/off).
 - Simplify leaves joint rings alone, so a bare body loses few triangles; it works on what Polygons added.
 - At high Simplify small claws and tufts can go.
+
+## Round 6: Finish shaping, the real UV Wrapper, a bust of its own, every part all ways (3 December 2026, Claude Code)
+
+The owner on build 10: the maker's own UV map was the wrong tool ("let it open the standard UV
+editor"); he wants vertex editing and the whole vertex toolset, and the maker "as big as any other
+editor". Of three ways offered he chose **C**: shape with sliders and brushes first, then **Finish
+shaping** hands the body to the full vertex editor; no sliders after that. Also: the bust "relies on
+torso ... dont gate - every part can be edited any way. boobs gotta be big"; asked which fix for the
+other parts, he chose "Every part, all ways".
+
+- **Window.** As big as the program window but 8 px around (`app/model-maker.css`); right column 260 px.
+- **Finish shaping** is the old Create (same `model-maker:create` id): the body becomes a new tab, which
+  opens in Vertices as every new tab does. `useBodyAnimations().create(extras)` passes extras through.
+- **Edit UV** finishes shaping too: `create({uvPiece})` names the picked part's piece; App `createBody`
+  selects that geoset alone and `openUVOnInstall` opens the UV Wrapper once the new tab shows. The
+  maker's own map (`app/ModelMakerUV.jsx`, `recipe.uv`, `cornerUVs`) is removed.
+- **Bust.** `bust` (0-40) is how far it stands out; past `BUST.full` (5, the fullest mold) the mound
+  grows with it, outward only (`BUST.inside`), so a big bust is a dome, not the spike the owner saw at
+  10. `bustWidth`, `bustHeight` (0 = follow the chest, shown as the measured `body.bustMeasure`; any
+  value is the mound's own, whatever the chest does), `bustLift`, `bustGap`. A mound of its own size
+  or a grown one moves the chest points around it out (`BUST.room`) so nothing folds: 0 backward
+  faces for every mold, detail and bust 6-40 (`D:\Claude\research\model-maker-parts\fold.mjs`).
+- **Every part all ways.** New: neck Depth, waist Length and hips Length (percent; the torso grows with
+  them, `along` in `buildBody` remaps the spine), Depth (front to back, percent) for upper arm,
+  forearm, thigh and shin, Ear thickness. Every slider in units has twice its old upper limit.
+- Old bodies are byte-identical (pinned hashes pass) up to bust 5; a saved bust above 5 now grows.
+- **Slider release echo (every slider in the app).** React can pass a slider's release (the native
+  change event) on to `onChange` too; `useRangeCommit` took it as a new drag, so the body was rebuilt
+  with the same shape after the release, and the draft lingered until the slider lost focus. It now
+  ignores that same event (`released` in `app/Fields.jsx`, unit test in `test/ui-primitives.test.js`).
+  Found by the click-through on thigh Thickness; any slider could hit it, depending on its numbers.
+- Edit UV makes the opened piece the only editable geoset of the new tab (`viewState.selectable`):
+  a new tab otherwise allows only geoset 0, which filtered the chest out and left the UV Wrapper shut.
+- The click-through picks the face from the whole body after the sweep: on the giant swept body the
+  Head's gold handles cover its small face.
+
+### Verified (round 6)
+
+- Source: 526 tests pass (Model Maker, UI primitives, localization, hotkeys).
+- Packaged click-through on build 11 (hidden, 4 Dec): every mold, 45 handle drags, 99 slider drags
+  released without a second upload, 198 steps, Finish shaping, Edit UV into the UV Wrapper on the
+  chest, eight captures, zero page errors.
+
+### Known limits
+
+- Bust 20 and above is enormous and blocky on purpose (no limits asked); Polygons smooths it.

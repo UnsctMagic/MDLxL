@@ -127,13 +127,6 @@ function buffers(body,faceIds,whole) {
     VertexGroup:copy(body.vertexGroup,1),TVertices:[copy(body.uvs,2)],Faces:Uint16Array.from(indices)};
 }
 
-/** A piece's UV map as its triangles' corners hold it: two numbers a corner. */
-export function cornerUVs(faces,uv) {
-  const values=new Float32Array(2*faces.length);
-  faces.forEach((v,c)=>{ values[2*c]=uv[2*v]; values[2*c+1]=uv[2*v+1]; });
-  return values;
-}
-
 export function sliceBody(body,recipe={}) {
   const pieces=bodyPieces(recipe,body), byPart=new Map(), lists=pieces.map(()=>[]);
   for(const [i,piece] of pieces.entries()) for(const id of piece.parts) byPart.set(id,i);
@@ -143,13 +136,8 @@ export function sliceBody(body,recipe={}) {
     const texture=recipe.textures?.[piece.parts[0]] || null, faceIds=lists[i];
     const g={...piece,texture,...buffers(body,faceIds,pieces.length===1)};
     if(!texture) return g;
-    // A map edited by hand is kept corner by corner, and belongs to the mesh it was made on.
-    const edited=recipe.uv?.[piece.parts[0]], corners=[];
-    g.uvKey=[piece.parts.join(','),body.counts.vertices,faceIds.length].join(':');
-    g.uvEdited=edited?.key===g.uvKey && edited.values.length===6*faceIds.length;
-    if(g.uvEdited) for(let c=0;c<3*faceIds.length;c++) corners.push([c,g.Faces[c],edited.values[2*c],edited.values[2*c+1]]);
-    else optional ||= optionalVertices(body);
-    const charts=g.uvEdited ? null : chartsFor(body,faceIds,optional);
+    optional ||= optionalVertices(body);
+    const charts=chartsFor(body,faceIds,optional), corners=[];
     if(charts) faceIds.forEach((f,j)=>{
       const part=body.facePart[f], chart=charts.get(part), src=body.faces.subarray(3*f,3*f+3);
       const right=!central.has(part) && src.reduce((s,v)=>s+body.base[3*v+1],0)<0;

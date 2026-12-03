@@ -4,7 +4,7 @@ import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
 import { MOUTH_TEXTURE, bodyToModel, modelPieces } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
-import { bodyPieces, cornerUVs } from '../src/model-maker-pieces.js';
+import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
@@ -21,7 +21,6 @@ import { previewAssets } from './GameFileBrowser.jsx';
 import { resolveGameFiles } from './desktop.js';
 import { gamePathKey } from '../src/game-path.js';
 import ModelMakerStage, { useStageBodyModel } from './ModelMakerStage.jsx';
-import ModelMakerUV from './ModelMakerUV.jsx';
 import TransferLibraryPicker from './TransferLibraryPicker.jsx';
 import { useBodyAnimations } from './model-maker-animations.js';
 import './resource-editors.css';
@@ -43,7 +42,8 @@ const tools = {
 };
 const textureRepeatField={key:'texture-repeat',label:'Repeat',tooltip:'How many times the picture goes around the part. At 1 the whole picture lies on it once.'};
 const simplifyField={key:'simplify',label:'Simplify',tooltip:'Removes triangles where the shape barely changes. The body is created that way; here it stays whole, so it can still be shaped.'};
-const editUVTip="Opens this piece's map on its picture, to move, turn and resize it by hand.";
+const editUVTip="Finishes shaping and opens this piece in the UV Wrapper.";
+const finishTip='Makes the body a model and opens it in Vertices, with every vertex tool. The sliders do not come with it.';
 const sizeField={key:'size',label:'Size',tooltip:'How wide the brush reaches.'};
 const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub changes.'};
 const percent=value=>value+'%';
@@ -57,7 +57,7 @@ const showNumber = n => Number(n.toFixed(2));
 // A body's frame is another word than an animation's in most languages: its own catalog entry.
 const shownLabel = { frame: 'body\u0004Frame' };
 
-function BodySlider({ field, recipe, height, preview, commit, range, output = showNumber }) {
+function BodySlider({ field, recipe, height, body, preview, commit, range, output = showNumber }) {
   const part = BODY_PARTS.find(item => item.id === field.part)?.name;
   const label = !part || field.key === 'polygons' ? field.label : part + ' ' + field.label;
   // RangeField owns its step buttons. Give those same buttons bindable IDs
@@ -71,7 +71,7 @@ function BodySlider({ field, recipe, height, preview, commit, range, output = sh
     }
   }, [field, label]);
   return <div ref={steps}>
-    <RangeField {...(range || sliderValues(recipe,field,height))} label={shownLabel[field.key] || field.label} title={field.tooltip}
+    <RangeField {...(range || sliderValues(recipe,field,height,body))} label={shownLabel[field.key] || field.label} title={field.tooltip}
       output={output} inputProps={manual('slider-' + field.key, label)}
       onDraft={value => preview(field.key,value)} onCommit={value => commit(field.key,value)}/>
   </div>;
@@ -254,18 +254,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
   const texture=useMemo(()=>pickedTexture(recipe,part),[recipe,part]);
-  // Edit UV: the picked part's piece on its picture, in place of the mold list while it is open.
-  const [editingUV,setEditingUV]=useState(false);
-  const uvOpen=editingUV && !!part && !!texture && tool==='Parts';
-  const uvPiece=useMemo(()=>uvOpen ? modelPieces(body,active,true).find(piece=>piece.parts.includes(part)) : null,
-    [uvOpen,body.faces,body.base,active.cuts,active.textures,active.uv,part]);
-  const uvPart=texture && part ? bodyPieces(recipe,body).find(piece=>piece.parts.includes(part))?.parts[0] : null;
-  const setUV=values=>setRecipe(previous=>{
-    const uv={...previous.uv};
-    if(values) uv[uvPiece.parts[0]]={key:uvPiece.uvKey,values};
-    else delete uv[uvPiece.parts[0]];
-    return {...previous,uv};
-  });
+  // Edit UV finishes shaping: the body becomes a model and this piece opens in the UV Wrapper.
+  const uvPieceName=texture && part ? bodyPieces(recipe,body).find(piece=>piece.parts.includes(part))?.name : null;
   const following = handled.current && draft;
   function toggleCut(id) {
     setRecipe(previous=>{
@@ -310,9 +300,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       </>}
       <span className="model-maker-counts">{body.counts.triangles} <span>triangles</span> · {body.counts.vertices} <span>vertices</span></span>
     </div>
-    <div className="model-maker-body" data-uv={uvPiece ? '' : undefined}>
-      {uvPiece ? <ModelMakerUV piece={uvPiece} asset={images.get(gamePathKey(texture.path))} edited={uvPiece.uvEdited} preferences={preferences} manual={manual}
-        onChange={next=>setUV(cornerUVs(uvPiece.Faces,next))} onAutomatic={()=>setUV(null)}/> : <div className="model-maker-molds">
+    <div className="model-maker-body">
+      <div className="model-maker-molds">
         {BODY_MOLDS.map(item => <button key={item.id} {...manual('mold-' + item.id,item.name)}
           aria-pressed={recipe.name === item.name} onClick={() => chooseMold(item)}>{item.name}</button>)}
         <span>Animations</span>
@@ -323,7 +312,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           title="Use the skeleton and animations of a Warcraft III unit.">Library...</button>
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
-      </div>}
+      </div>
       <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
@@ -350,16 +339,17 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           }}>Mouth</button>}
         {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
           <BodySlider key={field.key} field={field}
-            recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}
+            recipe={following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
         <BodySlider field={part === 'face' ? facePolygonField : polygonField}
           range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
           output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>
         <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
           title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
           {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
-          {texture && part && <button {...manual('edit-uv','Edit UV')} title={editUVTip} aria-pressed={uvOpen} onClick={()=>setEditingUV(!uvOpen)}>Edit UV</button>}
+          {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}
+            onClick={()=>animations.create({uvPiece:uvPieceName})}>Edit UV</button>}
         </div>
-        {texture && !recipe.uv[uvPart] && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
+        {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
           preview={preview} commit={commit}/>}
         </>}
       </div>
@@ -377,7 +367,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       </div>
       {animations.message && <span role="status">{animations.message}</span>}
       <button disabled={animations.waiting} data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
-      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={animations.create}>Create</button>
+      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" title={finishTip}
+        disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={()=>animations.create()}>Finish shaping</button>
     </footer>
   </ToolWindow>;
 }

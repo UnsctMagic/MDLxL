@@ -17,7 +17,8 @@ const moldHeights = {
 const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20], earMid: [6, 12],
   claws: [32, 32], toeClaws: [24, 24], spikes: [25, 30], mane: [20, 24], armFur: [24, 24], legFur: [24, 24] };
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
-const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip']);
+const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip',
+  'earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth']);
 // The fine head: six whole rings of 14 points and four face rows of 9, in place of the simple
 // head's four rings. Its triangles: the face, the bands behind it, the top and the join to the neck.
 // The plain head: four whole rings of 10 points and three face rows of 7.
@@ -161,6 +162,8 @@ test('every mold starts inside its slider ranges', () => {
     for (const { key, min, max } of BODY_PARAMS) {
       if (key === 'height') continue;
       const value = params[key] * (percent.has(key) ? 100 : 1);
+      // The bust's size starts at zero: it follows the chest until it is set.
+      if (['bustWidth', 'bustHeight'].includes(key) && value === 0) continue;
       assert.ok(value >= min && value <= max, `${name} ${key}=${value} outside ${min}..${max}`);
     }
   }
@@ -298,13 +301,14 @@ test('without Face detail the head is the simple head and the face sliders do no
 test('a bust is a mound on each side of the chest, with a line under it, and only there', () => {
   const params = { ...moldParams('Human woman'), bust: 0 }, flat = build(params);
   assert.ok(!flat.rings.TB && !flat.rings.bustL, 'no bust: no line under it and no mound');
-  const one = build({ ...params, bust: 4 }), two = build({ ...params, bust: 7 });
+  // Up to the fullest mold (5) a fuller bust only stands out farther; past it the mound grows too.
+  const one = build({ ...params, bust: 4 }), two = build({ ...params, bust: 5 });
   assert.equal(one.rings.TB.length, flat.rings.T3.length);
   const at = (body, v) => point(body.positions, v), x = (body, v) => body.positions[3 * v];
   const tip = one.rings.bustTipL[0], ring = one.rings.bustL, middle = one.rings.T3[0];
   // The tip comes forward by the slider; the middle of the chest follows by much less.
-  assert.ok(Math.abs(x(two, tip) - x(one, tip) - 3) < 0.1);
-  assert.ok(x(two, middle) - x(one, middle) > 0.2 && x(two, middle) - x(one, middle) < 1);
+  assert.ok(Math.abs(x(two, tip) - x(one, tip) - 1) < 0.05);
+  assert.ok(x(two, middle) - x(one, middle) > 0.1 && x(two, middle) - x(one, middle) < 0.4);
   // A mound, not a point: the ring around the tip stands out of the chest too, all of it behind
   // the tip, and fuller under the tip than over it.
   const heights = ring.map(v => at(one, v)[2]), under = ring[heights.indexOf(Math.min(...heights))], over = ring[heights.indexOf(Math.max(...heights))];
@@ -347,8 +351,9 @@ test('every face of a bust looks forward, on any body, at any detail or size', (
 
 test('ear, tusk, horn, tail and spike sliders shape their own piece and nothing else', () => {
   const features = Object.keys(bodyFeatures(moldParams('Human')));
-  const fields = BODY_PARAMS.filter(field => field.needs && field.needs !== 'mouth');
-  assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earTip', 'earWidth',
+  // The bust's own sliders shape the chest it stands on: they have a test of their own.
+  const fields = BODY_PARAMS.filter(field => field.needs && !['mouth', 'bust'].includes(field.needs));
+  assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earThickness', 'earTip', 'earWidth',
     'hornAngle', 'hornBend', 'hornCurl', 'hornPlace', 'hornThickness', 'hornTip', 'hornTwist', 'spikeWidth',
     'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness']);
   for (const field of fields) {

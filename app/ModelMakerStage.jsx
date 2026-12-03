@@ -80,7 +80,7 @@ export function useStageBodyModel(body,recipe,version) {
     const pieces=modelPieces(body,recipe,true);
     const key=JSON.stringify([version,...pieces.map(p=>[p.name,p.texture?.path || null])]);
     return {pieces,key,positions:body.positions};
-  },[body.faces,body.base,recipe.cuts,recipe.textures,recipe.uv,version]);
+  },[body.faces,body.base,recipe.cuts,recipe.textures,version]);
   return useMemo(()=>{
     if(cached.current?.key!==layout.key) {
       cached.current={key:layout.key,model:bodyToModel(body,{version,recipe,mouthInside:true})};

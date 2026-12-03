@@ -14,9 +14,12 @@ const HOLE = 4, HEAD_ROW = 8;
 // never more than `round` times as wide as it is high. `around` is where the ring's points are,
 // seen from the front: degrees from the body's side, turning up. `edge` says the same of the points
 // of the mound's edge, for a mound that covers one column of the chest or two. Only their order
-// against the ring matters: it decides which points the skin between them joins.
+// against the ring matters: it decides which points the skin between them joins. A mound of its own
+// size or place keeps the chest points around it at least `room` times its own size from its middle.
+// A bust fuller than `full` (the fullest mold) has its mound grow with it, so it stays a dome, and a
+// mound's inner half is at most `inside` of its distance from the middle of the chest.
 const BUST = { middle: .62, aside: .5, wide: .34, up: .8, down: .8, under: .8, side: .72, inner: .55, over: .35,
-  drop: .15, turn: .05, grown: [.8,1.25], grows: .7, round: 1.4, around: [225,270,315,0,45,90,135,180],
+  drop: .15, turn: .05, grown: [.8,1.25], grows: .7, round: 1.4, room: 1.3, full: 5, inside: .85, around: [225,270,315,0,45,90,135,180],
   edge: { 1: [225,313,347,20,100,191], 2: [225,290,315,350,15,35,100,190] } };
 // The detailed head: ten rings from the jaw line to the top of the skull, each with a point at
 // these angles around the head (0 is the middle of the face, 180 the back). The front columns are
@@ -418,6 +421,15 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   const legs = p.legs ?? 1, longer = (legs-1)*(p.thighLength+p.shinLength);
   p.thighLength *= legs; p.shinLength *= legs;
   p.torsoLength = Math.max(.5*p.torsoLength,p.torsoLength-longer);
+  // Hips and waist each have a length of their own: the torso grows with them, and the spine's
+  // places (a share of the way from hips to shoulders) move to keep the chest its own length.
+  const hipsLength = p.hipsLength ?? 1, waistLength = p.waistLength ?? 1;
+  let along = t => t;
+  if (hipsLength !== 1 || waistLength !== 1) {
+    const hipsShare = .31*hipsLength, waistShare = .23*waistLength, total = hipsShare+waistShare+.46;
+    p.torsoLength *= total;
+    along = t => (t <= .31 ? t/.31*hipsShare : t <= .54 ? hipsShare+(t-.31)/.23*waistShare : hipsShare+waistShare+(t-.54)/.46*.46)/total;
+  }
   const topology = buildTopology(detail,features);
   const { rings, counts, mirror, faces } = topology;
   const positions = new Float32Array(counts.vertices*3), frames = new Float32Array(counts.vertices*9);
@@ -426,7 +438,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   const h = BODY_DETAILS[detail].columns;
   // The spine runs straight from hips to shoulders; a hunch rounds the back out behind that line.
   const lean = radians(p.hunch), backward = [-Math.cos(lean),0,Math.sin(lean)];
-  const spine = t => move(between(hipMid,shoulderMid,t),backward,.012*p.hunch*p.torsoLength*Math.sin(Math.PI*t)*.35);
+  const spine = s => { const t = along(s); return move(between(hipMid,shoulderMid,t),backward,.012*p.hunch*p.torsoLength*Math.sin(Math.PI*t)*.35); };
   // Each left-side sample writes its reflected partner. The frame is
   // (axis, radial, axis × radial), so its third vector changes handedness.
   function sample(v,x,y,z,center,axis,u,single=false) {
@@ -488,6 +500,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
       sample(ring[k],x,y,z,center,Z,X);
     }
   }
+  let bustMeasure=null;
   if (rings.TB) {
     // The line under the bust follows the ribs, halfway between the waist and the chest.
     const [low,high]=[trunk[2],trunk[3]], center=spine(.53), mid=n => .5*low[n]+.5*high[n];
@@ -501,7 +514,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     // is the top of the mound's place: on broad shoulders the armhole hangs low, and a mound that
     // rose past it would fold the skin between them.
     const zLow=center[2], zChest=high[0][2];
-    const round=(row,y) => row[0][0]+row[2]*(1-Math.min(1,y/row[1])**sq)**(1/sq);
+    const round=(row,y) => row[0][0]+row[2]*(1-Math.min(1,Math.max(0,y)/row[1])**sq)**(1/sq);
     const placed=v => [0,1,2].map(n => positions[3*v+n]/scale);
     const collar=placed(rings[TRUNK[HOLE]][0]), armhole=placed(rings[TRUNK[HOLE]][1]);
     const top=(y,n) => collar[n]+(armhole[n]-collar[n])*Math.min(1,y/Math.max(1e-3,armhole[1]));
@@ -516,18 +529,51 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     // A mound: fullest a little under its middle, a long slope down to the tip from above and a
     // short turn back to the ribs under it, and it stands apart from the other side.
     // A fuller bust is a bigger mound too, and a mound stays about as wide as it is high.
-    const yMid=BUST.aside*CW/2, zMid=zLow+BUST.middle*(roof(yMid)-zLow);
+    const yRest=BUST.aside*CW/2, zRest=zLow+BUST.middle*(roof(yRest)-zLow);
     const grown=Math.min(BUST.grown[1],BUST.grown[0]+BUST.grows*p.bust/CD);
-    const up=Math.min(.95,BUST.up*grown), down=Math.min(.95,BUST.down*grown)*(zMid-zLow);
-    const wide=Math.min(BUST.wide*grown*CW/2,BUST.round*(up*(roof(yMid)-zMid)+down)/2);
+    // Past `full` the mound keeps growing with the bust: wider, and lower under its middle. Above
+    // it, it never rises past the line from the collar to the armhole, where the skin would fold.
+    const beyond=Math.max(1,p.bust/BUST.full);
+    const up=Math.min(.95,BUST.up*grown*beyond), down=Math.min(.95,BUST.down*grown)*(zRest-zLow)*beyond;
+    const autoWide=Math.min(BUST.wide*grown*CW/2*beyond,BUST.round*(up*(roof(yRest)-zRest)+down)/2);
+    // Bust width and height start by following the chest (zero); once set they are the mound's own,
+    // whatever the chest does. Lift and gap move the mound on the chest.
+    const autoHigh=down+up*Math.max(0,roof(yRest)-zRest), share=autoHigh>0 ? down/autoHigh : .5;
+    bustMeasure={bustWidth:2*autoWide,bustHeight:autoHigh};
+    const own=p.bustWidth>0 || p.bustHeight>0 || !!p.bustLift || !!p.bustGap || beyond>1;
+    const wide=p.bustWidth>0 ? p.bustWidth/2 : autoWide, tall=p.bustHeight>0 ? p.bustHeight : 0;
+    // A wide mound grows toward the side of the chest, not past the middle: the two sides never meet.
+    const yMid=yRest+.5*(p.bustGap ?? 0), zMid=zRest+(p.bustLift ?? 0), inner=Math.min(wide,BUST.inside*Math.max(0,yMid));
+    const below=tall ? tall*share : down, above=y => tall ? tall*(1-share) : up*Math.max(0,roof(y)-zMid), aboveMid=above;
     rings.bustL.forEach((v,i) => {
       const angle=radians(BUST.around[i]), cos=Math.cos(angle), sin=Math.sin(angle);
-      const y=yMid+wide*cos, z=zMid+(sin<0?down:up*Math.max(0,roof(y)-zMid))*sin;
+      const y=yMid+(cos<0 ? inner : wide)*cos, z=zMid+(sin<0?below:above(y))*sin;
       const full=sin<0 ? BUST.under+(BUST.side-BUST.under)*(1+sin) : BUST.side+(BUST.over-BUST.side)*sin;
       sample(v,wall(y,z)+p.bust*(cos<0 ? full+(BUST.inner-BUST.side)*-cos : full),y,z,high[0],Z,X);
     });
-    const tipY=yMid+BUST.turn*p.bust, tipZ=zMid-BUST.drop*(zMid-zLow);
+    const tipY=yMid+BUST.turn*p.bust, tipZ=zMid-BUST.drop*(zRest-zLow)*(tall && down>0 ? below/down : 1);
     sample(rings.bustTipL[0],wall(tipY,tipZ)+p.bust,tipY,tipZ,high[0],Z,X);
+    // A mound of its own size or place, or one grown past `full`, can reach past the chest points
+    // around it. They move out to frame it with `room` to spare: the line under it below, the
+    // armhole line above (the middle of the chest only up or down) and the side of the chest beside
+    // it, so the skin between them never folds.
+    if (own) {
+      const mound=[...rings.bustL,rings.bustTipL[0]].map(v => [positions[3*v+1]/scale,positions[3*v+2]/scale]);
+      const spare=(BUST.room-1)*Math.max(wide,.5*(below+aboveMid(yMid)));
+      const yOut=Math.max(...mound.map(m => m[0]))+spare, zLowest=Math.min(...mound.map(m => m[1]))-spare;
+      const zHighest=Math.max(...mound.map(m => m[1]))+spare;
+      const c=Math.min(2,h-1), under=rings.TB, chestRow=rings[TRUNK[HOLE-1]], topRow=rings[TRUNK[HOLE]];
+      const side=positions[3*chestRow[c]+1]/scale, widen=Math.max(1,yOut/Math.max(1e-3,side));
+      const frame=(v,z) => {
+        const y=positions[3*v+1]/scale*widen;
+        sample(v,wall(y,z),y,z,high[0],Z,X);
+      };
+      for (let k=0;k<=c;k++) {
+        frame(under[k],Math.min(positions[3*under[k]+2]/scale,zLowest));
+        frame(topRow[k],Math.max(positions[3*topRow[k]+2]/scale,zHighest));
+      }
+      frame(chestRow[c],positions[3*chestRow[c]+2]/scale);
+    }
   }
   cap(topology.crotch,[0,0,crotchZ],Z,X);
 
@@ -676,8 +722,12 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     [palm,fore,[.50*HWd,.50*HWd,.50*HT,.50*HT],3],
     [move(wristL,fore,.92*HL),fore,[.47*HWd,.47*HWd,.45*HT,.45*HT],3],
   ];
+  // Depth: a limb part's own thickness from front to back.
+  const deep = { 'upper-arm':p.upperArmDepth ?? 1, forearm:p.forearmDepth ?? 1, thigh:p.thighDepth ?? 1, shin:p.shinDepth ?? 1 };
+  const deeper = (radii,part) => { const d = deep[part] ?? 1; return d === 1 ? radii : [radii[0]*d,radii[1]*d,radii[2],radii[3]]; };
   let armW=holeW;
-  armRows.forEach(([center,axis,radii,exponent],i) => {
+  armRows.forEach(([center,axis,given,exponent],i) => {
+    const radii=deeper(given,ARM_PARTS[i]);
     const u=ringU(axis); armW=positiveW(axis,u,armW);
     ellipse(rings[ARM[i]+'L'],center,axis,u,armW,radii,Math.PI/(2*h),exponent);
   });
@@ -701,7 +751,8 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     [[heel+.49*FL,ankleL[1],.46*AH],Z,[.43*FL,.43*FL,.47*FW,.47*FW],2.6,-.10*AH/(.43*FL)],
     [footMid,Z,[.50*FL,.50*FL,.50*FW,.50*FW],2.8],
   ];
-  legRows.forEach(([center,axis,radii,exponent,slope],i) => {
+  legRows.forEach(([center,axis,given,exponent,slope],i) => {
+    const radii=deeper(given,LEG_PARTS[i]);
     const u=ringU(axis), w=positiveW(axis,u,Y);
     ellipse(rings[LEG[i]+'L'],center,axis,u,w,radii,1.5*Math.PI,exponent,slope);
   });
@@ -713,7 +764,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     const out=unit([-Math.tan(radians(p.earSweep))*Math.cos(lift),Math.cos(lift),Math.sin(lift)+.15]), length=p.ears+.07*W;
     let tip=move(at,out,length);
     const center=headPoint(...at);
-    const top=[at[0],at[1],at[2]+.524*tall], bottom=[at[0]-.02*D,at[1],at[2]-.476*tall], front=[at[0]+.11*D,at[1]-.02*W,at[2]-.048*tall];
+    const top=[at[0],at[1],at[2]+.524*tall], bottom=[at[0]-.02*D,at[1],at[2]-.476*tall], front=[at[0]+.11*D*(p.earThickness ?? 1),at[1]-.02*W,at[2]-.048*tall];
     if (rings.earMidL) {
       // The ring in the middle of the ear: a round tip keeps the ear wide toward its end, and a
       // droop bends the half beyond the ring down.
@@ -888,5 +939,5 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   // pairing only while they share a place.
   const lips=topology.twin, twin=gape ? undefined : lips;
   const normals=bodyNormals(positions,faces,twin);
-  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height };
+  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure };
 }

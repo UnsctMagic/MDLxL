@@ -91,7 +91,7 @@ export function startHandleDrag(recipe, body, key, height) {
   const handle = HANDLES.find(item => item.key === key), field = fields.get(key);
   const anchor = handle.where(body), origin = place(body, anchor);
   if (!origin) return null;
-  const slider = sliderValues(recipe, field, height);
+  const slider = sliderValues(recipe, field, height, body);
   // Measure toward the roomier side of the range, so a slider at its limit still gives a direction.
   const sign = slider.max - slider.value >= slider.value - slider.min ? 1 : -1, step = sign * slider.step;
   const probe = makeBody(setBodyParam(recipe, key, slider.value + step, height));

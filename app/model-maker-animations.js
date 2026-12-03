@@ -10,6 +10,8 @@ export function useBodyAnimations(recipe, body, version, onCreate, pieces) {
   const [donor,setDonor] = useState(null), [result,setResult] = useState(null);
   const [waiting,setWaiting] = useState(false), [error,setError] = useState('');
   const serial = useRef(0), pickSerial = useRef(0);
+  // What Create was asked for besides the body (Edit UV names the piece to open), kept while it waits.
+  const extras = useRef({});
   const request = useMemo(() => {
     if (!donor) return null;
     const key = ++serial.current;
@@ -36,7 +38,7 @@ export function useBodyAnimations(recipe, body, version, onCreate, pieces) {
   useEffect(() => {
     if (!waiting || !ready) return;
     setWaiting(false);
-    if (ready.model) onCreate(recipe,body,{staged:ready.model});
+    if (ready.model) onCreate(recipe,body,{...extras.current,staged:ready.model});
   },[waiting,ready,recipe,body,onCreate]);
 
   async function load(read) {
@@ -50,9 +52,10 @@ export function useBodyAnimations(recipe, body, version, onCreate, pieces) {
       if (ticket === pickSerial.current) setDonor({name:record.name,model:preview.model});
     } catch (cause) { if (ticket === pickSerial.current) setError(cause.message); }
   }
-  function create() {
-    if (!donor) { onCreate(recipe,body); return; }
-    if (ready?.model) { onCreate(recipe,body,{staged:ready.model}); return; }
+  function create(more = {}) {
+    extras.current = more;
+    if (!donor) { onCreate(recipe,body,more); return; }
+    if (ready?.model) { onCreate(recipe,body,{...more,staged:ready.model}); return; }
     setResult(null); setWaiting(true); builder.current.request(request);
   }
   return { donor, ready, waiting, create,

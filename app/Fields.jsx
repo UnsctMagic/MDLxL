@@ -66,15 +66,16 @@ export function NumberField(props){return <TextField type="number" {...props}/>;
  * Returns the range input's props, including ref and the shown value.
  */
 export function useRangeCommit({value,onCommit,onDraft}){
-  const [draft,setDraftState]=useState(null),pending=useRef(null),latest=useRef(null),element=useRef(null);
+  const [draft,setDraftState]=useState(null),pending=useRef(null),latest=useRef(null),element=useRef(null),released=useRef(null);
   latest.current={value,onCommit,onDraft};
   const setDraft=next=>{pending.current=next;setDraftState(next);latest.current.onDraft?.(next);};
-  const finish=useRef(()=>{const next=pending.current;if(next===null)return;setDraft(null);if(!Object.is(next,latest.current.value))latest.current.onCommit(next);}).current;
-  // React's onChange is the input event; the native change event is the release.
+  const finish=useRef(event=>{const next=pending.current;if(next===null)return;released.current=event?.nativeEvent??event??null;setDraft(null);if(!Object.is(next,latest.current.value))latest.current.onCommit(next);}).current;
+  // React's onChange is the input event; the native change event is the release. React may pass
+  // that same release on to onChange too: it is no new edit.
   const ref=useCallback(node=>{element.current?.removeEventListener('change',finish);element.current=node;node?.addEventListener('change',finish);},[finish]);
   return {
     ref,value:draft??value,
-    onChange:event=>setDraft(Number(event.target.value)),
+    onChange:event=>{if(!released.current||event.nativeEvent!==released.current)setDraft(Number(event.target.value));},
     onBlur:finish,
     onKeyDown:event=>{if(event.key==='Escape'&&pending.current!==null){event.preventDefault();event.stopPropagation();setDraft(null);}},
   };

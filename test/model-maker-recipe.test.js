@@ -12,12 +12,12 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   const input = {
     ...human,
     mystery: true,
-    params: { ...human.params, headHeight: 100, handThickness: -1, hunch: -99, bulk: 99, jaw: 0, mystery: 5 },
+    params: { ...human.params, headHeight: 200, handThickness: -1, hunch: -99, bulk: 99, jaw: 0, mystery: 5 },
   };
   const actual = normalizeRecipe(input);
   assert.equal(actual.schema, 'mdlxl-body');
   assert.equal(actual.version, 4);
-  assert.equal(actual.params.headHeight, 45);
+  assert.equal(actual.params.headHeight, 90);
   assert.equal(actual.params.handThickness, 2);
   assert.equal(actual.params.hunch, -10);
   assert.equal(actual.params.bulk, 1.6);
@@ -25,7 +25,7 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   assert.equal(actual.params.hipJointWidth, human.params.hipJointWidth);
   assert.ok(!Object.hasOwn(actual, 'mystery'));
   assert.ok(!Object.hasOwn(actual.params, 'mystery'));
-  assert.equal(input.params.headHeight, 100);
+  assert.equal(input.params.headHeight, 200);
 });
 
 test('older versions upgrade with empty shaping and keep the fine face they were made with', () => {

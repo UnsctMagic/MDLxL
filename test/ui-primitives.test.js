@@ -115,8 +115,8 @@ function rangeField(props) {
   return {
     get range() { return runner.render(useRangeCommit, current); },
     rerender(next) { current = { ...current, ...next }; range = runner.render(useRangeCommit, current); },
-    move(value) { range.onChange({ target: { value: String(value) } }); },
-    release() { listeners.change?.(); },
+    move(value, nativeEvent) { range.onChange({ target: { value: String(value) }, nativeEvent }); },
+    release(event) { listeners.change?.(event); },
     key(key) { const event = { key, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } }; range.onKeyDown(event); return event; },
     blur() { range.onBlur(); },
   };
@@ -143,6 +143,17 @@ test('Escape drops a slider draft without committing and keeps the key from clos
   slider.release();
   assert.deepEqual(commits, []);
   assert.equal(slider.key('Escape').stopped, false, 'without a drag Escape still reaches the window');
+});
+
+test('React passing the release on to onChange starts no new draft', () => {
+  const commits = [], drafts = [], slider = rangeField({ value: 10, onCommit: value => commits.push(value), onDraft: value => drafts.push(value) });
+  const release = { type: 'change' };
+  slider.move(20); slider.release(release);
+  slider.move(20, release);
+  assert.deepEqual(drafts, [20, null]);
+  assert.deepEqual(commits, [20]);
+  slider.move(25, { type: 'input' });
+  assert.deepEqual(drafts, [20, null, 25], 'the next drag still moves');
 });
 
 test('a slider released at its old value commits nothing; leaving it commits the drag', () => {

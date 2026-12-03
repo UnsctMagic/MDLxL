@@ -91,14 +91,14 @@ function makerLayout() {
   const bounds = shell.getBoundingClientRect();
   const detail = rect('.model-maker-detail'), stage = rect('.model-maker-stage'), footer = rect('.model-maker-footer');
   const columns = getComputedStyle(shell.querySelector('.model-maker-body')).gridTemplateColumns.split(' ').map(parseFloat);
-  return { width: innerWidth, shellWidth: bounds.width, height: bounds.height, stageHeight: stage.height, columns,
+  return { width: innerWidth, viewHeight: innerHeight, shellWidth: bounds.width, height: bounds.height, stageHeight: stage.height, columns,
     topGap: stage.top - detail.bottom, bottomGap: footer.top - stage.bottom, footerGap: bounds.bottom - footer.bottom };
 }
 
 async function checkLayout(app, page) {
   function assertLayout(layout, left, right) {
-    assert.deepEqual([layout.shellWidth, layout.height], [Math.min(1140, layout.width - 32), 740],
-      'Model Maker uses the FX shell dimensions');
+    assert.deepEqual([layout.shellWidth, layout.height], [layout.width - 16, layout.viewHeight - 16],
+      'Model Maker is as big as the program window, but a small margin');
     assert.equal(layout.columns.length, 3, JSON.stringify(layout));
     assert.deepEqual([layout.columns[0], layout.columns[2]], [left, right], 'Docked side columns');
     assert.ok(layout.footerGap >= 0 && layout.footerGap <= 8, 'Footer does not meet the window bottom: ' + JSON.stringify(layout));
@@ -106,7 +106,7 @@ async function checkLayout(app, page) {
       layout.stageHeight > layout.height * 0.65, 'Stage does not fill the space between Detail and footer: ' + JSON.stringify(layout));
   }
   const normal = await page.evaluate(makerLayout);
-  assertLayout(normal, 190, 230);
+  assertLayout(normal, 190, 260);
   const original = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
   const resize = bounds => app.evaluate(({ BrowserWindow }, dimensions) =>
     BrowserWindow.getAllWindows()[0].setBounds(dimensions), bounds);
@@ -121,7 +121,7 @@ async function checkLayout(app, page) {
   }
   const restored = await result(page, makerLayout, value => value.width > 1000 && value.columns[0] === 190,
     'Model Maker grid did not restore after widening');
-  assertLayout(restored, 190, 230);
+  assertLayout(restored, 190, 260);
   const restoredBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
   assert.deepEqual(restoredBounds, original, 'The Electron window restores its original outer bounds');
   return { normal, narrow, restored };
@@ -575,50 +575,15 @@ async function verifyTextures(page,maker,action) {
 function makerState() {
   const {recipe,body}=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
   const count=document.querySelector('.model-maker-simplified')?.textContent || '';
-  return {uv:Object.keys(recipe.uv),simplify:recipe.simplify,triangles:body.counts.triangles,shown:parseInt(count,10) || 0};
+  return {simplify:recipe.simplify,triangles:body.counts.triangles,shown:parseInt(count,10) || 0};
 }
-// Edit UV and Simplify, on the body verifyTextures leaves: cut pieces and a picture on the chest.
+// Simplify, then Edit UV, on the body verifyTextures leaves: cut pieces and a picture on the chest.
 async function verifyUVAndSimplify(page,maker,action) {
   await click(page,action('tool-parts')); await selectChest(page);
-  const camera=(await settledPreview(page)).camera;
   const chest=s=>s.entries.find(e=>e.name==='Chest');
-  const before=chest(await page.evaluate(textureState));
-  assert.ok(before?.loaded,'Edit UV needs the textured chest piece');
+  assert.ok(chest(await page.evaluate(textureState))?.loaded,'Edit UV needs the textured chest piece');
   assert.equal(await action('slider-texture-repeat').count(),1);
-  await click(page,action('edit-uv'));
-  const panel=maker.locator('.model-maker-uv'); await panel.waitFor();
-  assert.equal(await maker.locator('.model-maker-molds').count(),0,'The UV map takes the place of the mold list');
-  assert.equal(await action('edit-uv').getAttribute('aria-pressed'),'true');
-  assert.equal(await action('uv-automatic').isDisabled(),true,'Automatic waits for a map edited by hand');
-  for(const mode of ['select','rotate','scale','move']) {
-    await click(page,action('uv-'+mode));
-    assert.equal(await action('uv-'+mode).getAttribute('aria-pressed'),'true');
-  }
-  const canvas=panel.locator('canvas').first(); await canvas.waitFor();
-  await sleep(600);
-  const box=await canvas.boundingBox();
-  await page.mouse.move(box.x+box.width/2,box.y+box.height/2); await page.mouse.down();
-  await page.mouse.move(box.x+box.width/2+46,box.y+box.height/2+28,{steps:6}); await page.mouse.up();
-  const moved=chest(await result(page,textureState,s=>chest(s) && difference(chest(s).uv,before.uv),'A UV drag did not move the picture on the part'));
-  await result(page,makerState,s=>s.uv.join()==='chest','The edited map belongs to the chest');
-  assert.equal(await action('slider-texture-repeat').count(),0,'Repeat has nothing to do on a map edited by hand');
-  assert.equal(await action('uv-automatic').isDisabled(),false);
-  assert.deepEqual((await settledPreview(page)).camera,camera,'Edit UV moved the camera');
-  await sleep(300);
-  await maker.screenshot({path:path.join(out,'uv.png')});
-  await page.keyboard.press('Control+z');
-  await result(page,textureState,s=>chest(s) && !difference(chest(s).uv,before.uv),'Undo of a UV drag');
-  await page.keyboard.press('Control+y');
-  await result(page,textureState,s=>chest(s) && !difference(chest(s).uv,moved.uv),'Redo of a UV drag');
-  await click(page,action('uv-all'));
-  await click(page,action('uv-automatic'));
-  await result(page,textureState,s=>chest(s) && !difference(chest(s).uv,before.uv),'Automatic gives the laid-out map back');
-  await result(page,makerState,s=>!s.uv.length,'Automatic removes the edited map');
-  assert.equal(await action('slider-texture-repeat').count(),1);
-  await click(page,action('edit-uv'));
-  await panel.waitFor({state:'hidden'});
-  assert.equal(await maker.locator('.model-maker-molds').count(),1,'The mold list comes back');
-  assert.deepEqual((await settledPreview(page)).camera,camera,'Closing Edit UV moved the camera');
+  assert.equal(await action('edit-uv').count(),1,'A textured part offers Edit UV');
   // Simplify: a finer body loses triangles where the shape barely changes; the count is the body Create makes.
   const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox();
   await page.mouse.click(stage.x+12,stage.y+12);
@@ -640,11 +605,32 @@ async function verifyUVAndSimplify(page,maker,action) {
   assert.deepEqual(look.camera,whole.camera,'Simplify moved the camera');
   await sleep(300);
   await maker.screenshot({path:path.join(out,'simplify.png')});
+  assert.equal(await action('create').textContent(),'Finish shaping');
   await page.waitForFunction(button=>!button.disabled,await action('create').elementHandle());
   await click(page,action('create')); await maker.waitFor({state:'hidden'});
   const made=await page.evaluate(()=>window.__mdlxl.model().Geosets.reduce((sum,g)=>sum+g.Faces.length/3,0));
-  assert.equal(made,simple.shown,'Create makes the body with the count Simplify showed');
-  console.log('PASS Edit UV (tools, drag, Undo, Automatic) and Simplify '+JSON.stringify({whole:fine.triangles,created:made,percent:simple.simplify}));
+  assert.equal(made,simple.shown,'Finish shaping makes the body with the count Simplify showed');
+  // Edit UV finishes shaping too: the body becomes a model and its chest piece opens in the UV Wrapper.
+  await click(page,page.locator('button[data-hotkey="modelMaker"]')); await maker.waitFor();
+  await settledPreview(page);
+  await click(page,action('tool-parts')); await selectChest(page);
+  await page.waitForFunction(button=>!button.disabled,await action('edit-uv').elementHandle());
+  const tabs=await page.locator('.model-tabs [role="tab"]').count();
+  await click(page,action('edit-uv'));
+  await maker.waitFor({state:'hidden'});
+  const wrapper=page.getByRole('dialog',{name:'UV Wrapper',exact:true}); await wrapper.waitFor();
+  const opened=await page.evaluate(()=>{
+    const session=window.__mdlxl.session(), model=window.__mdlxl.model();
+    return {name:session.doc.name, geosets:model.Geosets.map(g=>g.Name)};
+  });
+  assert.match(opened.name,/ body\.mdx$/i,'Edit UV made a body model');
+  assert.ok(opened.geosets.includes('Chest'),'The made body has its chest piece');
+  assert.equal(await page.locator('.model-tabs [role="tab"]').count(),tabs+1,'Edit UV opened the body in a new tab');
+  await sleep(600);
+  await page.screenshot({path:path.join(out,'uv.png')});
+  await click(page,wrapper.getByRole('button',{name:'Close UV Wrapper',exact:true}));
+  await wrapper.waitFor({state:'hidden'});
+  console.log('PASS Simplify and Edit UV in the UV Wrapper '+JSON.stringify({whole:fine.triangles,created:made,percent:simple.simplify,geosets:opened.geosets}));
 }
 
 async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,wholeTriangles) {
@@ -1069,6 +1055,9 @@ async function main() {
     await expectChange('Face detail on', value => value.positions.length === withFace);
     assert.equal(await faceDetail.getAttribute('aria-pressed'), 'true');
     // Polygons on the face: the first step brings the fine face, the next one splits its triangles.
+    // The Head is picked, and on a body this big its gold handles cover its small face: the face is
+    // picked from the whole body.
+    await wholeBody();
     await pickPart('face');
     const faceOutput = () => maker.locator('.model-maker-controls output').last().textContent();
     assert.equal(await faceOutput(), '×1');

@@ -699,6 +699,13 @@ export default function App() {
     if (next === 'uv') { setUVWindow({ minimized: false, expanded: true, position: null }); setGlobalSeqId(null); setSequence(-1); setTime(0); }
     if (next === 'animation' && mode !== next && sequence < 0 && globalSeqId === null && model.Sequences.length) { setSequence(0); setTime(model.Sequences[0].Interval[0]); }
   };
+  // A body made by the Model Maker's Edit UV: its tab shows with that piece selected, then the UV Wrapper opens on it.
+  const openUVOnInstall = useRef(null);
+  useEffect(() => {
+    if (!openUVOnInstall.current || openUVOnInstall.current !== session) return;
+    openUVOnInstall.current = null;
+    selectMode('uv');
+  });
   const selectAnimationPanel = async panel => {
     if (bitReplacement) return;
     if (panel === 'animations' && !(mode === 'animation' && animationPanel === 'animations')) parkNodeSelection();
@@ -1407,6 +1414,14 @@ export default function App() {
     const created = newSession(document);
     created.viewState.renderMode = 'textured';
     created.viewState.selection = Object.fromEntries(document.model.Geosets.map((g,i) => [i,Array.from({length:g.Vertices.length/3},(_,v)=>v)]));
+    // Edit UV in the Model Maker: the named piece alone, opened in the UV Wrapper once its tab shows.
+    const uvGeoset = extras.uvPiece ? document.model.Geosets.findIndex(g => g.Name === extras.uvPiece) : -1;
+    if (uvGeoset >= 0) {
+      created.viewState.selection = { [uvGeoset]: created.viewState.selection[uvGeoset] };
+      created.viewState.selectable = new Set([uvGeoset]);
+      created.viewState.activeGeoset = uvGeoset;
+      openUVOnInstall.current = created;
+    }
     install(created);
     requestAnimationFrame(() => frame(false));
     if(extras.assets?.length) await loadTextures(extras.assets,created,{source:'library'});
