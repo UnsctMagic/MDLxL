@@ -63,7 +63,6 @@ export const SCREEN_NAMES = [
   e(['Emitter Editor', 'Particle Editor', 'EMTR', 'Glow Up'], ['particle-recipes.placeParticleRecipe', 'glow-up.glowUp', 'particle-editing.particlePreviewModel'], { command: 'particles' }),
   e(['Surface Effects', 'FX'], ['global-animation-model.compileAnimation', 'fx-own-looks.stackFromOwnLook', 'fx-tattoo.tattooTriangles'], { command: 'surfaceEffects' }),
   e(['Transfer: take animation from another model', 'Transfer', 'XFER', 'Transplant', 'Retarget'], ['skeleton-transplant.transplantSkeleton', 'anim-transfer.buildTransfer'], { use: 'Transplant: method A (Rotation), B (Position) or mix per part; Retarget: a recipe of parts from donors.' }),
-  e(['AnimXL'], ['anim-xl.buildAnimXL', 'anim-xl.applyAnimXL', 'anim-xl.ANIMXL_PRESETS'], { command: 'animXL' }),
   e(['Auto Corpse', 'CORP'], ['auto-corpse.autoCorpse', 'corpse-geometry.buildCorpseGeometry'], { command: 'autoCorpse' }),
   e(['Citadel Paint', 'Paint'], ['paint-project.createPaintProject', 'paint-decal.projectPaintDecal', 'paint-materials.applyPaintMaterials'], { command: 'paint' }),
   e(['New base coat'], ['paint-uv-layout.createPaintLayout', 'paint-uv-atlas.createFreshPaintAtlas']),
@@ -79,7 +78,7 @@ const norm = text => String(text).toLowerCase().replace(/[…]|\.{3}/g, '').repl
 const KEYS = SCREEN_NAMES.flatMap(entry => entry.names.map(name => [norm(name), entry]));
 
 /** The table entry for an on-screen label: an exact name, or a label that starts with a name of five or more
- * letters ("AnimXL: shape an animation with sliders", "Auto Corpse (test)"). */
+ * letters ("Auto Corpse (test)"). */
 export function screenEntryFor(label) {
   const key = norm(label);
   return KEYS.find(([name]) => name === key)?.[1] || KEYS.filter(([name]) => name.length >= 5 && key.startsWith(name)).sort((a, b) => b[0].length - a[0].length)[0]?.[1] || null;

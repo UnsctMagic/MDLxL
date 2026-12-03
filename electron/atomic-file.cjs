@@ -21,14 +21,15 @@ async function renameRetrying(from, to, attempts = 8) {
  * Replace `file` with `data`.
  * verify: read the temporary file back and compare before replacing.
  * backup: copy the current file to `file.previous` first.
+ * mode: file permissions for a new file (for example 0o600 for private chat data).
  * The temporary file has a random name, is created exclusively (`wx`) and is
  * removed again when anything fails. The folder must already exist.
  */
-async function writeFileAtomic(file, data, { verify = false, backup = false } = {}) {
+async function writeFileAtomic(file, data, { verify = false, backup = false, mode } = {}) {
   if (backup) try { await fs.copyFile(file, file + '.previous'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const temporary = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
   try {
-    await fs.writeFile(temporary, data, { flag: 'wx' });
+    await fs.writeFile(temporary, data, { flag: 'wx', ...(mode === undefined ? {} : { mode }) });
     if (verify) {
       const expected = typeof data === 'string' ? Buffer.from(data) : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
       if (!(await fs.readFile(temporary)).equals(expected)) throw Error('Write verification failed.');

@@ -8,6 +8,8 @@ import { launcherExtraRows, launcherRows, filterLauncherRows, LAUNCHER_EDITORS }
 import APPLICATION_THEMES from '../src/application-themes.json' with { type: 'json' };
 import { setToolbarTabStops } from '../app/toolbar-tab-order.js';
 import { translate } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 
 const require = createRequire(import.meta.url);
 const { buildMenuTemplate } = require('../electron/menu.cjs');

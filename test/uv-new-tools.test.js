@@ -7,6 +7,8 @@ import { boxProjectUVCorners, cylinderProjectUVCorners, unwrapUVCorners, planUVC
 import { uvToolState } from '../src/uv-tool-state.js';
 import { readFileSync } from 'node:fs';
 import { translate } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 
 // ---- views ----------------------------------------------------------------------------------
 const normalize = v => { const l = Math.hypot(...v); return v.map(x => x / l); };

@@ -62,14 +62,6 @@ test('the Classic and Orbit buttons keep Custom the way the bar does', () => {
   assert.match(bar, /=== CUSTOM_PRESET\) unsavedCustom\.set\(domain, captureCustom\(domain, preferences\)\)/);
 });
 
-test('AnimXL asks about edits made in this window only', () => {
-  const anim = read('app/AnimXL.jsx');
-  assert.match(anim, /opened\.current \?\?= JSON\.stringify\(settings\)/);
-  assert.match(anim, /opened\.current = JSON\.stringify\(next\)/, 'another animation starts its own count');
-  assert.match(anim, /edited = useMemo\(\(\) => JSON\.stringify\(settings\) !== opened\.current, \[settings\]\)/);
-  assert.match(anim, /unapplied=\{edited && !!result\?\.tracks\.length && !doc\.readOnly\}/);
-});
-
 test('every window that asks before closing compares with how it opened', () => {
   // Each of these is empty or equal to its starting value in a window nobody has touched.
   assert.match(read('app/Attachemator.jsx'), /Object\.keys\(pivots\.current\)\.length > 0 \|\| Object\.keys\(parents\)\.length > 0 \|\| \[\.\.\.chosen\]\.sort\(\)\.join\(\) !== startingTicks/);

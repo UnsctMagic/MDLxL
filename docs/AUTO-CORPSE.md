@@ -21,7 +21,7 @@ body back over the corpse.
   to let go. Delete removes the grabbed part. Ctrl+Z / Ctrl+Y undo and redo
   changes inside the window.
 - **+ Skull / + Ribs / + Bone / + Hand** add a part in the middle of the body.
-- **Size** and **Height** sliders in AnimXL's slider style (25-200%, 100% =
+- **Size** and **Height** sliders in the shared slider style (25-200%, 100% =
   fitted) and **Color Tint** R/G/B, like the Animations colour tint.
 
 **Blood Editor** (`src/corpse-blood.js`) plays or scrubs the Death animation

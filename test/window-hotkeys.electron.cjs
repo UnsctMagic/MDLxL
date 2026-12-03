@@ -36,7 +36,7 @@ const {launchApp,closeApp}=require('./helpers/app.cjs');
     assert.equal(await loops.inputValue(),old);await dialog.locator('[data-hotkey="close"]').focus();await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
     checks.push('Showcase animation form: local rebound Undo and Escape');
     await page.keyboard.press('Control+k');await page.locator('.hotkeys-table').waitFor();
-    assert.equal(await page.locator('.hotkeys-table [title="animxl:undo"]').count(),0,'switched-off ANIM keys are not listed');
+    assert.equal(await page.locator('.hotkeys-table [title="animxl:undo"]').count(),0,'removed ANIM keys are not listed');
     assert.equal(await page.locator('.hotkeys-table [title="showcase:undo"]').count(),1);
     checks.push('Closed windows keep their shortcut entries in Settings');
     // Recording a shortcut: click "Assign shortcut" (the recorder takes focus itself), start a Ctrl+Alt+Space code,

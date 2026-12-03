@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizePreferences } from '../src/preferences.js';
+import { loadLanguage, languageReady } from '../src/localization.js';
 import { PANEL_WIDTH_EVENT } from './SidebarResizer.jsx';
 
 // On desktop, settings.json is the only preference store. `mdlvis-preferences`
@@ -33,5 +34,10 @@ export default function usePreferences({ settings, say }) {
     const timer=preferencesTimer.current=setTimeout(() => { window.desktop.configure({preferences}).then(result => {settings.current=result; savedPreferences.current=encoded; writePaintCache(encoded);}).catch(error=>say('Settings could not be saved: '+error.message,true)); },200);
     return () => clearTimeout(timer);
   },[preferences,preferencesReady]);
-  return { preferences, preferencesReady, openHotkeySettings, settingsTab, setSettingsTab, setPreferencesReady, preferencesRef, changePreferences, loadPreferences, flushPreferences };
+  // Languages load on demand. The window keeps the language it can show until a newly chosen one has
+  // loaded, then switches as a whole: a part drawn in between would keep the old words until it redraws.
+  const [shownLanguage, setShownLanguage] = useState(() => languageReady(preferences.language) ? preferences.language : 'en');
+  useEffect(() => { let live = true; loadLanguage(preferences.language).then(() => { if (live) setShownLanguage(preferences.language); }, error => say('Language: ' + error.message, true)); return () => { live = false; }; }, [preferences.language]);
+  const shown = useMemo(() => preferences.language === shownLanguage ? preferences : { ...preferences, language: shownLanguage }, [preferences, shownLanguage]);
+  return { preferences: shown, preferencesReady, openHotkeySettings, settingsTab, setSettingsTab, setPreferencesReady, preferencesRef, changePreferences, loadPreferences, flushPreferences };
 }

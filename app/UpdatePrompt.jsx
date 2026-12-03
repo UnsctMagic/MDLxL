@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
-import UpdateShredder from './UpdateShredder.jsx';
+import React, { lazy, Suspense, useEffect } from 'react';
 import UpdateHelmet from './UpdateHelmet.jsx';
+// The bird's sprite sheets are embedded (2 MB); load them only when an update window opens, not at startup.
+const UpdateShredder = lazy(() => import('./UpdateShredder.jsx'));
 import Dialog from './Dialog.jsx';
 
 export const WEBSITE = 'https://www.lowpolyworks.com/mdlxl';
@@ -22,7 +23,7 @@ export default function UpdatePrompt({ status, onInstall, onClose, disableSounds
   };
   if (!release) return null;
   return <Dialog overlayClass="update-overlay" onKeyDown={trapFocus} title="MDLxL update" onClose={busy ? () => {} : onClose} footer={<><label style={{ marginRight: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}><input type="checkbox" data-hotkey="update:disableSounds" checked={disableSounds} onChange={event => onDisableSounds(event.target.checked)}/>Disable sounds</label><button data-hotkey="update:install" disabled={busy || !status.canInstall} onClick={onInstall}>Update and restart</button><button data-hotkey="update:later" disabled={busy} onClick={onClose}>Later</button></>}>
-    <UpdateShredder status={status}/>
+    <Suspense fallback={null}><UpdateShredder status={status}/></Suspense>
     <UpdateHelmet effects={helmetEffects}/>
     <p><strong>{`MDLxL ${release.version} is available.`}</strong></p>
     <p>{`Installed version: ${status.currentVersion}`}</p>

@@ -200,7 +200,8 @@ function normalizeModel(model, previous) {
   for (const node of model.Bones) { node.GeosetId ??= null; node.GeosetAnimId ??= null; }
   for (const node of model.Lights) { node.QuadraticFalloff ??= 0.0005; node.LinearFalloff ??= 0; node.Damping ??= 0.00001; }
   for (const [i, geoset] of model.Geosets.entries()) {
-    if (previous && fingerprint(previous.Geosets[i]?.Faces) !== fingerprint(geoset.Faces) && geoset.PrimitiveCounts && Array.from(geoset.PrimitiveCounts).reduce((sum,n)=>sum+n,0) !== geoset.Faces.length) {
+    // Cheap count check first: comparing face lists as text costs tens of ms per edit on big models.
+    if (previous && geoset.PrimitiveCounts && Array.from(geoset.PrimitiveCounts).reduce((sum,n)=>sum+n,0) !== geoset.Faces.length && fingerprint(previous.Geosets[i]?.Faces) !== fingerprint(geoset.Faces)) {
       geoset.PrimitiveTypes = Uint32Array.of(4); geoset.PrimitiveCounts = Uint32Array.of(geoset.Faces.length);
     }
   }
@@ -320,10 +321,11 @@ export class EditorDocument {
     // allowHD is for internal decode checks and asset indexing, never user files.
     this.hdViewOnly = this.hdBorderline = false;
     if (!options.allowHD && !this.readOnly && hdContentIssues(this.model).length) this._viewOnlyHD();
-    this._savedModel = clone(this.model);
+    // decodeOnly: the caller only reads .model (see decodedModel); it skips the two full copies below.
+    this._savedModel = options.decodeOnly ? this.model : clone(this.model);
     // One committed shadow supports closed-over inspector edits and rollback.
     // Each successful edit updates only its changed paths; history retains deltas.
-    this._committedModel = clone(this.model);
+    this._committedModel = options.decodeOnly ? this.model : clone(this.model);
     this._dirtyCandidates = new Set(Object.keys(this.model));
     this._trackedModel = this.model;
     this._recoverySavedChanges = [];
@@ -461,7 +463,7 @@ export class EditorDocument {
         numericSections.add('PivotPoints');
         for (const key of nodeCollectionKeys) numericSections.add(key);
       }
-      const nextDiagnostics = validateModel(next, { numericSections, previousDiagnostics });
+      const nextDiagnostics = validateModel(next, { numericSections, previousDiagnostics, changedPaths: changes.map(change => change.path) });
       const errors = nextDiagnostics.filter((d) => d.severity === 'error' && !existingErrors.has(`${d.code}:${d.path}`));
       if (errors.length) throw new Error(errors.slice(0, 4).map((d) => d.message).join('\n'));
       if (changes.length) historyEntry = this._historyStore.prepare({ label, sections: changed, changes });
@@ -667,7 +669,7 @@ export class EditorDocument {
     // After a remapped save the disk baseline and live IDs differ. Compare
     // source records against their actual decoded IDs, including subsequent
     // saves, recovery and edits that occurred while disk I/O was pending.
-    const sourceModel = this._recoverySavedChanges.length ? openDocument(this._original, this.name).model : this._savedModel;
+    const sourceModel = this._recoverySavedChanges.length ? decodedModel(this._original, this.name) : this._savedModel;
     if (!impact.conversion) generated = format === 'mdx' ? preserveMdxRecords(this._original, generated, sourceModel, saveModel, SECTION_TYPES) : preserveMdlRecords(this._original, generated, sourceModel, saveModel, SECTION_TYPES);
     const keys = saveModel !== this.model || this._recoverySavedChanges.length
       ? Object.keys(SECTION_TYPES).filter(key => fingerprint(sourceModel[key]) !== fingerprint(saveModel[key]))
@@ -708,25 +710,31 @@ export class EditorDocument {
       this.lastSaveTimings = { ...timings };
     }
   }
-  rememberSerializedSnapshot(bytes, model, revision = this.revision) {
-    this._serializedStates.set(bytes, { model: clone(model), revision });
+  /** owned: the caller hands over a private copy it will not change, so it is kept without copying. */
+  rememberSerializedSnapshot(bytes, model, revision = this.revision, { owned = false } = {}) {
+    this._serializedStates.set(bytes, { model: owned ? model : clone(model), revision });
   }
   markSaved(bytes, name = this.name) {
     const savedBytes = bytes || this.serialize();
     const savedState = this._serializedStates.get(savedBytes);
-    const savedModel = savedState ? savedState.model : openDocument(savedBytes, name).model;
+    // Both are private copies nothing changes in place (the saved baseline is only ever replaced), so the
+    // saved baseline keeps one instead of copying the whole model again in the window after every save.
+    const decoded = decodedModel(savedBytes, name);
+    const savedModel = savedState ? savedState.model : decoded;
     this.name = name;
     this._loadSource(savedBytes);
     this.unreadableSave = false;
     this.version = this.model.Version;
-    this._savedModel = clone(savedModel);
-    this._recoverySavedChanges = createChanges(openDocument(savedBytes, name).model, savedModel, { ignore: ignoreHistoryAlias });
+    this._savedModel = savedModel;
+    this._recoverySavedChanges = createChanges(decoded, savedModel, { ignore: ignoreHistoryAlias });
     this._dirtyCandidates = new Set([...Object.keys(this._savedModel), ...Object.keys(this.model)]);
     this._trackedModel = this.model;
     this.revision++;
   }
 }
 export function openDocument(bytes, name, options) { return new EditorDocument(bytes, name, options); }
+/** The model a file decodes to, exactly as openDocument(...).model, without the document's two working copies. */
+function decodedModel(bytes, name, options) { return new EditorDocument(bytes, name, { ...options, decodeOnly: true }).model; }
 
 function serializationStringIssues(model, format, keys) {
   const issues = [], seen = new Set();
@@ -748,7 +756,7 @@ function serializationStringIssues(model, format, keys) {
   return issues;
 }
 
-export function validateModel(model, { numericSections = null, previousDiagnostics = [] } = {}) {
+export function validateModel(model, { numericSections = null, previousDiagnostics = [], changedPaths = null } = {}) {
   const diagnostics = [];
   const add = (severity, code, message, path, details) => diagnostics.push({ severity, code, message, path, ...details });
   if (!model) return [{ severity: 'error', code: 'NO_MODEL', message: 'No model is loaded.' }];
@@ -862,9 +870,31 @@ export function validateModel(model, { numericSections = null, previousDiagnosti
       valuePath.push(key); walk(value[key]); valuePath.pop();
     }
   }
+  // Item-level recheck: when the rechecked sections had no number findings before, walk only the
+  // items an edit changed (Bones[3], Geosets[0]); unchanged items still have none. Any finding falls
+  // back to the whole-section walk below, so reports and their owners stay exactly the same.
+  const itemCheck = () => {
+    if (!changedPaths || previousDiagnostics.some(issue => issue.path?.startsWith('Model.') && numericSections.has(issue.path.split('.')[1]))) return false;
+    const items = new Map();
+    for (const [key, index] of changedPaths) if (key !== 'Nodes' && numericSections.has(key)) {
+      if (index === undefined || items.get(key) === null) items.set(key, null);
+      else items.set(key, (items.get(key) || new Set()).add(index));
+    }
+    for (const [key, indexes] of items) {
+      valuePath.push(key);
+      if (!indexes) walk(model[key]);
+      else for (const index of indexes) { valuePath.push(index); walk(model[key]?.[index]); valuePath.pop(); }
+      valuePath.pop();
+    }
+    return true;
+  };
   if (numericSections) {
-    for (const key of Object.keys(model)) if (key !== 'Nodes' && numericSections.has(key)) {
-      valuePath.push(key); walk(model[key]); valuePath.pop();
+    const start = diagnostics.length;
+    if (!itemCheck() || diagnostics.length !== start) {
+      diagnostics.length = start; visited.clear();
+      for (const key of Object.keys(model)) if (key !== 'Nodes' && numericSections.has(key)) {
+        valuePath.push(key); walk(model[key]); valuePath.pop();
+      }
     }
     diagnostics.push(...previousDiagnostics.filter(issue => issue.path?.startsWith('Model.') && !numericSections.has(issue.path.split('.')[1])));
   } else walk(model);

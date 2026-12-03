@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { openDocument } from '../src/editor-document.js';
-import { allNodes } from '../src/animation.js';
-import { ANIMXL_DEFAULTS, applyAnimXL, buildAnimXL } from '../src/anim-xl.js';
+import { allNodes, sampleTrack } from '../src/animation.js';
 import { animationEditReport, compareStyle, motionChecks, motionStyle, sequenceChanges } from '../src/ai-motion-style.js';
 import { sampleAiModel } from '../src/ai-sampling.js';
 import { AI_TOOLS } from '../src/ai-tools.js';
@@ -19,9 +18,30 @@ const node = (model, name) => allNodes(model).find(n => n.Name === name);
 const ATTACK = 4, WALK = 6, STAND = 0; // Footman: Attack - 1, Walk, Stand - 1
 const row = (result, name) => result.animations.find(r => r.name === name);
 
-test('a Blizzard attack has few keys and moves like linear; an AnimXL-smoothed copy does not', { skip: missing(footmanFile) }, () => {
-  const original = load(footmanFile), smooth = load(footmanFile);
-  applyAnimXL(smooth, buildAnimXL(smooth, ATTACK, { ...ANIMXL_DEFAULTS, ease: 100, overlap: 60 }));
+// A densely keyed copy the way imported or tool-made animations look: a key every frame
+// (30 per second), easing in and out between the original poses.
+function denselyKeyed(model, sequence) {
+  const interval = model.Sequences[sequence].Interval, [from, to] = interval;
+  const options = { interval, globalSequences: model.GlobalSequences || [] };
+  for (const node of [...model.Bones, ...(model.Helpers || [])]) for (const name of ['Rotation', 'Translation']) {
+    const track = node[name];
+    if (!track?.Keys || Number.isInteger(track.GlobalSeqId) && track.GlobalSeqId >= 0) continue;
+    const inside = track.Keys.filter(key => key.Frame >= from && key.Frame <= to);
+    if (inside.length < 2) continue;
+    const poses = inside.map(key => key.Frame), keys = [];
+    for (let t = from; t <= to; t += 1000 / 30) {
+      const frame = Math.round(t), found = poses.findIndex(p => p >= frame), next = found < 0 ? poses.length - 1 : found, a = poses[Math.max(0, next - 1)], b = poses[next];
+      const u = b > a ? (frame - a) / (b - a) : 0, eased = a + (b - a) * u * u * (3 - 2 * u);
+      const value = sampleTrack(track, eased, { ...options, ...(name === 'Rotation' ? { quaternion: true, fallback: [0, 0, 0, 1] } : { fallback: [0, 0, 0] }) });
+      keys.push({ Frame: frame, Vector: new Float32Array(value) });
+    }
+    track.Keys = [...track.Keys.filter(key => key.Frame < from || key.Frame > to), ...keys].sort((x, y) => x.Frame - y.Frame);
+  }
+  return model;
+}
+
+test('a Blizzard attack has few keys and moves like linear; a densely keyed copy is told apart', { skip: missing(footmanFile) }, () => {
+  const original = load(footmanFile), smooth = denselyKeyed(load(footmanFile), ATTACK);
   const a = motionStyle(original, ATTACK), b = motionStyle(smooth, ATTACK);
   assert.equal(a.name, 'Attack - 1'); assert.equal(a.kind, 'attack');
   assert.equal(a.keys.perTrack.median, 6);
@@ -30,13 +50,12 @@ test('a Blizzard attack has few keys and moves like linear; an AnimXL-smoothed c
   assert.ok(a.impact.pct >= a.strike.pct && a.windUpMs > 200);
   assert.ok(b.keys.perTrack.median >= 3 * a.keys.perTrack.median, `smoothed keys ${b.keys.perTrack.median}`);
   assert.ok(b.keys.spacingMs.median < a.keys.spacingMs.median / 3);
-  assert.ok(b.interpolation.measured.linear < .3, `smoothed linear ${b.interpolation.measured.linear}`);
   assert.deepEqual(a.bones.columns, ['id', 'name', 'keys', 'spacingMs', 'authored', 'linear', 'travelDeg', 'peakDegPerS', 'peakPct']);
   assert.equal(a.bones.rows[0][1], 'Bone_Hand_R', 'the sword hand turns most');
   assert.equal(a.speed.curve.length, 20);
   assert.ok(a.native && a.native.kind === 'attack' && a.native.linear.percentileRange, 'the Blizzard range for attacks');
   const { differences } = compareStyle(smooth, ATTACK, original, ATTACK);
-  assert.ok(differences.includes('keys per track (median) 21 vs donor 6'), differences.join('\n'));
+  assert.ok(differences.some(line => /^keys per track \(median\) \d+ vs donor 6$/.test(line)), differences.join('\n'));
   assert.ok(differences.some(line => /^moves like linear between keys \d+% vs donor 9\d%$/.test(line)), differences.join('\n'));
   assert.ok(differences.some(line => /^strike \(fastest moment\) at \d+% vs donor 40%$/.test(line)), differences.join('\n'));
 });

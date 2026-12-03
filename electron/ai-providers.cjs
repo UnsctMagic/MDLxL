@@ -39,8 +39,33 @@ function apiBase(settings) {
 const ANTHROPIC_HEADERS = Object.freeze({ 'anthropic-version': '2023-06-01' });
 // Editing jobs and pauses outlast the CLIs' default MCP tool timeouts.
 const MCP_TOOL_TIMEOUT_MS = 3600000;
+// Busy or overloaded replies arrive before any answer text, so asking again is safe. Without this one
+// "server busy" ended a long AI job halfway.
+const RETRY_STATUSES = new Set([429, 500, 502, 503, 504, 529]);
+const RETRY_WAITS_MS = [1000, 3000], RETRY_WAIT_LIMIT_MS = 20000;
+function retryWait(response, attempt) {
+  const header = response.headers.get('retry-after')?.trim();
+  const asked = !header ? NaN : /^\d+(\.\d+)?$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Math.min(RETRY_WAIT_LIMIT_MS, Math.max(0, Number.isFinite(asked) ? asked : RETRY_WAITS_MS[attempt]));
+}
+function waitUnlessAborted(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve(); }, ms);
+    const stop = () => { clearTimeout(timer); reject(signal.reason); };
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
 async function requestJson(url, body, key, signal, headers = {}) {
-  const response = await fetch(url, {
+  for (let attempt = 0; ; attempt++) {
+    const response = await requestOnce(url, body, key, signal, headers);
+    if (response.ok || !RETRY_STATUSES.has(response.status) || attempt >= RETRY_WAITS_MS.length) return failOrReturn(response, url, key);
+    await response.body?.cancel().catch(() => {});
+    await waitUnlessAborted(retryWait(response, attempt), signal);
+  }
+}
+function requestOnce(url, body, key, signal, headers) {
+  return fetch(url, {
     method: body ? 'POST' : 'GET',
     signal,
     redirect: 'error',
@@ -51,6 +76,8 @@ async function requestJson(url, body, key, signal, headers = {}) {
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+}
+async function failOrReturn(response, url, key) {
   if (!response.ok) {
     let detail;
     try {

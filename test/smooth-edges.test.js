@@ -8,6 +8,8 @@ import { normalizePreferences, DEFAULT_PREFERENCES } from '../src/preferences.js
 import { SHOWCASE_QUALITY } from '../app/showcase-director.js';
 import { graphicsOptions } from '../app/viewport-performance.js';
 import { translate } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 import { Scene, PerspectiveCamera, Vector4 } from 'three';
 import { createModelSmoothing, createNativeModelSmoothing } from '../app/model-smoothing.js';
 const require = createRequire(import.meta.url);

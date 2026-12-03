@@ -1,11 +1,18 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
-import { switchedOff } from '../src/switched-off.js';
+import { createValueStore } from './value-store.js';
+import { lazyEngine } from './lazy-engine.js';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { flushSync } from 'react-dom';
 import Viewport from './Viewport.jsx';
-import { appendVertexForgeShape } from '../src/forge-vertex.js';
-import { buildForgePrimitive } from '../src/forge-primitives.js';
 const ForgeVertexTools = lazy(() => import('./ForgeVertexTools.jsx'));
+// The AI console and the editor bridge it drives load right after the first paint, not before it.
+const AiAssistant = lazy(() => import('./AiAssistant.jsx'));
+// Engines used only when their window commits; they load when the window opens (lazy-engine.js).
+const forgeEngine = lazyEngine(() => Promise.all([import('../src/forge-vertex.js'), import('../src/forge-primitives.js')]).then(([vertex, primitives]) => ({ ...vertex, ...primitives })));
+const corpseEngine = lazyEngine(() => import('../src/auto-corpse.js'));
+const boneNamerEngine = lazyEngine(() => import('../src/bone-namer.js'));
+// Holds the AI icon's place (same look) until the console has loaded, so the module icons never shift.
+const aiButtonPlaceholder = <button type="button" className="classic-tool ai-open ai-tool" aria-label="AI assistant" title="AI console: ask an AI to edit your model." tabIndex={-1}><img src="./classic/btn-metamorphosis.png" alt="" draggable={false}/><span className="module-icon-badge" aria-hidden="true">AI</span></button>;
 import {visiblePaintGeosets} from '../src/paint-view.js';
 import PaintBoundary from './PaintBoundary.jsx';
 import {validatePaintAssignments,repairPaintMaterials} from '../src/paint-materials.js';
@@ -13,17 +20,13 @@ import {preparePaintModelCommit,commitPaintModel,adoptCommittedPaintUVs,adoptCom
 import Addons from './Addons.jsx';
 import ModelTabs from './ModelTabs.jsx';
 import WarningToasts from './WarningToasts.jsx';
-import AiAssistant from './AiAssistant.jsx';
-import { AiEditorBridge } from './ai-editor.js';
 import AiOffscreenRender from './AiOffscreenRender.jsx';
 import { sketchStore } from '../src/ai-sketch.js';
 import { directlyBoundBoneIds } from '../src/binding-inspection.js';
 import { applyPortraitModelTransform, modelControlGroups, modelControlRoots } from '../src/portrait-model-control.js';
 import { nodeSectionsChanged, refreshPortraitExtentsAfterRigEdit } from '../src/portrait-extents.js';
 import { attachToBone, changeVertexBinding, createRigNode, deleteRigNode, detachFromBone, renameRigNode, setBoneBillboarded } from '../src/bone-tools.js';
-import { applyBoneNames } from '../src/bone-namer.js';
 import { applyAttachmentPlan, attachematorStandSequence } from '../src/attachemator.js';
-import { autoCorpse, AUTO_CORPSE_SECTIONS } from '../src/auto-corpse.js';
 import { builtinTextureAssets } from '../src/builtin-textures.js';
 // Keep UV window styles available before its lazy workspace mounts.
 import './uv-workspace.css';
@@ -104,7 +107,7 @@ import { bindDropdownWheel } from '../src/dropdown-wheel.js';
 import { prepareModelSaveAsync } from './model-save.js';
 import { clearEditorData, EDITOR_DATA_SECTIONS } from '../src/editor-data.js';
 import { sampleTrack } from '../src/animation.js';
-import { setPartRgbChannel } from '../src/bits-and-parts.js';
+import { setPartRgbChannel } from '../src/geoset-animation-defaults.js';
 import { ReplacementRgb } from './PartRgb.jsx';
 import { partBones } from '../src/part-bones.js';
 import { buildPaintExportArtifact, buildPaintProjectArtifact } from '../src/paint-export.js';
@@ -178,10 +181,25 @@ function browserRecovery(operation, value) {
   });
 }
 
+// Redraws only its children when a value store changes (play time, the dragged centre). A normal state update,
+// not useSyncExternalStore: playback ticks arrive inside the preview's frame, and a synchronous redraw there
+// would hold that frame back; this one runs right after it, as the whole window's redraw did before.
+function Live({ store, children }) {
+  const [value, setValue] = useState(store.get);
+  useLayoutEffect(() => { setValue(store.get()); return store.subscribe(() => setValue(store.get())); }, [store]);
+  return children(value);
+}
+
+function CameraAnglePanel({ store, onRequest }) {
+  const cameraAngles = useSyncExternalStore(store.subscribe, store.get);
+  return <fieldset className="camera-angle-panel"><legend>Rotate around Axis</legend>{['x','y','z'].map(axis=><Coordinate key={axis} axis={'Camera '+axis.toUpperCase()} displayAxis={axis.toUpperCase()} value={cameraAngles[axis]} onCommit={value=>onRequest(previous=>({...store.get(),[axis]:value,revision:(previous?.revision||0)+1}))}/>)}<small>World XYZ · degrees</small></fieldset>;
+}
+
 export default function App() {
   useEffect(() => installTextureLibraryDecoder(window.desktop), []);
   const settings = useRef({});
   const { preferences, preferencesReady, openHotkeySettings, settingsTab, setSettingsTab, setPreferencesReady, preferencesRef, changePreferences, loadPreferences, flushPreferences } = usePreferences({ settings, say: (...args) => say(...args) });
+  // A newly chosen language shows once its catalog has loaded; until then the previous one stays.
   setLanguage(preferences.language);
   useEffect(()=>{document.documentElement.lang=preferences.language;},[preferences.language]);
   const updates = useUpdates({ disableSounds: preferences.disableSounds, preferencesReady });
@@ -229,17 +247,20 @@ export default function App() {
   const [quadView, setQuadView] = useState(false), [activeVertexPane, setActiveVertexPane] = useState(null);
   const [vertexViewRequest, setVertexViewRequest] = useState(null);
   const [vertexAnimation, setVertexAnimation] = useState({ enabled: false, index: 0 });
-  const [vertexDragCenter, setVertexDragCenter] = useState(null);
+  // The selection centre while a drag previews; only the Coords panel reads it.
+  const vertexDragCenter = useMemo(() => createValueStore(null), []);
   const setView = value => {
     if (quadView && mode === 'vertices') setVertexViewRequest(previous => ({ view: value, revision: (previous?.revision || 0) + 1 }));
     else setStoredView(value);
   };
   const toggleQuadView = () => setQuadView(value => !value);
   const lockedVertexPlane = mode === 'vertices' && quadView ? activeVertexPane?.workplane : null;
-  const [cameraAngles, setCameraAngles] = useState({x:0,y:0,z:0}), [cameraAnglesRequest,setCameraAnglesRequest] = useState(null), [cameraGesture,setCameraGesture] = useState(false);
+  // Camera angles change every frame while orbiting; only the Rotate around Axis box reads them.
+  const cameraAngleStore = useMemo(() => createValueStore({x:0,y:0,z:0}), []);
+  const [cameraAnglesRequest,setCameraAnglesRequest] = useState(null), [cameraGesture,setCameraGesture] = useState(false);
   const { portraitEnabled, setPortraitEnabled, portraitCameraIndex, setPortraitCameraIndex, portraitSnapRevision, setPortraitSnapRevision, portraitSettings, setPortraitSettings, portraitPreviewChanged, setPortraitPreviewChanged, portraitLightingStatus, setPortraitLightingStatus, controlModelIds, setControlModelIds, controlModelGroup, setControlModelGroup, lastBackdropLook, rememberBackdropLook } = usePortraitState(session.id);
   useEffect(() => { setMaterialVisibility(null); }, [session.id]);
-  const receiveCameraAngles = useCallback(value => setCameraAngles(previous => ['x','y','z'].some(axis=>Math.abs(previous[axis]-value[axis])>.001)?value:previous), []);
+  const receiveCameraAngles = useCallback(value => cameraAngleStore.set(previous => ['x','y','z'].some(axis=>Math.abs(previous[axis]-value[axis])>.001)?value:previous), []);
   const grabThrough = preferences.grabThroughByEditor[mode] ?? false;
   const setGrabThrough = value => changePreferences(previous => ({...previous,grabThroughByEditor:{...previous.grabThroughByEditor,[mode]:value}}));
   const cameraProps = {onCameraAnglesChange:receiveCameraAngles,cameraAnglesRequest,onCameraGestureChange:setCameraGesture,onSensitivityIndicator:setAdjustingInput,grabThrough};
@@ -256,7 +277,18 @@ export default function App() {
   const [viewHoveredGeoset, setViewHoveredGeoset] = useState(null), [selectionHoveredGeoset, setSelectionHoveredGeoset] = useState(null);
   useEffect(() => { setViewHoveredGeoset(null); setSelectionHoveredGeoset(null); }, [mode, preferences.highlightSelection, preferences.viewportAppearance.geosetHighlight.viaView, preferences.viewportAppearance.geosetHighlight.viaSelection]);
   const [globalSeqId, setGlobalSeqId] = useState(null), [highlightByPanel, setHighlightByPanel] = useState({ movement: false, animations: false }), [highlightChain, setHighlightChain] = useState(false);
-  const [sequence, setSequence] = useState(-1), [time, setTime] = useState(0), [playing, setPlayingState] = useState(false), [playbackSpeed, setPlaybackSpeed] = useState(100), [dialog, setDialog] = useState(null), [context, setContext] = useState(null);
+  const [sequence, setSequence] = useState(-1), [time, setSettledTime] = useState(0), [playing, setPlayingState] = useState(false), [playbackSpeed, setPlaybackSpeed] = useState(100), [dialog, setDialog] = useState(null), [context, setContext] = useState(null);
+  // Play time lives in `clock`. Seeks set both; while playing, the preview's ticks (~30 a second) move only the
+  // clock, so just the parts that show the time (Live) redraw and the rest of the window waits for the pause.
+  const clock = useMemo(() => createValueStore(0), []);
+  // A seek while playing can land on the time already settled, so it also counts up `playSeek` for the preview.
+  const playingNow = useRef(false); playingNow.current = playing;
+  const [playSeek, setPlaySeek] = useState(0);
+  const settleTime = useCallback(next => { clock.set(next); setSettledTime(clock.get()); }, [clock]);
+  const setTime = useCallback(next => { settleTime(next); if (playingNow.current) setPlaySeek(value => value + 1); }, [settleTime]);
+  // Bone drags and other reports while paused are seeks.
+  const playTick = useCallback(frame => { if (playingNow.current) clock.set(frame); else settleTime(frame); }, [clock, settleTime]);
+  useLayoutEffect(() => { if (!playing) setSettledTime(clock.get()); }, [playing, clock]);
   useEffect(()=>setAdjustingInput(null),[mode,settingsTab,dialog?.type]);
   // Editing pauses playback and resumes it when done (playback-hold.js); Play, Stop and seeks stay the user's.
   const { playback, setPlaying, stopPlayback, holdForEdit } = usePlaybackHold(playing, setPlayingState, () => document);
@@ -353,7 +385,7 @@ export default function App() {
   function changeOverlay(key, value) { setOverlayModes(previous => setEditorDisplay(previous, displayMode, key, value, visUI)); setCleanViews(previous => ({ ...previous, [mode]: false })); }
   const shaded = overlays.shaded, setShaded = value => changeOverlay('shaded', value);
   const showGrid = overlays.grid, setShowGrid = value => changeOverlay('grid', value), showVertices = overlays.vertices, setShowVertices = value => changeOverlay('vertices', value);
-  const portraitOverlays = { ...panelOverlays, grid: false, cameras: false };
+  const portraitOverlays = useMemo(() => ({ ...panelOverlays, grid: false, cameras: false }), [panelOverlays]);
   const [liveUV, setLiveUV] = useState(null), [saving, setSaving] = useState(false);
   const [saveDataChoice, setSaveDataChoice] = useState(null);
   // One small modal for HD notices; editors raise it with an mdlxl-notice event.
@@ -447,7 +479,7 @@ export default function App() {
   const selectionHistory = useMemo(() => doc && new SelectionHistory(doc), [doc]);
   const selectionState = { selectable, visibleOnly, hiddenByUser, selection, activeGeoset, uvSet, selectedNodeIds };
   useLayoutEffect(() => { const record = !poseSelectionOnly.current; poseSelectionOnly.current = false; if (selectionHistory?.observe(selectionState, { record })) setTick(value => value + 1); }, [selectionHistory, selectable, visibleOnly, hiddenByUser, selection, activeGeoset, uvSet, selectedNodeIds, revision]);
-  latest.current = { session, sessions, bitReplacement, showcaseSession, doc, model, selection, checkedGeosets, activeGeosetTab, selectable, visibleOnly, hiddenByUser, mode, animationPanel, activeGeoset, uvSet, selectedNodeIds, globalSeqId, sequence, time, rgbPreview, rgbSequence, vertexAnimation, renderMode, movementRenderMode, showAllGeosets, uvEntrySelection, uvEntryId, dialog, settingsTab, preferencesReady };
+  latest.current = { session, sessions, bitReplacement, showcaseSession, doc, model, selection, checkedGeosets, activeGeosetTab, selectable, visibleOnly, hiddenByUser, mode, animationPanel, activeGeoset, uvSet, selectedNodeIds, globalSeqId, sequence, get time() { return clock.get(); }, rgbPreview, rgbSequence, vertexAnimation, renderMode, movementRenderMode, showAllGeosets, uvEntrySelection, uvEntryId, dialog, settingsTab, preferencesReady };
   useEffect(() => exposeAppForTests(() => latest.current.doc ? latest.current : { ...latest.current, session: null }), []);
   const refresh = () => setTick(value => value + 1);
   // Info stays quiet. Repeating a warning replaces it and restarts its fade.
@@ -517,8 +549,12 @@ export default function App() {
       if (type === 'Attachment') showAttachments();
     }
   };
+  useEffect(() => { if (boneNamerOpen) boneNamerEngine.load().catch(error => say('Bone Namer: ' + error.message, true)); }, [boneNamerOpen]);
+  useEffect(() => { if (autoCorpseOpen) corpseEngine.load().catch(error => say('Auto Corpse: ' + error.message, true)); }, [autoCorpseOpen]);
+  useEffect(() => { if (forgeToolsOpen) forgeEngine.load().catch(error => say('Forge: ' + error.message, true)); }, [forgeToolsOpen]);
   const openBoneNamer = () => { setBoneCreateOpen(false); setAttachSourceIds([]); setBoneNamerOpen(true); };
   const commitBoneNamer = ({ rows, chosen }) => {
+    const { applyBoneNames } = boneNamerEngine.get();
     const result = edit('Bone Namer', ['Nodes'], current => applyBoneNames(current, rows, chosen), { rethrow: true });
     if (result === false) return false;
     say(`Bone Namer renamed ${result.changed} bone${result.changed === 1 ? '' : 's'}.`);
@@ -588,11 +624,11 @@ export default function App() {
   const updatePortraitCamera = () => {
     const view = currentCameraView();
     if (!view) { say('The model viewport is still loading.', true); return false; }
-    if (model.Cameras?.[portraitCameraIndex] && !Object.keys(changedPortraitFields(model, portraitCameraIndex, view, time, sequence)).length) {
+    if (model.Cameras?.[portraitCameraIndex] && !Object.keys(changedPortraitFields(model, portraitCameraIndex, view, clock.get(), sequence)).length) {
       // The preview already matches the camera: nothing to apply or undo.
       setPortraitView('perspective'); setPortraitPreviewChanged(false); return portraitCameraIndex;
     }
-    const index = edit('Set camera to current view', ['Cameras', 'BindPoses'], current => setCameraFromCurrentView(current, portraitCameraIndex, view, time, sequence));
+    const index = edit('Set camera to current view', ['Cameras', 'BindPoses'], current => setCameraFromCurrentView(current, portraitCameraIndex, view, clock.get(), sequence));
     if (index !== false) { setPortraitCameraIndex(index); setPortraitView('perspective'); setPortraitPreviewChanged(false); }
     return index;
   };
@@ -607,26 +643,26 @@ export default function App() {
   };
   const editPortraitFields = patch => {
     let changed;
-    try { changed = changedPortraitFields(model, portraitCameraIndex, patch, time, sequence); } catch (error) { say(error.message, true); return false; }
+    try { changed = changedPortraitFields(model, portraitCameraIndex, patch, clock.get(), sequence); } catch (error) { say(error.message, true); return false; }
     // Unchanged values are not edits: no undo step and no Modified state.
     if (!Object.keys(changed).length) return true;
     holdForEdit();
-    const result = edit('Edit portrait camera', ['Cameras'], current => editPortraitCamera(current, portraitCameraIndex, changed, time, sequence));
+    const result = edit('Edit portrait camera', ['Cameras'], current => editPortraitCamera(current, portraitCameraIndex, changed, clock.get(), sequence));
     if (result !== false) { setPortraitView('perspective'); setPortraitPreviewChanged(false); }
     return result;
   };
   const composePortraitShot = kind => {
-    const view = (portraitModeActive && currentCameraView()) || evaluateModelCamera(model, model.Cameras?.[portraitCameraIndex], time, sequence);
-    const index = edit(kind === 'frame' ? 'Frame portrait subject' : kind === 'front' ? 'Front portrait shot' : 'Level portrait shot', ['Cameras','BindPoses'], current => setCameraFromCurrentView(current, portraitCameraIndex, kind === 'frame' ? framePortraitSubject(current, view, time, sequence) : portraitShot(view, kind), time, sequence));
+    const view = (portraitModeActive && currentCameraView()) || evaluateModelCamera(model, model.Cameras?.[portraitCameraIndex], clock.get(), sequence);
+    const index = edit(kind === 'frame' ? 'Frame portrait subject' : kind === 'front' ? 'Front portrait shot' : 'Level portrait shot', ['Cameras','BindPoses'], current => setCameraFromCurrentView(current, portraitCameraIndex, kind === 'frame' ? framePortraitSubject(current, view, clock.get(), sequence) : portraitShot(view, kind), clock.get(), sequence));
     if (index !== false) { holdForEdit(); setPortraitView('perspective'); setPortraitPreviewChanged(false); }
   };
   const hasPortraitBackground = useMemo(() => findPortraitBackground(model) >= 0, [model, revision]);
-  const portraitBackdropLook = () => (hasPortraitBackground && currentBackdropLook(model, portraitCameraIndex, time, sequence)) || lastBackdropLook();
+  const portraitBackdropLook = () => (hasPortraitBackground && currentBackdropLook(model, portraitCameraIndex, clock.get(), sequence)) || lastBackdropLook();
   const placePortraitBackground = look => {
     rememberBackdropLook(look);
     const label = hasPortraitBackground ? 'Refresh portrait background' : 'Add portrait background';
     // Without a chosen look, Refresh keeps the background's own size and height.
-    edit(label, ['Geosets', 'GeosetAnims', 'Materials', 'Textures', 'Bones', 'Nodes', 'PivotPoints', 'BindPoses', 'Sequences', 'Cameras', 'Info'], current => refreshPortraitBackground(current, portraitCameraIndex, { frame: time, sequenceIndex: sequence, portraitFile: /_portrait\.md[lx]$/i.test(doc.name), look, fallback: lastBackdropLook() }));
+    edit(label, ['Geosets', 'GeosetAnims', 'Materials', 'Textures', 'Bones', 'Nodes', 'PivotPoints', 'BindPoses', 'Sequences', 'Cameras', 'Info'], current => refreshPortraitBackground(current, portraitCameraIndex, { frame: clock.get(), sequenceIndex: sequence, portraitFile: /_portrait\.md[lx]$/i.test(doc.name), look, fallback: lastBackdropLook() }));
   };
   const openPortraitSequenceSetup = () => setDialog({ type: 'portraitSetup', missingCamera: !model.Cameras?.length, missingSequence: true });
   const selectControlModel = (group = controlModelGroup) => {
@@ -760,14 +796,14 @@ export default function App() {
     const pose=payload.restPose??restPose;
     const change = {...payload, restPose:pose, workplaneEnabled: payload.workplaneEnabled ?? workplaneEnabled, workplane:payload.workplane??workplane, restrictions, globalSeqId: pose ? null : globalSeqId};
     if (movementRestricted(payload.mode || movementMode, restrictions)) return false;
-    holdForEdit(); if (!pose) setTime(payload.time ?? time);
+    holdForEdit(); if (!pose) setTime(payload.time ?? clock.get());
     const ids = payload.nodeIds || selectedNodeIds, controlModel = controlsWholeModel(ids) && ['move', 'rotate'].includes(change.mode);
-    const result = edit(controlModel ? 'Control Model' : pose ? 'Move rest-pose nodes' : 'Transform bones and nodes', pose ? ['Nodes','PivotPoints'] : ['Nodes'], m => controlModel ? applyPortraitModelTransform(m, ids, Math.round(payload.time ?? time), payload.sequenceIndex ?? sequence, change) : applyMovementTransform(m, ids, Math.round(payload.time ?? time), payload.sequenceIndex ?? sequence, change));
+    const result = edit(controlModel ? 'Control Model' : pose ? 'Move rest-pose nodes' : 'Transform bones and nodes', pose ? ['Nodes','PivotPoints'] : ['Nodes'], m => controlModel ? applyPortraitModelTransform(m, ids, Math.round(payload.time ?? clock.get()), payload.sequenceIndex ?? sequence, change) : applyMovementTransform(m, ids, Math.round(payload.time ?? clock.get()), payload.sequenceIndex ?? sequence, change));
     if (result !== false) liveMovementRevision.current = doc.revision;
     return result;
   };
   const commitPose = payload => {
-    if (restPose || !rigWorkspace || doc.readOnly || saving || globalSeqId !== null || payload.model !== model || payload.revision !== doc.revision || payload.frame !== Math.round(time) || payload.inputSequence !== sequence) return false;
+    if (restPose || !rigWorkspace || doc.readOnly || saving || globalSeqId !== null || payload.model !== model || payload.revision !== doc.revision || payload.frame !== Math.round(clock.get()) || payload.inputSequence !== sequence) return false;
     holdForEdit();
     const result = edit(payload.label, ['Nodes'], current => applyMovementPose(current, payload.changes, payload.frame, payload.sequence, restrictions), { rethrow: true });
     if (result !== false) {
@@ -814,7 +850,7 @@ export default function App() {
   const uvAction = (kind, value) => window.dispatchEvent(new CustomEvent('mdlvis-uv-action', { detail: { kind, value } }));
 
   function releaseUnusedTextureUrls() {
-    const keep = new Set([...[...(latest.current.sessions || []), latest.current.session, ...aiReferences.current, ...aiDrafts.current.values(), ...Array.from(aiBridge.targets.values(), t => t.job).filter(Boolean)].flatMap(item => [...item.assets.values()]), ...(latest.current.showcaseSession?.assets.values()||[]), ...(clipboard.current?.assets.values() || [])].map(asset=>asset.url));
+    const keep = new Set([...[...(latest.current.sessions || []), latest.current.session, ...aiReferences.current, ...aiDrafts.current.values(), ...Array.from(aiBridge?.targets.values() || [], t => t.job).filter(Boolean)].flatMap(item => [...item.assets.values()]), ...(latest.current.showcaseSession?.assets.values()||[]), ...(clipboard.current?.assets.values() || [])].map(asset=>asset.url));
     for(const url of textureUrls.current) if(!keep.has(url)) {URL.revokeObjectURL(url);textureUrls.current.delete(url);}
   }
   useEffect(() => {
@@ -884,7 +920,7 @@ export default function App() {
   const checkpoint = recovery.checkpoint;
   function rememberSessionView(target = session) {
     if (!target?.doc) return;
-    const view=target===latest.current.session?latest.current:{ mode, animationPanel, checkedGeosets, activeGeosetTab, selectable, visibleOnly, hiddenByUser, selection, activeGeoset, uvSet, selectedNodeIds, globalSeqId, sequence, time, rgbPreview, rgbSequence, vertexAnimation, renderMode, movementRenderMode, showAllGeosets };
+    const view=target===latest.current.session?latest.current:{ mode, animationPanel, checkedGeosets, activeGeosetTab, selectable, visibleOnly, hiddenByUser, selection, activeGeoset, uvSet, selectedNodeIds, globalSeqId, sequence, time: clock.get(), rgbPreview, rgbSequence, vertexAnimation, renderMode, movementRenderMode, showAllGeosets };
     target.viewState = { mode:view.mode, animationPanel:view.animationPanel, selectable:new Set(view.checkedGeosets), activeGeosetTab:view.activeGeosetTab, visibleOnly:new Set(view.visibleOnly), hiddenByUser:new Set(view.hiddenByUser), selection:structuredClone(view.selection), activeGeoset:view.activeGeoset, uvSet:view.uvSet, selectedNodeIds:[...view.selectedNodeIds], globalSeqId:view.globalSeqId, sequence:view.sequence, time:view.time, rgbPreview:view.rgbPreview, rgbSequence:view.rgbSequence, vertexAnimation:view.vertexAnimation, renderMode:view.renderMode, movementRenderMode:view.movementRenderMode, showAllGeosets:view.showAllGeosets, uvEntrySelection:structuredClone(view.uvEntrySelection), uvEntryId:view.uvEntryId };
   }
   function restoreSessionView(target) {
@@ -930,7 +966,7 @@ export default function App() {
   function removeSession(target) {
     const currentSessions = latest.current.sessions || sessions, index = currentSessions.indexOf(target);
     if (index < 0) return;
-    aiBridge.closeDocument(target.id);
+    aiBridge?.closeDocument(target.id);
     const remaining = currentSessions.filter(item => item !== target);
     setSessions(remaining);
     if (target === (latest.current.bitReplacement?.original ?? latest.current.session ?? session)) {
@@ -1095,7 +1131,7 @@ export default function App() {
       if (staged !== target.doc) {
         const savedModel = structuredClone(staged.model);
         if (removeData) clearEditorData(savedModel);
-        target.doc.rememberSerializedSnapshot(bytes, savedModel);
+        target.doc.rememberSerializedSnapshot(bytes, savedModel, undefined, { owned: true });
       }
       target.uvPreviews = {}; target.doc.markSaved(bytes, savedName);
       try { await rememberMotionSave(target, bytes, target.path, savedName); }
@@ -1547,7 +1583,7 @@ export default function App() {
     vertexAnimated: () => changeVertexAnimation(),
     launcher: () => setLauncherQuery(''), toolbarCycle: () => changePreferences(previous => ({ ...previous, toolbarMode: nextToolbarMode(previous.toolbarMode) })),
     showcase: () => selectMode('showcase'), autoCorpse: () => setAutoCorpseOpen(true), visToggle: () => setVisUI(value => !value),
-    forge:()=>setDialog({type:'forge'}), optimizeModel:()=>openOptimizeXL(), bitsAndParts:()=>setDialog({type:'bitsAndParts'}), particles:()=>openParticles(), surfaceEffects:()=>setDialog({type:'surfaceEffects'}), animXL:()=>setDialog({type:'animXL'}), transfer:()=>setDialog({type:'transfer'}),
+    forge:()=>setDialog({type:'forge'}), optimizeModel:()=>openOptimizeXL(), bitsAndParts:()=>setDialog({type:'bitsAndParts'}), particles:()=>openParticles(), surfaceEffects:()=>setDialog({type:'surfaceEffects'}), transfer:()=>setDialog({type:'transfer'}),
     ...Object.fromEntries(SHAPE_TOOLS.map(tool=>['shape:'+tool.toLowerCase(),()=>setDialog({type:'shape',tool})])),
     ...Object.fromEntries(['set','copy','paste','copyPose','delete','clear','selectAll','previous','next'].map(id=>['keyframe:'+id,()=>timelineCommands.current[id]?.()])),
     addons: () => setAddonsOpen(true), exit: () => window.desktop?.close?.(), settings: () => setSettingsTab('mouse'), hotkeys: () => setSettingsTab('hotkeys'), graphics: () => setSettingsTab('graphics'), appearanceSettings: () => setSettingsTab('visuals'), configurationSettings: () => setSettingsTab('configuration'), gridSettings: () => setSettingsTab('grid'), gameDataSettings: () => setSettingsTab('gameData'),
@@ -1601,7 +1637,6 @@ export default function App() {
     'ai:open': () => document.querySelector('[data-hotkey="ai:open"]')?.click(),
   };
   function commandEnabled(id) {
-    if (switchedOff(id)) return false;
     if (!doc) {
       if (id === 'exit') return !!window.desktop;
       if (id === 'undo' || id === 'redo') return mode === 'showcase' && showcaseHistoryState[id];
@@ -1613,12 +1648,12 @@ export default function App() {
     if (bitReplacement && (
       id !== 'exit' && COMMANDS.some(command => command.id === id && command.category === 'File') ||
       ['recent', 'openRecent', 'bones', 'uv', 'animation', 'animations', 'managers', 'paint', 'showcase', 'forge', 'bitsAndParts',
-        'textureLibrary', 'particles', 'animXL', 'transfer', 'surfaceEffects', 'ai:open', 'autoCorpse', 'optimizeModel', 'convertVersion'].includes(id)
+        'textureLibrary', 'particles', 'transfer', 'surfaceEffects', 'ai:open', 'autoCorpse', 'optimizeModel', 'convertVersion'].includes(id)
     )) return false;
     if (id === 'vertexAnimated') return vertexAnimationAvailable && !uvEditing && !saving;
     if (id === 'toolbarCycle' || id === 'ai:open' || id.startsWith('toolbar:')) return !visUI;
     if (id === 'autoCorpse') return !doc.readOnly && !saving && !dialog && !settingsTab && mode !== 'paint' && mode !== 'showcase';
-    if (mode === 'showcase' && (['paste', 'pasteSpecial', 'optimizeModel', 'forge', 'bitsAndParts', 'particles', 'animXL', 'transfer', 'GeosetAnims', 'convertVersion'].includes(id) || id.startsWith('shape:') || id.startsWith('keyframe:'))) return false;
+    if (mode === 'showcase' && (['paste', 'pasteSpecial', 'optimizeModel', 'forge', 'bitsAndParts', 'particles', 'transfer', 'GeosetAnims', 'convertVersion'].includes(id) || id.startsWith('shape:') || id.startsWith('keyframe:'))) return false;
     if(id==='surfaceEffects')return !doc.readOnly&&!saving&&mode!=='showcase'&&mode!=='paint'&&model.Geosets.length>0;
     if(id==='particles')return !saving;
     if(id==='paint')return !doc.readOnly&&!saving&&model.Version===800;
@@ -1645,7 +1680,7 @@ export default function App() {
     if (['undo','redo'].includes(id)&&mode==='showcase')return showcaseHistoryState[id];
     if (['undo','redo'].includes(id)) { if (mode==='paint') return !!session.paintProject?.history?.[id==='undo'?'undo':'redo']?.length; const sketches = sketchStore.get(); return (id==='undo'?doc.canUndo:doc.canRedo) || sketches.visible && sketchStore.canStep(session.id, id==='redo', { drawingsOnly: !!sketches.tool }); }
     if (mode === 'animation' && ['Collapse','Delete vertices'].includes(id)) return !doc.readOnly && !saving;
-    if(['forge','bitsAndParts','particles','animXL','transfer','GeosetAnims','convertVersion'].includes(id))return !doc.readOnly&&!saving;
+    if(['forge','bitsAndParts','particles','transfer','GeosetAnims','convertVersion'].includes(id))return !doc.readOnly&&!saving;
     if(id.startsWith('shape:'))return !doc.readOnly&&!saving&&selectable.size>0;
     if(id.startsWith('keyframe:'))return ['animation','uv'].includes(mode)&&!doc.readOnly&&!saving;
     if(id==='paste'&&mode==='animation')return !doc.readOnly&&!saving;
@@ -1684,7 +1719,7 @@ export default function App() {
       await api.whenReady?.();
       return api.captureView().toDataURL('image/png');
     },
-    state: () => ({...latest.current,selection:validSelection,workplane,view,cameraAngles,playing,saving,uvEditing,uvEligibleSelection:uvEditing?uvEntrySelection:undefined,renderMode:effectiveRenderMode,hiddenGeosets,keyframes:timelineCommands.current.selectionContext?.()}),
+    state: () => ({...latest.current,selection:validSelection,workplane,view,cameraAngles:cameraAngleStore.get(),playing,saving,uvEditing,uvEligibleSelection:uvEditing?uvEntrySelection:undefined,renderMode:effectiveRenderMode,hiddenGeosets,keyframes:timelineCommands.current.selectionContext?.()}),
     sessions: () => [...latest.current.sessions, ...aiReferences.current, ...aiDrafts.current.values()],
     makeAiDraft: (recovery, assets, view) => {
       const doc = EditorDocument.restoreRecoveryState(recovery);
@@ -1708,7 +1743,7 @@ export default function App() {
       flushSync(() => install(draft));
     },
     // Cheap header data for the open AI panel; state() is only built when the AI acts.
-    summary: () => ({documentId:session.id,path:session.path||null,mode,sketchSpace:uvWindow&&!uvWindow.minimized?'uv':mode==='animation'&&animationPanel==='movement'?'motion':'model',name:doc?.name,reference:!!session.reference,vertices:Object.values(validSelection||{}).reduce((n,ids)=>n+ids.length,0),nodes:selectedNodeIds.length,sequenceName:sequence>=0?model.Sequences[sequence]?.Name:null,time}),
+    summary: () => ({documentId:session.id,path:session.path||null,mode,sketchSpace:uvWindow&&!uvWindow.minimized?'uv':mode==='animation'&&animationPanel==='movement'?'motion':'model',name:doc?.name,reference:!!session.reference,vertices:Object.values(validSelection||{}).reduce((n,ids)=>n+ids.length,0),nodes:selectedNodeIds.length,sequenceName:sequence>=0?model.Sequences[sequence]?.Name:null,time:clock.get()}),
     commands: () => Object.entries(commands.current).filter(([,run])=>typeof run==='function'&&run.length===0).map(([id])=>({id,label:commandCatalog.find(command=>command.id===id)?.label||id,enabled:commandEnabled(id)})),
     command: id => { if(!commandEnabled(id))throw Error('Editor command is unavailable.');return runCommand(id); },
     edit,
@@ -1788,7 +1823,7 @@ export default function App() {
       nextTextureResolution(target);
       aiReferences.current = aiReferences.current.filter(item => item !== target);
       releaseUnusedTextureUrls();
-      aiBridge.editorChanged();
+      aiBridge?.editorChanged();
     },
     addReference: async (record, scope = { documentId: latest.current.session.id, chatId: null }) => {
       if (!latest.current.sessions.some(item => item.id === scope.documentId)) throw Error('The model this reference belongs to was closed.');
@@ -1801,7 +1836,7 @@ export default function App() {
         if (record.textures?.length) await loadTextures(record.textures, next, { source: 'gameFile', resolutionGeneration: nextTextureResolution(next) });
         if (aiReferences.current.includes(next)) await resolveTextures(next);
         if (!aiReferences.current.includes(next)) throw Error('This reference was removed while loading.');
-        aiBridge.editorChanged();
+        aiBridge?.editorChanged();
         return { id: next.id, name: next.doc.name };
       } catch (error) {
         aiHost.current.removeReference(next.id);
@@ -1809,9 +1844,11 @@ export default function App() {
       }
     },
   };
-  const aiBridge = useMemo(() => new AiEditorBridge(() => aiHost.current), []);
-  useEffect(() => aiBridge.attach(window.desktop), [aiBridge]);
-  useEffect(() => {aiBridge.editorChanged();});
+  // AI tool requests wait for the bridge's ready signal (preload `onAiTool`), so loading it after the first paint loses none.
+  const [aiBridge, setAiBridge] = useState(null);
+  useEffect(() => { let live = true; import('./ai-editor.js').then(({ AiEditorBridge }) => { if (live) setAiBridge(new AiEditorBridge(() => aiHost.current)); }); return () => { live = false; }; }, []);
+  useEffect(() => aiBridge?.attach(window.desktop), [aiBridge]);
+  useEffect(() => {aiBridge?.editorChanged();});
 
 
   const menuChecks = {shaded:overlays.shaded,'display:bones':overlays.bones,'display:boneTypesBones':overlays.boneTypesBones !== false,'display:boneTypesHelpers':overlays.boneTypesHelpers !== false,'display:skeleton':overlays.skeleton,'display:focusedSkeleton':overlays.focusedSkeleton,'display:wires':overlays.wires,'display:nodes':overlays.nodes,'display:attachments':overlays.attachments,'display:particles':overlays.particles,'display:sounds':overlays.sounds,'display:events':overlays.events,showVertices:overlays.vertices,grid:overlays.grid,axes:axesEnabled,normals:overlays.normals,rgb:mode==='vertices'?rgbShown:!visUI&&displayMode==='animations'&&!!overlays.rgb,'display:objects':overlays.objects,'display:lights':overlays.lights,...Object.fromEntries(OBJECT_TYPE_KEYS.map(key=>['display:'+key,overlays[key]!==false]))};
@@ -1867,15 +1904,17 @@ export default function App() {
   const previewSelection = getUVPreviewSelection(model, (uvEditing || dialog?.host === 'uv')?[activeGeoset]:[...selectable]);
   // Movement and Animations show Rotate around Axis under Current Sequence.
   const sequenceShown = mode === 'animation' && (!cameraGesture || animationPanel === 'movement');
-  const cameraPanel = <fieldset className="camera-angle-panel"><legend>Rotate around Axis</legend>{['x','y','z'].map(axis=><Coordinate key={axis} axis={'Camera '+axis.toUpperCase()} displayAxis={axis.toUpperCase()} value={cameraAngles[axis]} onCommit={value=>setCameraAnglesRequest(previous=>({...cameraAngles,[axis]:value,revision:(previous?.revision||0)+1}))}/>)}<small>World XYZ · degrees</small></fieldset>;
-  const boundBoneIds=directlyBoundBoneIds(model,validSelection);
+  const cameraPanel = <CameraAnglePanel store={cameraAngleStore} onRequest={setCameraAnglesRequest}/>;
+  // Shown only on the rig screens; elsewhere it would walk the selection on every render.
+  const boundBoneIds=useMemo(()=>rigWorkspace?directlyBoundBoneIds(model,validSelection):[],[rigWorkspace,model,revision,validSelection]);
   const bindingPanel=<SidebarSection className="binding-panel" title="Connected Bones"><section className="binding-inspection" aria-label="List of bones connected to selected vertices">{boundBoneIds.map(id=>{const name=model.Nodes.find(node=>node?.ObjectId===id)?.Name||'Bone '+id;return <button type="button" className="binding-bone" aria-pressed={selectedNodeIds.includes(id)} title={`Select ${name} without clearing selected vertices`} key={id} onClick={()=>setSelectedNodeIds([id])}>{name}</button>;})}</section></SidebarSection>;
   const highlightAppearance = preferences.viewportAppearance.geosetHighlight;
   const highlightedFromSelection = !cleanView && preferences.highlightSelection && highlightAppearance.viaSelection && !hiddenByUser.has(selectionHoveredGeoset) ? selectionHoveredGeoset : null;
   const inputStrength = <div className="compact-input-strength" aria-label="Input strengths" title="Adjust in Settings → Mouse, or use the existing input hotkeys"><span className={adjustingInput?.kind === 'pointer' ? 'adjusting' : ''}>DPI {preferences.pointerSensitivity}×</span><span className={adjustingInput?.kind === 'scroll' ? 'adjusting' : ''}>Scroll {preferences.scrollSensitivity}×</span></div>;
   const grabThroughToggle = <label className="check grabthrough-option"><input aria-label="Grabthrough" type="checkbox" checked={grabThrough} onChange={event => setGrabThrough(event.target.checked)}/>Grabthrough</label>;
-  const displayedGeosets = new Set([...selectable, ...visibleOnly].filter(index => tabVisibleGeosets.has(index) && !hiddenByUser.has(index)));
-  const hiddenGeosets = new Set([...allGeosets(model.Geosets.length)].filter(index => hiddenByUser.has(index) || !tabVisibleGeosets.has(index) || !showAllGeosets && !displayedGeosets.has(index)));
+  // Kept as the same Sets between renders: the 3D views redraw when these change.
+  const displayedGeosets = useMemo(() => new Set([...selectable, ...visibleOnly].filter(index => tabVisibleGeosets.has(index) && !hiddenByUser.has(index))), [selectable, visibleOnly, tabVisibleGeosets, hiddenByUser]);
+  const hiddenGeosets = useMemo(() => new Set([...allGeosets(model.Geosets.length)].filter(index => hiddenByUser.has(index) || !tabVisibleGeosets.has(index) || !showAllGeosets && !displayedGeosets.has(index))), [model.Geosets.length, hiddenByUser, tabVisibleGeosets, showAllGeosets, displayedGeosets]);
   const geosetPicker = doc && <GeosetPicker {...{
     activeGeoset, changePreferences, chooseSet, chooseSets, cleanView, doc, edit, geosetTab,
     highlightAppearance, model, preferences, saving, selectable, selectGeosetTab, session, setContext,
@@ -1993,13 +2032,13 @@ export default function App() {
   const textureLibraryDialog = dialog?.type === 'library' && <AppTextureLibrary {...{
     addTexture, dialog, doc, importPart, model, openGameModel, preferences, previewSelection, previewTexture, session, setDialog
   }}/>;
-  const timeline = <AppTimeline {...{
+  const timeline = <Live store={clock}>{time => <AppTimeline {...{
     animationPanel, closeMotion, doc, edit, globalSeqId, highlightChain, highlightKeyframes, inspectingMotion,
     materialVisibility, mode, model, motion, motionAnchor, motionOrigin, movementMode, playbackSpeed, playing,
     poseConfig, poseViewActive, preferences, registerTimelineCommands, replayMotion, restPose, restrictions,
     rigWorkspace, saving, say, seekMotionTime, selectable, selectedNodeIds, selectMotion, sequence, session,
     setMotionAnchor, setPlaybackSpeed, setPlaying, time, visUI
-  }}/>;
+  }}/>}</Live>;
   const bitRgbGeosets = bitReplacement ? Object.keys(validSelection).map(Number)
     .filter(id => validSelection[id].length && bitReplacement.geosets.has(model.Geosets[id])) : [];
   const activePortrait = portraitModeActive;
@@ -2027,7 +2066,7 @@ export default function App() {
     onVertexTransform: transform, globalSeqId: restPose ? null : globalSeqId,
     onTimelineChange: selectTimeline, highlightKeyframes, onHighlightKeyframes: setHighlightKeyframes, highlightChain,
     onHighlightChain: changeHighlightChain, preferences, disabled: doc.readOnly || saving, model, revision: doc.revision, sequenceIndex: sequence,
-    time, selectedNodeIds, onSelectNodes: setSelectedNodeIds, onEdit: edit, onSeek: setTime, onSequenceChange: selectSequence, playing,
+    time: clock.get(), selectedNodeIds, onSelectNodes: setSelectedNodeIds, onEdit: edit, onSeek: setTime, onSequenceChange: selectSequence, playing,
     onPlayingChange: setPlaying, transformMode: movementMode, onTransformMode: value => setWorkTool(value==='move'?'translate':value),
     transformSpace: movementSpace, onTransformSpace: setMovementSpace, showNodes, onShowNodes: setShowNodes,
     showParticles: preferences.graphics.particles, onShowParticles: showParticlePreview, onOpenNodeManager: openNodeManager
@@ -2046,22 +2085,24 @@ export default function App() {
       placeCorpse: () => setAutoCorpseOpen(true),
       onHiddenTeamColor: () => setLauncherQuery(translate('Team color')),
       onCallForge: async () => { await selectMode('vertices'); setNormalizer(null); setForgeToolsOpen(true); }
-    }} aiControl={doc && <AiAssistant bridge={aiBridge} visUI={visUI}/>}/>
+    }} aiControl={doc && (aiBridge ? <Suspense fallback={aiButtonPlaceholder}><AiAssistant bridge={aiBridge} visUI={visUI}/></Suspense> : aiButtonPlaceholder)}/>
     <Addons open={addonsOpen} onClose={() => setAddonsOpen(false)} onCommand={runCommand} isEnabled={id=>!dialog&&!settingsTab&&commandEnabled(id)}/>
     {autoCorpseOpen && <Suspense fallback={null}><AutoCorpse key={session.id} doc={doc} modelPath={session.path} textureAssets={session.assets} teamColor={teamColor} onCommit={options => {
+      const { autoCorpse, AUTO_CORPSE_SECTIONS } = corpseEngine.get();
       const result = edit('Auto Corpse', AUTO_CORPSE_SECTIONS, current => autoCorpse(current, options), { rethrow: true });
       if (result) Promise.resolve(selectAnimationPanel('animations')).then(() => selectSequence(result.corpses[0].bone));
       return !!result;
     }} onClose={() => setAutoCorpseOpen(false)}/></Suspense>}
     {boneNamerOpen && <Suspense fallback={null}><BoneNamer key={session.id} doc={doc} modelPath={session.path} textureAssets={session.assets} teamColor={teamColor} onCommit={commitBoneNamer} onClose={() => setBoneNamerOpen(false)}/></Suspense>}
     {attachematorOpen && <Suspense fallback={null}><Attachemator key={session.id} doc={doc} modelPath={session.path} textureAssets={session.assets} teamColor={teamColor} onCommit={commitAttachemator} onClose={() => setAttachematorOpen(false)}/></Suspense>}
-    {mode === 'animation' && <PortraitToolbar model={model} active={activePortrait} cameraIndex={portraitCameraIndex} disabled={doc.readOnly || saving} allowControlModel={animationPanel === 'movement' && portraitSequenceIndices(model).includes(sequence)} controlModel={controlsWholeModel(selectedNodeIds)} controlGroups={controlGroups} controlModelGroup={controlModelGroup} onControlModel={() => selectControlModel()} onControlModelGroup={selectControlModel} onToggle={() => activePortrait ? setPortraitEnabled(false) : enablePortrait()} onCameraIndex={value => { setPortraitView('perspective'); setPortraitCameraIndex(value); }} frame={time} sequenceIndex={sequence} onSequence={selectSequence} onNew={newPortraitCamera} onMakePortrait={promotePortraitCamera} onEdit={editPortraitFields} onShot={composePortraitShot} onPause={holdForEdit} settings={portraitSettings} onSettings={patch => setPortraitSettings(value => ({...value,...patch}))} previewChanged={portraitPreviewChanged} lightingStatus={portraitLightingStatus} onCreatePortraitSequence={openPortraitSequenceSetup} onSetView={updatePortraitCamera} hasBackground={hasPortraitBackground} onBackground={placePortraitBackground} backgroundLook={portraitBackdropLook} teamColor={teamColor} onSnap={() => { setPortraitView('perspective'); setPortraitSnapRevision(value => value + 1); }}/>}
+    {mode === 'animation' && <Live store={clock}>{time => <PortraitToolbar model={model} active={activePortrait} cameraIndex={portraitCameraIndex} disabled={doc.readOnly || saving} allowControlModel={animationPanel === 'movement' && portraitSequenceIndices(model).includes(sequence)} controlModel={controlsWholeModel(selectedNodeIds)} controlGroups={controlGroups} controlModelGroup={controlModelGroup} onControlModel={() => selectControlModel()} onControlModelGroup={selectControlModel} onToggle={() => activePortrait ? setPortraitEnabled(false) : enablePortrait()} onCameraIndex={value => { setPortraitView('perspective'); setPortraitCameraIndex(value); }} frame={time} sequenceIndex={sequence} onSequence={selectSequence} onNew={newPortraitCamera} onMakePortrait={promotePortraitCamera} onEdit={editPortraitFields} onShot={composePortraitShot} onPause={holdForEdit} settings={portraitSettings} onSettings={patch => setPortraitSettings(value => ({...value,...patch}))} previewChanged={portraitPreviewChanged} lightingStatus={portraitLightingStatus} onCreatePortraitSequence={openPortraitSequenceSetup} onSetView={updatePortraitCamera} hasBackground={hasPortraitBackground} onBackground={placePortraitBackground} backgroundLook={portraitBackdropLook} teamColor={teamColor} onSnap={() => { setPortraitView('perspective'); setPortraitSnapRevision(value => value + 1); }}/>}</Live>}
     <main className={`classic-workspace${mode === 'vertices' && quadView ? ' quad-workspace' : ''}${mode === 'animation' ? ' animation-workspace' : ''}${mode === 'uv' ? ' uv-immersive' : ''}${mode === 'paint' ? ' paint-immersive' : ''}${mode === 'showcase' ? ' showcase-immersive' : ''}`} inert={saving || undefined}>
       {doc&&mode==='vertices'&&forgeToolsOpen&&<Suspense fallback={null}><ForgeVertexTools key={session.id} model={model} revision={doc.revision} selection={validSelection} selectable={selectable} activeGeoset={activeGeoset} readOnly={doc.readOnly||saving} onPreview={setForgePreview} onPick={setForgePicking} onSelection={setSelection} onWorkTool={setWorkTool} onClose={()=>setForgeToolsOpen(false)} onCommit={(label,result,revision)=>{
         if(doc.revision!==revision)return false;
         const changed=edit(`Forge ${label}`,['Geosets'],m=>{for(let i=0;i<result.Geosets.length;i++)if(result.Geosets[i]!==model.Geosets[i])m.Geosets[i]=result.Geosets[i];});
         if(changed!==false)setSelection(previous=>({...previous,...result.forgeSelection}));return changed;
       }} onAdd={settings=>{
+        const { appendVertexForgeShape, buildForgePrimitive } = forgeEngine.get();
         const added=edit('Forge add '+settings.shape,['Geosets'],m=>appendVertexForgeShape(m,activeGeoset,validSelection[activeGeoset]||[],buildForgePrimitive(settings),selectionCount?centroid:[0,0,0]),{rethrow:true});
         if(added){setSelection(added.selection);setSelectable(previous=>new Set([...previous,activeGeoset]));setTool('translate');}return added;
       }}/></Suspense>}<section className="classic-view" ref={captureViewport}>
@@ -2098,7 +2139,7 @@ export default function App() {
         zoomAnchor={zoomAnchor} choosingZoomAnchor={!normalizer && choosingZoomAnchor}
         onChooseZoomAnchor={next => { if (tool === 'scale' && validSelection[next.geosetIndex]?.includes(next.vertexIndex)) { setZoomAnchor({ ...next, kind: choosingZoomAnchor }); setChoosingZoomAnchor(false); say(choosingZoomAnchor === 'align' ? 'Align vertex selected.' : 'Anchor vertex selected.'); } }}
         rgbPreview={rgbShown} rgbPreviewSequenceIndex={rgbSequence} vertexPreviewSequence={forgePreview ? null : vertexPreviewSequence} vertexPreviewFrame={vertexAnimationFrame} sequenceIndex={-1} time={0} playing={false}
-        teamColor={teamColor} textureAssets={session.assets} onTransform={transform} onTransformPreview={setVertexDragCenter}>
+        teamColor={teamColor} textureAssets={session.assets} onTransform={transform} onTransformPreview={vertexDragCenter.set}>
           {bitReplacement && <div className="bit-replacement-actions" role="group" aria-label="Replace Part">
             <ReplacementRgb model={model} geosetIds={bitRgbGeosets} disabled={!!dialog || !!settingsTab || saving}
               onChange={(axis, value) => edit('Set Bit RGB', ['GeosetAnims'], current => setPartRgbChannel(current, bitRgbGeosets, axis, value))}/>
@@ -2124,7 +2165,7 @@ export default function App() {
         overlays={cameraPortraitActive ? portraitOverlays : panelOverlays} loop={previewLoop} hoveredGeoset={aiFlash ?? highlightedFromSelection} aiFollow aiDocument={session.id}
         onSensitivityChange={changeSensitivity} onPointerSensitivityChange={changePointerSensitivity} onCameraModeToggle={toggleMiddleCamera}
         suspended={previewSuspended} key={session.id} model={previewModel} revision={doc.revision}
-        sequenceIndex={sequence} time={time} playbackSpeed={playbackSpeed} playing={playing} onTimeChange={setTime} onPlayingChange={setPlaying} onEditPause={holdForEdit}
+        sequenceIndex={sequence} time={time} playbackSpeed={playbackSpeed} playing={playing} onTimeChange={playTick} playSeek={playSeek} onPlayingChange={setPlaying} onEditPause={holdForEdit}
         teamColor={teamColor} textureAssets={session.assets} view={cameraPortraitActive ? portraitView : view} cameraMode={cameraMode}
         poseConfig={rigWorkspace && !restPose && !activePortrait ? poseConfig : null} poseDocumentModel={model} onPoseSelect={selectPose} onPosePin={pinPose} onPoseCommit={commitPose} onPoseMenu={(id, x, y) => setContext({ pose: id, x, y })} onPoseReveal={revealPose}
         portraitMode={activePortrait} portraitSettings={portraitSettings} onPortraitPreviewChange={setPortraitPreviewChanged} onPortraitLightingStatus={setPortraitLightingStatus} controlModel={controlsWholeModel(selectedNodeIds)} portraitCameraIndex={portraitCameraIndex} portraitSnapRevision={portraitSnapRevision}
@@ -2138,20 +2179,20 @@ export default function App() {
     </section>{mode !== 'uv' && mode !== 'paint' && mode !== 'showcase' && <aside className={'classic-sidebar' + (panelHidden ? ' panel-hidden' : '')} ref={captureToolbox}>
       <SidebarResizer/>
       {cameraRotating && !activePortrait && !sequenceShown && cameraPanel}
-      {!rigWorkspace && mode !== 'animation' && !cameraRotating && <VertexTools {...{
-        cameraRotating, centroid: vertexDragCenter || centroid, commandEnabled, editable, lockedVertexPlane, quadView,
+      {!rigWorkspace && mode !== 'animation' && !cameraRotating && <Live store={vertexDragCenter}>{dragged => <VertexTools {...{
+        cameraRotating, centroid: dragged || centroid, commandEnabled, editable, lockedVertexPlane, quadView,
         meshAction, mode, preferences, selectedFaces, selectionCount, selectMode,
         setContext, setDialog, setWorkplane, setWorkplaneEnabled, setWorkTool, tool, totalFaces, totalVertices, transform,
         uvAction, validSelection, workplane, workplaneEnabled
-      }}/>}
-      <RigSidebar {...{
+      }}/>}</Live>}
+      <Live store={clock}>{time => <RigSidebar {...{
         activePortrait, animationPanel, attachSourceIds, cameraPanel: cameraRotating && !activePortrait ? cameraPanel : null, beginAttach, bindSelectedVertices, boneCreateOpen, boneWiggle, setBoneWiggle,
         cameraGesture, controlsWholeModel, createBoneOrAttachment, deleteSelectedNode, detachSelectedNode, openAttachemator, openBoneNamer,
         doc, edit, geosetPicker, globalSeqId, materialVisibility, mode, model, movementControllerProps,
         parentedRigNodes, renameSelectedNode, saving, selectable, selectedBone, selectedNodeIds, selectedRigNodes,
         selectionCount, selectTimeline, sequence, session, setBoneCreateOpen, setMaterialVisibility, setPlaying,
         setSelectedBoneBillboarded, setSelectedNodeIds, setTime, singleRigNode, time, visUI
-      }}/>
+      }}/>}</Live>
       {mode === 'vertices' && !cameraRotating && <div className="classic-geoset-operations"><div className="classic-geoset-split"><button disabled={!editable || !selectionCount} title="Splits the selected geometry into one geoset per separate piece." onClick={() => separateSelectedGeosets(false)}>Seperate by Loose parts</button><button disabled={!editable || !selectionCount} title="Nuclear: splits the selected geometry wherever triangles do not share vertices, even inside one piece." onClick={() => separateSelectedGeosets(true)}>Nuclear</button></div><button disabled={!editable || !selectable.size} onClick={deleteSelectedGeosetFreeVertices}>Delete free vertices</button><button disabled={!editable || !selectionCount} title="Quick cleaner: selected vertices on exactly the same spot become one when they use the same material, even across geosets (those geosets merge). The first vertex keeps its UVs, normal and bones. For the careful version use OptimizeXL." onClick={nuclearWeld}>Nuclear Weld</button><button disabled={!editable || !!normalizer} title="Recalculate normals from the faces, like Model Studio. The vertex count never changes. With vertices selected, only those change." onClick={beginNormalizer}>NormalsXL</button><button disabled={!editable || !selectionCount} onClick={mergeSelectedGeosets}>Merge Geosets</button></div>}
       {(mode === 'vertices' || mode === 'bones') && grabThroughToggle}
       {(mode !== 'animation' || animationPanel === 'movement' || cameraGesture) && geosetPicker}
@@ -2160,7 +2201,7 @@ export default function App() {
     </aside>}</main>
     {mode==='animation' && timeline}
     <div className="classic-status"><ModelTabs sessions={sessions} session={bitReplacement?.original ?? activeSession} activateSession={activateSession} sessionDirty={sessionDirty} requestCloseSession={requestCloseSession}/>{saving && <span className="saving-indicator" role="status">Saving…</span>}{toolbarHidden && <ToolbarHiddenStatus {...{adjustingInput, animationPanel, commands, doc, mode, model, preferences, saving}}/>}</div>
-    <AppDialogs {...{
+    <Live store={clock}>{time => <AppDialogs {...{
       visUI, activeGeoset, anchor, changeGameDataSource, changeOverlay, changePreferences, chooseSets,
       clearGameData, clearRecent, completePortraitSetup, context, convertToSD, dialog, doc, edit, editable,
       forgeItem, gameData, gameDataPath, gameDataSources, geosetTab, grabThrough, historyMB, historySteps,
@@ -2173,7 +2214,7 @@ export default function App() {
       setSelectable, setSelectedNodeIds, setSelection, setSettingsTab, setTime, setUvSet, setView,
       settings, settingsTab, tabVisibleGeosets, teamColor, textureLibraryDialog, time, tool, undo, updates,
       validSelection, view, visibleOnly, workplane, workplaneEnabled
-    }}/>
+    }}/>}</Live>
     {dialog?.type === 'geosetRepair' && duplicateAnimations.length > 0 && <GeosetAnimationRepair key={session.id} Frame={Dialog} model={model} groups={duplicateAnimations} busy={saving}
       unavailable={doc.readOnly ? 'This model is read-only; the fix is disabled to preserve unsupported data.' : ''} onRepair={repairDuplicateAnimations} onClose={() => setDialog(null)}/>}
     <PressedKeys enabled={preferences.showPressedKeys}/>

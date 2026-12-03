@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 (async () => {
-  const { translate } = await import('../src/localization.js');
+  const { translate, LANGUAGES, loadLanguage } = await import('../src/localization.js');
+  await Promise.all(LANGUAGES.map(({ id }) => loadLanguage(id)));
   const { createNode, openDocument } = await import('../src/editor-document.js');
   const realModel = fs.readFileSync(fixturePath('footman'));
   const document = () => openDocument(realModel, 'Footman.mdx');
@@ -57,9 +58,12 @@ const path = require('node:path');
       await page.getByRole('option', { name: label, exact: true }).click();
       await page.getByLabel(translate('Select geoset 0', locale), { exact: true }).waitFor();
       const expectedFile = translate('&File', locale);
-      // Renderer translation and the asynchronous native-menu IPC finish separately.
+      // Renderer translation and the asynchronous native-menu IPC finish separately. The main process
+      // loads the new language meanwhile; Playwright can drop an evaluate during that ("Resulting promise
+      // was garbage collected"), so that one harness error just means "ask again".
       const deadline = Date.now() + 5000;
-      while ((await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].label)) !== expectedFile) {
+      const firstMenu = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].label).catch(error => { if (/garbage collected/.test(error.message)) return null; throw error; });
+      while ((await firstMenu()) !== expectedFile) {
         if (Date.now() > deadline) throw Error(locale + ': native menu language did not update');
         await new Promise(resolve => setTimeout(resolve, 25));
       }

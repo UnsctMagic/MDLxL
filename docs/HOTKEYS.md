@@ -105,7 +105,6 @@ A window holding work that closing would discard sets `data-hotkey-unapplied` (`
 
 | Window | Unapplied when |
 | --- | --- |
-| AnimXL | the settings produce shaped tracks that are not committed, and the model is not read-only |
 | Auto Corpse | Size, Height, colour, pieces or blood were changed (`changed`) |
 | Attachemator | a point was dragged, given another bone, or a tick differs from the proposal |
 | Bone Namer | a part, side, actor or tick differs from the proposal |
@@ -169,7 +168,7 @@ together.
   QWERTZ, AZERTY and Russian event shapes.
   [test/hotkey-defaults-audit.electron.cjs](../test/hotkey-defaults-audit.electron.cjs)
   opens every window and checks the keys the running app hands out.
-- The Particle Editor, AnimXL, the Texture Library and the other windows in
+- The Particle Editor, the Texture Library and the other windows in
   `MANUAL_WINDOWS` keep few default keys; the rest of their primary controls
   are manual, so users can bind them.
 
@@ -191,4 +190,4 @@ together.
 - Drag code reads `modifierHeld`, `dragKeys` or `selectionKeys`, never `event.shiftKey` for a table meaning. Tooltips use `modifierSentence` so they name the current key.
 - [gesture-keys.js](../app/gesture-keys.js): while a mouse drag is live only modifier keys and Esc act. Each drag owner answers the window-key claim at priority 0 with `holdGestureKey`. Camera moves keep the keyboard. Alt pressed during a drag arms nothing, shows no key hints and does not open the menu bar. Paint keeps its brush and stamp keys during a stroke. Forge's Shape tab keeps Undo and Redo: there they cancel the live drag and edit nothing.
 - Snap keys: held from before the mouse press, a snap key keeps its old meaning and waits for one release, in every editor. Pressing or letting go of the key alone redraws the drag.
-- Keys that stay fixed on purpose: list ranges (Shift, Ctrl), timeline and AnimXL section Shift, Forge part snap, camera Shift speed and Shift+wheel, arrow nudges, Paint's Alt+middle and Alt+right camera drags and Ctrl+right brush drag, Paint Cut-out's own table.
+- Keys that stay fixed on purpose: list ranges (Shift, Ctrl), timeline Shift, Forge part snap, camera Shift speed and Shift+wheel, arrow nudges, Paint's Alt+middle and Alt+right camera drags and Ctrl+right brush drag, Paint Cut-out's own table.

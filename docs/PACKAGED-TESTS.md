@@ -13,7 +13,7 @@ pnpm run test:packaged [variant] [all|core|name,name]
 - `variant` (default `default`) is the machine to imitate, see below.
 - `all` (the default) runs every `test/*.cjs`; `core` runs the 28 rendering-,
   timing- and layout-heavy tests listed in `CORE` in the script; or name tests,
-  e.g. `anim-xl,startup` (file name without `.electron.cjs` / `.cjs`).
+  e.g. `attachemator,startup` (file name without `.electron.cjs` / `.cjs`).
 
 The script is `scripts/run-packaged-tests.mjs`. It prints one line per test and
 exits non-zero when a test fails, times out or does not exist. Skipped tests do
@@ -174,7 +174,7 @@ to every Electron launch.
 
 | Fixture | Default | Override | Used by |
 | --- | --- | --- | --- |
-| SD Footman 1800 from the Warcraft III CASC install (with `Textures/`) | `pose/Footman.mdx` | `MDLXL_SUITE_FOOTMAN` | pose, movement gizmo, UV wrapping, AnimXL filmstrip, event focus, Attachemator |
+| SD Footman 1800 from the Warcraft III CASC install (with `Textures/`) | `pose/Footman.mdx` | `MDLXL_SUITE_FOOTMAN` | pose, movement gizmo, UV wrapping, event focus, Attachemator |
 | Classic MDX800 Footman | `citadel-fixture/Footman.mdx` | `MDLXL_SUITE_CITADEL_FOOTMAN` | Citadel paint |
 | Particle index (`node scripts/index-particles.mjs --output out/particle-index/particles`; rebuild after game patches) | `out/particle-index/particles` | `MDLXL_PARTICLE_INDEX` | particle-lifecycle |
 | Owner's Standard Bearer (private); the test adds one unused pivot to a disposable copy | `optimizexl-pivots/WH_WOC_KnightKhroneBStandard01_FIXED.mdx` | `MDLXL_OPTIMIZEXL_PIVOTS_MODEL` | optimizexl-pivots |

@@ -61,7 +61,6 @@ const OWNERS = {
   'CollisionOverlay.jsx': /holdGestureKey\(detail,null,\(\)=>!!gesture\.current\)/,
   'ParticleEditor.jsx': /holdGestureKey\(detail, null, \(\) => !!gesture\.current\)/,
   'KeyframeTimeline.jsx': /holdGestureKey\(detail, null, \(\) => !!cleanup\.current\)/,
-  'AnimXL.jsx': /holdGestureKey\(detail, null, \(\) => !!drag\.current\)/,
   'ShowcaseLayers.jsx': /holdGestureKey\(detail,root\.current,\(\)=>!!drag\.current\)/,
   'ShowcaseWorkspace.jsx': /holdGestureKey\(detail,null,\(\)=>!!cropDrag\.current\)/,
   'PaintViewport.jsx': /holdGestureKey\(claim\.detail, renderer\.domElement, \(\) => !!down && down\.action !== 'zoom', PAINT_STROKE_ACTIONS\)/,
@@ -84,7 +83,6 @@ const LOST = {
   'ParticlePlacementStage.jsx': /useMousePressLost\(\(\)=>\{if\(drag\.current\)abort\(\);\}\)/,
   'CollisionOverlay.jsx': /useMousePressLost\(\(\)=>\{if\(gesture\.current\)cancel\(\);\}\)/,
   'KeyframeTimeline.jsx': /useMousePressLost\(\(\) => \{ if \(cleanup\.current\) \{ cleanup\.current\(\); cleanup\.current = null; seek\(scrubStart\.current\); \} \}\)/,
-  'AnimXL.jsx': /useMousePressLost\(\(\) => \{ if \(drag\.current\) \{[^}]*setSettings\(stripBefore\.current\); \} \}\)/,
   'ShowcaseWorkspace.jsx': /useMousePressLost\(\(\)=>\{if\(cropDrag\.current\)\{[^}]*cropDrag\.current=null;\}\}\)/,
   'PaintTextureCanvas.jsx': /useMousePressLost\(\(\)=>\{if\(gesture\.current\)abort\(\);\}\)/,
   'PaintCutoutEditor.jsx': /useMousePressLost\(\(\)=>\{if\(drag\.current\)cancelDrag\(\);\}\)/,
@@ -215,7 +213,6 @@ test('every held drag also has Esc: the owners added here roll back first', () =
   assert.match(source('ShowcaseLayers.jsx'), /event\.key!=='Escape'\|\|!drag\.current\)return false;abort\(\);return true/);
   assert.match(source('ShowcaseWorkspace.jsx'), /setCrop\(cropDrag\.current\.previous\);cropDrag\.current=null;return true/);
   assert.match(source('KeyframeTimeline.jsx'), /cleanup\.current\(\); cleanup\.current = null; seek\(scrubStart\.current\); return true/);
-  assert.match(source('AnimXL.jsx'), /setSettings\(stripBefore\.current\); return true/);
 });
 
 test('a camera drag keeps the keyboard', () => {
