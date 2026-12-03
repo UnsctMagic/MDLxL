@@ -3,7 +3,7 @@ import { usePreferencesContext } from './PreferencesContext.jsx';
 import { createNativeModelSmoothing } from './model-smoothing.js';
 import { collisionStageSnapshot } from './collision-stage.js';
 import { loadPortraitLights, portraitLightFromRig } from './portrait-lighting.js';
-import { particlePreviewBounds, particleTravelDistance, installParticleNativeCompatibility, particleSurfaceAnchor, ParticleAuthoringPreview, updateParticlePreview, particleStageSnapshot, rememberParticlePicture, pickPreviewParticles, seededParticleRandom, withParticleRandom, replayParticlePreview } from './particle-preview-adapter.js';
+import { particlePreviewBounds, particleTravelDistance, installParticleNativeCompatibility, particleSurfaceAnchor, ParticleAuthoringPreview, updateParticlePreview, particleStageSnapshot, rememberParticlePicture, pickPreviewParticles, seededParticleRandom, withParticleRandom, replayParticlePreview, createEmitterScrub } from './particle-preview-adapter.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createEditorCameras, applyCameraButtons, editorCameraAngles, setEditorCameraAngles, zoomEditorCamera } from './editor-camera-controls.js';
@@ -394,6 +394,8 @@ export default function GamePreview(inputProps) {
     let collisionReportKey = '';
     let particleRandom=seededParticleRandom(),particleReportAt=0,particleStatusKey='',particleReportKey='',particleReportMarks;
     const particleAuthor=latest.current.particleAuthoring?new ParticleAuthoringPreview(native):null;
+    // Paused timeline seeks replay emitters and ribbons up to that frame, as playing would show them.
+    const emitterScrub=!particleAuthor&&(ownedModel.ParticleEmitters2?.length||ownedModel.RibbonEmitters?.length)?createEmitterScrub(native):null,scrubQuaternion=new THREE.Quaternion();
     const nativeBackground = createGLPreviewBackground(gl);
     const presentation = createPreviewSceneGL(gl, invalidate);
     const modelSmoothing = createNativeModelSmoothing(gl);
@@ -1461,12 +1463,13 @@ export default function GamePreview(inputProps) {
     setEventWarnings([]);
     const eventPreview = createEventPreview({ gl, model:ownedModel, modelPath:props.modelPath, textureAssets, textureFromAsset, invalidate, onWarnings:setEventWarnings });
     const soundPreview = createEventSoundPreview({ model:ownedModel, modelPath:props.modelPath, onWarning:message => setEventWarnings(previous => [...previous,message]) });
-    const nodeEffects = installNodeEffectControls(native,() => {
+    const effectSwitches = () => {
       const p=latest.current, grouped=p.overlays?.events!==undefined, objects=!p.vanilla&&objectSwitches(p.overlays);
       // MDLxL Movement: the Objects switch (Emitters ticked) plays the real particles and ribbons.
       const enabled=!p.vanilla && p.editorDisplayMode==='bones' ? false : objects ? objects.particles : !p.vanilla && grouped?p.overlays.particles:p.showParticles??graphics.particles;
       return {particles:enabled,ribbons:enabled};
-    },invalidate);
+    };
+    const nodeEffects = installNodeEffectControls(native,effectSwitches,invalidate);
     Object.assign(state,{nodeEffects,eventPreview,soundPreview});
     if (particlesEnabled && (ownedModel.ParticleEmitters?.length || ownedModel.ParticleEmitterPopcorns?.length)) failures.push('Sprite particles and ribbons are previewed. External model / Popcorn effects are preserved but need a Warcraft effects renderer.');
     let texturesReady = false;
@@ -1596,7 +1599,13 @@ export default function GamePreview(inputProps) {
       const userSeek = !p.showcase && (p.syncPlayback ? p.seekId !== externalSeek || (!sharedGlobals && p.time < externalFrame) : (p.time !== externalFrame && Math.abs((p.time || 0) - (reportedFrame ?? -Infinity)) > 1 || p.playSeek !== externalPlaySeek));
       externalSeek = p.seekId; externalPlaySeek = p.playSeek;
       if (sequenceChanged || userSeek || p.playing && !lastPlaying) playbackStopped = false;
-      if (!p.showcase && (sequenceChanged || userSeek)) resetPreviewEffects(native);
+      const scrubEffects = !!emitterScrub && !p.showcase && !p.syncPlayback && !p.restPose && globalPreviewId === null && effectSwitches().particles;
+      if (!p.showcase && (sequenceChanged || userSeek)) {
+        // On the All line the replay starts where the animation under the playhead starts.
+        const scrubFrame = Math.min(end, Math.max(start, p.time ?? start)), scrubSequence = selected === timelineSequenceIndex ? localSequenceAtFrame(ownedModel, scrubFrame, timelineSequenceIndex) : selected;
+        if (scrubEffects && !p.playing && scrubSequence >= 0) emitterScrub.seek(scrubSequence, scrubFrame);
+        else { emitterScrub?.clear(); resetPreviewEffects(native); }
+      }
       const requestedSeek = p.syncPlayback ? sequenceChanged || userSeek || (!sharedGlobals && !p.playbackRunning) : sequenceChanged || userSeek || !p.playing || !lastPlaying;
       if (!p.showcase && (nodeGesture || requestedSeek)) {
         const frame = p.restPose ? start : nodeGesture?.frame ?? Math.min(end, Math.max(start, p.time ?? start));
@@ -1637,6 +1646,12 @@ export default function GamePreview(inputProps) {
         cameraQuaternion.copy(displayCamera.quaternion).multiply(billboardCameraCorrection);
         native.setCamera(displayCamera.position.toArray(), cameraQuaternion.toArray());
       }
+      const scrubCamera = () => ({ cameraPosition:displayCamera.position.toArray(), cameraQuaternion:scrubQuaternion.copy(displayCamera.quaternion).multiply(billboardCameraCorrection).toArray(), hiddenIds:p.hiddenParticleIds });
+      if (emitterScrub?.active && (p.playing || !scrubEffects)) {
+        // Playback carries on from the replayed effects at the paused frame.
+        if (scrubEffects && !emitterScrub.show({ ...scrubCamera(), budgetMs:50 })) resetPreviewEffects(native);
+        emitterScrub.clear();
+      }
       let poseSequence = selected;
       try {
         // Narrow particle/ribbon visibility windows must survive a slow frame.
@@ -1671,6 +1686,7 @@ export default function GamePreview(inputProps) {
         // View AI work: the changed span plays once, on screen only (the timeline's frame stays).
         const replayFrame = captureOnly ? null : replayStage?.frame();
         if (replayFrame != null && replayStage.sequence() === selected && !p.playing && !p.showcase && !p.restPose && !nodeGesture && !particleAuthor) { setPreviewFrame(Math.min(end, Math.max(start, replayFrame))); updateNative(0); }
+        else if (emitterScrub?.active && !p.playing && !nodeGesture && !emitterScrub.show({ ...scrubCamera(), budgetMs:captureOnly ? Infinity : 5 })) invalidate();
         poseSequence = useAuthoredSequenceInterval(native.getFrame());
         const footprintInterval = poseSequence === selected ? [start,end] : ownedModel.Sequences[poseSequence]?.Interval;
         const footprintKey = `${poseSequence}:${footprintInterval?.join(':')}:${!!p.restPose}:${globalPreviewId}`;
