@@ -66,6 +66,21 @@ export function translate(text, locale = language, depth = 0) {
   // versus the camera's "Back" (rear view). Without its own entry it reads as Text.
   if (typeof text === 'string' && text.includes('\u0004')) { const own = locale !== 'en' && dictionaries[locale]?.[text]; return own || translate(text.slice(text.indexOf('\u0004') + 1), locale, depth); }
   if (locale === 'en' || !dictionaries[locale] || typeof text !== 'string' || !/[a-z]/i.test(text)) return text;
+  // The dictionaries never change, so a text translates the same every time. Remember results: a miss
+  // tries every template, and the whole screen passes through here on each redraw.
+  if (depth === 0) {
+    const results = resultCache.get(locale) || resultCache.set(locale, new Map()).get(locale);
+    let result = results.get(text);
+    if (result === undefined) {
+      if (results.size >= RESULT_CACHE_LIMIT) results.clear();
+      results.set(text, result = translateUncached(text, locale, 0));
+    }
+    return result;
+  }
+  return translateUncached(text, locale, depth);
+}
+const RESULT_CACHE_LIMIT = 20000, resultCache = new Map();
+function translateUncached(text, locale, depth) {
   const trimmed=text.trim(), before=text.slice(0,text.indexOf(trimmed)), after=text.slice(text.indexOf(trimmed)+trimmed.length);
   let translated=dictionaries[locale][trimmed];
   // A complete reviewed label beats a generic template such as "Material {0}".

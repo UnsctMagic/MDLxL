@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback, useSyncExternalStore, lazy, Suspense } from 'react';
+import { createValueStore } from './value-store.js';
 import { switchedOff } from '../src/switched-off.js';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { flushSync } from 'react-dom';
@@ -104,7 +105,7 @@ import { bindDropdownWheel } from '../src/dropdown-wheel.js';
 import { prepareModelSaveAsync } from './model-save.js';
 import { clearEditorData, EDITOR_DATA_SECTIONS } from '../src/editor-data.js';
 import { sampleTrack } from '../src/animation.js';
-import { setPartRgbChannel } from '../src/bits-and-parts.js';
+import { setPartRgbChannel } from '../src/geoset-animation-defaults.js';
 import { ReplacementRgb } from './PartRgb.jsx';
 import { partBones } from '../src/part-bones.js';
 import { buildPaintExportArtifact, buildPaintProjectArtifact } from '../src/paint-export.js';
@@ -178,6 +179,11 @@ function browserRecovery(operation, value) {
   });
 }
 
+function CameraAnglePanel({ store, onRequest }) {
+  const cameraAngles = useSyncExternalStore(store.subscribe, store.get);
+  return <fieldset className="camera-angle-panel"><legend>Rotate around Axis</legend>{['x','y','z'].map(axis=><Coordinate key={axis} axis={'Camera '+axis.toUpperCase()} displayAxis={axis.toUpperCase()} value={cameraAngles[axis]} onCommit={value=>onRequest(previous=>({...store.get(),[axis]:value,revision:(previous?.revision||0)+1}))}/>)}<small>World XYZ · degrees</small></fieldset>;
+}
+
 export default function App() {
   useEffect(() => installTextureLibraryDecoder(window.desktop), []);
   const settings = useRef({});
@@ -236,10 +242,12 @@ export default function App() {
   };
   const toggleQuadView = () => setQuadView(value => !value);
   const lockedVertexPlane = mode === 'vertices' && quadView ? activeVertexPane?.workplane : null;
-  const [cameraAngles, setCameraAngles] = useState({x:0,y:0,z:0}), [cameraAnglesRequest,setCameraAnglesRequest] = useState(null), [cameraGesture,setCameraGesture] = useState(false);
+  // Camera angles change every frame while orbiting; only the Rotate around Axis box reads them.
+  const cameraAngleStore = useMemo(() => createValueStore({x:0,y:0,z:0}), []);
+  const [cameraAnglesRequest,setCameraAnglesRequest] = useState(null), [cameraGesture,setCameraGesture] = useState(false);
   const { portraitEnabled, setPortraitEnabled, portraitCameraIndex, setPortraitCameraIndex, portraitSnapRevision, setPortraitSnapRevision, portraitSettings, setPortraitSettings, portraitPreviewChanged, setPortraitPreviewChanged, portraitLightingStatus, setPortraitLightingStatus, controlModelIds, setControlModelIds, controlModelGroup, setControlModelGroup, lastBackdropLook, rememberBackdropLook } = usePortraitState(session.id);
   useEffect(() => { setMaterialVisibility(null); }, [session.id]);
-  const receiveCameraAngles = useCallback(value => setCameraAngles(previous => ['x','y','z'].some(axis=>Math.abs(previous[axis]-value[axis])>.001)?value:previous), []);
+  const receiveCameraAngles = useCallback(value => cameraAngleStore.set(previous => ['x','y','z'].some(axis=>Math.abs(previous[axis]-value[axis])>.001)?value:previous), []);
   const grabThrough = preferences.grabThroughByEditor[mode] ?? false;
   const setGrabThrough = value => changePreferences(previous => ({...previous,grabThroughByEditor:{...previous.grabThroughByEditor,[mode]:value}}));
   const cameraProps = {onCameraAnglesChange:receiveCameraAngles,cameraAnglesRequest,onCameraGestureChange:setCameraGesture,onSensitivityIndicator:setAdjustingInput,grabThrough};
@@ -353,7 +361,7 @@ export default function App() {
   function changeOverlay(key, value) { setOverlayModes(previous => setEditorDisplay(previous, displayMode, key, value, visUI)); setCleanViews(previous => ({ ...previous, [mode]: false })); }
   const shaded = overlays.shaded, setShaded = value => changeOverlay('shaded', value);
   const showGrid = overlays.grid, setShowGrid = value => changeOverlay('grid', value), showVertices = overlays.vertices, setShowVertices = value => changeOverlay('vertices', value);
-  const portraitOverlays = { ...panelOverlays, grid: false, cameras: false };
+  const portraitOverlays = useMemo(() => ({ ...panelOverlays, grid: false, cameras: false }), [panelOverlays]);
   const [liveUV, setLiveUV] = useState(null), [saving, setSaving] = useState(false);
   const [saveDataChoice, setSaveDataChoice] = useState(null);
   // One small modal for HD notices; editors raise it with an mdlxl-notice event.
@@ -1684,7 +1692,7 @@ export default function App() {
       await api.whenReady?.();
       return api.captureView().toDataURL('image/png');
     },
-    state: () => ({...latest.current,selection:validSelection,workplane,view,cameraAngles,playing,saving,uvEditing,uvEligibleSelection:uvEditing?uvEntrySelection:undefined,renderMode:effectiveRenderMode,hiddenGeosets,keyframes:timelineCommands.current.selectionContext?.()}),
+    state: () => ({...latest.current,selection:validSelection,workplane,view,cameraAngles:cameraAngleStore.get(),playing,saving,uvEditing,uvEligibleSelection:uvEditing?uvEntrySelection:undefined,renderMode:effectiveRenderMode,hiddenGeosets,keyframes:timelineCommands.current.selectionContext?.()}),
     sessions: () => [...latest.current.sessions, ...aiReferences.current, ...aiDrafts.current.values()],
     makeAiDraft: (recovery, assets, view) => {
       const doc = EditorDocument.restoreRecoveryState(recovery);
@@ -1867,15 +1875,17 @@ export default function App() {
   const previewSelection = getUVPreviewSelection(model, (uvEditing || dialog?.host === 'uv')?[activeGeoset]:[...selectable]);
   // Movement and Animations show Rotate around Axis under Current Sequence.
   const sequenceShown = mode === 'animation' && (!cameraGesture || animationPanel === 'movement');
-  const cameraPanel = <fieldset className="camera-angle-panel"><legend>Rotate around Axis</legend>{['x','y','z'].map(axis=><Coordinate key={axis} axis={'Camera '+axis.toUpperCase()} displayAxis={axis.toUpperCase()} value={cameraAngles[axis]} onCommit={value=>setCameraAnglesRequest(previous=>({...cameraAngles,[axis]:value,revision:(previous?.revision||0)+1}))}/>)}<small>World XYZ · degrees</small></fieldset>;
-  const boundBoneIds=directlyBoundBoneIds(model,validSelection);
+  const cameraPanel = <CameraAnglePanel store={cameraAngleStore} onRequest={setCameraAnglesRequest}/>;
+  // Shown only on the rig screens; elsewhere it would walk the selection on every render.
+  const boundBoneIds=useMemo(()=>rigWorkspace?directlyBoundBoneIds(model,validSelection):[],[rigWorkspace,model,revision,validSelection]);
   const bindingPanel=<SidebarSection className="binding-panel" title="Connected Bones"><section className="binding-inspection" aria-label="List of bones connected to selected vertices">{boundBoneIds.map(id=>{const name=model.Nodes.find(node=>node?.ObjectId===id)?.Name||'Bone '+id;return <button type="button" className="binding-bone" aria-pressed={selectedNodeIds.includes(id)} title={`Select ${name} without clearing selected vertices`} key={id} onClick={()=>setSelectedNodeIds([id])}>{name}</button>;})}</section></SidebarSection>;
   const highlightAppearance = preferences.viewportAppearance.geosetHighlight;
   const highlightedFromSelection = !cleanView && preferences.highlightSelection && highlightAppearance.viaSelection && !hiddenByUser.has(selectionHoveredGeoset) ? selectionHoveredGeoset : null;
   const inputStrength = <div className="compact-input-strength" aria-label="Input strengths" title="Adjust in Settings → Mouse, or use the existing input hotkeys"><span className={adjustingInput?.kind === 'pointer' ? 'adjusting' : ''}>DPI {preferences.pointerSensitivity}×</span><span className={adjustingInput?.kind === 'scroll' ? 'adjusting' : ''}>Scroll {preferences.scrollSensitivity}×</span></div>;
   const grabThroughToggle = <label className="check grabthrough-option"><input aria-label="Grabthrough" type="checkbox" checked={grabThrough} onChange={event => setGrabThrough(event.target.checked)}/>Grabthrough</label>;
-  const displayedGeosets = new Set([...selectable, ...visibleOnly].filter(index => tabVisibleGeosets.has(index) && !hiddenByUser.has(index)));
-  const hiddenGeosets = new Set([...allGeosets(model.Geosets.length)].filter(index => hiddenByUser.has(index) || !tabVisibleGeosets.has(index) || !showAllGeosets && !displayedGeosets.has(index)));
+  // Kept as the same Sets between renders: the 3D views redraw when these change.
+  const displayedGeosets = useMemo(() => new Set([...selectable, ...visibleOnly].filter(index => tabVisibleGeosets.has(index) && !hiddenByUser.has(index))), [selectable, visibleOnly, tabVisibleGeosets, hiddenByUser]);
+  const hiddenGeosets = useMemo(() => new Set([...allGeosets(model.Geosets.length)].filter(index => hiddenByUser.has(index) || !tabVisibleGeosets.has(index) || !showAllGeosets && !displayedGeosets.has(index))), [model.Geosets.length, hiddenByUser, tabVisibleGeosets, showAllGeosets, displayedGeosets]);
   const geosetPicker = doc && <GeosetPicker {...{
     activeGeoset, changePreferences, chooseSet, chooseSets, cleanView, doc, edit, geosetTab,
     highlightAppearance, model, preferences, saving, selectable, selectGeosetTab, session, setContext,

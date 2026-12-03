@@ -200,7 +200,8 @@ function normalizeModel(model, previous) {
   for (const node of model.Bones) { node.GeosetId ??= null; node.GeosetAnimId ??= null; }
   for (const node of model.Lights) { node.QuadraticFalloff ??= 0.0005; node.LinearFalloff ??= 0; node.Damping ??= 0.00001; }
   for (const [i, geoset] of model.Geosets.entries()) {
-    if (previous && fingerprint(previous.Geosets[i]?.Faces) !== fingerprint(geoset.Faces) && geoset.PrimitiveCounts && Array.from(geoset.PrimitiveCounts).reduce((sum,n)=>sum+n,0) !== geoset.Faces.length) {
+    // Cheap count check first: comparing face lists as text costs tens of ms per edit on big models.
+    if (previous && geoset.PrimitiveCounts && Array.from(geoset.PrimitiveCounts).reduce((sum,n)=>sum+n,0) !== geoset.Faces.length && fingerprint(previous.Geosets[i]?.Faces) !== fingerprint(geoset.Faces)) {
       geoset.PrimitiveTypes = Uint32Array.of(4); geoset.PrimitiveCounts = Uint32Array.of(geoset.Faces.length);
     }
   }

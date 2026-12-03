@@ -13,7 +13,8 @@ import { adaptPasteFormat } from './paste-format.js';
 import { createSequence, fillSequenceExtents, keepsGeosetAnimationBounds, setSequenceName } from './sequence-editor.js';
 import { isGlobalTrack, sampleGeosetAnimation, sampleTrack } from './animation.js';
 import { fixPlainTrackValues, plainTrackValues } from './plain-track-values.js';
-import { createVisibilityGeosetAnimation, ensureGeosetAnimation, hasGeosetColorTrack } from './geoset-animation-defaults.js';
+import { createVisibilityGeosetAnimation, ensureGeosetAnimation, hasGeosetColorTrack, setPartTint } from './geoset-animation-defaults.js';
+export { setPartRgbChannel } from './geoset-animation-defaults.js';
 import { standardVisibility } from './auto-corpse.js';
 
 import { gamePathKey } from './game-path.js';
@@ -397,25 +398,6 @@ function freezeTracks(owner, pick, frame, interval, globalSequences, frozen = []
       delete owner._MdxDefaults[field];
       if (!Object.keys(owner._MdxDefaults).length) delete owner._MdxDefaults;
     }
-  }
-}
-
-function setPartTint(animation, rgb) {
-  animation.Color = new Float32Array(rgb || [1, 1, 1]);
-  animation.Flags = rgb ? animation.Flags | 2 : animation.Flags & ~2;
-  if (animation._MdxDefaults) {
-    delete animation._MdxDefaults.Color;
-    if (!Object.keys(animation._MdxDefaults).length) delete animation._MdxDefaults;
-  }
-}
-
-export function setPartRgbChannel(model, geosetIds, axis, value) {
-  for (const id of geosetIds) {
-    const animation = ensureGeosetAnimation(model, id);
-    if (hasGeosetColorTrack(animation)) continue;
-    const color = Array.from(sampleGeosetAnimation(model, id, 0, -1).color);
-    color[axis] = value / 255;
-    setPartTint(animation, color);
   }
 }
 
