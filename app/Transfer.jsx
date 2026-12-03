@@ -485,8 +485,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   latestHandlers.current.resultHandle = target => { const key = handlePart(rigB, poseB, target); if (key) { select(key); openRtChip(key); } };
   const onDonorHandle = useCallback(target => latestHandlers.current.donorHandle(target), []);
   // Stable props so the memoised donor preview does not redraw with every result-preview tick.
-  const donorId = donor?.id;
-  const onDonorSequence = useCallback(index => setDonorSeqs(old => ({ ...old, [donorId]: index })), [donorId]);
+  const shownDonorId = donor?.id;
+  const onDonorSequence = useCallback(index => setDonorSeqs(old => ({ ...old, [shownDonorId]: index })), [shownDonorId]);
   const donorNotes = useMemo(() => <>{!rigA?.ok && <div className="xf-overlay-note" role="status">{(rigA?.problems || []).map(text => <p key={text}>{text}</p>)}</div>}{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</>, [rigA, loading, message]);
   const onResultHandle = useCallback(target => latestHandlers.current.resultHandle(target), []);
 

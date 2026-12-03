@@ -1,6 +1,7 @@
 import { visitTextureReferences } from './texture-references.js';
 import { createResourceImporter, partTextureKey } from './model-import.js';
-export { partTextureKey } from './model-import.js';
+export { partMaterialKey, partTextureKey } from './model-import.js';
+import { partMaterialKey } from './model-import.js';
 import { TEXTURE_SLOTS } from './mdx-compatibility.js';
 import { canonicalValue, stableKey } from './value-key.js';
 import { ensureDummyBone } from './dummy-bone.js';
@@ -21,22 +22,6 @@ import { gamePathKey } from './game-path.js';
 export const partPathKey = gamePathKey;
 const canonical = canonicalValue;
 const fingerprint = stableKey;
-
-export function partMaterialKey(model, source) {
-  const material = structuredClone(source);
-  const texture = id => id == null || id === -1 ? id : partTextureKey(model.Textures[id]);
-  visitTextureReferences({ Materials: [material] }, (id, set) => set(texture(id)), { arrayType: Array });
-  for (const layer of material.Layers || []) {
-    if (layer.TVertexAnimId != null && layer.TVertexAnimId !== -1) layer.TVertexAnimId = structuredClone(model.TextureAnims[layer.TVertexAnimId]);
-  }
-  const globals = value => {
-    if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return;
-    if (isGlobalTrack(value)) value.GlobalSeqId = model.GlobalSequences[value.GlobalSeqId];
-    for (const child of Object.values(value)) globals(child);
-  };
-  globals(material);
-  return fingerprint(material);
-}
 
 /** Capture only selected vertices, including loose points, across every donor
  * geoset. Reuse the clipboard's attribute slicing and rigid dependency import. */
