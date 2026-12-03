@@ -12,7 +12,7 @@ export function useBodyAnimations(recipe, body, version, onCreate) {
   const request = useMemo(() => {
     if (!donor) return null;
     const key = ++serial.current;
-    return { key, modelKey:key, model:bodyToModel(body,{version,name:recipe.name+' body',recipe}),
+    return { key, modelKey:key, model:bodyToModel(body,{version,name:recipe.name+' body',recipe,mouthInside:true}),
       donor:donor.model, donorKey:donor.name, options:transplantOptions(), suggest:false, automaticMirror:true };
   },[recipe, donor, version, body]);
   const builder = useRef(null);

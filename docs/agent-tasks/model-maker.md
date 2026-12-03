@@ -1128,3 +1128,52 @@ What the next agent must know:
 - The faces were shaped against measured reference heads on the owner's PC (170 to 450 triangles per
   head, the same plan in all: brow ledge, sockets, nose wedge, cheekbones, mouth line, chin). The
   nine non-Human faces are by eye and wait for the owner's grading, like the molds themselves.
+
+## Round 4: lean bodies, Frame and Legs, plain face, opening mouth (3 December 2026, Claude Code)
+
+The owner on build 07: "it seems like i can only create wide body shapes and in general limited to one
+type per race - have a look for missing controls"; "face starts a bit too detailed - it should be
+possible to reach high detail"; "it should also allow for a mouth slit - for animating portraits".
+He ordered three items ("Go, you build"). Local only, test build 08.
+
+- **Frame and Legs** (Body column, percent, 100 = the mold): Frame scales shoulder joints, chest,
+  waist, hips, hip joints and stance together; Legs lengthens thigh and shin and shortens the torso
+  by the same amount, so the height stays. At 100 the body is byte-identical to before. The Frame
+  label is shown through the catalog entry `body` + U+0004 + `Frame`, because the plain word already
+  means an animation frame in the catalogs.
+- **Six more molds**: Lean human, Lean elf, Lean elf woman, Beastman, Ratman, Lizardman (16 in all).
+  Trunk and limb proportions of the lean ones were measured on hand-made bodies of that build on the
+  owner's PC (private study, not in the repository); everything else is by eye and waits for the
+  owner's grading. A mold whose chest is wider than its shoulder joints, or whose shoulders are too
+  thick for a short torso, folds the bust and the armhole: keep the rib cage inside the shoulders.
+  The handle test needs handles 4 units apart, which sets a floor on head and hand size.
+- **Two face levels** (`params.face`: 0 simple head, 1 plain face, 2 fine face; recipe version 4).
+  Every mold starts with the plain face: seven head rows (jaw, mouth, nose tip, eye, brow, forehead,
+  top) and four face columns, 112 head and face triangles on Medium. The fine face is the round 3
+  face, byte-identical (226). Rings keep the fine face's row names (`F0`, `F2`, `F4`, `F6`-`F9`), so
+  nothing may assume `F1`, `F3` or `F5` exist; the handles read `rings.headSide`, `rings.cheekbone`
+  and `rings.mouthCorner`. The layouts are the `HEADS` table. Older recipes had only the fine face:
+  versions below 4 load `face: 1` as 2, and a sculpt block that names `face` gets `fine` added.
+- **Polygons on the Face part** has one step more than the other parts: step 0 is the plain face,
+  step 1 the fine face, steps 2 and 3 split the fine face (shown as x1, x2, x8, x32). `polygonStep`
+  and `setPolygonStep` in the recipe module own that; `polygons.face` is forced to 0 on a plain face.
+  Whole-body Polygons moves the face one of its own steps. Face detail on always gives the plain face.
+- **Mouth** (`params.mouth`, button under Face detail; flag `mouth` in the topology key and
+  `featureOrder`, after `fine`). The mouth row gets a second row of points for the lower lip, in
+  the same place (`topology.twin` pairs them), a corner point shared by both, and a small closed
+  pocket behind the lips (`rings.mouthBack`). A `Bone_Jaw` node (child of the head, last in the
+  list: index 16, or 18 with a tail) carries the lower lip and chin (`jawShare`), the corner half;
+  tusks follow the jaw. Twins must stay one skin point while the mouth is shut: normals go through
+  `bodyNormals` (welded), the refiner pairs the new midpoints, `makeBody` and the brushes average
+  the pair after every move. `sliceBody` treats the pocket as part of the face. Create passes
+  `mouthInside: true` to `bodyToDocument`, which gives the pocket its own geoset "Mouth" with
+  Blizzard's `Black32` texture; the maker's own stage keeps it in clay.
+- **Known limits.** Create with animations replaces the body's bones with the donor's, as Transplant
+  always does, so the jaw bone exists only in a body created without animations (the lips stay
+  split and follow the donor's head). The two findings of the build 07 review are still open and
+  were not ordered: created cut pieces share one bone-group list, and a face textured before Face
+  detail is switched on shows clay.
+- **Checks.** `test/model-maker-body.test.js` covers both faces with and without the mouth on every
+  mold; the pieces test keeps the 60 pinned bodies (simple head and fine face) byte-identical and
+  runs the plain face without a pin. `test/model-maker.electron.cjs` clicks the face Polygons steps
+  and the Mouth button on both faces and reads every mold and slider from the definitions.

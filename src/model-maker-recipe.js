@@ -5,14 +5,14 @@ import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const percent = key => key === 'jaw' || key === 'bulk' || key === 'crouch' || key === 'hornCurl';
+const percent = key => key === 'jaw' || key === 'bulk' || key === 'frame' || key === 'legs' || key === 'crouch' || key === 'hornCurl';
 const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift']);
-const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 1] };
+const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 2], mouth: [0, 1] };
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
 const parts = BODY_PARTS.slice(1).map(part => part.id);
-const featureOrder = ['ears','tusks','horns','tail','face','bust'];
+const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth'];
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
@@ -28,10 +28,12 @@ function sculptJSON() {
   return { detail, features, polygons, deltas: bytes.toString('base64') };
 }
 
-function sculptBlock(block) {
+function sculptBlock(block, old) {
   if (!block || !Object.hasOwn(BODY_DETAILS,block.detail)) return null;
-  const { detail } = block;
-  const features = featureOrder.filter(key => String(block.features || '').split(',').includes(key));
+  const { detail } = block, named = String(block.features || '').split(',');
+  // Before version 4 every detailed face was the fine one.
+  if (old && named.includes('face')) named.push('fine');
+  const features = featureOrder.filter(key => named.includes(key));
   const polygons = normalizedPolygons(block.polygons);
   const cage = buildTopology(detail,Object.fromEntries(features.map(id => [id,true])));
   const length = 3*refineTopology(cage,polygons).counts.vertices;
@@ -72,6 +74,14 @@ export function normalizeRecipe(input = {}) {
     } else if (hidden[key]) params[key] = clamp(value, ...hidden[key]);
     else if (value > 0) params[key] = value;
   }
+  // Before version 4 every detailed face was the fine one.
+  const old = input.version < 4;
+  if (old && params.face === 1) params.face = 2;
+  params.face = Math.round(params.face); params.mouth = Math.round(params.mouth);
+  const polygons = normalizedPolygons(input.polygons);
+  // The plain face has no finer steps of its own: its next step is the fine face.
+  if (params.face < 2) polygons.face = 0;
+  else polygons.face = Math.min(2,polygons.face);
   const detail = Object.hasOwn(BODY_DETAILS, input.detail) ? input.detail : 'medium';
   const scale = Number.isFinite(input.scale) && input.scale > 0 ? input.scale : 1;
   const cuts = normalizedCuts(input.cuts,params.face>0);
@@ -81,9 +91,26 @@ export function normalizeRecipe(input = {}) {
     if (texture?.path) textures[id] = { path: texture.path,
       size: Number.isFinite(texture.size) ? clamp(Math.round(texture.size),8,128) : 48 };
   }
-  return { schema: 'mdlxl-body', version: 3, name: String(input.name || mold.name),
-    detail, scale, params, features: {}, polygons: normalizedPolygons(input.polygons),
-    cuts, textures, sculpt: sculptBlock(input.sculpt) };
+  return { schema: 'mdlxl-body', version: 4, name: String(input.name || mold.name),
+    detail, scale, params, features: {}, polygons,
+    cuts, textures, sculpt: sculptBlock(input.sculpt,old) };
+}
+
+/** The Polygons step a part shows. The face has one step more than it has finer meshes: its
+ * first step is the plain face and its second the fine one. Without a part: the highest of all. */
+export function polygonStep(recipe, part) {
+  if (!part) return Math.max(...parts.map(id => polygonStep(recipe,id)));
+  if (part !== 'face') return recipe.polygons[part];
+  return recipe.params.face > 1 ? 1+recipe.polygons.face : 0;
+}
+
+export function setPolygonStep(recipe, part, step) {
+  const polygons = { ...recipe.polygons }, params = { ...recipe.params };
+  for (const id of part ? [part] : parts) {
+    if (id !== 'face') polygons[id] = step;
+    else if (params.face > 0) { params.face = step > 0 ? 2 : 1; polygons.face = Math.max(0,step-1); }
+  }
+  return { ...recipe, polygons, params };
 }
 
 export function sliderValues(recipe, field, height) {
@@ -110,7 +137,7 @@ export function recipeToJSON(recipe) {
 
 export function recipeFromJSON(text) {
   const data = JSON.parse(text);
-  if (data?.schema !== 'mdlxl-body' || ![2,3].includes(data.version)) throw new Error('This file is not a body.');
+  if (data?.schema !== 'mdlxl-body' || ![2,3,4].includes(data.version)) throw new Error('This file is not a body.');
   return normalizeRecipe(data);
 }
 

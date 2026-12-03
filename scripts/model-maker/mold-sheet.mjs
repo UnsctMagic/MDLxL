@@ -16,7 +16,8 @@ const referenceIds = [
   [['Furion', 'nightelf__furion']], [['Shandris', 'nightelf__shandris']],
   [['Fel Guard', 'demon__felgaurd']],
 ];
-assert.equal(BODY_MOLDS.length, referenceIds.length);
+// The first molds each have a game unit to stand beside; the later ones are shown alone.
+assert.ok(BODY_MOLDS.length >= referenceIds.length);
 const pixelsPerUnit = 1.65;
 const escape = text => String(text).replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -73,7 +74,7 @@ async function renderReference([name, id]) {
 const sections = [];
 for (const [index, mold] of BODY_MOLDS.entries()) {
   const body = makeBody(normalizeRecipe({ name: mold.name, params: mold.params, detail: 'medium' }));
-  const references = (await Promise.all(referenceIds[index].map(renderReference))).join('');
+  const references = (await Promise.all((referenceIds[index] || []).map(renderReference))).join('');
   sections.push(`<section><h2>${escape(mold.name)}</h2><div class="comparisons"><div class="comparison"><h3>Clay · Medium</h3><div class="pair">${renderBody(body, 'Front')}${renderBody(body, 'Side')}</div></div>${references}</div></section>`);
 }
 const html = `<!doctype html>

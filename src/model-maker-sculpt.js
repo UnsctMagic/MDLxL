@@ -1,4 +1,4 @@
-import { recalculateNormals } from './editor-document.js';
+import { bodyNormals } from './model-maker-body.js';
 import { baseBody } from './model-maker-make.js';
 import { sculptMesh } from './model-maker-recipe.js';
 
@@ -88,6 +88,11 @@ export function brushReach(body, hit, radius) {
       offer(other,d+Math.hypot(p[3*v]-p[3*other],p[3*v+1]-p[3*other+1],p[3*v+2]-p[3*other+2]));
     }
   }
+  // A brush that reaches one lip reaches the other as much: twins are one point of the skin.
+  if (body.twin) for (const [v,d] of [...distances]) {
+    const t=body.twin[v];
+    if (t!==v && d<(distances.get(t) ?? Infinity)) distances.set(t,d);
+  }
   return { vertices:Uint16Array.from(distances.keys()), weights:Float32Array.from(distances.values(),d=>(1-(d/radius)**2)**2) };
 }
 
@@ -107,12 +112,17 @@ export function startStroke(body, deltas, hit, tool, {size,strength,mirror}) {
         if (mirror && m!==v) positions[3*m+k]=p[3*m+k]+(k===1 ? -d : d);
       }
     }
+    // Both lips end a rub in one place.
+    if (body.twin) for (const v of area.vertices) for (const u of [v,body.mirror[v]]) {
+      const t=body.twin[u];
+      if (t!==u) for (let k=0;k<3;k++) positions[3*u+k]=positions[3*t+k]=(positions[3*u+k]+positions[3*t+k])/2;
+    }
   }
   return {
     pull(D) { move(initial,reach,hit.point,(_,w)=>D.map(d=>w*d)); },
     dab(next) {
       const area=brushReach(surface,next,radius), before=positions.slice(), smooth=tool==='Smooth';
-      const normals=smooth ? null : recalculateNormals({Vertices:before,Faces:body.faces});
+      const normals=smooth ? null : bodyNormals(before,body.faces,body.twin);
       move(before,area,next.point,(v,w)=>[0,1,2].map(k=>{
         if (!smooth) return (tool==='Dent'?-1:1)*strength/100*.05*radius*w*normals[3*v+k];
         const peers=neighbours[v], mean=peers.reduce((sum,i)=>sum+before[3*i+k],0)/peers.length;

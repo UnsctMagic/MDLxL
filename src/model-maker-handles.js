@@ -24,7 +24,7 @@ const HANDLES = [
   ['body', 'height', 'Height', body => ({ point: [body.positions[3*body.crown], 0, 1.06*body.height] })],
   ['head', 'headHeight', 'Height', vertex(body => body.crown)],
   // On the detailed head the cheekbones can stand out past the side of the skull: keep to the side point.
-  ['head', 'headWidth', 'Width', body => body.rings.F4 ? body.rings.F4[5] : far('H2', Y)(body)],
+  ['head', 'headWidth', 'Width', body => body.rings.headSide ? body.rings.headSide[0] : far('H2', Y)(body)],
   ['head', 'headDepth', 'Depth', far('H3', BACK)],
   ['head', 'snout', 'Snout', far('H1', X)],
   ['head', 'ears', 'Ears', vertex(body => body.rings.earL?.[3])],
@@ -33,8 +33,8 @@ const HANDLES = [
   // The face has its handles only while the head has its detailed face.
   ['face', 'noseLength', 'Nose', vertex(body => body.rings.F4?.[0])],
   ['face', 'eyeDepth', 'Eye sockets', vertex(body => body.rings.F6?.[1])],
-  ['face', 'cheekbones', 'Cheekbones', vertex(body => body.rings.F5?.[4])],
-  ['face', 'mouthWidth', 'Mouth width', vertex(body => body.rings.F2?.[2])],
+  ['face', 'cheekbones', 'Cheekbones', vertex(body => body.rings.cheekbone?.[0])],
+  ['face', 'mouthWidth', 'Mouth width', vertex(body => body.rings.mouthCorner?.[0])],
   ['face', 'forehead', 'Forehead', vertex(body => body.rings.F8?.[0])],
   ['neck', 'neckLength', 'Length', far('T7', BACK)],
   ['neck', 'headForward', 'Head forward', far('T7', X)],

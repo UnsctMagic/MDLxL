@@ -7,14 +7,20 @@ import { BODY_DETAILS, BODY_PARAMS, SEAMS } from '../src/model-maker-params.js';
 const moldHeights = {
   Human: 90.3, 'Human woman': 87.3, Orc: 96.4, Troll: 114, Tauren: 119,
   Ogre: 121, Dwarf: 70.6, 'Night elf': 110.7, 'Night elf woman': 103.1, Demon: 137.1,
+  'Lean human': 94, 'Lean elf': 109.5, 'Lean elf woman': 102.3, Beastman: 109.7, Ratman: 77.3, Lizardman: 106.4,
 };
 // Vertices and triangles each optional piece adds.
 const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20] };
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
-const percent = new Set(['jaw', 'bulk', 'crouch', 'hornCurl']);
-// The detailed head: six whole rings of 14 points and four face rows of 9, in place of the simple
+const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl']);
+// The fine head: six whole rings of 14 points and four face rows of 9, in place of the simple
 // head's four rings. Its triangles: the face, the bands behind it, the top and the join to the neck.
-const faceVertices = 6 * 14 + 4 * 9, faceTriangles = 9 * 16 + 4 * 14 + 12 + 14 + 14;
+// The plain head: four whole rings of 10 points and three face rows of 7.
+// A mouth adds the lower lip's points and the back of the mouth, and the pocket's triangles.
+const heads = {
+  fine: { ring: 14, whole: 6, rows: 4, vertices: 6 * 14 + 4 * 9, triangles: 9 * 16 + 4 * 14 + 12 + 14 + 14, mouth: [4, 8] },
+  plain: { ring: 10, whole: 4, rows: 3, vertices: 4 * 10 + 3 * 7, triangles: 6 * 12 + 3 * 10 + 10 + 10, mouth: [2, 4] },
+};
 
 function point(positions, index) {
   return positions.subarray(3 * index, 3 * index + 3);
@@ -24,7 +30,8 @@ function checkBody(body, detail, params) {
   const base = BODY_DETAILS[detail], features = bodyFeatures(params);
   const around = sides[detail].trunk;
   let vertices = base.vertices, triangles = base.triangles;
-  if (features.face) { vertices += faceVertices - 4 * around; triangles += faceTriangles - 8 * around; }
+  const head = features.face ? heads[features.fine ? 'fine' : 'plain'] : null;
+  if (head) { vertices += head.vertices - 4 * around; triangles += head.triangles - 8 * around; }
   // A bust adds the ring under it and, on each side, a mound: a ring of eight points around a tip,
   // in place of the chest's own skin there. Where the chest has a point in the middle of the mound
   // that point is the tip; the coarsest chest has none, and gets one.
@@ -35,6 +42,7 @@ function checkBody(body, detail, params) {
   }
   const bodyVertices = vertices;
   for (const [key, [v, t]] of Object.entries(pieces)) if (features[key]) { vertices += v; triangles += t; }
+  if (features.mouth) { vertices += head.mouth[0]; triangles += head.mouth[1]; }
   const { positions, normals, uvs, faces, mirror, rings } = body;
   assert.equal(body.bodyVertices, bodyVertices);
   assert.equal(body.counts.vertices, vertices);
@@ -48,7 +56,7 @@ function checkBody(body, detail, params) {
   assert.ok(mirror instanceof Uint16Array);
   assert.equal(mirror.length, vertices);
   for (const array of [positions, normals, uvs]) assert.ok(array.every(Number.isFinite));
-  for (const [name, count] of [['T0', around], ['H4', features.face ? 14 : around], ['A1L', sides[detail].arm],
+  for (const [name, count] of [['T0', around], ['H4', head ? head.ring : around], ['A1L', sides[detail].arm],
     ['Hd2R', sides[detail].arm], ['L1L', sides[detail].leg], ['Ft2R', sides[detail].leg]]) {
     assert.equal(rings[name].length, count, `sides of ring ${name}`);
   }
@@ -65,8 +73,9 @@ function checkBody(body, detail, params) {
     if (partner === index) { centre++; assert.ok(y === 0, `centre-line vertex ${index} at Y=${y}`); }
   }
   // Front and back of every ring (a face row has no back), crown and crotch, and the tail's top and bottom line.
-  const ringCentres = features.face ? 2 * 8 + 2 * 6 + 4 : 2 * 12;
-  assert.equal(centre, ringCentres + (features.bust ? 2 : 0) + 2 + (features.tail ? 7 : 0), 'centre-line vertices');
+  // An opening mouth adds the middle of the lower lip and the back of the mouth.
+  const ringCentres = head ? 2 * 8 + 2 * head.whole + head.rows : 2 * 12;
+  assert.equal(centre, ringCentres + (features.bust ? 2 : 0) + 2 + (features.tail ? 7 : 0) + (features.mouth ? 2 : 0), 'centre-line vertices');
   for (const side of ['L', 'R']) {
     for (const name of ['A1', 'Hd1', 'L1', 'Ft2']) {
       for (const v of rings[name + side]) {
@@ -175,9 +184,12 @@ for (const { name, params } of BODY_MOLDS) {
       const body = buildBody(recipe);
       checkBody(body, detail, params);
       checkLengths(body.joints, params, 1);
-      // The same body with the simple head.
-      const simple = { ...params, face: 0 };
-      checkBody(buildBody({ ...recipe, params: simple }), detail, simple);
+      // The same body with the simple head, with the fine face, and with a mouth that opens on both faces.
+      for (const change of [{ face: 0 }, { face: 2 }, { face: 1, mouth: 1 }, { face: 2, mouth: 1 }]) {
+        const other = { ...params, ...change }, made = buildBody({ ...recipe, params: other });
+        checkBody(made, detail, other);
+        assert.equal(made.nodes.some(node => node.name === 'Bone_Jaw'), !!change.mouth);
+      }
       assert.ok(Math.abs(body.height - moldHeights[name]) <= 0.2,
         `height ${body.height}, expected ${moldHeights[name]} ± 0.2`);
       const repeat = buildBody(structuredClone(recipe));
@@ -232,8 +244,8 @@ function movedVertices(before, after) {
   return moved;
 }
 
-test('every face slider shapes the face and leaves the rest of the body alone', () => {
-  const params = moldParams('Human'), before = build(params);
+for (const face of [1, 2]) test(`every face slider shapes the ${face > 1 ? 'fine' : 'plain'} face and leaves the rest of the body alone`, () => {
+  const params = { ...moldParams('Human'), face }, before = build(params);
   const fields = BODY_PARAMS.filter(field => field.part === 'face');
   assert.equal(fields.length, 10);
   for (const field of fields) {
@@ -254,12 +266,17 @@ test('without Face detail the head is the simple head and the face sliders do no
   for (const field of BODY_PARAMS.filter(field => field.part === 'face')) {
     assert.deepEqual(movedVertices(before, build({ ...params, [field.key]: other(field, params) })), [], field.key);
   }
-  // The detailed face gives the head several times the triangles of the simple one, all on the head and face.
-  const detailed = build(moldParams('Human'));
+  // The fine face gives the head several times the triangles of the simple one, all on the head and face.
+  const detailed = build({ ...moldParams('Human'), face: 2 });
   const count = (body, parts) => body.facePart.filter(part => parts.includes(part)).length;
   assert.ok(count(detailed, ['face']) >= 100, `${count(detailed, ['face'])} face triangles`);
   assert.ok(count(detailed, ['head', 'face']) >= 3 * count(before, ['head']));
   assert.equal(count(detailed, ['chest']), count(before, ['chest']));
+  // A face starts plain: about half the fine head's triangles.
+  const plain = build(moldParams('Human'));
+  assert.equal(count(plain, ['head', 'face']), 112);
+  assert.equal(count(detailed, ['head', 'face']), 226);
+  assert.equal(count(plain, ['chest']), count(before, ['chest']));
 });
 
 test('a bust is a mound on each side of the chest, with a line under it, and only there', () => {
@@ -342,6 +359,7 @@ test('parts touch only along the listed seams, with either head', () => {
   };
   for (const { name, params } of BODY_MOLDS) {
     assert.deepEqual(touching(build(params)), [...SEAMS].sort(), name);
+    assert.deepEqual(touching(build({ ...params, face: 2, mouth: 1 })), [...SEAMS].sort(), name + ' with the fine face and a mouth');
     assert.deepEqual(touching(build({ ...params, face: 0 })), SEAMS.filter(seam => !seam.includes('face')).sort(), name + ' with the simple head');
   }
 });

@@ -21,6 +21,8 @@ export const SEAMS = ['head|face', 'head|neck', 'face|neck', 'neck|chest', 'ches
 export const BODY_PARAMS = [
   ['body', 'height', 'Height', 40, 230, 1, "Makes the whole body bigger or smaller."],
   ['body', 'bulk', 'Bulk', 60, 160, 2, "Makes arms, legs, chest and neck thicker or thinner together."],
+  ['body', 'frame', 'Frame', 60, 140, 2, "Makes shoulders, chest, waist, hips and stance narrower or wider together."],
+  ['body', 'legs', 'Legs', 70, 130, 2, "Longer legs with a shorter upper body, or the other way round. The height stays."],
   ['head', 'headHeight', 'Height', 8, 45, 0.5],
   ['head', 'headWidth', 'Width', 8, 45, 0.5],
   ['head', 'headDepth', 'Depth', 8, 45, 0.5],

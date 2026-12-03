@@ -1,4 +1,4 @@
-import { recalculateNormals } from './editor-document.js';
+import { bodyNormals } from './model-maker-body.js';
 import { BODY_PARTS } from './model-maker-params.js';
 
 const cache = new WeakMap();
@@ -38,6 +38,7 @@ export function refineTopology(topology, levels = {}) {
   const vertexGroup = Array.from(topology.vertexGroup), groups = [...topology.groups];
   const groupIds = new Map(groups.map((bones,index) => [bones.join(','),index]));
   const parents = mirror.flatMap((_,i) => [i,i]), passes = [];
+  const twin = topology.twin && Array.from(topology.twin);
   const maxLevel = Math.max(0, ...Object.values(levels));
   for (let k = 1; k <= maxLevel; k++) {
     const edges = new Map();
@@ -61,6 +62,11 @@ export function refineTopology(topology, levels = {}) {
     if (before === mirror.length) break;
     for (const edge of edges.values()) if (edge.split)
       mirror[edge.mid] = edges.get(edgeKey(mirror[edge.a],mirror[edge.b])).mid;
+    // The new point between two twins' own points is the twin of the one between those twins.
+    if (twin) for (const edge of edges.values()) if (edge.split) {
+      const other = (twin[edge.a] !== edge.a || twin[edge.b] !== edge.b) && edges.get(edgeKey(twin[edge.a],twin[edge.b]));
+      twin[edge.mid] = other?.split ? other.mid : edge.mid;
+    }
     passes.push({ faces, before, after: mirror.length });
     const children = [], parts = [];
     for (let i=0; i<faces.length; i+=3) {
@@ -72,6 +78,7 @@ export function refineTopology(topology, levels = {}) {
   }
   const result = { faces, facePart, groups, vertexPart, passes, parents: Uint16Array.from(parents),
     mirror: Uint16Array.from(mirror), vertexGroup: Uint8Array.from(vertexGroup),
+    ...(twin && { twin: Uint16Array.from(twin) }),
     counts: { vertices: mirror.length, triangles: faces.length/3 } };
   variants.set(key,result);
   return result;
@@ -87,12 +94,12 @@ function midpointFrame(frames,v,p,q) {
 
 export function refineBody(body, levels = {}) {
   if (!Object.values(levels).some(level => level > 0)) return body;
-  const topology = refineTopology(body,levels), { parents, mirror, counts, passes } = topology;
+  const topology = refineTopology(body,levels), { parents, mirror, counts, passes, twin } = topology;
   const positions = new Float32Array(counts.vertices*3), frames = new Float32Array(counts.vertices*9);
   const uvs = new Float32Array(counts.vertices*2);
   positions.set(body.positions); frames.set(body.frames); uvs.set(body.uvs);
   for (const {before,after,faces} of passes) {
-    const normals = recalculateNormals({ Vertices: positions.subarray(0,3*before), Faces: faces });
+    const normals = bodyNormals(positions.subarray(0,3*before),faces,twin);
     for (let v=0; v<before; v++) if (mirror[v] === v) {
       const i=3*v, length = Math.hypot(normals[i],normals[i+2]);
       normals[i+1]=0;
@@ -107,7 +114,8 @@ export function refineBody(body, levels = {}) {
       midpointFrame(frames,v,a,b);
       for (let j=0;j<2;j++) uvs[2*v+j]=(uvs[2*a+j]+uvs[2*b+j])/2;
     }
+    if (twin) for (let v=before; v<after; v++) if (twin[v] > v) positions.copyWithin(3*twin[v],3*v,3*v+3);
   }
-  const normals = recalculateNormals({ Vertices: positions, Faces: topology.faces });
+  const normals = bodyNormals(positions,topology.faces,twin);
   return { ...body, ...topology, positions, frames, normals, uvs, cageVertices: body.counts.vertices };
 }

@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { bodyFeatures } from '../src/model-maker-body.js';
-import { recalculateNormals } from '../src/editor-document.js';
+import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { bodyPieces } from '../src/model-maker-pieces.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, normalizeRecipe, normalizedCuts, sculptMesh, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, normalizeRecipe, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
@@ -30,6 +29,9 @@ const initialRecipe = readStored(recipeKey,null) == null
   ? readStored('mdlxl-model-maker-recipe-2', normalizeRecipe(), normalizeRecipe) : normalizeRecipe();
 const polygonTip = 'Adds points to this part so it can hold more shape. Each step turns one triangle into four.';
 const polygonField = { key:'polygons', part:'body', label:'Polygons', tooltip:polygonTip };
+// The face starts plain. Its first step brings the fine face, about twice the triangles.
+const facePolygonField = { ...polygonField, tooltip:'Adds points to the face. The first step brings the fine face; each further step turns one triangle into four.' };
+const faceTimes = step => '×' + (step ? 2*4**(step-1) : 1);
 const tools = {
   Parts:'Click a body part, then drag its handles or sliders.',
   Pull:'Drag the surface to move it.', Bulge:'Rub the surface to raise it.',
@@ -43,9 +45,12 @@ const percent=value=>value+'%';
 const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
 const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
+const mouthTip = 'Lets the mouth open: the lips part and a jaw bone moves the chin, for talking portraits.';
 const STAND = Symbol('stand');
 const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
 const showNumber = n => Number(n.toFixed(2));
+// A body's frame is another word than an animation's in most languages: its own catalog entry.
+const shownLabel = { frame: 'body\u0004Frame' };
 
 function BodySlider({ field, recipe, height, preview, commit, range, output = showNumber }) {
   const part = BODY_PARTS.find(item => item.id === field.part)?.name;
@@ -61,7 +66,7 @@ function BodySlider({ field, recipe, height, preview, commit, range, output = sh
     }
   }, [field, label]);
   return <div ref={steps}>
-    <RangeField {...(range || sliderValues(recipe,field,height))} label={field.label} title={field.tooltip}
+    <RangeField {...(range || sliderValues(recipe,field,height))} label={shownLabel[field.key] || field.label} title={field.tooltip}
       output={output} inputProps={manual('slider-' + field.key, label)}
       onDraft={value => preview(field.key,value)} onCommit={value => commit(field.key,value)}/>
   </div>;
@@ -183,7 +188,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     if (!change) { setDraft(null); return; }
     if (change.stroke) {
       const positions=change.stroke.positions().slice();
-      setStrokeBody({...change.body,positions,brushHit:change.hit,normals:recalculateNormals({Vertices:positions,Faces:change.body.faces})});
+      setStrokeBody({...change.body,positions,brushHit:change.hit,normals:bodyNormals(positions,change.body.faces,change.body.twin)});
       return;
     }
     const last = lastPreview.current;
@@ -191,11 +196,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     let next;
     if (same) next = last.next;
     else if(change.key==='texture-size') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),size:change.value});
-    else if (change.key === 'polygons') {
-      const polygons = { ...change.recipe.polygons };
-      for (const id of change.part ? [change.part] : Object.keys(polygons)) polygons[id] = change.value;
-      next = { ...change.recipe, polygons };
-    } else next = setBodyParam(change.recipe,change.key,change.value,change.height);
+    else if (change.key === 'polygons') next = setPolygonStep(change.recipe,change.part,change.value);
+    else next = setBodyParam(change.recipe,change.key,change.value,change.height);
     lastPreview.current = { ...change, next };
     // A release of the displayed value adopts the very same recipe. The
     // body memo and Viewport do no second geometry update for that release.
@@ -237,7 +239,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (recipe.scale !== 1 || recipe.sculpt || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || BODY_PARAMS.some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (recipe.scale !== 1 || recipe.sculpt || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
@@ -300,12 +302,15 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
         {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
           title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
+        {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
+          title={mouthTip} aria-pressed={features.mouth}
+          onClick={() => setRecipe(previous => ({ ...previous, params: { ...previous.params, mouth: features.mouth ? 0 : 1 } }))}>Mouth</button>}
         {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
           <BodySlider key={field.key} field={field}
             recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}
-        <BodySlider field={polygonField}
-          range={{min:0,max:3,step:1,value:part ? recipe.polygons[part] : Math.max(...Object.values(recipe.polygons))}}
-          output={level => '×' + 4**level} preview={preview} commit={commit}/>
+        <BodySlider field={part === 'face' ? facePolygonField : polygonField}
+          range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
+          output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>
         <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
           title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
           {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}

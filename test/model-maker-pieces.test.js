@@ -46,15 +46,17 @@ function chartScales(body,size) {
     return [id,Math.max(1,Math.round(2*Math.PI*radius/size))/(2*Math.PI*radius)];
   }));
 }
-for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for(const face of [0,1]) {
-  test([mold.name,detail,face?'face':'simple'].join(' / '),()=>{
+for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for(const face of [0,1,2]) {
+  test([mold.name,detail,['simple','plain face','fine face'][face]].join(' / '),()=>{
     const recipe=normalizeRecipe({...mold,detail,params:{...mold.params,face}});
     const body=makeBody(recipe), ids=new Set(body.facePart);
     assert.deepEqual(adjacency(body),new Set(SEAMS.filter(s=>s.split('|').every(id=>ids.has(id)))));
     assert.deepEqual(bodyPieces(recipe),[{name:'Body',parts:BODY_PARTS.filter(p=>ids.has(p.id)).map(p=>p.id)}]);
     const original=bodyToModel(body,{recipe});
     const bytes=generateCompatibleMdx(original);
-    assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),hashes[JSON.stringify([mold.id,detail,face])]);
+    // The fixture holds the bodies from before pieces existed: no face, or the fine face (then the only one).
+    const pinned=face===1?null:hashes[JSON.stringify([mold.id,detail,face&&1])];
+    if(pinned) assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),pinned);
     const otherCuts=SEAMS.filter(s=>s===seamTo('upper-arm') || s===seamTo('thigh'));
     for(const alias of face?[neck,faceNeck]:[neck]) {
       const raw={...recipe,cuts:[...otherCuts,alias]}, canonical=normalizeRecipe(raw);
@@ -108,7 +110,7 @@ for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for
 }
 
 test('texture boundaries, shared materials, cut face and stable sculpt UVs',()=>{
-  for(const face of [0,1]) {
+  for(const face of [0,1,2]) {
     const recipe=normalizeRecipe({params:{face},polygons:{chest:1}}), body=makeBody(recipe);
     const paint={path:'Textures\\Footman.blp',size:48}, textures={head:paint,chest:{...paint,size:8}};
     const colorful={...recipe,textures};

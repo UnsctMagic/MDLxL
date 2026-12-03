@@ -569,7 +569,7 @@ async function verifyTextures(page,maker,action) {
   console.log('PASS texture library, live maps and UV size, Clear and Undo, two textured pieces, saved recipe reload, textured and clay Create on both head meshes');
 }
 
-async function verifyPolygons(page,maker,action,expectedVertices,faceDetail) {
+async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,wholeTriangles) {
   await click(page,action('mold-orc'));
   await result(page,preview,m=>m.positions.length===expectedVertices*3,'Medium Orc cage');
   await settledPreview(page);
@@ -582,7 +582,7 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail) {
   await selectChest(page);
   const read = () => {
     const {body,recipe}=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
-    return {levels:recipe.polygons,triangles:body.counts.triangles};
+    return {levels:recipe.polygons,triangles:body.counts.triangles,face:recipe.params.face};
   };
   const before = await page.evaluate(read), view=(await settledPreview(page)).camera;
   for (const level of [1,2]) {
@@ -600,7 +600,10 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail) {
   await page.mouse.click(stage.x+12,stage.y+12);
   await page.waitForFunction(()=>document.querySelector('.model-maker-stage').dataset.part==='body');
   await click(page,action('polygons-up'));
-  await result(page,read,m=>Object.values(m.levels).every(v=>v===1) && m.triangles===4*before.triangles,'Whole-body refinement');
+  // The face has its own first step: the plain face becomes the fine one instead of splitting in four.
+  if (!faceDetail) assert.equal(wholeTriangles,4*before.triangles);
+  await result(page,read,m=>Object.entries(m.levels).every(([id,v])=>v===(id==='face'?0:1)) && m.face===(faceDetail?2:0)
+    && m.triangles===wholeTriangles,'Whole-body refinement');
   assert.deepEqual((await settledPreview(page)).camera,view);
   await page.keyboard.press('Control+z');
   await result(page,read,m=>m.triangles===before.triangles,'Undo whole-body refinement');
@@ -652,7 +655,7 @@ async function main() {
     const { BODY_MOLDS } = await import('../src/model-maker-molds.js');
     const { bodyHandles } = await import('../src/model-maker-handles.js');
     const { makeBody } = await import('../src/model-maker-make.js');
-    const { normalizeRecipe } = await import('../src/model-maker-recipe.js');
+    const { normalizeRecipe, setPolygonStep } = await import('../src/model-maker-recipe.js');
     const partNames = Object.fromEntries(BODY_PARTS.map(part => [part.id, part.name]));
     const reopen = async () => {
       await click(page, action('cancel'));
@@ -662,7 +665,9 @@ async function main() {
     };
     const orc = BODY_MOLDS.find(mold => mold.id === 'orc');
     for (const face of [true, false]) {
-      await verifyPolygons(page, maker, action, makeBody(normalizeRecipe(orc)).counts.vertices, face);
+      const start = normalizeRecipe({ ...orc, params: { ...orc.params, face: face ? orc.params.face : 0 } });
+      await verifyPolygons(page, maker, action, makeBody(normalizeRecipe(orc)).counts.vertices, face,
+        makeBody(normalizeRecipe(setPolygonStep(start, null, 1))).counts.triangles);
     }
     await verifyBrushes(page, maker, action);
     await reopen();
@@ -951,6 +956,37 @@ async function main() {
     await click(page, faceDetail);
     await expectChange('Face detail on', value => value.positions.length === withFace);
     assert.equal(await faceDetail.getAttribute('aria-pressed'), 'true');
+    // Polygons on the face: the first step brings the fine face, the next one splits its triangles.
+    await pickPart('face');
+    const faceOutput = () => maker.locator('.model-maker-controls output').last().textContent();
+    assert.equal(await faceOutput(), '×1');
+    await click(page, action('polygons-up'));
+    await expectChange('Fine face', value => value.positions.length > withFace);
+    assert.equal(await faceOutput(), '×2');
+    const fineFace = current.positions.length;
+    await click(page, action('polygons-up'));
+    await expectChange('Finer face', value => value.positions.length > fineFace);
+    assert.equal(await faceOutput(), '×8');
+    await page.keyboard.press('Control+z');
+    await expectChange('Undo finer face', value => value.positions.length === fineFace);
+    // Mouth: on the fine and on the plain face the lips part and the body gets a jaw bone; off takes both away.
+    const mouth = action('mouth'), jaw = () => page.evaluate(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body.nodes.some(node => node.name === 'Bone_Jaw'));
+    for (const [label, before] of [['fine', fineFace], ['plain', withFace]]) {
+      // Back to the plain face: Undo steps over Mouth off, Mouth on and the fine face.
+      if (label === 'plain') for (const [step, size] of [['Mouth off', n => n > fineFace], ['Mouth on', n => n === fineFace], ['the fine face', n => n === withFace]]) {
+        await page.keyboard.press('Control+z');
+        await expectChange('Undo ' + step, value => size(value.positions.length));
+      }
+      assert.equal(await mouth.getAttribute('aria-pressed'), 'false');
+      assert.equal(await jaw(), false);
+      await click(page, mouth);
+      await expectChange('Mouth on, ' + label + ' face', value => value.positions.length > before);
+      assert.equal(await mouth.getAttribute('aria-pressed'), 'true');
+      assert.equal(await jaw(), true, 'A mouth that opens needs its jaw bone');
+      await click(page, mouth);
+      await expectChange('Mouth off, ' + label + ' face', value => value.positions.length === before);
+      assert.equal(await jaw(), false);
+    }
     await wholeBody();
     await click(page, action(molds[1]));
     await replace.waitFor();

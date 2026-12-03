@@ -1402,7 +1402,7 @@ export default function App() {
   }
   function showHistory() { setHistoryMB(Math.round(doc.historyStats.budgetBytes / 1048576)); setHistorySteps(doc.historyStats.maxSteps); setDialog({ type: 'history' }); }
   async function createBody(recipe, body, extras = {}) {
-    const document = bodyToDocument(body, {version: preferences.newModelVersion, name: recipe.name + ' body', recipe});
+    const document = bodyToDocument(body, {version: preferences.newModelVersion, name: recipe.name + ' body', recipe, mouthInside: true});
     if (extras.staged) applyBodyAnimations(document, extras.staged);
     const created = newSession(document);
     created.viewState.renderMode = 'textured';

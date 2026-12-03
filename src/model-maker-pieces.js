@@ -58,7 +58,7 @@ export function bodyPieces(recipe, topology=buildTopology(recipe.detail,bodyFeat
 
 function optionalVertices(body) {
   const optional=new Uint8Array(body.counts.vertices), cage=body.cageVertices;
-  optional.fill(1,body.bodyVertices,cage);
+  optional.fill(1,body.bodyVertices,cage-(body.mouthVertices || 0));
   for(let v=cage;v<optional.length;v++) optional[v]=optional[body.parents[2*v]] || optional[body.parents[2*v+1]];
   return optional;
 }

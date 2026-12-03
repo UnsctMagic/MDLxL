@@ -10,7 +10,36 @@ export function applyBodyAnimations(doc, staged) {
   doc.apply('Transplant', TRANSPLANT_SECTIONS, model => { replaceModelContents(model, staged); });
 }
 
-export function bodyToDocument(body, {version = 800, name = 'Human body',recipe} = {}) {
+// The inside of a mouth that opens: its back point and every point made between it and another.
+function insideMouth(body) {
+  const back = body.rings.mouthBack?.[0];
+  if (back == null) return null;
+  const inside = new Uint8Array(body.counts.vertices);
+  inside[back] = 1;
+  for (let v = body.cageVertices; v < inside.length; v++) inside[v] = inside[body.parents[2*v]] || inside[body.parents[2*v+1]];
+  return inside;
+}
+
+// One piece as two: its faces inside the mouth (each has a point in there) and the rest.
+function withoutMouth(piece, inside) {
+  const part = wanted => {
+    const local = new Map(), faces = [];
+    for (let i = 0; i < piece.Faces.length; i += 3) {
+      const corners = piece.Faces.subarray(i,i+3);
+      if (corners.some(v => inside[piece.vertices[v]]) !== wanted) continue;
+      for (const v of corners) { if (!local.has(v)) local.set(v,local.size); faces.push(local.get(v)); }
+    }
+    const from = [...local.keys()];
+    const copy = (data,stride) => data.constructor.from(from.flatMap(v => Array.from(data.subarray(stride*v,stride*v+stride))));
+    return { ...piece, Vertices:copy(piece.Vertices,3), Normals:copy(piece.Normals,3), TVertices:[copy(piece.TVertices[0],2)],
+      VertexGroup:copy(piece.VertexGroup,1), Faces:Uint16Array.from(faces) };
+  };
+  return [part(false),part(true)];
+}
+
+/** `mouthInside` gives the inside of a mouth that opens its own dark piece: what Create makes.
+ * The maker's own view leaves it in the face, where a shut mouth hides it. */
+export function bodyToDocument(body, {version = 800, name = 'Human body',recipe,mouthInside = false} = {}) {
   const doc = createEmptyDocument(version);
   doc.name = name + '.mdx';
   doc.apply('Create body', ['Info','Geosets','Nodes','PivotPoints','Sequences','Materials','Textures'], model => {
@@ -25,7 +54,14 @@ export function bodyToDocument(body, {version = 800, name = 'Human body',recipe}
     }
     const groups = body.groups.map(group => group.map(i => ids[i]));
     const materials=new Map();
-    for(const piece of sliceBody(body,recipe)) {
+    const inside = mouthInside ? insideMouth(body) : null;
+    const pieces = sliceBody(body,recipe).flatMap(piece => {
+      if (!inside || !piece.vertices.some(v => inside[v])) return [piece];
+      const [skin,mouth] = withoutMouth(piece,inside);
+      // Blizzard's own black texture: the inside of a mouth is dark.
+      return [skin,{ ...mouth, name:'Mouth', texture:{ path:'Textures\\Black32.blp' } }];
+    });
+    for(const piece of pieces) {
       let material=NO_MATERIAL;
       if(piece.texture) {
         const texture=addLibraryTexture(model,{name:piece.texture.path});
