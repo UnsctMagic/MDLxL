@@ -1,6 +1,6 @@
 # Performance and plumbing review (Dec 2026)
 
-Status: batch 1 (quick wins + ANIM removal) ready to test; batches 2-5 not started
+Status: batches 1 (quick wins + ANIM removal) and 2 (playback and drags) ready to test; 3-5 not started
 Owner / consolidator: Claude Code
 Updated: 2026-12-03
 
@@ -16,7 +16,10 @@ Updated: 2026-12-03
 ## Revision and local state
 
 - Branch: `claude/quick-wins-perf` (worktree `.claude/worktrees/quick-wins-perf`), from main 030ab736. Local only.
-- Test build: `TestBuilds\quick-wins-01`, model `TestBuilds\test-models\TEST QUICK WINS 01.mdx` (dragon copy).
+- Test builds: `TestBuilds\quick-wins-01` (batch 1) and `TestBuilds\quick-wins-02` (batches 1-2), models
+  `TEST QUICK WINS 01.mdx` / `02.mdx` in `TestBuilds\test-models` (dragon copies).
+- Batch 2 scripts also in `out/perf/`: `play-cpu-bench.cjs` (CPU per drawn frame, Animations and Movement),
+  `move-profile.cjs` (CPU profile of Movement playback), `click-check-b2.cjs`.
 - Measuring scripts (untracked, in the worktree's `out/perf/`): `edit-bench.mjs` (rename-bone edit + undo,
   in Node), `play-bench.cjs` (Animations playback CPU), `orbit-bench.cjs` (camera turn and hover CPU and
   mouse moves handled), `click-check.cjs` (packaged, Russian), `loc-bench.mjs`. Run Electron ones through
@@ -48,11 +51,29 @@ Updated: 2026-12-03
 - Packaged checks run hidden on `quick-wins-01`: update-shredder, window-hotkeys, animations-sidebar,
   bit-collection, appearance-contrast, startup pass; `out/perf/click-check.cjs` (Russian) passes.
 
+## Batch 2: done on the branch (owner, 3 Dec: "Start batch 2")
+
+- Play time lives in a `clock` value store in `App.jsx`. Seeks (`setTime`) set it and the settled `time` state;
+  the preview's playback ticks (`playTick`) move only the clock. `Live` (state + subscribe, not
+  useSyncExternalStore: a sync redraw inside the preview's frame held it back, Movement got 15% slower) redraws
+  just the timeline, portrait toolbar, rig sidebar and dialogs. Handlers read `clock.get()`. Reports while
+  paused (bone drags, end of a non-looping clip) settle the time; `playSeek` makes a seek while playing land even
+  on the settled value. A pause settles the time to the clock (`useLayoutEffect` on `playing`).
+- The dragged centre is a value store read only by Coords (`Live` around `VertexTools`).
+- GamePreview poses every point only when it draws from them; otherwise `currentPosedGeosets()` poses on the
+  first click/hover that asks, at most once per drawn frame.
+- Event effects: decals skip their own GL state reads inside the saved effects draw (`stateSaved`);
+  `preserveGLState` reads the texture unit count once per context. GL state reads in Movement playback 15% → 10%.
+- UV live preview (`liveUV`) stays App state: the 3D preview shows the dragged UVs, and it is already per frame.
+- Measured (packaged, dragon, drawing unlimited, CPU ms per drawn frame): Animations playing 4.1-4.5 → 3.3-4.0;
+  Movement playing 11.4-13.3 → 11.2-11.8 (its cost is the model and effect drawing, not the window).
+- Checks: source suite identical to main except two source-text tests updated for the `Live` wrapper; 13 related
+  packaged tests pass on the final build (incl. pose-ik, footprint-travel, event-animation-frame);
+  `out/perf/click-check-b2.cjs` passes on batch 1 and 2 builds alike. `pose-ik` failed once on an earlier
+  batch 2 build ("commit-throw discards every preview track") and passed the next two runs; batch 1 passed once.
+
 ## Next batches (from the review; owner picks order)
 
-2. Playback and drags: play time out of App state (a clock store like `value-store.js`, read by the timeline
-   and readouts); vertex/UV drag readouts out of App state; GamePreview poses vertices on the CPU every
-   playing frame only for picking/overlays (`GamePreview.jsx` needsGeometry) — do it on pointer events.
 3. Startup: load only the chosen language (renderer and `electron/main.cjs` before the window); AI bridge,
    Forge/Corpse and POSE engines on first use.
 4. Edits and saves: limit `validateModel`/`createChanges` to changed sections; fewer copies around save

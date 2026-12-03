@@ -285,7 +285,8 @@ export default function GamePreview(inputProps) {
     hostElement.appendChild(canvas);
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false });
     if (!gl) { setError('This preview needs WebGL 2. The geometry editor remains available.'); canvas.remove(); backgroundCanvas.remove(); return; }
-    let posePing = null, poseRight = null, revealStrip = null, revealSignature = '', revealLayout = '', pinButton, pinPlacement = null, pinOffset = null, native, showcaseTravelRate = 1, disposed = false, observer, scheduler, hoverCanvas, connectorCanvas, nodeCanvas, pathCanvas, motionPathCache = null, geometryCanvas, cameraCanvas, nodePoints = [], projectedNodePoints = [], nodeHandles = [], poseHandles = [], poseHoverTarget = null, nodeGesture = null, selectionGesture = null, posedGeosets = [], posedGeometryCache = null, rotating = false, portraitBackup = null, cameraGestureStart = null, attachPointer = null;
+    let posePing = null, poseRight = null, revealStrip = null, revealSignature = '', revealLayout = '', pinButton, pinPlacement = null, pinOffset = null, native, showcaseTravelRate = 1, disposed = false, observer, scheduler, hoverCanvas, connectorCanvas, nodeCanvas, pathCanvas, motionPathCache = null, geometryCanvas, cameraCanvas, nodePoints = [], projectedNodePoints = [], nodeHandles = [], poseHandles = [], poseHoverTarget = null, nodeGesture = null, selectionGesture = null, posedGeosets = [], posedGeosetsLater = null, posedGeometryCache = null, rotating = false, portraitBackup = null, cameraGestureStart = null, attachPointer = null;
+    const currentPosedGeosets = () => { if (posedGeosetsLater) { const later = posedGeosetsLater; posedGeosetsLater = null; later(); } return posedGeosets || []; };
     const cursorSampler=latest.current.showcase?ownerDocument.createElement('canvas'):null;
     const cursorContext=cursorSampler?.getContext('2d',{willReadFrequently:true});
     let cursorPixels=null,cursorPoint={x:.5,y:.5};
@@ -412,7 +413,7 @@ export default function GamePreview(inputProps) {
       const key = [...viewMatrix, ...projectionMatrix].map(value => value.toFixed(6)).join(',');
       if (key !== projectionKey) { projectionKey = key; latest.current.onProjectionViewChange?.({ viewMatrix, projectionMatrix }); }
     };
-    let syncingCamera = false, compareRegistered = false, turnRegistered = false, collisionCanvas = null, externalSeek;
+    let syncingCamera = false, compareRegistered = false, turnRegistered = false, collisionCanvas = null, externalSeek, externalPlaySeek;
     // Reset view: the camera as it was before the user's first own gesture since the view was last
     // framed by the program (opening, Fit, a newly framed part). Views on one compareCamera share it.
     const ownHome = { home: null }, homeStore = () => latest.current.compareCamera || ownHome;
@@ -933,7 +934,7 @@ export default function GamePreview(inputProps) {
         const p = latest.current, rect = canvas.getBoundingClientRect(), end = { x: event.clientX - rect.left, y: event.clientY - rect.top };
         if (!start.uv && !start.ctrl && !start.shift && (p.restPose || p.transformMode === 'rotate') && Math.hypot(end.x-start.x, end.y-start.y) <= 5) p.onSelectNodes?.([], { record: p.transformMode !== 'rotate' });
         if (start.uv && (!previewSelectHeld || end.x < 0 || end.y < 0 || end.x > rect.width || end.y > rect.height)) return;
-        const geometry = projectPreviewGeosets(posedGeosets, camera, rect.width, rect.height);
+        const geometry = projectPreviewGeosets(currentPosedGeosets(), camera, rect.width, rect.height);
         if (start.uv) {
           const point = Math.hypot(end.x - start.x, end.y - start.y) <= 5 ? { x: start.x, y: start.y } : end;
           p.onSelectionChange?.(selectPreviewUVCoordinates(geometry, p.selectionByGeoset || {}, start, point,
@@ -991,7 +992,7 @@ export default function GamePreview(inputProps) {
     // (Bones show by default), so cycling continues from the emitter picked last.
     let lastPickedParticle=null;
     const pickParticle=event=>{const p=latest.current;if(event.button!==0)return;if(p.onParticleSurfacePlace){const rect=canvas.getBoundingClientRect(),point=particleSurfaceAnchor(native,displayCamera||camera,rect.width,rect.height,event.clientX-rect.left,event.clientY-rect.top,p.particleAnchorId,{details:true});if(point){event.preventDefault();event.stopImmediatePropagation();p.onParticleSurfacePlace(point.position,point);}return;}if(!p.onParticlePick)return;const rect=canvas.getBoundingClientRect(),hits=pickPreviewParticles(native,displayCamera||camera,rect.width,rect.height,event.clientX-rect.left,event.clientY-rect.top,p.particleSelectedId,p.hiddenGeosets);if(hits.length){event.preventDefault();event.stopImmediatePropagation();const from=hits.some(h=>h.owner===p.particleSelectedId)?p.particleSelectedId:lastPickedParticle,current=hits.findIndex(h=>h.owner===from);lastPickedParticle=hits[(current+1)%hits.length].owner;p.onParticlePick(lastPickedParticle,hits.map(h=>h.owner));}};
-    const pickFxPart=event=>{const p=latest.current;if(event.button!==0||!p.onDoubleClickGeoset||p.onParticleSurfacePlace)return;const rect=canvas.getBoundingClientRect(),geometry=projectPreviewGeosets(posedGeosets,displayCamera||camera,rect.width,rect.height),hit=pickPreviewGeoset(geometry,event.clientX-rect.left,event.clientY-rect.top);if(hit){event.preventDefault();event.stopImmediatePropagation();p.onDoubleClickGeoset(hit.index);}};
+    const pickFxPart=event=>{const p=latest.current;if(event.button!==0||!p.onDoubleClickGeoset||p.onParticleSurfacePlace)return;const rect=canvas.getBoundingClientRect(),geometry=projectPreviewGeosets(currentPosedGeosets(),displayCamera||camera,rect.width,rect.height),hit=pickPreviewGeoset(geometry,event.clientX-rect.left,event.clientY-rect.top);if(hit){event.preventDefault();event.stopImmediatePropagation();p.onDoubleClickGeoset(hit.index);}};
     let particlePress=null;
     const startParticleClick=event=>{if(latest.current.particlePickOnClick)particlePress={x:event.clientX,y:event.clientY,moved:false};};
     const trackParticleClick=event=>{if(particlePress&&Math.hypot(event.clientX-particlePress.x,event.clientY-particlePress.y)>=7)particlePress.moved=true;};
@@ -1007,7 +1008,7 @@ export default function GamePreview(inputProps) {
     // Double-click a bone or a part of the model: its bones are selected with Focused Skeleton on.
     const pickPartBones=event=>{const p=latest.current;if(event.button!==0||modifierHeld(event,'view.orbit',p.preferences)||!p.onPartBones)return;const rect=canvas.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top,bone=pickMovementNode(nodePoints.filter(point=>point.overlayKind==='bones'),x,y);
       if(bone){event.preventDefault();event.stopImmediatePropagation();p.onPartBones({nodeId:bone.node.ObjectId});return;}
-      const geometry=projectPreviewGeosets(posedGeosets,camera,rect.width,rect.height),hit=pickPreviewGeoset(geometry,x,y);if(!hit)return;
+      const geometry=projectPreviewGeosets(currentPosedGeosets(),camera,rect.width,rect.height),hit=pickPreviewGeoset(geometry,x,y);if(!hit)return;
       const points=geometry.find(geo=>geo.index===hit.index).points,distance=id=>Math.hypot(points[id].x-x,points[id].y-y);
       event.preventDefault();event.stopImmediatePropagation();p.onPartBones({geosetIndex:hit.index,vertexIndex:hit.ids.reduce((best,id)=>distance(id)<distance(best)?id:best)});};
     canvas.addEventListener('dblclick',pickPartBones,true);
@@ -1078,7 +1079,7 @@ export default function GamePreview(inputProps) {
       const p = latest.current;
       const rect = canvas.getBoundingClientRect();
       const hit = p.highlightSelection && !nodeGesture && !selectionGesture && p.onHoverGeoset
-        ? pickPreviewGeoset(projectPreviewGeosets(posedGeosets, camera, rect.width, rect.height), point.clientX - rect.left, point.clientY - rect.top)
+        ? pickPreviewGeoset(projectPreviewGeosets(currentPosedGeosets(), camera, rect.width, rect.height), point.clientX - rect.left, point.clientY - rect.top)
         : null;
       const next = hit?.index ?? null;
       if (viewHoveredGeoset !== next) { viewHoveredGeoset = next; p.onHoverGeoset?.(next); }
@@ -1592,8 +1593,8 @@ export default function GamePreview(inputProps) {
         native.rendererData.animation = timelineSequenceIndex;
         native.rendererData.animationInfo = sequence;
       }
-      const userSeek = !p.showcase && (p.syncPlayback ? p.seekId !== externalSeek || (!sharedGlobals && p.time < externalFrame) : p.time !== externalFrame && Math.abs((p.time || 0) - (reportedFrame ?? -Infinity)) > 1);
-      externalSeek = p.seekId;
+      const userSeek = !p.showcase && (p.syncPlayback ? p.seekId !== externalSeek || (!sharedGlobals && p.time < externalFrame) : (p.time !== externalFrame && Math.abs((p.time || 0) - (reportedFrame ?? -Infinity)) > 1 || p.playSeek !== externalPlaySeek));
+      externalSeek = p.seekId; externalPlaySeek = p.playSeek;
       if (sequenceChanged || userSeek || p.playing && !lastPlaying) playbackStopped = false;
       if (!p.showcase && (sequenceChanged || userSeek)) resetPreviewEffects(native);
       const requestedSeek = p.syncPlayback ? sequenceChanged || userSeek || (!sharedGlobals && !p.playbackRunning) : sequenceChanged || userSeek || !p.playing || !lastPlaying;
@@ -1771,8 +1772,12 @@ export default function GamePreview(inputProps) {
       const getPoseMatrices = () => poseMatrices ||= new Map((native.rendererData?.nodes || []).flatMap((node, index) => node?.matrix ? [[index, new THREE.Matrix4().fromArray(node.matrix)]] : []));
       const hidden = new Set(p.hiddenGeosets || []);
       const presentationGuides = p.presentation === 'preview' && previewOverlaySettings(p.previewOverlay).mode !== 'none';
-      const needsGeometry = presentationGuides || p.onSelectionChange || p.onSelectNodes || p.onInspectGeoset || p.onDoubleClickGeoset || p.highlightSelection && p.onHoverGeoset || overlayOptions.normals || overlayOptions.wires || overlayOptions.vertices || Object.values(p.selectionByGeoset || {}).some(ids => ids.length || ids.size);
-      if (needsGeometry) {
+      const drawsGeometry = presentationGuides || overlayOptions.normals || overlayOptions.wires || overlayOptions.vertices || Object.values(p.selectionByGeoset || {}).some(ids => ids.length || ids.size);
+      const needsGeometry = drawsGeometry || p.onSelectionChange || p.onSelectNodes || p.onInspectGeoset || p.onDoubleClickGeoset || p.highlightSelection && p.onHoverGeoset;
+      // Posing every point costs the most while playing. When nothing is drawn from it, it waits until a click
+      // or hover asks (currentPosedGeosets), at most once per shown frame.
+      posedGeosetsLater = null;
+      const posePoints = () => {
         const cacheable = !p.playing && !nodeGesture && !hasBillboardedNodes && !(p.restPose && p.wiggleNodeIds?.length);
         const cacheKey = `${native.getFrame()}:${poseSequence}:${globalClock}:${!!p.restPose}:${!!overlayOptions.normals}`;
         if (!cacheable || posedGeometryCache?.key !== cacheKey || posedGeometryCache?.uvDomain !== p.previewEligibleByGeoset) {
@@ -1780,7 +1785,10 @@ export default function GamePreview(inputProps) {
           posedGeometryCache = cacheable ? { key: cacheKey, geosets, uvDomain: p.previewEligibleByGeoset } : null;
           posedGeosets = geosets.filter(geo => !hidden.has(geo.index));
         } else posedGeosets = posedGeometryCache.geosets.filter(geo => !hidden.has(geo.index));
-      } else posedGeosets = [];
+      };
+      if (!needsGeometry) posedGeosets = [];
+      else if (drawsGeometry) posePoints();
+      else { posedGeosets = null; posedGeosetsLater = posePoints; }
       const hovered = p.hoveredGeoset == null ? null : ownedModel.Geosets[p.hoveredGeoset];
       if (hovered) {
         if (!hoverCanvas) { hoverCanvas=ownerDocument.createElement('canvas'); hoverCanvas.dataset.geosetOverlay=''; hoverCanvas.style.cssText='position:absolute;z-index:10;inset:0;width:100%;height:100%;pointer-events:none'; hostElement.appendChild(hoverCanvas); }
@@ -1791,7 +1799,7 @@ export default function GamePreview(inputProps) {
         const referenceOnly = p.visibleGeosets?.has(p.hoveredGeoset) && !p.selectableGeosets?.has(p.hoveredGeoset);
         drawGeosetHighlight(hoverCanvas.getContext('2d'),hovered.Faces,skinGeoset(hovered,matrices),camera,canvas.width,canvas.height,referenceOnly && highlight.type === 'wire-vertices' ? { ...highlight, type: 'wire' } : highlight);
       } else if (hoverCanvas) { hoverCanvas.remove(); hoverCanvas=null; }
-      if (presentationGuides || overlayOptions.normals || overlayOptions.wires || overlayOptions.vertices || Object.values(p.selectionByGeoset || {}).some(ids => ids.length || ids.size)) {
+      if (drawsGeometry) {
         if (!geometryCanvas) { geometryCanvas = ownerDocument.createElement('canvas'); geometryCanvas.dataset.geometryOverlay = ''; geometryCanvas.style.cssText = 'position:absolute;z-index:20;inset:0;width:100%;height:100%;pointer-events:none'; hostElement.appendChild(geometryCanvas); }
         if (geometryCanvas.width !== canvas.width) geometryCanvas.width = canvas.width;
         if (geometryCanvas.height !== canvas.height) geometryCanvas.height = canvas.height;
