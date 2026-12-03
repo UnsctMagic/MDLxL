@@ -1,6 +1,6 @@
 # Performance and plumbing review (Dec 2026)
 
-Status: batches 1-4 merged (PR #711, 794d4d53, owner 3 Dec: "merge and 5"); batch 5 (3D view kept after key edits) on local `claude/perf-batch-5`, ready to test
+Status: completed. Batches 1-4 merged in PR #711 (794d4d53), batch 5 in PR #713 (owner 3 Dec: "merge"). The bigger leftovers under "Next batch" were not requested and are not started.
 Owner / consolidator: Claude Code
 Updated: 2026-12-03
 
