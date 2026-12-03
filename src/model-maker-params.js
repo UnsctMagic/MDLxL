@@ -14,6 +14,9 @@ export const BODY_PARTS = [
   { id: 'foot', name: 'Foot' },
 ];
 
+export const SEAMS = ['head|neck', 'neck|chest', 'chest|waist', 'waist|hips', 'chest|upper-arm',
+  'upper-arm|forearm', 'forearm|hand', 'hips|thigh', 'thigh|shin', 'shin|foot'];
+
 export const BODY_PARAMS = [
   ['body', 'height', 'Height', 40, 230, 1, "Makes the whole body bigger or smaller."],
   ['body', 'bulk', 'Bulk', 60, 160, 2, "Makes arms, legs, chest and neck thicker or thinner together."],

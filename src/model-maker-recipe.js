@@ -1,6 +1,8 @@
 import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
-import { BODY_DETAILS, BODY_PARAMS } from './model-maker-params.js';
+import { buildTopology } from './model-maker-body.js';
+import { refineTopology } from './model-maker-refine.js';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const percent = key => key === 'jaw' || key === 'bulk' || key === 'crouch';
@@ -9,13 +11,38 @@ const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0,
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
+const parts = BODY_PARTS.slice(1).map(part => part.id);
+const featureOrder = ['ears','tusks','horns','tail'];
+const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
+  [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
+
+function sculptJSON() {
+  const { detail, features, polygons, deltas } = this;
+  const bytes = Buffer.alloc(deltas.length*4);
+  deltas.forEach((value,i) => bytes.writeFloatLE(value,i*4));
+  return { detail, features, polygons, deltas: bytes.toString('base64') };
+}
+
 function sculptBlock(block) {
-  if (block == null) return null;
+  if (!block || !Object.hasOwn(BODY_DETAILS,block.detail)) return null;
   const { detail } = block;
-  const length = BODY_DETAILS[detail]?.vertices * 3;
-  if (block.deltas?.length !== length ||
-      !Array.from(block.deltas).every(Number.isFinite)) throw new Error('This file is not a body.');
-  return { detail, deltas: new Float32Array(block.deltas) };
+  const features = featureOrder.filter(key => String(block.features || '').split(',').includes(key));
+  const polygons = normalizedPolygons(block.polygons);
+  const cage = buildTopology(detail,Object.fromEntries(features.map(id => [id,true])));
+  const length = 3*refineTopology(cage,polygons).counts.vertices;
+  let deltas = block.deltas;
+  if (typeof deltas === 'string') {
+    const bytes = Buffer.from(deltas,'base64');
+    if (bytes.length !== length*4) return null;
+    deltas = Float32Array.from({ length }, (_,i) => bytes.readFloatLE(i*4));
+  } else {
+    if (!(deltas instanceof Float32Array || Array.isArray(deltas)) || deltas.length !== length) return null;
+    deltas = new Float32Array(deltas);
+  }
+  if (!deltas.every(Number.isFinite)) return null;
+  const sculpt = { detail, features: features.join(','), polygons, deltas };
+  Object.defineProperty(sculpt,'toJSON',{ value: sculptJSON });
+  return sculpt;
 }
 
 export function normalizeRecipe(input = {}) {
@@ -33,8 +60,16 @@ export function normalizeRecipe(input = {}) {
   }
   const detail = Object.hasOwn(BODY_DETAILS, input.detail) ? input.detail : 'medium';
   const scale = Number.isFinite(input.scale) && input.scale > 0 ? input.scale : 1;
-  return { schema: 'mdlxl-body', version: 2, name: String(input.name || mold.name),
-    detail, scale, params, features: {}, sculpt: sculptBlock(input.sculpt) };
+  const cuts = SEAMS.filter(seam => input.cuts?.includes(seam)).sort();
+  const textures = {};
+  for (const id of parts) {
+    const texture = input.textures?.[id];
+    if (texture?.path) textures[id] = { path: texture.path,
+      size: Number.isFinite(texture.size) ? clamp(Math.round(texture.size),8,128) : 48 };
+  }
+  return { schema: 'mdlxl-body', version: 3, name: String(input.name || mold.name),
+    detail, scale, params, features: {}, polygons: normalizedPolygons(input.polygons),
+    cuts, textures, sculpt: sculptBlock(input.sculpt) };
 }
 
 export function sliderValues(recipe, field, height) {
@@ -56,26 +91,12 @@ export function setBodyParam(recipe, key, displayValue, height) {
 }
 
 export function recipeToJSON(recipe) {
-  const result = normalizeRecipe(recipe);
-  if (result.sculpt) {
-    const values = result.sculpt.deltas, bytes = Buffer.alloc(values.length * 4);
-    for (let i = 0; i < values.length; i++) bytes.writeFloatLE(values[i], i * 4);
-    result.sculpt.deltas = bytes.toString('base64');
-  }
-  return JSON.stringify(result);
+  return JSON.stringify(normalizeRecipe(recipe));
 }
 
 export function recipeFromJSON(text) {
   const data = JSON.parse(text);
-  if (data?.schema !== 'mdlxl-body' || data.version !== 2) throw new Error('This file is not a body.');
-  if (data.sculpt != null) {
-    const { detail, deltas } = data.sculpt;
-    const length = BODY_DETAILS[detail]?.vertices * 3;
-    if (typeof deltas !== 'string' || deltas.length !== 4 * Math.ceil(length * 4 / 3)) throw new Error('This file is not a body.');
-    const bytes = Buffer.from(deltas, 'base64');
-    if (bytes.length !== length * 4) throw new Error('This file is not a body.');
-    data.sculpt.deltas = Float32Array.from({ length }, (_, i) => bytes.readFloatLE(i * 4));
-  }
+  if (data?.schema !== 'mdlxl-body' || ![2,3].includes(data.version)) throw new Error('This file is not a body.');
   return normalizeRecipe(data);
 }
 

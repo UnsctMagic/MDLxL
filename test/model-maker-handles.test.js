@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBody } from '../src/model-maker-body.js';
+import { makeBody } from '../src/model-maker-make.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { BODY_PARAMS } from '../src/model-maker-params.js';
 import { normalizeRecipe, setBodyParam } from '../src/model-maker-recipe.js';
@@ -13,9 +13,10 @@ const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 // The two sliders that carry a second measure with them, so the shape keeps its proportion.
 const carried = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 
-for (const mold of BODY_MOLDS) {
-  test(`${mold.name}: a dragged handle stays under the pointer and moves only its own slider`, () => {
-    const recipe = recipeOf(mold), body = buildBody(recipe);
+for (const mold of BODY_MOLDS) for (const level of [0,1]) {
+  const buildBody = recipe => makeBody({ ...recipe, polygons: Object.fromEntries(parts.map(id => [id,level])) });
+  test(`${mold.name} ×${4**level}: a dragged handle stays under the pointer and moves only its own slider`, () => {
+    const recipe = { ...recipeOf(mold), polygons: Object.fromEntries(parts.map(id => [id,level])) }, body = buildBody(recipe);
     let handles = 0;
     for (const part of parts) for (const handle of bodyHandles(body, part)) {
       handles++;
@@ -45,7 +46,7 @@ for (const mold of BODY_MOLDS) {
     assert.ok(handles >= 34, `${handles} handles`);
   });
 
-  test(`${mold.name}: no two handles of a part sit on the same spot`, () => {
+  test(`${mold.name} ×${4**level}: no two handles of a part sit on the same spot`, () => {
     const body = buildBody(recipeOf(mold));
     for (const part of parts) {
       const handles = bodyHandles(body, part);
@@ -56,7 +57,7 @@ for (const mold of BODY_MOLDS) {
     }
   });
 
-  test(`${mold.name}: a click picks the part whose surface it lands on`, () => {
+  test(`${mold.name} ×${4**level}: a click picks the part whose surface it lands on`, () => {
     const body = buildBody(recipeOf(mold)), { positions: P, faces: F } = body;
     const corner = v => [P[3*v], P[3*v+1], P[3*v+2]];
     const seen = new Set();
@@ -84,7 +85,7 @@ for (const mold of BODY_MOLDS) {
     assert.equal(pickBodyPart(body, [500, 0, head[2] + 0.25 * mold.params.headHeight], [-1, 0, 0]), 'head');
   });
 
-  test(`${mold.name}: every part has a closed outline on the body's surface`, () => {
+  test(`${mold.name} ×${4**level}: every part has a closed outline on the body's surface`, () => {
     const body = buildBody(recipeOf(mold));
     for (const part of parts.filter(part => part !== 'body')) {
       const loops = partOutline(body, part);

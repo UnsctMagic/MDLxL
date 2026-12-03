@@ -9137,5 +9137,7 @@
   "Length of the tail. At zero the body has none.": "Longitud de la cola. En cero, el cuerpo no tiene.",
   "How far the arms hang away from the body.": "Cuánto se separan los brazos del cuerpo.",
   "Bends the knees and sets the feet back, as hoofed legs stand.": "Dobla las rodillas y retrasa los pies, como en las patas con pezuñas.",
-  "Turns the knees outward.": "Gira las rodillas hacia fuera."
+  "Turns the knees outward.": "Gira las rodillas hacia fuera.",
+  "Polygons": "Polígonos",
+  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "Añade puntos a esta parte para modelarla con más detalle. Cada paso divide un triángulo en cuatro."
 }

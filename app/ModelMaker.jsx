@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { buildBody } from '../src/model-maker-body.js';
+import { makeBody } from '../src/model-maker-make.js';
+import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, normalizeRecipe, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
@@ -14,14 +15,18 @@ import ModelMakerStage from './ModelMakerStage.jsx';
 import './resource-editors.css';
 import './model-maker.css';
 
-const initialRecipe = normalizeRecipe();
+const recipeKey = 'mdlxl-model-maker-recipe-3';
+const initialRecipe = readStored(recipeKey,null) == null
+  ? readStored('mdlxl-model-maker-recipe-2', normalizeRecipe(), normalizeRecipe) : normalizeRecipe();
+const polygonTip = 'Adds points to this part so it can hold more shape. Each step turns one triangle into four.';
+const polygonField = { key:'polygons', part:'body', label:'Polygons', tooltip:polygonTip };
 const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
 const showNumber = n => Number(n.toFixed(2));
 
-function BodySlider({ field, recipe, height, preview, commit }) {
+function BodySlider({ field, recipe, height, preview, commit, range, output = showNumber }) {
   const part = BODY_PARTS.find(item => item.id === field.part).name;
-  const label = part + ' ' + field.label;
+  const label = field.key === 'polygons' ? field.label : part + ' ' + field.label;
   // RangeField owns its step buttons. Give those same buttons bindable IDs
   // once at mount, keeping their step, repeat and keyboard behaviour shared.
   const steps = React.useCallback(row => {
@@ -33,15 +38,15 @@ function BodySlider({ field, recipe, height, preview, commit }) {
     }
   }, [field, label]);
   return <div ref={steps}>
-    <RangeField {...sliderValues(recipe,field,height)} label={field.label} title={field.tooltip}
-      output={showNumber} inputProps={manual('slider-' + field.key, label)}
+    <RangeField {...(range || sliderValues(recipe,field,height))} label={field.label} title={field.tooltip}
+      output={output} inputProps={manual('slider-' + field.key, label)}
       onDraft={value => preview(field.key,value)} onCommit={value => commit(field.key,value)}/>
   </div>;
 }
 
 export default function ModelMaker({preferences, onClose, onCreate}) {
   // The key carries the recipe version: a body saved by the first build has other proportions.
-  const [recipe,storeRecipe] = useStoredState('mdlxl-model-maker-recipe-2',initialRecipe,normalizeRecipe);
+  const [recipe,storeRecipe] = useStoredState(recipeKey,initialRecipe,normalizeRecipe);
   // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
   const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
   // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
@@ -60,7 +65,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   useWindowHotkeys('model-maker',windowCommandActions('model-maker','Model Maker',{ undo: () => step('undo'), redo: () => step('redo') }));
   const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
   const active = draft || recipe;
-  const body = useMemo(() => buildBody(active),[active]);
+  const body = useMemo(() => makeBody(active),[active]);
   const measured = useRef(body.height), lastPreview = useRef(null);
   if (!draft) measured.current = body.height;
   const height = measured.current;
@@ -68,8 +73,14 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
     const change = pending.current;
     if (!change) { setDraft(null); return; }
     const last = lastPreview.current;
-    const same = last?.recipe === change.recipe && last.key === change.key && last.value === change.value;
-    const next = same ? last.next : setBodyParam(change.recipe,change.key,change.value,change.height);
+    const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.value === change.value;
+    let next;
+    if (same) next = last.next;
+    else if (change.key === 'polygons') {
+      const polygons = { ...change.recipe.polygons };
+      for (const id of change.part ? [change.part] : Object.keys(polygons)) polygons[id] = change.value;
+      next = { ...change.recipe, polygons };
+    } else next = setBodyParam(change.recipe,change.key,change.value,change.height);
     lastPreview.current = { ...change, next };
     // A release of the displayed value adopts the very same recipe. The
     // body memo and Viewport do no second geometry update for that release.
@@ -78,11 +89,11 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   });
   useEffect(() => () => frame.current.cancel(),[]);
   function preview(key,value) {
-    pending.current = value == null ? null : { recipe, key, value, height };
+    pending.current = value == null ? null : { recipe, key, value, height, part };
     frame.current.schedule();
   }
   function commit(key,value) {
-    pending.current = { recipe, key, value, height, commit: true };
+    pending.current = { recipe, key, value, height, part, commit: true };
     frame.current.schedule();
     frame.current.flush();
   }
@@ -94,7 +105,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   const following = handled.current && draft;
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (recipe.scale !== 1 || recipe.sculpt || !mold || BODY_PARAMS.some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (recipe.scale !== 1 || recipe.sculpt || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || BODY_PARAMS.some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
@@ -126,6 +137,9 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
         {BODY_PARAMS.filter(field => field.part === (part || 'body')).map(field => <BodySlider key={field.key} field={field}
           recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}
+        <BodySlider field={polygonField}
+          range={{min:0,max:3,step:1,value:part ? recipe.polygons[part] : Math.max(...Object.values(recipe.polygons))}}
+          output={level => '×' + 4**level} preview={preview} commit={commit}/>
       </div>
     </div>
     <footer className="model-maker-footer">

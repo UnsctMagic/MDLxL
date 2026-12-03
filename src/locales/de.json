@@ -9130,6 +9130,8 @@
   "How far the arms hang away from the body.": "Wie weit die Arme vom Körper abstehen.",
   "Bends the knees and sets the feet back, as hoofed legs stand.": "Beugt die Knie und setzt die Füße zurück, wie bei Hufbeinen.",
   "Turns the knees outward.": "Dreht die Knie nach außen.",
+  "Polygons": "Polygone",
+  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "Fügt diesem Körperteil Punkte für feinere Formen hinzu. Jede Stufe teilt ein Dreieck in vier.",
   "Paste special...": "Inhalte einfügen...",
   "Indo cache...": "Undo-Verlauf...",
   "Undo cache...": "Undo-Verlauf...",

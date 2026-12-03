@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildBody } from '../../src/model-maker-body.js';
+import { makeBody } from '../../src/model-maker-make.js';
 import { BODY_MOLDS } from '../../src/model-maker-molds.js';
 import { normalizeRecipe } from '../../src/model-maker-recipe.js';
 
@@ -72,7 +72,7 @@ async function renderReference([name, id]) {
 
 const sections = [];
 for (const [index, mold] of BODY_MOLDS.entries()) {
-  const body = buildBody(normalizeRecipe({ name: mold.name, params: mold.params, detail: 'medium' }));
+  const body = makeBody(normalizeRecipe({ name: mold.name, params: mold.params, detail: 'medium' }));
   const references = (await Promise.all(referenceIds[index].map(renderReference))).join('');
   sections.push(`<section><h2>${escape(mold.name)}</h2><div class="comparisons"><div class="comparison"><h3>Clay · Medium</h3><div class="pair">${renderBody(body, 'Front')}${renderBody(body, 'Side')}</div></div>${references}</div></section>`);
 }

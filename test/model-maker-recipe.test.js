@@ -15,7 +15,7 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   };
   const actual = normalizeRecipe(input);
   assert.equal(actual.schema, 'mdlxl-body');
-  assert.equal(actual.version, 2);
+  assert.equal(actual.version, 3);
   assert.equal(actual.params.headHeight, 45);
   assert.equal(actual.params.handThickness, 2);
   assert.equal(actual.params.hunch, -10);
@@ -25,6 +25,18 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   assert.ok(!Object.hasOwn(actual, 'mystery'));
   assert.ok(!Object.hasOwn(actual.params, 'mystery'));
   assert.equal(input.params.headHeight, 100);
+});
+
+test('version 2 upgrades with empty shaping and version 3 normalizes per-part detail', () => {
+  const recipe = recipeFromJSON(JSON.stringify({ schema: 'mdlxl-body', version: 2, ...human }));
+  assert.equal(recipe.version, 3);
+  assert.deepEqual(Object.values(recipe.polygons), Array(11).fill(0));
+  assert.deepEqual([recipe.cuts, recipe.textures, recipe.sculpt], [[], {}, null]);
+  const edited = normalizeRecipe({ ...recipe, polygons: { head: 9, chest: 1.8, hips: -2 },
+    cuts: ['head|neck', 'chest|upper-arm', 'head|neck'], textures: { head: {path: 'Textures\\\\Face.blp', size: 48} } });
+  assert.deepEqual([edited.polygons.head, edited.polygons.chest, edited.polygons.hips], [3,2,0]);
+  assert.deepEqual(edited.cuts, ['chest|upper-arm', 'head|neck']);
+  assert.deepEqual(recipeFromJSON(recipeToJSON(edited)), edited);
 });
 
 test('slider values account for scale and keep hidden neck and hip partners in ratio', () => {
@@ -54,9 +66,9 @@ test('JSON stores sculpt as little-endian Float32 bytes and restores the entire 
   assert.deepEqual(recipeFromJSON(json), recipe);
   const invalid = JSON.parse(json);
   invalid.sculpt.deltas = bytes.subarray(4).toString('base64');
-  assert.throws(() => recipeFromJSON(JSON.stringify(invalid)));
+  assert.equal(recipeFromJSON(JSON.stringify(invalid)).sculpt, null);
   assert.throws(() => recipeFromJSON(JSON.stringify({ ...invalid, schema: 'unrelated' })));
-  assert.throws(() => normalizeRecipe({ ...human, sculpt: { detail: 'low', deltas: deltas.subarray(1) } }));
+  assert.equal(normalizeRecipe({ ...human, sculpt: { detail: 'low', deltas: deltas.subarray(1) } }).sculpt, null);
 });
 
 test('window history snapshots changes, supports undo and redo, and discards a replaced future', () => {

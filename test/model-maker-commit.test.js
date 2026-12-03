@@ -12,6 +12,18 @@ import { transplantSkeleton } from '../src/skeleton-transplant.js';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
+import { makeBody } from '../src/model-maker-make.js';
+import { normalizeRecipe } from '../src/model-maker-recipe.js';
+
+test('Create preserves a locally refined chest and validates it', () => {
+  const recipe = normalizeRecipe({ ...BODY_MOLDS[2], polygons: { chest: 2 } });
+  const body = makeBody(recipe), geoset = bodyToModel(body).Geosets[0];
+  assert.ok(body.counts.triangles > buildBody(recipe).counts.triangles);
+  assert.deepEqual(geoset.Faces,body.faces);
+  assert.deepEqual(geoset.Vertices,body.positions);
+  assert.deepEqual(validateModel(bodyToModel(body)).filter(d => d.severity === 'error'), []);
+});
+
 const boneNames = [
   'Root', 'Pelvis', 'Chest', 'Head',
   'Arm1_L', 'Arm2_L', 'Hand_L', 'Arm1_R', 'Arm2_R', 'Hand_R',

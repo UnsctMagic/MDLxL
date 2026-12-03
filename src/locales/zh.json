@@ -9033,5 +9033,7 @@
   "Length of the tail. At zero the body has none.": "尾巴的长度。为零时身体没有尾巴。",
   "How far the arms hang away from the body.": "手臂离开身体的角度。",
   "Bends the knees and sets the feet back, as hoofed legs stand.": "弯曲膝盖并将脚后移，如同有蹄的腿。",
-  "Turns the knees outward.": "使膝盖向外转。"
+  "Turns the knees outward.": "使膝盖向外转。",
+  "Polygons": "多边形",
+  "Adds points to this part so it can hold more shape. Each step turns one triangle into four.": "为此部位增加顶点，以便塑造更多细节。每升一级，一个三角形细分为四个。"
 }

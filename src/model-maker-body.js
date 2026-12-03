@@ -202,10 +202,10 @@ function bodyJoints(p) {
 const bulkKeys = ['shoulderThickness','upperArmThickness','elbowThickness','forearmThickness','wristThickness',
   'thighThickness','kneeThickness','calfThickness','ankleThickness','chestWidth','chestDepth','neckWidth','neckDepth'];
 
-export function buildBody(recipe) {
+export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   const { detail, scale } = recipe, p = { ...recipe.params };
   for (const key of bulkKeys) p[key] *= p.bulk;
-  const topology = buildTopology(detail,bodyFeatures(p));
+  const topology = buildTopology(detail,features);
   const { rings, counts, mirror, faces } = topology;
   const positions = new Float32Array(counts.vertices*3), frames = new Float32Array(counts.vertices*9);
   const joints = bodyJoints(p);

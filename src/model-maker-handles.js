@@ -1,6 +1,6 @@
 // Picking a body part by clicking it, the outline that shows the picked part, and the gold handles
 // that are a second view of the part's sliders. Everything here reads a finished body (buildBody).
-import { buildBody } from './model-maker-body.js';
+import { makeBody } from './model-maker-make.js';
 import { BODY_PARAMS } from './model-maker-params.js';
 import { setBodyParam, sliderValues } from './model-maker-recipe.js';
 
@@ -85,7 +85,7 @@ export function startHandleDrag(recipe, body, key, height) {
   const slider = sliderValues(recipe, field, height);
   // Measure toward the roomier side of the range, so a slider at its limit still gives a direction.
   const sign = slider.max - slider.value >= slider.value - slider.min ? 1 : -1, step = sign * slider.step;
-  const probe = buildBody(setBodyParam(recipe, key, slider.value + step, height));
+  const probe = makeBody(setBodyParam(recipe, key, slider.value + step, height));
   const moved = place(probe, anchor?.point ? handle.where(probe) : anchor);
   if (!moved) return null;
   const delta = [0,1,2].map(i => (moved[i] - origin[i]) / step), rate = Math.hypot(...delta);
