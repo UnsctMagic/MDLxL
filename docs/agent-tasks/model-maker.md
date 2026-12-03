@@ -1,0 +1,889 @@
+# Model Maker: humanoid base bodies with sliders and sculpting
+
+Status: plan ready for the builder; nothing built
+Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
+Updated: 3 December 2026
+
+## Goal and completion criteria
+
+The owner, 3 December 2026:
+
+> I want to make a "model maker" - e.g a simple sculpter that is more of a game than a tool to create
+> the BASE of a new model - the idea is, Orcs, Humans, Demons, Tauren, etc - we take base races, we
+> create a base mold - and then both with actual editing tools that are professional (so actual
+> sculpting but for low poly WC3 models) AND SLIDERS and RPG style "edit your character" [...] the idea
+> is it builds a basic humanoid shape for me to edit further.
+>
+> Right now - it is VERY PAINFULL to try and produce a humanoid shape using Forge - I can easily add
+> armor pieces etc, but to create a brand new creature is a struggle [...]
+>
+> Most important - it has to be SUPER EASY to use, someone with barely any experience should be able to
+> produce variations of humanoids without armor quite easily - the DETAILS come from texture, shapes and
+> smart positioning.
+
+Later the same day, on textures: "Make mesh, dont worry about textures right now."
+
+Done means: a person opens Model Maker, picks a race mold, changes the body with sliders, with gold
+handles on the body and with sculpt brushes, presses **Create**, and gets a new model tab holding one
+clean, closed, symmetric, low-poly humanoid body with a Blizzard-style skeleton, ready for the normal
+editors (Vertex, Forge, BITZ, UV, Paint, XFER).
+
+Scope:
+
+- Humanoids only (two arms, two legs, one head, upright). Other body plans are a later task.
+- Mesh and skeleton only. **No texture, UV layout, material or paint work.** The body leaves as clay,
+  exactly like a Forge piece.
+- No animations are made here. The skeleton must be good enough that XFER's existing Transplant can
+  put a native unit's animations on the body without any new XFER code.
+- No armour, weapons, hair or clothes.
+
+Approval gates: the owner hand-tests each phase's test build. Nothing goes online until he says "merge".
+
+## Revision and local state
+
+- Branch / checkout: `claude/model-maker`, worktree `D:\Claude\MDLxL\.claude\worktrees\model-maker`
+- Base / checked revision: `030ab736` (main, 3 Dec 2026)
+- Uncommitted changes: none (this note and its README row are committed)
+- Required local artifacts (outside the repository, read-only, private):
+  - `D:\Codex\model-maker-study\report.html`, `data.json` (SD humanoid body study, 180 humanoids of
+    398 native SD units), `pictures\` (reference sheets per model)
+  - `D:\Codex\model-maker-study\code-map.md` (what MDLxL already has; line numbers at `030ab736`)
+  - Native reference units: `D:\Claude\MDLxL-TestModels\corpus-sd\` through `test/helpers/fixtures.cjs`
+- A worktree needs its own `pnpm install --frozen-lockfile --prefer-offline` and a copy of
+  `electron\ffmpeg\*.exe/*.dll` from the main checkout. In a junctioned worktree run tools directly
+  (`node --test`, `npx vite build`, `node scripts/...`), not `pnpm <script>`.
+
+## Decisions
+
+Settled by the owner:
+
+- D1. MDLxL builds its own bodies from measured numbers; no Blizzard mesh is shipped or copied.
+  (Offered 3 Dec with the alternative "cut the body out of a native unit"; his reply to its one cost,
+  the unpainted body, was "Make mesh, dont worry about textures right now.")
+- D2. Mesh only, no textures (quote above).
+- D3. Both control styles are required: RPG sliders and real sculpt tools. Humanoids first.
+
+Chosen by the plan; the builder proceeds with these unless the owner says otherwise. Each is cheap to
+change later:
+
+- D4. Entry point: its own dock icon, badge `MAKE`, window title `Model Maker`. Alternative: a third
+  entry in the Forge icon's right-click menu (no new icon, harder to find).
+- D5. Default detail **Medium** (490 triangles). Low (374) matches Blizzard's own bodies.
+- D6. First molds: Human, Human woman, Orc, Troll, Tauren, Ogre, Dwarf, Night elf, Night elf woman,
+  Undead, Demon.
+- D7. Create always opens a **new model tab**; it never changes the model that is open.
+- D8. Sculpt brushes live only inside Model Maker for now. Their maths is written model-agnostic
+  (`src/model-maker-sculpt.js` takes plain arrays) so a later task can offer them in the Vertex editor;
+  that is not built here.
+
+## What the studies established
+
+From `data.json` (bind pose unless stated; "share" = share of body height):
+
+- Blizzard's humanoid limbs are 3 to 4 sided (arm rings 3, leg rings 4 where a clean ring exists);
+  median triangles for both sides together: head 132 (with hair, ears, headgear), torso 55, pelvis 14,
+  upper arms 30, forearms 28, hands 18, thighs 22, shins 30, feet 20. A bare body is about 350.
+- Joints: elbows, knees, shoulders, hips, wrists and ankles are one ring of shared positions
+  (158 to 171 of 180 models); heads are mostly a separate piece pushed into the neck.
+- Hands are mittens (76) or hidden by a grip (58); feet are a single wedge "boot" (105 of 180), then
+  toes (26), hooves (20), paws (17).
+- Skeleton names, same in 130+ models: `Bone_Root` > `Bone_Pelvis`, `Bone_Chest` (both under the root),
+  `Bone_Head` under the chest, `Bone_Arm1_L` > `Bone_Arm2_L` > `Bone_Hand_L` under the chest,
+  `Bone_Leg1_L` > `Bone_Leg2_L` > `Bone_Foot_L` under the pelvis. Only 24 of 143 have a neck bone.
+- Binding (from the October study, `docs/AI-SD-REFERENCE-STUDY.md`): 64% of vertices on one bone, 28%
+  on two; joint rings blend the two neighbouring bones; the crotch binds pelvis and both thighs.
+- Height spans 52 to 226 units (median 109); shoulder-joint width 15% to 68% of height; hip-joint
+  width 7% to 51%.
+- Bind poses are not neutral (median knee bend 19°, spine lean from -36° to 51°), and outlines include
+  horns, helmets, claws and held weapons. Joint-to-joint lengths are trustworthy; raw girths and head
+  sizes often are not. Only the Villager (human) and Peon (orc) gave clean numbers for every field.
+  The other molds below are curated from family medians and need the owner's eye (phase 1 review).
+
+From `code-map.md`:
+
+- Not present anywhere: a body generator, live left/right symmetry while editing, soft/falloff moves,
+  a sculpt brush. These are the new work.
+- Present and reused: File > New and `install(newSession(...))` (`app/App.jsx:164`, `:908`),
+  `createEmptyDocument` (`src/starter-model.js:5`), `createNode` (`src/editor-document.js:874`),
+  the clay rule (`src/forge-clay.js`: `FORGE_ITEM_KEY`, `NO_MATERIAL`, `clayColors`, `forgeSaveBlock`),
+  `recalculateNormals` (`src/editor-document.js:1002`), `recalculateExtents` (`:1032`),
+  `validateModel` (`:751`), `Viewport` live geometry (`forgeGeometryPreview`, `app/Viewport.jsx:1378`),
+  custom drags (`onStartPartDrag`, `:521`), gold handles (`editHandles`,
+  `app/viewport-edit-handles.js`: `projectEditHandle`, `pickEditHandle`, `drawEditHandles`;
+  `normalDragTranslation` in `app/viewport-math.js`), `createFrameCoalescer`
+  (`app/viewport-performance.js:186`), `ToolWindow` (`app/ToolWindow.jsx:19`), the FX window size and
+  columns (`app/surface-effects.css:1`), `RangeField` / `RangeInput` (`app/Fields.jsx`), the FX
+  "Save as / Load from" pattern (`app/FxLookBar.jsx`, `src/fx-own-looks.js`), the dock (`moduleDock`
+  in `app/AppToolbar.jsx`, `docs/TOOLBAR-DOCK.md`).
+- XFER Transplant accepts a recognised body with zero animations
+  (`src/skeleton-transplant.js:3358`); the recogniser reads named joints, hierarchy and skin on an
+  unanimated model (`src/pose-recognition.js:33`).
+
+## How it works for the user
+
+1. Click `MAKE` in the dock. The window opens with the Human mold.
+2. Left column: the mold list (names only) and the user's own saved bodies.
+3. Middle: the body in clay on a 3D stage. Mouse camera rotation works as everywhere else.
+4. Right column: with nothing selected, **Height** and **Bulk**. Click a body part and the column shows
+   only that part's sliders; gold handles for the same numbers appear on the part.
+5. A small tool strip over the stage switches from **Shape** (handles) to the brushes **Grab, Inflate,
+   Smooth, Flatten, Pinch**, with **Mirror** on by default.
+6. Sliders, handles and brushes can be mixed in any order; sculpted detail follows the body when a
+   slider changes afterwards.
+7. **Create** opens the body as a new model tab in the Vertex editor.
+
+Window sketch (FX layout: 1140 x 740, columns 190 / flexible / 230):
+
+```
++ Model Maker ------------------------------------------------------------ x +
+| Detail [Low|Medium|High]                       490 triangles - 252 vertices |
++----------------+---------------------------------------+--------------------+
+| Human          | [Shape][Grab][Inflate][Smooth]        | Chest              |
+| Human woman    | [Flatten][Pinch]   [Mirror] [Wire]    | Shoulder width -=+ |
+| Orc            |                                       | Chest width    -=+ |
+| Troll          |              3D stage                 | Chest depth    -=+ |
+| ...            |        (clay body, handles)           | Torso length   -=+ |
+| -------------- |                                       | Hunch          -=+ |
+| Own bodies     |                                       |                    |
+| Save as...     | Size -=+   Strength -=+  (brushes)    |                    |
+| Load from...   |                                       |                    |
++----------------+---------------------------------------+--------------------+
+|                                                    [Cancel]      [Create]   |
++------------------------------------------------------------------------------+
+```
+
+UI rules that apply (from `AGENTS.md`): no flavour text, names and short labels only; MDLxL theme
+variables only; every slider is a `RangeField`; complicated controls get a short tooltip; default view
+shows the smallest relevant set (one part's sliders, one part's handles); the camera is never reset by
+an edit (frame only when the window opens); live work at most once per display frame.
+
+## Data model
+
+One plain object, the **recipe**, is the whole state of a body:
+
+```js
+{
+  schema: 'mdlxl-body', version: 1,
+  name: 'Orc',
+  detail: 'medium',            // 'low' | 'medium' | 'high'
+  scale: 1,                    // uniform size; the Height slider edits this
+  params: { ...see table... }, // lengths and thicknesses in game units at scale 1
+  features: {},                // phase 4
+  sculpt: null | { detail, deltas: Float32Array(3 * vertexCount) } // local-frame offsets at scale 1
+}
+```
+
+`src/model-maker-recipe.js` owns `normalizeRecipe` (clamps every param to its range, drops unknown
+keys, rejects a sculpt block whose length does not match its detail), `recipeToJSON` / `recipeFromJSON`
+(deltas as base64 of the little-endian Float32 bytes), and the window history (below).
+
+Everything visible is a pure function of the recipe: `buildBody(recipe) -> body`. No hidden state.
+
+## Parameters
+
+Units are game units at `scale` 1. The sliders show and edit `value * scale` (so numbers match what
+the Vertex editor will show); slider min and max are also multiplied by `scale`. Left and right are
+always the same number. "T" = thickness (a diameter).
+
+| Part (click target) | Label | Param | Min | Max | Step | Tooltip (only where listed) |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| Whole body | Height | (edits `scale`) | 40 | 230 | 1 | Makes the whole body bigger or smaller. |
+| Whole body | Bulk | `bulk` (shown x100) | 60 | 160 | 2 | Makes arms, legs, chest and neck thicker or thinner together. |
+| Head | Height | `headHeight` | 8 | 45 | 0.5 | |
+| Head | Width | `headWidth` | 8 | 45 | 0.5 | |
+| Head | Depth | `headDepth` | 8 | 45 | 0.5 | |
+| Head | Jaw | `jaw` (shown x100) | 50 | 130 | 2 | Width of the lower face compared with the head. |
+| Head | Chin | `chin` | 0 | 10 | 0.25 | |
+| Head | Snout | `snout` | 0 | 25 | 0.5 | Pushes the mouth and nose forward, for muzzles. |
+| Head | Brow | `brow` | 0 | 6 | 0.25 | |
+| Neck | Length | `neckLength` | 0 | 20 | 0.5 | |
+| Neck | Thickness | `neckWidth` (+`neckDepth` in ratio) | 3 | 30 | 0.5 | |
+| Neck | Head forward | `headForward` | -5 | 30 | 0.5 | How far the head sits in front of the shoulders. |
+| Chest | Shoulder width | `shoulderJointWidth` | 12 | 75 | 0.5 | |
+| Chest | Chest width | `chestWidth` | 8 | 75 | 0.5 | |
+| Chest | Chest depth | `chestDepth` | 6 | 60 | 0.5 | |
+| Chest | Torso length | `torsoLength` | 12 | 70 | 0.5 | |
+| Chest | Hunch | `hunch` (degrees) | -10 | 40 | 1 | Leans the upper body forward. |
+| Waist | Width | `waistWidth` | 6 | 70 | 0.5 | |
+| Waist | Depth | `waistDepth` | 5 | 60 | 0.5 | |
+| Waist | Belly | `belly` | -4 | 20 | 0.5 | |
+| Hips | Width | `hipsWidth` (+`hipJointWidth` in ratio) | 8 | 75 | 0.5 | |
+| Hips | Depth | `hipsDepth` | 6 | 60 | 0.5 | |
+| Hips | Stance | `stanceWidth` | 4 | 60 | 0.5 | Distance between the feet. |
+| Upper arm | Length | `upperArmLength` | 6 | 45 | 0.5 | |
+| Upper arm | Shoulder | `shoulderThickness` | 4 | 40 | 0.5 | |
+| Upper arm | Thickness | `upperArmThickness` | 3 | 35 | 0.5 | |
+| Forearm | Length | `forearmLength` | 6 | 45 | 0.5 | |
+| Forearm | Elbow | `elbowThickness` | 3 | 30 | 0.5 | |
+| Forearm | Thickness | `forearmThickness` | 3 | 35 | 0.5 | |
+| Forearm | Wrist | `wristThickness` | 2 | 30 | 0.5 | |
+| Hand | Length | `handLength` | 5 | 30 | 0.5 | |
+| Hand | Width | `handWidth` | 2 | 20 | 0.25 | |
+| Hand | Thickness | `handThickness` | 1.5 | 15 | 0.25 | |
+| Thigh | Length | `thighLength` | 8 | 50 | 0.5 | |
+| Thigh | Thickness | `thighThickness` | 5 | 45 | 0.5 | |
+| Shin | Length | `shinLength` | 8 | 50 | 0.5 | |
+| Shin | Knee | `kneeThickness` | 4 | 40 | 0.5 | |
+| Shin | Calf | `calfThickness` | 4 | 40 | 0.5 | |
+| Shin | Ankle | `ankleThickness` | 3 | 30 | 0.5 | |
+| Foot | Length | `footLength` | 8 | 55 | 0.5 | |
+| Foot | Width | `footWidth` | 4 | 35 | 0.5 | |
+| Foot | Height | `ankleHeight` | 1 | 20 | 0.25 | Height of the ankle above the ground. |
+
+Not on a slider (set by the mold, kept in `params`): `trunkSquare` (2.0 round to 3.5 boxy),
+`neckDepth`, `hipJointWidth`.
+
+Rules:
+
+- "in ratio" sliders multiply the hidden partner by the same factor (`new / old`).
+- **Height** shows the measured crown height of the current body (`body.height`). Dragging it sets
+  `scale *= wanted / current`. Changing a length slider changes the body's real height, so the Height
+  value updates; that is intended and truthful.
+- `bulk` is applied inside the generator to: shoulder, upper arm, elbow, forearm, wrist, thigh, knee,
+  calf, ankle thicknesses, `chestWidth`, `chestDepth`, `neckWidth`, `neckDepth`. It never changes a
+  length, the head, hands, feet, waist or hips. The stored params stay unchanged.
+- `src/model-maker-params.js` exports the table above as data (`BODY_PARAMS`, `BODY_PARTS`) so the
+  window, the clamps, the handles and the tests all read one list.
+
+## Molds
+
+`src/model-maker-molds.js` exports `BODY_MOLDS`: an ordered list of `{ id, name, params }`. A mold is
+only a set of starting numbers; every mold can be slid into every other. Starting values (game units):
+
+| Param | Human | Human woman | Orc | Troll | Tauren | Ogre | Dwarf | Night elf | Night elf woman | Undead | Demon |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ankleHeight | 6.5 | 6 | 6 | 9 | 12 | 11 | 3.5 | 8 | 7 | 5 | 8 |
+| shinLength | 21 | 21 | 21 | 28 | 25 | 22 | 13 | 27 | 27 | 24 | 30 |
+| thighLength | 20 | 20.5 | 21 | 31 | 23.5 | 23 | 12 | 26 | 26 | 22 | 28 |
+| hipJointWidth | 11 | 11 | 14 | 16 | 20 | 25 | 12 | 12.5 | 12.5 | 11 | 19 |
+| stanceWidth | 15 | 12 | 24 | 20 | 30 | 38 | 20 | 17 | 13 | 18 | 30 |
+| torsoLength | 26 | 23.5 | 31 | 29 | 38 | 42 | 22.5 | 30 | 25.5 | 27 | 40 |
+| hunch | 0 | 0 | 6 | 10 | 12 | 0 | 0 | 0 | 0 | 22 | 4 |
+| shoulderJointWidth | 28.5 | 20.5 | 36 | 31 | 46 | 48 | 27 | 30 | 21 | 27 | 46 |
+| neckLength | 4 | 5 | 4 | 6 | 4 | 6 | 2 | 5 | 5.5 | 3 | 4 |
+| headForward | 2 | 1 | 5 | 6 | 14 | 8 | 3 | 1.5 | 1 | 8 | 5 |
+| headHeight | 17 | 16 | 19 | 17 | 24 | 21 | 19 | 18 | 17 | 18 | 19 |
+| headWidth | 15.5 | 14.5 | 18 | 15 | 24 | 19 | 18 | 15.5 | 15 | 15 | 17 |
+| headDepth | 19.5 | 18 | 22 | 23 | 28 | 21 | 21 | 20 | 19 | 20 | 20 |
+| jaw | 0.85 | 0.78 | 1.0 | 0.8 | 0.9 | 1.05 | 1.0 | 0.8 | 0.76 | 0.8 | 0.95 |
+| chin | 0 | 0 | 1.5 | 3 | 1 | 1 | 0 | 0.5 | 0 | 3 | 1.5 |
+| snout | 0 | 0 | 2 | 3 | 12 | 1 | 0 | 0 | 0 | 1 | 1 |
+| brow | 0.5 | 0.2 | 1.5 | 1 | 2 | 1.5 | 1 | 0.5 | 0.2 | 1.5 | 2 |
+| upperArmLength | 15 | 14.5 | 18 | 25 | 26 | 24 | 13 | 19 | 17 | 22 | 27 |
+| forearmLength | 16 | 13.5 | 19.5 | 23 | 27 | 22 | 13 | 19 | 16 | 23 | 25 |
+| handLength | 12 | 10.5 | 15.5 | 17 | 17.5 | 17 | 11 | 13 | 11.5 | 17 | 18 |
+| handWidth | 6.5 | 5 | 9 | 8.5 | 11 | 12 | 7 | 6.5 | 5.5 | 8 | 11 |
+| handThickness | 4.5 | 3.5 | 6.5 | 5 | 9 | 10 | 5 | 4.5 | 3.5 | 4 | 8 |
+| hipsWidth | 26 | 21 | 30 | 21 | 34 | 58 | 29 | 25 | 22 | 17 | 33 |
+| hipsDepth | 20 | 15 | 22 | 18 | 28 | 46 | 22 | 18 | 15.5 | 14 | 23 |
+| waistWidth | 24 | 15 | 28 | 18.5 | 36 | 54 | 27 | 22 | 15.5 | 13 | 28 |
+| waistDepth | 18.5 | 11.5 | 22 | 15 | 30 | 50 | 21 | 16.5 | 11.5 | 10.5 | 20 |
+| belly | 0 | 0 | 1 | 0 | 2 | 8 | 2 | 0 | 0 | -1 | 0 |
+| chestWidth | 26.5 | 19 | 36 | 26 | 46 | 50 | 28 | 28 | 19.5 | 23 | 46 |
+| chestDepth | 20 | 13.5 | 25 | 17.5 | 36 | 44 | 21 | 19 | 13.5 | 17 | 29 |
+| neckWidth | 8 | 6 | 12 | 8 | 18 | 16 | 11 | 8 | 6 | 6 | 14 |
+| neckDepth | 9 | 6.5 | 12 | 9 | 18 | 16 | 11 | 9 | 6.5 | 6.5 | 14 |
+| shoulderThickness | 12.5 | 8 | 17 | 13.5 | 24 | 25 | 15 | 12.5 | 8.5 | 9.5 | 25 |
+| upperArmThickness | 11.5 | 6.8 | 15.5 | 12 | 22 | 23 | 13.5 | 11 | 7.2 | 7 | 22 |
+| elbowThickness | 10 | 5.8 | 13 | 10.5 | 19 | 17 | 12 | 9.5 | 6 | 7.5 | 18 |
+| forearmThickness | 11 | 6 | 15.5 | 13.5 | 21 | 20.5 | 13 | 10.5 | 6.5 | 8 | 21 |
+| wristThickness | 8.5 | 5 | 12 | 10 | 15 | 17 | 10 | 8 | 5.2 | 6 | 15 |
+| thighThickness | 16.5 | 12.5 | 18 | 15 | 22 | 30 | 17 | 15.5 | 13.5 | 9.5 | 21 |
+| kneeThickness | 13 | 9 | 14.5 | 12.5 | 18 | 26 | 14 | 12 | 9.5 | 9 | 17 |
+| calfThickness | 14.5 | 9.5 | 16 | 14 | 19 | 28 | 15 | 13 | 10 | 8.5 | 18 |
+| ankleThickness | 10.5 | 6.5 | 12 | 9.5 | 14 | 20 | 12 | 9.5 | 6.8 | 6 | 13 |
+| footLength | 25.5 | 17 | 26 | 32 | 22 | 37 | 21 | 25 | 19 | 26 | 34 |
+| footWidth | 13 | 8.5 | 15 | 15 | 18 | 26 | 13 | 12 | 9 | 11 | 18 |
+| trunkSquare | 2.5 | 2.2 | 2.7 | 2.3 | 2.8 | 2.4 | 2.7 | 2.4 | 2.2 | 2.2 | 2.8 |
+| bulk | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| Expected height | 92.7 | 90.3 | 99.5 | 117.7 | 122.9 | 122.3 | 69.7 | 112.0 | 106.2 | 95.0 | 126.6 |
+
+Where the numbers come from: Human is the Villager and Orc is the Peon's proportions at Grunt size,
+both measured. The rest are the study's family medians with horns, helmets, claws, held weapons and
+hunched bind poses taken out by judgment. They are starting values. The owner judges looks by eye:
+phase 1 ends with a side-by-side look at every mold next to its reference picture
+(`D:\Codex\model-maker-study\pictures\`), and the table is corrected from his comments. Reference
+units: Villager man/woman, Peon and Grunt, Dark Troll, Tauren, one-headed Ogre, Rifleman, Furion,
+Shandris, Ghoul, Fel Guard. If one is missing on the PC, use a similar unit and say which.
+
+## The body generator (`src/model-maker-body.js`)
+
+`buildBody(recipe) -> { positions, normals, uvs, faces, groups, vertexGroup, vertexPart, facePart,
+mirror, frames, rings, joints, nodes, height, counts }`, all typed arrays or plain data, no model
+objects, no DOM. `buildTopology(detail)` (faces, mirror map, part labels, ring layout, group layout)
+is cached per detail; a slider change recomputes only positions, normals, frames, joints and height.
+
+### What is fixed and what may be tuned
+
+Fixed: the parameter list, the topology (rings, vertex order, counts, mirror map, part labels), the
+skeleton and the binding table. Tunable by eye: the decimal shape constants in the ring tables below
+(ring stations along a segment, radius factors, the armhole placement, head ring factors). They are
+first values worked out on paper, not yet seen on screen. Tune them against the reference pictures
+until the Human and Orc molds look right at Medium, then write the final values back into this note.
+Never tune by adding special cases per mold.
+
+### Axes
+
++X forward, +Y the body's left, +Z up (the study confirmed this for native units). Ground is z = 0.
+The body is centred on y = 0. All formulas below are at scale 1; the last step multiplies every
+position and pivot by `scale`.
+
+### Detail
+
+`h` = side columns: Low 2, Medium 3, High 4. Trunk rings have `N = 2h + 2` vertices, arm rings
+`A = 2h`, leg rings `G = h + 3`.
+
+| Detail | h | N | A | G | Vertices | Triangles |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low | 2 | 6 | 4 | 5 | 194 | 374 |
+| Medium | 3 | 8 | 6 | 6 | 252 | 490 |
+| High | 4 | 10 | 8 | 7 | 310 | 606 |
+
+Vertices = `11N + 2 + 2(6A + 8) + 2(6G + 1)`. Triangles = `(12N - 4(h - 1)) + 9N + 2(13A + 9) + 26G`.
+These exact counts are test assertions.
+
+### Joints
+
+With `p` = params (thicknesses already multiplied by `bulk` where the rule above says so):
+
+- `legLen = 0.998 * (p.thighLength + p.shinLength)` (legs are 0.2% short of straight so the knee has a
+  definite bend direction for IK and the recogniser).
+- `ankleL = (0, p.stanceWidth / 2, p.ankleHeight)`.
+- `hipZ = p.ankleHeight + sqrt(legLen^2 - ((p.stanceWidth - p.hipJointWidth) / 2)^2)`; if the square
+  root's argument is negative, use `0.25 * legLen^2`.
+- `hipL = (0, p.hipJointWidth / 2, hipZ)`, `hipMid = (0, 0, hipZ)`.
+- `kneeL`: two-bone solve between `hipL` and `ankleL` with lengths `thighLength`, `shinLength`,
+  bending toward +X (the knee is in front of the hip-ankle line).
+- `shoulderMid = hipMid + p.torsoLength * (sin(hunch), 0, cos(hunch))`.
+- Spine line `S(t) = hipMid + t * (shoulderMid - hipMid)`.
+- `shoulderL = shoulderMid + (0, p.shoulderJointWidth / 2, 0)`.
+- Arm direction (A-pose, fixed): `armDir = (0, sin(38°), -cos(38°))` for the left arm.
+- `wristL = shoulderL + 0.998 * (p.upperArmLength + p.forearmLength) * armDir`; `elbowL` by the same
+  two-bone solve bending toward -X (elbow points back).
+- `handDir = normalize(wristL - elbowL)`; `handTipL = wristL + p.handLength * handDir`.
+- `headPivot = shoulderMid + (p.headForward, 0, p.neckLength)`.
+- Head box: `z0 = headPivot.z - 0.10 * p.headHeight`, `hx = headPivot.x + 0.12 * p.headDepth`,
+  crown at `z0 + p.headHeight`.
+- Right side = left side with y negated.
+
+Tests assert `|hip - knee| == thighLength`, `|knee - ankle| == shinLength`, and the same for the arm,
+within 1e-4.
+
+### Ring function
+
+`ring(c, width, depth, e, θ) = (c.x + depth/2 * sp(cos θ), c.y + width/2 * sp(sin θ), c.z)` with
+`sp(v) = sign(v) * |v|^(2/e)` (a superellipse; `e` = `trunkSquare` for trunk rings, 2.4 for head rings).
+
+Trunk ring vertex `k`: `k = 0` front (θ = 0°); `k = 1..h` left side, `θ = 180° * k / (h + 1)`;
+`k = h + 1` back (180°); `k = h + 2 .. 2h + 1` right side, the mirror of `N - k`. On every trunk and
+head ring, vertex `k` mirrors to `(N - k) mod N`.
+
+### Trunk and head rings (bottom to top)
+
+| Ring | Centre | Width | Depth | Special vertices |
+| --- | --- | --- | --- | --- |
+| T0 hips | `S(0)` | hipsWidth | hipsDepth | sides at z = hipZ. Front `F = (0.40 * hipsDepth, 0, crotchZ + 0.5 * drop)`, back `B = (-0.45 * hipsDepth, 0, crotchZ + 0.6 * drop)`, where `drop = 0.5 * thighThickness`, `crotchZ = hipZ - drop` |
+| T1 waist | `S(0.40)` | waistWidth | waistDepth | front vertex x `+= belly` |
+| T2 chest | `S(0.62)` | chestWidth | chestDepth | |
+| T3 armpit | `S(0.84)` | - | `0.95 * chestDepth` | only front and back come from the ring function; side vertices are the lower half of the armhole |
+| T4 shoulder | `S(1.0)` | - | `(chestDepth + neckDepth) / 2` | only front and back; side vertices are the upper half of the armhole |
+| T5 neck base | `shoulderMid + (0.3 * headForward, 0, max(0.30 * neckLength, 0.15 * shoulderThickness))` | `1.35 * neckWidth` | `1.25 * neckDepth` | |
+| T6 neck top | `headPivot` | neckWidth | neckDepth | |
+| H1 jaw | `(hx + 0.04 * headDepth + 0.5 * snout, 0, z0 + 0.14 * headHeight)` | `headWidth * jaw` | `0.82 * headDepth + snout` | front vertex z `-= chin` |
+| H2 cheek | `(hx + 0.25 * snout, 0, z0 + 0.42 * headHeight)` | headWidth | `headDepth + 0.5 * snout` | front vertex x `+= 0.05 * headDepth` |
+| H3 brow | `(hx, 0, z0 + 0.68 * headHeight)` | `0.97 * headWidth` | `0.96 * headDepth` | front vertex x `+= brow` |
+| H4 top | `(hx - 0.03 * headDepth, 0, z0 + 0.90 * headHeight)` | `0.70 * headWidth` | `0.74 * headDepth` | |
+
+Single vertices: crown `(hx - 0.03 * headDepth, 0, z0 + headHeight)`; crotch `C = (0, 0, crotchZ)`.
+
+### Armhole (shared by trunk and arm)
+
+Left armhole ring, `A = 2h` vertices, is ring 0 of the left arm and at the same time the side vertices
+of T4 (upper half) and T3 (lower half). No vertex is duplicated.
+
+- Centre `c0 = shoulderL - (0, 0.10 * shoulderThickness, 0.25 * shoulderThickness)` (the joint sits in
+  the upper part of the shoulder, so the shoulder top does not rise above the neck base).
+- Plane normal `n0 = normalize(0.6 * (0,1,0) + 0.4 * armDir)`; `u0 = (1,0,0)`;
+  `w0 = normalize(n0 × u0)`, flipped if needed so `w0.z > 0`.
+- Point at angle φ: `c0 + 0.50 * shoulderThickness * cos φ * u0 + 0.55 * shoulderThickness * sin φ * w0`.
+- Upper vertices (they are `T4[m]`, `m = 1..h`): `φ = 180° * (m - 0.5) / h`.
+- Lower vertices (they are `T3[m]`): `φ = -180° * (m - 0.5) / h`.
+- Arm ring order (used by every later arm ring): `T4[1], ..., T4[h], T3[h], ..., T3[1]`.
+
+### Arm rings (left; the right arm is the mirror)
+
+Each ring is an ellipse in the plane given, with vertex `i` at the same angle φ as armhole vertex `i`,
+in the frame `u = normalize(X - (X·a) a)`, `w = a × u` flipped so that `w·(0,1,1) > 0` at the armhole
+and carried along the arm without twisting (`a` = plane normal).
+
+| Ring | Centre | Plane normal | Radius along u | Radius along w |
+| --- | --- | --- | --- | --- |
+| A1 | `shoulderL + 0.45 * (elbowL - shoulderL)` | upper-arm direction | `upperArmThickness / 2` | same |
+| A2 elbow | `elbowL` | bisector of upper arm and forearm | `elbowThickness / 2` | same |
+| A3 | `elbowL + 0.30 * (wristL - elbowL)` | forearm direction | `forearmThickness / 2` | same |
+| A4 wrist | `wristL` | forearm direction | `wristThickness / 2` | same |
+| Hd1 palm | `wristL + 0.45 * handLength * handDir` | handDir | `handWidth / 2` | `handThickness / 2` |
+| Hd2 fingers | `wristL + 0.92 * handLength * handDir` | handDir | `0.40 * handWidth` | `0.30 * handThickness` |
+
+Tip vertex: `handTipL`. Thumb (same at every detail; 7 vertices, 9 triangles, base left open and sunk
+into the palm): `t = normalize(0.8 * u + 0.6 * handDir)`; base ring of 3 around
+`q = Hd1.centre + 0.45 * handWidth * u - 0.10 * handLength * handDir`, radius `0.16 * handWidth`,
+plane normal `t`; middle ring of 3 at `q + 0.20 * handLength * t`, radius `0.13 * handWidth`; tip at
+`q + 0.36 * handLength * t`.
+
+### Leg rings (left; the right leg is the mirror)
+
+Ring 0 of the left leg reuses trunk vertices: `L0 = [C, F, T0[1], ..., T0[h], B]` (`G = h + 3`).
+Every later leg ring has vertex `i` at angle `ψ_i = 270° + i * 360° / G`, measured from forward (+X)
+toward outward (+Y for the left leg). So vertex 0 faces the other leg and vertex 1 is front-inner.
+
+| Ring | Centre | Plane normal | Radius forward | Radius sideways |
+| --- | --- | --- | --- | --- |
+| L1 | `hipL + 0.30 * (kneeL - hipL)` | thigh direction | `0.56 * thighThickness` | `0.45 * thighThickness` |
+| L2 knee | `kneeL` | bisector of thigh and shin | `kneeThickness / 2` | same |
+| L3 calf | `kneeL + 0.30 * (ankleL - kneeL) - (0.08 * calfThickness, 0, 0)` | shin direction | `0.54 * calfThickness` | `0.46 * calfThickness` |
+| L4 ankle | `ankleL` | (0,0,1) | `ankleThickness / 2` | same |
+| Ft1 | `(ankleL.x + 0.16 * footLength, ankleL.y, 0.45 * ankleHeight)` | (0,0,1) | `0.40 * footLength` | `0.46 * footWidth` |
+| Ft2 sole | `(ankleL.x + 0.22 * footLength, ankleL.y, 0)` | (0,0,1) | `0.50 * footLength` | `0.50 * footWidth` |
+
+Ft1 and Ft2 use the superellipse with `e = 2.6`. Sole centre vertex: Ft2's centre.
+Safety rule: after all rings are built, every left-leg and left-arm vertex is clamped to `y >= 0`
+(and the mirror to `y <= 0`), so thick thighs meet at the middle instead of passing through each other.
+
+### Faces
+
+- Between two consecutive rings `P`, `Q` of the same size: quad `(P[k], P[k+1], Q[k+1], Q[k])`, split
+  as `(a, b, c), (a, c, d)` on the left half and `(a, b, d), (b, c, d)` on the right half, so the
+  diagonals mirror. Build the left limbs and mirror them to the right with reversed winding.
+- Trunk and head lofts: T0→T1→T2→T3→T4→T5→T6→H1→H2→H3→H4, then a fan from H4 to the crown.
+- Leave out the quads between T3 and T4 for `k = 1 .. h - 1` and their mirrors: those are the armholes.
+- Arm lofts: armhole→A1→A2→A3→A4→Hd1→Hd2, then a fan to the tip; plus the thumb.
+- Leg lofts: L0→L1→L2→L3→L4→Ft1→Ft2, then a fan to the sole centre.
+- All triangles wind so their normals point outward. Tests: positive signed volume; every edge is
+  shared by exactly two triangles, except exactly 6 open edges (the two thumb bases).
+
+### Vertex order (fixed; the mirror map and sculpt storage depend on it)
+
+T0..T6 (k = 0..N-1 each), H1..H4, crown, C; left arm A1, A2, A3, A4, Hd1, Hd2, tip, thumb base (3),
+thumb middle (3), thumb tip; right arm in the same order; left leg L1, L2, L3, L4, Ft1, Ft2, sole
+centre; right leg in the same order. `mirror[v]` maps every vertex to its mirror; centre-line vertices
+(k = 0 and k = h + 1 of trunk and head rings, crown, C) map to themselves and always have y = 0.
+
+### Part labels
+
+Each triangle carries a part id for clicking: Hips (T0→T1 span), Waist (T1→T2), Chest (T2→T5), Neck
+(T5→T6), Head (T6→crown), Upper arm (armhole→A2), Forearm (A2→A4), Hand (A4→tip and thumb), Thigh
+(L0→L2), Shin (L2→L4), Foot (L4→sole). A click on either side selects the part on both sides.
+
+### Normals and placeholder UVs
+
+- Normals: build a geoset-shaped object and call `recalculateNormals` (`src/editor-document.js:1002`).
+  One smooth indexed surface; no split edges.
+- UV0: a placeholder only, so the file is valid: `u = 0.5 + y / (2 * halfWidth)`,
+  `v = 1 - z / height`. No seams, no packing. This is not texture work and must stay this simple.
+
+### Skeleton and binding
+
+Fifteen nodes of type Bone, created in this order with `createNode`, pivots as listed:
+
+| Name | Parent | Pivot |
+| --- | --- | --- |
+| `Bone_Root` | none | `hipMid` |
+| `Bone_Pelvis` | `Bone_Root` | `S(0.10)` |
+| `Bone_Chest` | `Bone_Root` | `S(0.55)` |
+| `Bone_Head` | `Bone_Chest` | `headPivot` |
+| `Bone_Arm1_L`, `Bone_Arm2_L`, `Bone_Hand_L` | chest, arm1, arm2 | `shoulderL`, `elbowL`, `wristL` |
+| `Bone_Arm1_R`, `Bone_Arm2_R`, `Bone_Hand_R` | same on the right | mirrored |
+| `Bone_Leg1_L`, `Bone_Leg2_L`, `Bone_Foot_L` | pelvis, leg1, leg2 | `hipL`, `kneeL`, `ankleL` |
+| `Bone_Leg1_R`, `Bone_Leg2_R`, `Bone_Foot_R` | same on the right | mirrored |
+
+`_L` is the +Y side. No helpers, no attachment points (Attachemator adds those), no collision shapes,
+no sequences.
+
+Classic matrix groups per vertex (each distinct bone list is one entry in `Groups`):
+
+| Vertices | Bones |
+| --- | --- |
+| T0 side vertices | Pelvis + Leg1 of that side |
+| T0 front, T0 back, crotch C | Pelvis + Leg1_L + Leg1_R |
+| T1 | Pelvis + Chest |
+| T2; front and back of T3 and T4 | Chest |
+| Armhole vertices (sides of T3 and T4) | Chest + Arm1 of that side |
+| T5 | Chest + Head |
+| T6, H1..H4, crown | Head |
+| A1 | Arm1 |
+| A2 | Arm1 + Arm2 |
+| A3 | Arm2 |
+| A4 | Arm2 + Hand |
+| Hd1, Hd2, tip, thumb | Hand |
+| L1 | Leg1 |
+| L2 | Leg1 + Leg2 |
+| L3 | Leg2 |
+| L4 | Leg2 + Foot |
+| Ft1, Ft2, sole centre | Foot |
+
+## Sculpting (`src/model-maker-sculpt.js`)
+
+### Storage: offsets that follow the body
+
+Final position of vertex `v` = `scale * (param[v] + delta_a * a[v] + delta_r * r[v] + delta_b * b[v])`.
+
+`frames` from `buildBody` gives each vertex an orthonormal frame at scale 1:
+
+- `a` = the plane normal of the ring that owns the vertex (trunk and head rings: (0,0,1); armhole
+  vertices count as trunk ring vertices);
+- `r` = from the ring centre to the vertex's parametric position, made perpendicular to `a` and
+  normalised; if that is shorter than 1e-6, use the ring's `u`;
+- `b = a × r`;
+- single vertices (crown, C, hand tips, thumb tips, sole centres) use the frame of the nearest ring's
+  centre: `a` = ring normal, `r` = ring `u`.
+
+Because the offsets are stored in these frames and at scale 1, a bump sculpted on the forearm stays
+on the forearm when the arm is made longer, thicker, or the whole body is resized.
+
+### Brush step
+
+Inputs: current final positions `P`, normals, faces, the vertex adjacency list (cached per detail),
+the hit `{ point, normal, face }`, radius `R` (model units), strength `s` (0..1), the mirror flag and
+the pointer data for this step. Output: the list of changed vertices and their new positions. After a
+step, `positionsToDeltas` converts changed positions back to stored offsets:
+`delta = Frameᵀ * (P_new / scale - param)`.
+
+- **Reach**: start from the three vertices of the hit triangle; flood through edges; keep a vertex
+  only if its distance `d` to the hit point is below `R`. (So a brush on the hand never moves the
+  thigh, even when they are close.) Weight `w = (1 - (d / R)^2)^2`.
+- **Grab**: reach and weights are fixed at pointer down. Each update moves every reached vertex to
+  `start + w * drag`, where `drag` is the pointer's movement on the plane through the hit point that
+  faces the camera, in model units.
+- **Inflate**: `P += normal_v * w * s * 0.06 * R * t`.
+- **Smooth**: `P += w * s * 0.5 * t * (average of edge neighbours - P)`.
+- **Flatten**: plane through the weighted centre of the reached vertices with their weighted average
+  normal `n`; `P -= w * s * 0.5 * t * ((P - centre)·n) * n`.
+- **Pinch**: `P += w * s * 0.25 * t * (hit - P)`, with the part along the hit normal removed.
+- `t` = `min(1, travelled / (0.5 * R))`, where `travelled` is the hit point's movement since the last
+  step in model units. Effects depend on the path, not on time, so strokes repeat exactly; every
+  pointer sample is processed, the screen redraws once per frame
+  (`docs/ARCHITECTURE.md`, path-dependent strokes).
+- Holding the app's existing "subtract" drag modifier (see `src/modifier-bindings.js`; Ctrl if none
+  fits) reverses Inflate and Pinch. Holding Shift makes any brush act as Smooth.
+- **Mirror** (on by default): the master side is the side of the hit point (`hit.y >= 0` = left).
+  After each step, for every changed vertex on the master side: a centre-line vertex gets `y = 0`;
+  any other writes its mirror image to `mirror[v]`. Changed vertices on the other side are overwritten
+  by their master. With Mirror off, nothing is mirrored and centre-line vertices may leave y = 0.
+- After each step recompute normals for the whole body.
+
+### Detail change keeps the sculpt
+
+`resampleSculpt(sculpt, fromDetail, toDetail)`: ring counts are the same at every detail; only the
+number of vertices around a ring changes. For each ring, treat the three offset components as periodic
+functions of the ring angle (trunk and head: θ; arm rings: φ; leg rings: ψ; armhole vertices use their
+trunk θ) and interpolate linearly to the new angles. Single vertices and thumbs copy over.
+Test: a uniform outward offset on one ring stays uniform after Low→High→Low.
+
+### Brush size and strength
+
+- Size: `RangeField`, shown as a share of body height, 2% to 40%, step 1, default 12%. `R = size *
+  body.height`.
+- Strength: `RangeField`, 5% to 100%, step 5, default 50%.
+- Both remembered with `useStoredState` (`mdlxl-model-maker-brush-size`, `-strength`).
+
+## Stage (`app/ModelMakerStage.jsx`)
+
+- Use the existing `Viewport` (Three.js) in one perspective pane, textured mode, clay shading.
+  First find out how standalone Forge Shapes shows its stage (`app/Forge.jsx:159`,
+  `app/ForgeShapes.jsx`) and embed the stage the same way. Feed it a small in-memory model made by
+  `bodyToModel` (below) and push every later change through `forgeGeometryPreview`
+  (`app/Viewport.jsx:1378`): positions and normals only while the topology is unchanged, so edges and
+  markers are reused. Do not rebuild the model on a slider move.
+- Vertex markers off; **Wire** toggles the wire overlay (off by default).
+- Camera: created and bound by `editor-camera-controls.js`, using the user's Mouse settings. Frame the
+  body once when the window opens. Never frame again on mold, slider, detail, handle or brush changes.
+  A drag that starts on empty space rotates the camera (as `emptyDragRotates` does in FX).
+- Hit testing: `raycastBody(origin, direction, positions, faces)` in `src/model-maker-sculpt.js`, a
+  plain loop over the triangles (at most 606), returning the nearest front-facing hit
+  `{ point, normal, face, part }`. Rays come from the Viewport camera handed to `onStartPartDrag`
+  (`app/Viewport.jsx:521`) and to the hover callback (`onHoverParts`, `:642`; if it cannot give a
+  camera ray for a custom tool, add one small optional prop `onPointerRay({ origin, direction })` to
+  `Viewport`, called at most once per frame, and nothing else).
+- **Shape tool**: hover highlights the part under the pointer (draw that part's triangles with the
+  existing geoset-highlight colour); click selects it (both sides); click on empty space clears the
+  selection. A drag that starts on a handle moves the handle; a drag that starts on the body does
+  nothing; a drag on empty space rotates.
+- **Brush tools**: a drag that starts on the body is a stroke (`onStartPartDrag` returning
+  `{ update, finish, cancel }`); `update` only stores the newest pointer sample and schedules the
+  frame coalescer; the coalesced callback runs the pending samples and pushes one geometry update.
+  A circle of radius `R` is drawn at the hit on the handle canvas while a brush is active and the
+  pointer is over the body. Escape cancels the stroke and restores the body from before the stroke.
+- Every new drag handler is added to `test/live-drag-frames.test.js`.
+
+### Handles (`app/model-maker-handles.js`)
+
+Gold handles through the Viewport's `editHandles` and `drawEditHandles`, picked with `pickEditHandle`,
+moved with `normalDragTranslation`, exactly as Forge's Bevel and Inset handles: they move in model
+units along their displayed axis, and reversing the mouse brings the handle back without a jump
+(`docs/FORGE.md`). Each handle shows its one-word job only while hovered or focused (the `HandleWord`
+rule). A handle and its slider are two views of one number; dragging a handle updates the slider live
+and the other way round. Only the selected part's handles are drawn; with nothing selected, only
+Height.
+
+| Selection | Handle (word) | Placed at | Axis | Param |
+| --- | --- | --- | --- | --- |
+| nothing | Height | 6% of height above the crown | Z | `scale` |
+| Head | Height | crown | Z | `headHeight` |
+| Head | Width | H2 ring, left extreme | Y | `headWidth` |
+| Head | Depth | H2 ring, front extreme | X | `headDepth` |
+| Head | Snout | H1 ring, front extreme | X | `snout` |
+| Neck | Length | `headPivot` | Z | `neckLength` |
+| Neck | Forward | T6 ring, front extreme | X | `headForward` |
+| Chest | Shoulders | `shoulderL` | Y | `shoulderJointWidth` |
+| Chest | Width | T2 ring, left extreme | Y | `chestWidth` |
+| Chest | Depth | T2 ring, front extreme | X | `chestDepth` |
+| Chest | Length | `shoulderMid` | spine direction | `torsoLength` |
+| Waist | Width | T1 ring, left extreme | Y | `waistWidth` |
+| Waist | Belly | T1 ring, front vertex | X | `belly` |
+| Hips | Width | T0 ring, left extreme | Y | `hipsWidth` (hip joints in ratio) |
+| Hips | Depth | T0 ring, back extreme | -X | `hipsDepth` |
+| Upper arm | Length | `elbowL` | upper-arm direction | `upperArmLength` |
+| Upper arm | Thickness | A1 ring, outer extreme | A1 `w` | `upperArmThickness` |
+| Forearm | Length | `wristL` | forearm direction | `forearmLength` |
+| Forearm | Thickness | A3 ring, outer extreme | A3 `w` | `forearmThickness` |
+| Hand | Length | hand tip | handDir | `handLength` |
+| Hand | Width | Hd1 ring, front extreme | Hd1 `u` | `handWidth` |
+| Thigh | Length | `kneeL` | thigh direction | `thighLength` |
+| Thigh | Thickness | L1 ring, outer extreme | Y | `thighThickness` |
+| Shin | Length | `ankleL` | shin direction | `shinLength` |
+| Shin | Calf | L3 ring, back extreme | -X | `calfThickness` |
+| Foot | Length | Ft2 ring, front extreme | X | `footLength` |
+| Foot | Width | Ft2 ring, left extreme | Y | `footWidth` |
+
+"Extreme" is the ring's analytic point (centre plus radius along the axis), not a vertex, so it exists
+at every detail. Every handle point moves in a straight line as its param changes, so the drag is
+solved generically: at drag start, measure how far the handle point moves along its axis for +1 of
+the param (build the joints and rings twice; no mesh needed), and from then on
+`param = startParam + draggedDistanceAlongAxis / thatRate`. This keeps the handle under the pointer
+for every handle, with `bulk` and `scale` included, without a table of hand-written factors. Test:
+for every handle, after a simulated drag of 5 units the handle point has moved 5 units along its axis.
+Handles are drawn on the left side only; the right side follows. Values clamp at the slider's range
+and the handle stops there.
+
+## Window (`app/ModelMaker.jsx`, `app/model-maker.css`)
+
+- Shell: `ToolWindow` with title `Model Maker`, a feature class, `data-hotkey-unapplied` while the
+  body differs from the last Create or from the freshly opened state (so closing asks twice, as other
+  tool windows). Size and grid copy `.sfx-window` / `.sfx-body` (`app/surface-effects.css:1`):
+  1140 x 740, resizable, columns 190 px / minmax(240px, 1fr) / 230 px, 8 px gap; the narrow-viewport
+  rule too.
+- Top row: **Detail** (three buttons Low, Medium, High; tooltip "How many points the body has. Low
+  matches Blizzard's own units.") and the counts text `490 triangles · 252 vertices`.
+- Left column: the mold list (plain rows, names only, no pictures; the picked row highlighted), a
+  divider, the user's own bodies (same row style), then **Save as…** and **Load from…**.
+  Picking a mold or own body replaces the whole recipe; if the current body has sculpting or unsaved
+  slider changes, ask once with the app's existing confirmation dialog ("Replace the current body?").
+- Middle: tool strip (`Tool` buttons with `ToolIcon`, reusing existing icons where one fits: Move for
+  Shape and Grab is not acceptable, each tool needs its own recognisable icon in the MDLVis-style set
+  in `app/ToolIcon.jsx`), **Mirror** and **Wire** toggles, the stage, and under it the brush
+  **Size** and **Strength** fields, shown only while a brush tool is active.
+- Right column: a heading with the selected part's name (or `Body`), then that part's sliders from
+  `BODY_PARAMS` as `RangeField`s with live `onChange` and commit on release. Nothing else.
+- Footer: **Cancel** (closes; the recipe is kept for next time) and **Create**.
+- Window history: every committed change (slider release, handle release, stroke end, mold pick,
+  detail change, load) pushes a recipe snapshot; limit 100. The app's Undo and Redo keys work while
+  the window has focus, through `useWindowHotkeys` and the shared catalog (`docs/HOTKEYS.md`,
+  "tool-window Close/history"). Undo inside the window never touches the document's history.
+- Keys: no new default keys. Every button and toggle gets `data-hotkey="model-maker:<id>"` with
+  `data-hotkey-manual` and a label, and `model-maker` is registered in `MANUAL_WINDOWS`
+  (`scripts/hotkey-manifest.mjs`); regenerate `src/hotkey-manifest.json`.
+- Playback hold does not apply (nothing plays).
+- Remembered between openings (`src/local-store.js`, `useStoredState`): the last recipe
+  (`mdlxl-model-maker-recipe`), tool, Mirror, Wire, brush size and strength.
+- Text: every visible string is added to the five locale catalogs (`src/locales/ru|es|zh|fr|de.json`)
+  with real translations, following `test/localization-catalogs.test.js` and
+  `test/localization-current.test.js`. Full list of new strings: Model Maker, MAKE, Detail, Low,
+  Medium, High, triangles, vertices, the eleven mold names, Own bodies, Save as…, Load from…, Shape,
+  Grab, Inflate, Smooth, Flatten, Pinch, Mirror, Wire, Size, Strength, Body, the eleven part names,
+  every slider label and tooltip from the parameter table, the handle words, Cancel, Create,
+  "Replace the current body?", "This file is not a body.".
+
+### Dock icon
+
+Follow `docs/TOOLBAR-DOCK.md` "Adding an icon" exactly: a `Tool` in `moduleDock`
+(`app/AppToolbar.jsx:127`) with `action="modelMaker"`, `className="maker-tool"`, `badge="MAKE"`,
+title `Model Maker`; a 64 x 64 native Warcraft button picture with the standard baked frame in
+`public/classic/` (use the Peon button from the game files; the owner may name another); label colour
+`#e2b48c` (clay tan, not used by any other icon); add the colour line in `app/new-look.css`, the
+table row in `docs/TOOLBAR-DOCK.md`, and the icon to both lists in `test/module-button-labels.test.js`
+and `test/module-button-labels.browser.cjs`. Add the VIS and Trim styles the other icons have. Add a
+`modelMaker` command in `src/commands.js` (no default key). The icon works with no model open, like
+Forge (`app/App.jsx:1609`). Left click opens the window; it has no right-click menu.
+
+## Create (`src/model-maker-commit.js`)
+
+`bodyToModel(body, { version, name }) -> EditorDocument-ready model`:
+
+1. `createEmptyDocument(preferences.newModelVersion)` (800 by default).
+2. Create the fifteen bones with `createNode`, set names, parents and pivots.
+3. Append one geoset named `Body`: positions, normals, UV0, 16-bit faces, `Groups` (one entry per
+   distinct bone list, ids resolved to the new bones' ObjectIds), `VertexGroup`, and the Forge clay
+   marking: `MaterialID = NO_MATERIAL` and `FORGE_ITEM_KEY` set, exactly as `addForgeGeosets`
+   (`src/forge.js:254`) does, so the body shows as clay and the existing rule applies unchanged:
+   Save is blocked until the body has a material and texture (`forgeSaveBlock`). Do not create a
+   material or texture.
+4. `recalculateExtents(model)`; `validateModel(model)` must report no errors.
+
+`app/App.jsx`: a `createBody(recipe)` handler builds the document, calls
+`install(newSession(doc))` (new tab named `<mold or own name> body.mdx`, pathless and dirty), selects
+the new geoset, switches to the textured Vertex editor and frames it (same steps as `forgeItem`,
+`app/App.jsx:1403`–`1418`), then closes the window. It never edits the previously active tab.
+The same `bodyToModel` feeds the stage, so what is on the stage is exactly what Create makes.
+
+## Own bodies (`src/model-maker-own.js`)
+
+Copy the FX own-looks pattern (`src/fx-own-looks.js`, `app/FxLookBar.jsx`): schema `mdlxl-body`,
+ids `own-<slug>`, a limit of 200 bodies and 256 KB each, stored where FX own looks are stored
+(same desktop bridge and profile area, new file), **Save as…** names the current recipe (sculpt
+included) or exports it to a file, **Load from…** reads a file, validates the schema
+("This file is not a body." otherwise), adds it and opens it. Deleting and renaming work as in FX.
+
+## Features (phase 4)
+
+Small fixed-shape pieces that a mold can switch on; each is a closed or open-based island in the same
+`Body` geoset, pushed into the head or body (Blizzard builds ears, horns and tusks as separate pieces
+too). They appear as a **Features** part: click the feature on the body, or the head, to see their
+controls. Each has an on/off `Check` and its sliders.
+
+| Feature | Controls | Shape | Bones |
+| --- | --- | --- | --- |
+| Ears | Style (Round, Pointed, Long), Size, Angle | flat double-sided wedge of 3 to 5 triangles per side at H2/H3 side | Head |
+| Tusks | Size, Spread | two 3-sided spikes (2 rings + tip) from the H1 front corners, curving up | Head |
+| Horns | Style (Short, Curved), Size, Spread | two 4-sided tapered lofts (3 rings + tip) from H3/H4 | Head |
+| Tail | Length, Thickness | 4-sided loft of 4 rings + tip from the back of T0 | new `Bone_Tail1`, `Bone_Tail2` under the pelvis, rings blended |
+| Feet | Style (Boot, Hoof) | Hoof replaces Ft1/Ft2 with a short, tall, forward-tilted cone and a flat sole | Foot |
+
+Mold defaults: Orc tusks and pointed ears; Troll tusks (large) and long ears; Tauren horns, tail and
+hooves; Night elves long ears; Demon horns (curved). Exact ring positions and sizes are written into
+this note by the builder before coding phase 4, in the same table style as the limb rings, and
+reviewed by Claude first. Feature vertices are appended after all body vertices so body indices and
+existing sculpt data never shift; features carry their own sculpt offsets keyed by feature id.
+
+## Performance rules
+
+- `buildBody` position pass must stay under 1 ms at High on the owner's PC; topology is cached.
+- Slider, handle and brush updates go through one `createFrameCoalescer`; at most one geometry push
+  per display frame; only position and normal buffers change.
+- No model rebuild, no recogniser call, no validation during a drag. Those run on Create only.
+
+## Files
+
+New: `src/model-maker-params.js`, `src/model-maker-molds.js`, `src/model-maker-body.js`,
+`src/model-maker-sculpt.js`, `src/model-maker-recipe.js`, `src/model-maker-commit.js`,
+`src/model-maker-own.js`, `src/model-maker-features.js` (phase 4), `app/ModelMaker.jsx`,
+`app/ModelMakerStage.jsx`, `app/model-maker-handles.js`, `app/model-maker.css`, the dock picture,
+tests below, `docs/MODEL-MAKER.md` (short user and data guide, written in phase 5).
+
+Touched: `app/App.jsx` (open state, `createBody`), `app/AppToolbar.jsx` (dock), `app/AppDialogs.jsx`
+or wherever tool windows are mounted, `app/new-look.css` and the VIS/Trim styles, `src/commands.js`,
+`scripts/hotkey-manifest.mjs` + `src/hotkey-manifest.json`, the five locale files,
+`app/ToolIcon.jsx` (brush icons), `test/live-drag-frames.test.js`, the two dock test lists,
+`test/ui-primitives.test.js` shell list if it names windows, `docs/agent-map.md` (new row),
+`docs/TOOLBAR-DOCK.md`. `app/Viewport.jsx` only for the optional `onPointerRay` prop.
+
+Do not touch: Forge, the Vertex editor's tools, XFER, the recogniser, Paint, UV, any imported library.
+
+## Phases
+
+Each phase ends with: source tests for the phase passing; `npx vite build`; a packaged test build in
+`D:\Claude\MDLxL\TestBuilds\model-maker`; every new or changed control clicked once in the packaged
+build, hidden (`scripts\hidden-run.ps1`), zero crashes; the build opened for the owner with
+`TEST MODEL MAKER <NN>.mdx` (a Footman copy with its textures in `TestBuilds\test-models`); a short
+plain-language click list; a local commit; the report "saved on your PC, not online". Update this
+note's state at each phase end.
+
+**Phase 1: body, molds, sliders, Create.** `params`, `molds`, `body`, `recipe`, `commit`; the window
+with Detail, mold list, stage (camera only), whole-body and per-part sliders chosen from a plain part
+list in the right column (a row of part names above the sliders, until clicking parts arrives in
+phase 2), Cancel, Create; dock icon; locales; hotkey manifest.
+Owner checks: each mold looks like its race next to the reference picture; sliders do what their
+names say; Create opens a clay body in a new tab; the open model is untouched.
+Side-by-side look: `scripts/model-maker/mold-sheet.mjs` writes one HTML page (opened in Chrome, on D:)
+with each mold's front and side clay picture beside the study's reference sheet at the same scale.
+
+**Phase 2: click parts and gold handles.** Hover highlight, click to select, right column follows,
+handles table above. The part-name row from phase 1 is removed.
+Owner checks: clicking a part shows only its sliders; every handle moves the right thing, stays under
+the mouse, and comes back when the mouse reverses.
+
+**Phase 3: brushes.** Tool strip, five brushes, Mirror, Wire, Size and Strength, window Undo/Redo,
+detail change keeping the sculpt.
+Owner checks: brushes feel right on a 490-triangle body; Mirror keeps both sides equal; sliders after
+sculpting keep the sculpted shape; Undo steps back one stroke or one slider change.
+
+**Phase 4: features.** Ears, tusks, horns, tail, hooves; mold defaults.
+
+**Phase 5: own bodies and handover.** Save as / Load from; proof that XFER Transplant animates a
+created body (test below; no XFER change); `docs/MODEL-MAKER.md`; `docs/agent-map.md` row.
+
+## Tests
+
+Read `docs/TESTING-RULES.md` first. This is a new feature being built, so: tests that prove the new
+behaviour, plus the source suite before each hand-back. The full packaged suite runs only at a release.
+
+Source (`test/`):
+
+- `model-maker-body.test.js`: exact vertex and triangle counts for Low, Medium, High; every vertex has
+  a mirror and mirrored positions are exact; centre-line vertices have y = 0; closed surface (6 open
+  edges, all on thumb bases); positive signed volume; no NaN; joint distances equal the length params
+  (1e-4); `body.height` equals the highest vertex; each mold's height within 0.2 of the "Expected
+  height" row; every param at its min and at its max, one at a time on every mold, still gives a valid
+  closed body with no NaN; left-side vertices never have y < 0; `bulk` leaves lengths unchanged;
+  the same recipe always gives byte-identical arrays.
+- `model-maker-recipe.test.js`: clamping, unknown keys dropped, JSON round trip including sculpt,
+  wrong-length sculpt rejected, history push/undo/redo and the 100-step limit.
+- `model-maker-sculpt.test.js`: weights are 1 at the hit and 0 at `R`; reach never crosses to an
+  unconnected part inside the radius (hand next to thigh); each brush's formula on a small fixture;
+  Mirror gives exact mirrored positions and keeps the centre line at y = 0; Mirror off moves one side
+  only; a stroke replayed from the same samples gives identical arrays; offsets survive a slider
+  change in their local frame (sculpt the forearm, lengthen the upper arm, the offset from the
+  parametric position in the ring frame is unchanged); detail resampling round trip; raycast hits the
+  nearest front face and reports the right part.
+- `model-maker-commit.test.js`: `validateModel` has no errors; MDX save and reopen keeps counts, bone
+  names, parents, pivots and groups; the binding table above holds for every ring; every group refers
+  to existing bones; the geoset has no material and carries the Forge item marking;
+  `forgeSaveBlock` lists it; `suggestPoseRig` finds two arm chains, two leg chains and a body joint;
+  `transferRig(model).ok` is true.
+- `model-maker-transplant.test.js` (phase 5): `transplantSkeleton(body, donor)` with the SD Footman
+  (`fixturePath('transfer-footman')`) and the SD Grunt succeeds and the result has the donor's
+  sequences and passes `validateModel`. If a fixture is missing, use a similar native unit and say so.
+- Existing lists and rules that must still pass: `ui-primitives`, `live-drag-frames` (new handlers
+  added), `hotkey-default-overlaps` (manifest regenerated), `localization-catalogs`,
+  `localization-current`, `module-button-labels`.
+
+Packaged (`test/model-maker.electron.cjs`, hidden, shared helpers in `test/helpers/`): open from the
+dock with no model and with a model open; a real mouse drag on empty stage changes the camera
+quaternion; click every mold, every detail button, every part, every tool and toggle; drag one slider
+and one handle and see the vertex positions change; one brush stroke changes positions and Undo
+restores them exactly; the camera is unchanged by all of those; Create adds a tab, the earlier tab's
+model bytes are unchanged, and the new tab shows a clay geoset; close and reopen restores the recipe.
+
+## Not in scope (do not build)
+
+Textures, UV layout, materials, paint; animations or any XFER change; attachment points, collision
+shapes, portraits; hair, beards, clothes, armour, weapons; non-humanoid bodies; asymmetric sliders;
+random or "surprise me" buttons; brushes in the Vertex editor; changing topology inside the window
+(cut, extrude, subdivide: the normal editors do that after Create); storing the recipe inside the
+saved model file.
+
+## Review (Claude, after each phase)
+
+- Reads the diff against this note; checks the generator against the ring tables by running the tests
+  and by its own count and symmetry probes.
+- Looks at the mold sheet and the stage in the packaged build (hidden) at Low, Medium and High.
+- Checks the UI rules: no flavour text, theme variables only, `RangeField` everywhere, FX layout
+  numbers, one part's controls at a time, camera never reset, one update per frame.
+- Checks nothing outside the "Touched" list changed and Forge / Vertex / XFER results are untouched.
+
+## Blockers and next action
+
+- No blocker. Next: the builder starts phase 1 in this worktree on `claude/model-maker`.
+- Open for the owner (defaults in "Decisions" are used until he says otherwise): dock icon and its
+  picture, default detail, the mold list, and his eye on every mold in the phase 1 side-by-side.
+- On completion: mark this note completed with the merge revision and remove its README row.
