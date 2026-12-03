@@ -4,7 +4,7 @@ import {isWeaponName} from './rig-names.js';
 
 // Warcraft models face +X. Find the visible striking extremity in the posed Attack,
 // including weapons sharing a geoset and unnamed creature rigs. Never use the click.
-export function attackContact(model,sequence,requestedHit){
+export function attackContact(model,sequence,requestedHit,includeVertex){
  const clip=model.Sequences[sequence],interval=clip.Interval,[a,b]=interval;
  const marks=model.EventObjects.filter(n=>!n._FxTag&&(n.GlobalSeqId==null||n.GlobalSeqId<0)&&/hit|impact|damage/i.test(n.Name))
   .flatMap(n=>Array.from(n.EventTrack)).filter(t=>t>a&&t<b);
@@ -18,7 +18,8 @@ export function attackContact(model,sequence,requestedHit){
  const start=sampleNodeMatrices(model,a,sequence,a),parts=[];
  for(const [index,g] of model.Geosets.entries()){
   if(g._FxTag||!g.Faces?.length||g.LevelOfDetail>0)continue;
-  const vertices=[...new Set(g.Faces)],affinity=new Map();
+  const vertices=[...new Set(g.Faces)].filter(v=>!includeVertex||includeVertex(index,v)),affinity=new Map();
+  if(!vertices.length)continue;
   for(const i of vertices)affinity.set(i,vertexBoneWeights(g,i).reduce((s,[id,w])=>s+(weapon(id)?w:0),0));
   parts.push({index,g,vertices,affinity,start:skinGeoset(g,start),posed:new Float32Array(g.Vertices.length),alpha:model.GeosetAnims.find(v=>v.GeosetId===index)?.Alpha});
  }
