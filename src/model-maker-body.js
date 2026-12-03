@@ -5,6 +5,19 @@ import { BODY_DETAILS } from './model-maker-params.js';
 const TRUNK = ['T0','T1','T2','T3','T4','T5','T6','T7','H1','H2','H3','H4'];
 const TRUNK_PARTS = ['hips','hips','waist','chest','chest','chest','neck','neck','head','head','head','head'];
 const HOLE = 4, HEAD_ROW = 8;
+// A bust's mound, in parts of the chest it stands on. `middle` is its height between the line under
+// the bust and the armhole and `aside` its place between the middle of the chest and its side;
+// `wide`, `up` and `down` place the ring around the tip, and `under`, `side` and `over` say how
+// much of the bust's depth the ring has there. Toward the middle of the chest, where the ribs are
+// already farther forward, it has `inner` in place of `side`, so the tip stays the farthest point. The ring is `grown[0]` of that size for the
+// slightest bust and grows by `grows` for a bust as deep as the chest, up to `grown[1]`; it is
+// never more than `round` times as wide as it is high. `around` is where the ring's points are,
+// seen from the front: degrees from the body's side, turning up. `edge` says the same of the points
+// of the mound's edge, for a mound that covers one column of the chest or two. Only their order
+// against the ring matters: it decides which points the skin between them joins.
+const BUST = { middle: .62, aside: .5, wide: .34, up: .8, down: .8, under: .8, side: .72, inner: .55, over: .35,
+  drop: .15, turn: .05, grown: [.8,1.25], grows: .7, round: 1.4, around: [225,270,315,0,45,90,135,180],
+  edge: { 1: [225,313,347,20,100,191], 2: [225,290,315,350,15,35,100,190] } };
 // The detailed head: ten rings from the jaw line to the top of the skull, each with a point at
 // these angles around the head (0 is the middle of the face, 180 the back). The front columns are
 // close together, where the nose, eyes and mouth need points. Every second ring is only a face
@@ -37,6 +50,8 @@ export function buildTopology(detail, features = {}) {
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
+  // The columns of the chest, from its middle, that a bust's mound covers.
+  const bustColumns = Math.min(2,h-1);
   const rings = {}, groups = [], group = [], mirrorOf = [], vertexPart = [], facePart = [], indices = [];
   const groupIds = new Map();
   function vertex(part, bones) {
@@ -66,6 +81,15 @@ export function buildTopology(detail, features = {}) {
     const ring = rings.TB = Array.from({ length: N }, () => vertex('chest',[CHEST]));
     ring.forEach((v,k) => { mirrorOf[v] = ring[(N-k)%N]; });
     trunkNames.splice(3,0,'TB'); trunkParts.splice(3,0,'chest');
+    // Each side of a bust is a mound of its own, set into the chest between that line and the
+    // armhole: a ring of points around a tip. Its edge is the skin's own points around it.
+    const top = rings[TRUNK[HOLE]], chest = rings[TRUNK[HOLE-1]];
+    rings.bustEdgeL = [...ring.slice(0,bustColumns+1), chest[bustColumns], ...top.slice(0,bustColumns+1).reverse(), chest[0]];
+    twice(side => {
+      rings['bust'+side] = BUST.around.map(() => vertex('chest',[CHEST]));
+      // With a point of the chest already in the middle of the mound, that point is its tip.
+      rings['bustTip'+side] = [bustColumns > 1 ? chest[side === 'L' ? 1 : N-1] : vertex('chest',[CHEST])];
+    });
   }
   const M = 2*(FACE_AZIMUTHS.length-1);
   // Left column c is entry c of a ring and right column c its entry length - c, on both kinds of ring.
@@ -138,6 +162,7 @@ export function buildTopology(detail, features = {}) {
       for (let k = 0; k < half; k++) {
         const part = partAt(parts[r],k);
         if (names[r] === TRUNK[HOLE] && k > 0 && k < h) continue;
+        if (features.bust && k < bustColumns && (names[r] === 'TB' || names[r] === TRUNK[HOLE-1])) continue;
         if (!q) pair(p[k],p[k+1],tip,part);
         else {
           pair(p[k],p[k+1],q[k+1],part);
@@ -147,6 +172,19 @@ export function buildTopology(detail, features = {}) {
     }
   }
   halfLoft(trunkNames,trunkParts,features.face ? null : crown);
+  if (features.bust) {
+    // The skin between the mound's edge and its ring: walk both around the tip from under the
+    // mound and always step on the one whose next point comes first.
+    const edge = rings.bustEdgeL, ring = rings.bustL, tip = rings.bustTipL[0];
+    const turned = angles => [...angles,angles[0]].map((angle,i) => angle + (i && angle <= angles[0] ? 360 : 0));
+    const edgeAt = turned(BUST.edge[bustColumns]), ringAt = turned(BUST.around);
+    for (let i = 0, j = 0; i < edge.length || j < ring.length;) {
+      const a = edge[i%edge.length], b = ring[j%ring.length];
+      if (j === ring.length || (i < edge.length && edgeAt[i+1] <= ringAt[j+1])) pair(a,edge[++i%edge.length],b,'chest');
+      else pair(a,ring[++j%ring.length],b,'chest');
+    }
+    ring.forEach((v,i) => pair(v,ring[(i+1)%ring.length],tip,'chest'));
+  }
   if (features.face) {
     // The neck ring has the body's number of points, the jaw ring the head's own: walk both from
     // the front to the back and always step on the ring whose next point comes first. The skin
@@ -296,14 +334,16 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   // ------------------------------------------------------------ trunk
   const HW=p.hipsWidth, HD=p.hipsDepth, WW=p.waistWidth, WD=p.waistDepth, CW=p.chestWidth, CD=p.chestDepth;
   const NW=p.neckWidth, ND=p.neckDepth, ST=p.shoulderThickness, sq=p.trunkSquare;
+  // A bust stands on the ribs: the chest muscle's own shelf is not under it.
+  const pecs = p.bust > 0 ? 0 : p.pecs;
   const neckBase = move(move(shoulderMid,X,.35*p.headForward),Z,.20*ST+.25*p.neckLength);
   // [centre, half width, front depth, back depth]
   const trunk = [
     [spine(0), HW/2, .50*HD, .50*HD+p.rear],
     [spine(.20), (.55*HW+.45*WW)/2, (HD+WD)/4+.9*p.belly, (HD+WD)/4+.55*p.rear],
     [spine(.42), WW/2, WD/2+.55*p.belly, WD/2],
-    [spine(.66), CW/2, CD/2+.45*p.pecs, .50*CD],
-    [spine(.84), 0, CD/2+p.pecs, .54*CD],
+    [spine(.66), CW/2, CD/2+.45*pecs, .50*CD],
+    [spine(.84), 0, CD/2+pecs, .54*CD],
     [shoulderMid, 0, .34*CD+.12*ND, .47*CD],
     [neckBase, NW/2+p.traps*p.shoulderJointWidth/2, .60*ND, .72*ND],
     [move(headPivot,X,-.02*p.headDepth), NW/2, ND/2, ND/2],
@@ -325,23 +365,51 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
         const phi=(r===HOLE+1?1:-1)*Math.PI*(k-.5)/h;
         [x,y,z]=move(move(holeCenter,X,holeX*Math.cos(phi)),holeW,holeUp*Math.sin(phi));
       }
-      if (p.bust > 0 && k <= 1 && (r === 3 || r === 4)) {
-        // A bust: the point beside the middle of the chest comes forward to its own place; the
-        // middle follows a little, so the two sides read as two.
-        if (r === 3 && k === 1) { x += p.bust; y += (.27*CW-y)*p.bust/10; }
-        else if (k === 0) x += (r === 3 ? .30 : .12)*p.bust;
-      }
+      // Between the two sides of a bust the middle of the chest follows them a little.
+      if (r === HOLE-1 && k === 0) x += .15*p.bust;
       sample(ring[k],x,y,z,center,Z,X);
     }
   }
   if (rings.TB) {
     // The line under the bust follows the ribs, halfway between the waist and the chest.
     const [low,high]=[trunk[2],trunk[3]], center=spine(.53), mid=n => .5*low[n]+.5*high[n];
+    const under=[center,mid(1),mid(2)];
     for (let k=0;k<=h+1;k++) {
       const angle=Math.PI*k/(h+1), c=signedPower(Math.cos(angle),sq);
-      const swell=k===1 ? .25*p.bust : k===0 ? .1*p.bust : 0;
-      sample(rings.TB[k],center[0]+(c>=0?mid(2)-.2*p.pecs:mid(3))*c+swell,mid(1)*signedPower(Math.sin(angle),sq),center[2],center,Z,X);
+      sample(rings.TB[k],center[0]+(c>=0?under[2]:mid(3))*c,under[1]*signedPower(Math.sin(angle),sq),center[2],center,Z,X);
     }
+    // The chest's own front at a place on it, which is what a mound stands on: round up to the
+    // chest line, and from there up to the straight line from the collar to the armhole. That line
+    // is the top of the mound's place: on broad shoulders the armhole hangs low, and a mound that
+    // rose past it would fold the skin between them.
+    const zLow=center[2], zChest=high[0][2];
+    const round=(row,y) => row[0][0]+row[2]*(1-Math.min(1,y/row[1])**sq)**(1/sq);
+    const placed=v => [0,1,2].map(n => positions[3*v+n]/scale);
+    const collar=placed(rings[TRUNK[HOLE]][0]), armhole=placed(rings[TRUNK[HOLE]][1]);
+    const top=(y,n) => collar[n]+(armhole[n]-collar[n])*Math.min(1,y/Math.max(1e-3,armhole[1]));
+    // The mound keeps a place of its own however low the armhole hangs: never under the chest line.
+    const roof=y => Math.max(top(y,2),zChest);
+    const wall=(y,z) => {
+      const chest=round(high,y);
+      if (z<=zChest) { const t=Math.max(0,(z-zLow)/(zChest-zLow)); return round(under,y)*(1-t)+chest*t; }
+      const t=Math.min(1,(z-zChest)/Math.max(1e-3,top(y,2)-zChest));
+      return chest*(1-t)+top(y,0)*t;
+    };
+    // A mound: fullest a little under its middle, a long slope down to the tip from above and a
+    // short turn back to the ribs under it, and it stands apart from the other side.
+    // A fuller bust is a bigger mound too, and a mound stays about as wide as it is high.
+    const yMid=BUST.aside*CW/2, zMid=zLow+BUST.middle*(roof(yMid)-zLow);
+    const grown=Math.min(BUST.grown[1],BUST.grown[0]+BUST.grows*p.bust/CD);
+    const up=Math.min(.95,BUST.up*grown), down=Math.min(.95,BUST.down*grown)*(zMid-zLow);
+    const wide=Math.min(BUST.wide*grown*CW/2,BUST.round*(up*(roof(yMid)-zMid)+down)/2);
+    rings.bustL.forEach((v,i) => {
+      const angle=radians(BUST.around[i]), cos=Math.cos(angle), sin=Math.sin(angle);
+      const y=yMid+wide*cos, z=zMid+(sin<0?down:up*Math.max(0,roof(y)-zMid))*sin;
+      const full=sin<0 ? BUST.under+(BUST.side-BUST.under)*(1+sin) : BUST.side+(BUST.over-BUST.side)*sin;
+      sample(v,wall(y,z)+p.bust*(cos<0 ? full+(BUST.inner-BUST.side)*-cos : full),y,z,high[0],Z,X);
+    });
+    const tipY=yMid+BUST.turn*p.bust, tipZ=zMid-BUST.drop*(zMid-zLow);
+    sample(rings.bustTipL[0],wall(tipY,tipZ)+p.bust,tipY,tipZ,high[0],Z,X);
   }
   cap(topology.crotch,[0,0,crotchZ],Z,X);
 

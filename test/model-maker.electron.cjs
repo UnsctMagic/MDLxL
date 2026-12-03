@@ -584,6 +584,13 @@ async function main() {
         await wholeBody();
       }
     }
+    // A bust has its handle only while it is there, like the ears: the Human woman has one.
+    await chooseMold('mold-human-woman');
+    await wholeBody();
+    await pickPart('chest');
+    for (const key of await handleKeys()) if (!dragged.has(key)) { await dragHandle(key); dragged.add(key); handles++; }
+    assert.ok(dragged.has('bust'), 'The Human woman must show a Bust handle on the chest');
+    await wholeBody();
     assert.equal(handles, 45, 'Every handle must be dragged: ' + [...dragged].join(' '));
     await chooseMold('mold-orc');
     assert.equal(await page.getByRole('dialog', { name: 'Replace the current body?', exact: true }).count(), 0, 'Undone handle drags left the body edited');

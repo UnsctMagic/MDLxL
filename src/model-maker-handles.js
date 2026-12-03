@@ -42,7 +42,7 @@ const HANDLES = [
   ['chest', 'shoulderJointWidth', 'Shoulder width', joint('shoulderL')],
   ['chest', 'chestWidth', 'Width', far('T3', Y)],
   ['chest', 'chestDepth', 'Depth', vertex(body => body.rings.T3[0])],
-  ['chest', 'bust', 'Bust', vertex(body => body.rings.T3[1])],
+  ['chest', 'bust', 'Bust', vertex(body => body.rings.bustTipL?.[0])],
   ['chest', 'torsoLength', 'Length', joint('shoulderMid')],
   ['waist', 'waistWidth', 'Width', far('T2', Y)],
   ['waist', 'belly', 'Belly', far('T2', X)],
@@ -100,7 +100,7 @@ export function startHandleDrag(recipe, body, key, height) {
   const delta = [0,1,2].map(i => (moved[i] - origin[i]) / step), rate = Math.hypot(...delta);
   if (rate < 1e-4) return null;
   // Feature pieces vanish at zero; a drag stops one step above it so the handle never loses its piece.
-  const min = ['ears','tusks','horns','tail'].includes(key) ? slider.min + slider.step : slider.min;
+  const min = ['ears','tusks','horns','tail','bust'].includes(key) ? slider.min + slider.step : slider.min;
   return { key, origin, axis: delta.map(n => n / rate), rate, start: slider.value, min, max: slider.max };
 }
 

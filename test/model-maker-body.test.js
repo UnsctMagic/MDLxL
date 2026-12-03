@@ -25,8 +25,14 @@ function checkBody(body, detail, params) {
   const around = sides[detail].trunk;
   let vertices = base.vertices, triangles = base.triangles;
   if (features.face) { vertices += faceVertices - 4 * around; triangles += faceTriangles - 8 * around; }
-  // A bust adds the ring under it.
-  if (features.bust) { vertices += around; triangles += 2 * around; }
+  // A bust adds the ring under it and, on each side, a mound: a ring of eight points around a tip,
+  // in place of the chest's own skin there. Where the chest has a point in the middle of the mound
+  // that point is the tip; the coarsest chest has none, and gets one.
+  if (features.bust) {
+    const columns = Math.min(2, base.columns - 1), edge = 2 * columns + 4;
+    vertices += around + 2 * (8 + (columns === 1 ? 1 : 0));
+    triangles += 2 * around + 2 * (edge + 8 + 8 - 4 * columns);
+  }
   const bodyVertices = vertices;
   for (const [key, [v, t]] of Object.entries(pieces)) if (features[key]) { vertices += v; triangles += t; }
   const { positions, normals, uvs, faces, mirror, rings } = body;
@@ -256,22 +262,54 @@ test('without Face detail the head is the simple head and the face sliders do no
   assert.equal(count(detailed, ['chest']), count(before, ['chest']));
 });
 
-test('a bust shapes two sides on the chest, with a line under them, and only there', () => {
+test('a bust is a mound on each side of the chest, with a line under it, and only there', () => {
   const params = { ...moldParams('Human woman'), bust: 0 }, flat = build(params);
-  assert.ok(!flat.rings.TB, 'no bust, no line under it');
-  const one = build({ ...params, bust: 3 }), two = build({ ...params, bust: 6 });
+  assert.ok(!flat.rings.TB && !flat.rings.bustL, 'no bust: no line under it and no mound');
+  const one = build({ ...params, bust: 4 }), two = build({ ...params, bust: 7 });
   assert.equal(one.rings.TB.length, flat.rings.T3.length);
-  const x = (body, v) => body.positions[3 * v], [middle, side] = flat.rings.T3;
-  // The point beside the middle comes forward by the slider; the middle follows by less.
-  assert.ok(Math.abs(x(two, side) - x(one, side) - 3) < 1e-5);
-  assert.ok(x(two, middle) - x(one, middle) > 0.5 && x(two, middle) - x(one, middle) < 1.5);
-  assert.ok(x(one, side) - x(one, middle) > x(flat, side) - x(flat, middle) + 1.5, 'the sides stand out past the middle');
-  // The line under the bust sits below it and behind its fullest point.
-  const under = one.rings.TB[1];
-  assert.ok(one.positions[3 * under + 2] < one.positions[3 * side + 2] && x(one, under) < x(one, side) - 1);
+  const at = (body, v) => point(body.positions, v), x = (body, v) => body.positions[3 * v];
+  const tip = one.rings.bustTipL[0], ring = one.rings.bustL, middle = one.rings.T3[0];
+  // The tip comes forward by the slider; the middle of the chest follows by much less.
+  assert.ok(Math.abs(x(two, tip) - x(one, tip) - 3) < 0.1);
+  assert.ok(x(two, middle) - x(one, middle) > 0.2 && x(two, middle) - x(one, middle) < 1);
+  // A mound, not a point: the ring around the tip stands out of the chest too, all of it behind
+  // the tip, and fuller under the tip than over it.
+  const heights = ring.map(v => at(one, v)[2]), under = ring[heights.indexOf(Math.min(...heights))], over = ring[heights.indexOf(Math.max(...heights))];
+  for (const v of ring) assert.ok(x(one, v) < x(one, tip) && x(two, v) > x(one, v), `ring point ${v}`);
+  assert.ok(x(one, under) > x(one, over) + 0.5, 'fuller under the tip than over it');
+  assert.ok(at(one, under)[2] < at(one, tip)[2] && at(one, tip)[2] < at(one, over)[2]);
+  // Under the mound the skin turns straight back to the line under the bust: farther back than down.
+  const line = one.rings.TB[1];
+  assert.ok(x(one, under) - x(one, line) > 2 * (at(one, under)[2] - at(one, line)[2]), 'a short turn back under the mound');
+  // Two sides, apart: each ring stays on its own side and the middle of the chest lies behind both.
+  for (const v of ring) assert.ok(at(one, v)[1] > 0.5 && at(one, one.mirror[v])[1] < -0.5);
+  const inner = ring.reduce((a, b) => at(one, a)[1] < at(one, b)[1] ? a : b);
+  assert.ok(x(one, inner) > x(one, middle) + 1, 'a valley between the two sides');
   const moved = movedVertices(one, two);
   assert.ok(moved.length);
   assert.deepEqual(moved.filter(v => one.vertexPart[v] !== 'chest'), []);
+});
+
+test('every face of a bust looks forward, on any body, at any detail or size', () => {
+  // A mound is on the front of the chest. A face of it that looks backward is skin folded under
+  // its neighbour: it shows as a dark slit, as it did where a mound rose past a low armhole.
+  for (const mold of BODY_MOLDS) for (const detail of Object.keys(BODY_DETAILS)) for (const bust of [0.25, 2, 5, 10]) {
+    const body = buildBody({ params: { ...mold.params, bust }, detail, scale: 1 }), { faces, positions } = body;
+    for (const side of ['L', 'R']) {
+      const own = new Set([...body.rings['bust' + side], body.rings['bustTip' + side][0]]);
+      let seen = 0;
+      for (let face = 0; face < faces.length; face += 3) {
+        const corners = [faces[face], faces[face + 1], faces[face + 2]];
+        // The mound's own faces: two of their corners are on its ring or its tip.
+        if (corners.filter(v => own.has(v)).length < 2) continue;
+        seen++;
+        const [a, b, c] = corners.map(v => point(positions, v));
+        const forward = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+        assert.ok(forward > 0, `${mold.name} ${detail} bust ${bust}: face ${face / 3} of the ${side} mound looks backward`);
+      }
+      assert.equal(seen, 16, `${mold.name} ${detail}: faces of the ${side} mound`);
+    }
+  }
 });
 
 test('ear, tusk, horn and tail sliders shape their own piece and nothing else', () => {
