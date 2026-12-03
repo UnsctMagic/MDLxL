@@ -42,7 +42,7 @@ Copies share what looks the same. A shell is shared by copies with the same body
 
 ## State
 
-Local branch `claude/fx-wraith-strike`, continued from Codex's `codex/fx-wraith-strike` at `8c0d68ff`. Owner visual review in MDLxL precedes merge. Not checked in Warcraft III itself.
+Status: completed. Merged in PR #715 (owner 3 Dec 2026: "merge it") from `claude/fx-wraith-strike` at `47b13494`, continued from Codex's `codex/fx-wraith-strike` at `8c0d68ff`. The owner has not yet judged all ten variations by eye. Not checked in Warcraft III itself.
 
 Known differences from the owner's approved Khamul marks (Vanish 167, Solid 587, Hit 670, End of hit 779 ms): Vanish, Hit and End of hit are detected within 5 ms; Solid is detected 50 ms earlier (537 ms). Two rules that matched his Solid mark moved it on nearly every stock attack and were dropped. Khamul also gets a fourth cloud because the copy keeps the authored follow-through.
 
