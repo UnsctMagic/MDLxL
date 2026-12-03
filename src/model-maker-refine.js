@@ -38,7 +38,8 @@ export function refineTopology(topology, levels = {}) {
   const vertexGroup = Array.from(topology.vertexGroup), groups = [...topology.groups];
   const groupIds = new Map(groups.map((bones,index) => [bones.join(','),index]));
   const parents = mirror.flatMap((_,i) => [i,i]), passes = [];
-  const twin = topology.twin && Array.from(topology.twin);
+  // The lip pairs of the mesh, also of a body whose open mouth keeps none in one place.
+  const lips = topology.lips || topology.twin, twin = lips && Array.from(lips);
   const maxLevel = Math.max(0, ...Object.values(levels));
   for (let k = 1; k <= maxLevel; k++) {
     const edges = new Map();
@@ -94,7 +95,9 @@ function midpointFrame(frames,v,p,q) {
 
 export function refineBody(body, levels = {}) {
   if (!Object.values(levels).some(level => level > 0)) return body;
-  const topology = refineTopology(body,levels), { parents, mirror, counts, passes, twin } = topology;
+  const topology = refineTopology(body,levels), { parents, mirror, counts, passes } = topology;
+  // An open mouth has two lips: only a shut one keeps its twins in one place.
+  const lips = topology.twin, twin = body.twin ? lips : undefined;
   const positions = new Float32Array(counts.vertices*3), frames = new Float32Array(counts.vertices*9);
   const uvs = new Float32Array(counts.vertices*2);
   positions.set(body.positions); frames.set(body.frames); uvs.set(body.uvs);
@@ -117,5 +120,5 @@ export function refineBody(body, levels = {}) {
     if (twin) for (let v=before; v<after; v++) if (twin[v] > v) positions.copyWithin(3*twin[v],3*v,3*v+3);
   }
   const normals = bodyNormals(positions,topology.faces,twin);
-  return { ...body, ...topology, positions, frames, normals, uvs, cageVertices: body.counts.vertices };
+  return { ...body, ...topology, lips, twin, positions, frames, normals, uvs, cageVertices: body.counts.vertices };
 }

@@ -35,6 +35,8 @@ const HEADS = {
   fine: { rows: [0,1,2,3,4,5,6,7,8,9], face: () => [0,1,2,3,4], back: [5,6,7] },
   plain: { rows: [0,2,4,6,7,8,9], face: row => row === 4 ? [0,1,3,4] : [0,2,3,4], back: [5.5,7] },
 };
+// The jaw's turn, in radians, with Mouth open at 100.
+const MOUTH_GAPE = Math.PI/6;
 const MOUTH_ROW = 2, MOUTH_CORNER = 2;
 const between2 = (list,column) => { const i = Math.floor(column), t = column-i; return t ? list[i]+t*(list[i+1]-list[i]) : list[i]; };
 // How much of the jaw bone a point of the face follows when the mouth opens: 2 all of it, 1 half.
@@ -748,6 +750,21 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   for (let v=0;v<counts.vertices;v++) {
     uvs[2*v]=.5+positions[3*v+1]/(2*halfWidth); uvs[2*v+1]=1-(positions[3*v+2]-low)/(height-low);
   }
-  const normals=bodyNormals(positions,faces,topology.twin);
-  return { ...topology, positions, normals, uvs, frames, nodes, joints, height };
+  // A mouth that opens is built shut and then opened the way its jaw bone turns it, so the bone can
+  // shut it again. Open, the two lips are apart: they are no longer one point of the skin.
+  const gape=jawPivot ? Math.max(0,p.mouthOpen ?? 0)*MOUTH_GAPE : 0;
+  if (gape) {
+    const jaw=topology.jaw, [px,,pz]=nodes[jaw].pivot, c=Math.cos(gape), s=Math.sin(gape);
+    for (let v=0;v<counts.vertices;v++) {
+      const bones=topology.groups[topology.vertexGroup[v]];
+      if (!bones.includes(jaw)) continue;
+      const w=1/bones.length, x=positions[3*v]-px, z=positions[3*v+2]-pz;
+      positions[3*v]+=w*(x*c+z*s-x); positions[3*v+2]+=w*(z*c-x*s-z);
+    }
+  }
+  // `lips` pairs each lower lip point with its upper one whatever the mouth does; `twin` is that
+  // pairing only while they share a place.
+  const lips=topology.twin, twin=gape ? undefined : lips;
+  const normals=bodyNormals(positions,faces,twin);
+  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height };
 }

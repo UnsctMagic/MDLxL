@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
+import { MOUTH_TEXTURE } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { bodyPieces } from '../src/model-maker-pieces.js';
 import { makeBody } from '../src/model-maker-make.js';
@@ -129,9 +130,11 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     setTextureAssets(preview.assets);
     return preview.release;
   },[images]);
+  // Game pictures the body names: its saved textures, and the dark inside of a mouth that opens.
+  const hasMouth=bodyFeatures(recipe.params).mouth;
   useEffect(()=>{
     let closed=false;
-    const paths=[...new Set(Object.values(opened.current.textures).map(t=>t.path))];
+    const paths=[...new Set([...Object.values(opened.current.textures).map(t=>t.path),...(hasMouth ? [MOUTH_TEXTURE] : [])])];
     if(paths.length) resolveGameFiles(paths,modelPath).then(records=>{
       if(closed) return;
       setImages(previous=>{
@@ -144,7 +147,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       });
     }).catch(()=>{}); // Unavailable saved pictures keep their path and use the viewport checker.
     return ()=>{closed=true;};
-  },[modelPath]);
+  },[modelPath,hasMouth]);
   function pickTexture(asset) {
     const name=asset.name, record={name,bytes:asset.bytes};
     setImages(previous=>new Map(previous).set(gamePathKey(name),record));
@@ -153,6 +156,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const createWithTextures=(r,b,extras)=>{
     const paths=new Set(Object.values(r.textures).map(t=>gamePathKey(t.path)));
+    if(bodyFeatures(r.params).mouth) paths.add(gamePathKey(MOUTH_TEXTURE));
     const assets=[...images].filter(([key])=>paths.has(key)).map(([,record])=>record);
     onCreate(r,b,{...extras,assets});
   };
@@ -304,7 +308,11 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
         {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
           title={mouthTip} aria-pressed={features.mouth}
-          onClick={() => setRecipe(previous => ({ ...previous, params: { ...previous.params, mouth: features.mouth ? 0 : 1 } }))}>Mouth</button>}
+          onClick={() => {
+            setRecipe(previous => ({ ...previous, params: { ...previous.params, mouth: features.mouth ? 0 : 1 } }));
+            // Its slider, Mouth open, is one of the face's.
+            if (!features.mouth) setPart('face');
+          }}>Mouth</button>}
         {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
           <BodySlider key={field.key} field={field}
             recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}

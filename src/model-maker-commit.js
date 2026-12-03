@@ -31,14 +31,26 @@ function withoutMouth(piece, inside) {
     }
     const from = [...local.keys()];
     const copy = (data,stride) => data.constructor.from(from.flatMap(v => Array.from(data.subarray(stride*v,stride*v+stride))));
-    return { ...piece, Vertices:copy(piece.Vertices,3), Normals:copy(piece.Normals,3), TVertices:[copy(piece.TVertices[0],2)],
+    return { ...piece, vertices:from.map(v => piece.vertices[v]), Vertices:copy(piece.Vertices,3), Normals:copy(piece.Normals,3), TVertices:[copy(piece.TVertices[0],2)],
       VertexGroup:copy(piece.VertexGroup,1), Faces:Uint16Array.from(faces) };
   };
   return [part(false),part(true)];
 }
 
-/** `mouthInside` gives the inside of a mouth that opens its own dark piece: what Create makes.
- * The maker's own view leaves it in the face, where a shut mouth hides it. */
+// Blizzard's own black texture: the inside of a mouth is dark.
+export const MOUTH_TEXTURE = 'Textures\\Black32.blp';
+
+/** The body's pieces as the model gets them. `mouthInside` gives the inside of a mouth that opens
+ * its own dark piece, after the others so they keep their places. */
+export function modelPieces(body, recipe, mouthInside = false) {
+  const pieces = sliceBody(body,recipe), inside = mouthInside ? insideMouth(body) : null;
+  if (!inside) return pieces;
+  const index = pieces.findIndex(piece => piece.vertices.some(v => inside[v]));
+  const [skin,mouth] = withoutMouth(pieces[index],inside);
+  pieces[index] = skin;
+  return [...pieces,{ ...mouth, name:'Mouth', texture:{ path:MOUTH_TEXTURE } }];
+}
+
 export function bodyToDocument(body, {version = 800, name = 'Human body',recipe,mouthInside = false} = {}) {
   const doc = createEmptyDocument(version);
   doc.name = name + '.mdx';
@@ -54,13 +66,7 @@ export function bodyToDocument(body, {version = 800, name = 'Human body',recipe,
     }
     const groups = body.groups.map(group => group.map(i => ids[i]));
     const materials=new Map();
-    const inside = mouthInside ? insideMouth(body) : null;
-    const pieces = sliceBody(body,recipe).flatMap(piece => {
-      if (!inside || !piece.vertices.some(v => inside[v])) return [piece];
-      const [skin,mouth] = withoutMouth(piece,inside);
-      // Blizzard's own black texture: the inside of a mouth is dark.
-      return [skin,{ ...mouth, name:'Mouth', texture:{ path:'Textures\\Black32.blp' } }];
-    });
+    const pieces = modelPieces(body,recipe,mouthInside);
     for(const piece of pieces) {
       let material=NO_MATERIAL;
       if(piece.texture) {

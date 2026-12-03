@@ -1177,3 +1177,24 @@ He ordered three items ("Go, you build"). Local only, test build 08.
   mold; the pieces test keeps the 60 pinned bodies (simple head and fine face) byte-identical and
   runs the plain face without a pin. `test/model-maker.electron.cjs` clicks the face Polygons steps
   and the Mouth button on both faces and reads every mold and slider from the definitions.
+
+### Round 4, second pass (owner on build 08)
+
+The owner: "Remove lizardman, skaven, change beastman to lean demon"; "mouth - where is it? ... i told
+you to give me a mouth i can see for aniamting - make sure its clear its there". Test build 09.
+
+- **Molds**: Ratman and Lizardman are gone and Beastman became **Lean demon** (the Demon with the
+  Lean human's build, then by eye): 14 molds.
+- **Mouth open** (`params.mouthOpen`, a Face slider shown while Mouth is on, 0 to 100, 40 in every
+  mold; 100 turns the jaw `MOUTH_GAPE` = 30 degrees). `buildBody` makes the mouth shut and then turns
+  the jaw-bound points about the jaw pivot, weighted as the skin is, so the created body's jaw bone
+  can shut it again. The body is created as shown. Switching Mouth on picks the Face, where the
+  slider is.
+- **`lips` and `twin`**: `lips` is the lip pairing of the mesh (always there with a mouth); `twin`
+  is the same pairing only while the mouth is shut, and every weld (normals, refiner, `makeBody`,
+  brushes) reads `twin`. `refineTopology` caches by the shared face buffer, so it must read `lips`:
+  reading `twin` cached an unpaired mesh for the shut mouth too.
+- **Dark inside in the maker**: the stage and Create both take their pieces from `modelPieces` in
+  `src/model-maker-commit.js`; the "Mouth" piece comes last so the other pieces keep their places.
+  The maker loads `MOUTH_TEXTURE` from the game files while the body has a mouth and hands it to
+  Create with the chosen textures (a missing picture shows the viewport checker).

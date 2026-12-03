@@ -1,8 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { segmentDistance } from '../src/forge-geometry.js';
-import { bodySeams, sliceBody } from '../src/model-maker-pieces.js';
-import { bodyToModel } from '../src/model-maker-commit.js';
+import { bodySeams } from '../src/model-maker-pieces.js';
+import { bodyToModel, modelPieces } from '../src/model-maker-commit.js';
 import { bodyHandles, handleDragValue, partOutline, startHandleDrag } from '../src/model-maker-handles.js';
 import { pickBodyPoint, startStroke } from '../src/model-maker-sculpt.js';
 import { pickEditHandle, projectEditHandle } from './viewport-edit-handles.js';
@@ -77,13 +77,13 @@ function brushDrag(state,start,camera,hit) {
 export function useStageBodyModel(body,recipe,version) {
   const cached=useRef(null);
   const layout=useMemo(()=>{
-    const pieces=sliceBody(body,recipe);
+    const pieces=modelPieces(body,recipe,true);
     const key=JSON.stringify([version,...pieces.map(p=>[p.name,p.texture?.path || null])]);
     return {pieces,key,positions:body.positions};
   },[body.faces,body.base,recipe.cuts,recipe.textures,version]);
   return useMemo(()=>{
     if(cached.current?.key!==layout.key) {
-      cached.current={key:layout.key,model:bodyToModel(body,{version,recipe})};
+      cached.current={key:layout.key,model:bodyToModel(body,{version,recipe,mouthInside:true})};
       return cached.current.model;
     }
     const base=cached.current.model;

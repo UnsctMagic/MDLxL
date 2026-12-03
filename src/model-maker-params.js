@@ -51,6 +51,7 @@ export const BODY_PARAMS = [
   ['face', 'cheeks', 'Cheeks', -3, 4, 0.1, "Hollow or full cheeks."],
   ['face', 'mouthWidth', 'Mouth width', 2, 16, 0.1],
   ['face', 'lips', 'Lips', 0, 4, 0.1, "How far the lower lip stands out."],
+  ['face', 'mouthOpen', 'Mouth open', 0, 100, 5, "Opens the mouth. The body is created as shown, and its jaw bone can shut it again.", 'mouth'],
   ['face', 'forehead', 'Forehead', -4, 4, 0.1, "Slopes the forehead back or pushes it forward."],
   ['neck', 'neckLength', 'Length', 0, 20, 0.5],
   ['neck', 'neckWidth', 'Thickness', 3, 30, 0.5],

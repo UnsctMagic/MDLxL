@@ -5,7 +5,7 @@ import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const percent = key => key === 'jaw' || key === 'bulk' || key === 'frame' || key === 'legs' || key === 'crouch' || key === 'hornCurl';
+const percent = key => key === 'jaw' || key === 'bulk' || key === 'frame' || key === 'legs' || key === 'crouch' || key === 'hornCurl' || key === 'mouthOpen';
 const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift']);
 const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 2], mouth: [0, 1] };
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };

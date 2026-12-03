@@ -636,6 +636,19 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--mouth')) {
+      // Two pictures of a mouth that opens, as the body starts and opened wider.
+      await settledPreview(page);
+      await pickVisiblePart(page,'face');
+      await click(page, action('mouth'));
+      await page.waitForFunction(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body.nodes.some(node => node.name === 'Bone_Jaw'));
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      await maker.screenshot({ path: path.join(out, 'mouth.png') });
+      for (let step = 0; step < 6; step++) await click(page, action('mouthOpen-up'));
+      await new Promise(resolve => setTimeout(resolve, 800));
+      await maker.screenshot({ path: path.join(out, 'mouth-wide.png') });
+      assert.deepEqual(errors,[]); console.log('PASS mouth pictures and zero page errors'); return;
+    }
     if (process.argv.includes('--textures')) { await verifyTextures(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--brushes')) {
@@ -939,7 +952,8 @@ async function main() {
     const humanHead = await ids('slider-');
     for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
     await exerciseSliders(Object.keys(partNames));
-    assert.deepEqual(exercised, new Set(BODY_PARAMS.map(field => 'slider-' + field.key)), 'Every slider must be exercised');
+    // Mouth open shows only with a mouth that opens: it is stepped further down, with the Mouth button.
+    assert.deepEqual(exercised, new Set(BODY_PARAMS.filter(field => field.needs !== 'mouth').map(field => 'slider-' + field.key)), 'Every slider must be exercised');
     // Face detail: off gives the simple head back and leaves no face to pick; it is one Undo step.
     await pickPart('face');
     const faceDetail = action('face-detail'), withFace = current.positions.length;
@@ -983,6 +997,12 @@ async function main() {
       await expectChange('Mouth on, ' + label + ' face', value => value.positions.length > before);
       assert.equal(await mouth.getAttribute('aria-pressed'), 'true');
       assert.equal(await jaw(), true, 'A mouth that opens needs its jaw bone');
+      await click(page, action('mouthOpen-up'));
+      await expectChange('Mouth open, ' + label + ' face');
+      await sleep(300);
+      await maker.screenshot({ path: path.join(out, 'mouth-' + label + '.png') });
+      await page.keyboard.press('Control+z');
+      await expectChange('Undo Mouth open, ' + label + ' face');
       await click(page, mouth);
       await expectChange('Mouth off, ' + label + ' face', value => value.positions.length === before);
       assert.equal(await jaw(), false);

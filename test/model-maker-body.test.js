@@ -7,7 +7,7 @@ import { BODY_DETAILS, BODY_PARAMS, SEAMS } from '../src/model-maker-params.js';
 const moldHeights = {
   Human: 90.3, 'Human woman': 87.3, Orc: 96.4, Troll: 114, Tauren: 119,
   Ogre: 121, Dwarf: 70.6, 'Night elf': 110.7, 'Night elf woman': 103.1, Demon: 137.1,
-  'Lean human': 94, 'Lean elf': 109.5, 'Lean elf woman': 102.3, Beastman: 109.7, Ratman: 77.3, Lizardman: 106.4,
+  'Lean human': 94, 'Lean elf': 109.5, 'Lean elf woman': 102.3, 'Lean demon': 133.1,
 };
 // Vertices and triangles each optional piece adds.
 const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20] };
@@ -246,7 +246,7 @@ function movedVertices(before, after) {
 
 for (const face of [1, 2]) test(`every face slider shapes the ${face > 1 ? 'fine' : 'plain'} face and leaves the rest of the body alone`, () => {
   const params = { ...moldParams('Human'), face }, before = build(params);
-  const fields = BODY_PARAMS.filter(field => field.part === 'face');
+  const fields = BODY_PARAMS.filter(field => field.part === 'face' && !field.needs);
   assert.equal(fields.length, 10);
   for (const field of fields) {
     const moved = movedVertices(before, build({ ...params, [field.key]: other(field, params) }));
@@ -257,6 +257,14 @@ for (const face of [1, 2]) test(`every face slider shapes the ${face > 1 ? 'fine
   const tip = before.rings.F4[0], longer = build({ ...params, noseLength: params.noseLength + 3 });
   assert.ok(Math.abs(longer.positions[3 * tip] - before.positions[3 * tip] - 3) < 1e-5);
   assert.equal(longer.positions[3 * tip + 2], before.positions[3 * tip + 2]);
+  // Mouth open belongs to a mouth that opens: the lower lip drops from the upper one, which stays.
+  const shut = build({ ...params, mouth: 1, mouthOpen: 0 }), open = build({ ...params, mouth: 1, mouthOpen: 0.5 });
+  assert.ok(shut.twin && !open.twin, 'only a shut mouth keeps its lips in one place');
+  const lower = shut.rings.lipLower[0], upper = shut.twin[lower];
+  assert.ok(open.positions[3 * lower + 2] < shut.positions[3 * lower + 2] - 1, 'the lower lip drops');
+  for (let axis = 0; axis < 3; axis++) assert.equal(open.positions[3 * upper + axis], shut.positions[3 * upper + axis]);
+  assert.deepEqual(movedVertices(shut, open).filter(v => !['face', 'head', 'neck'].includes(shut.vertexPart[v])), []);
+  assert.deepEqual(movedVertices(before, build({ ...params, mouthOpen: 1 })), [], 'without a mouth the slider does nothing');
 });
 
 test('without Face detail the head is the simple head and the face sliders do nothing', () => {
@@ -331,7 +339,7 @@ test('every face of a bust looks forward, on any body, at any detail or size', (
 
 test('ear, tusk, horn and tail sliders shape their own piece and nothing else', () => {
   const features = Object.keys(bodyFeatures(moldParams('Human')));
-  const fields = BODY_PARAMS.filter(field => field.needs);
+  const fields = BODY_PARAMS.filter(field => field.needs && field.needs !== 'mouth');
   assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earSweep', 'earWidth', 'hornAngle', 'hornCurl', 'hornThickness',
     'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness']);
   for (const field of fields) {
