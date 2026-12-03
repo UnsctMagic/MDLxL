@@ -1,6 +1,6 @@
 # Model Maker: humanoid base bodies with sliders and sculpting
 
-Status: Round 3 in two halves. Codex (astra) built the clay look, Polygons, Animations choice and Play, and has the corrected order for brushes, Cut and textures (second run). Claude Code built the detailed face, bust, ear/tusk/horn/tail shape sliders, Play/Pause with Still and the stage cursor on `claude/model-maker` (test build `TestBuilds\model-maker-05`). Owner hand-test pending; the two halves still have to be merged.
+Status: Local round 3 complete on `codex/model-maker-3`. The branch includes Claude’s detailed face, Bust, shape controls, playback and stage cursor. Build 07 combines them with the sculpt, Cut and Texture tools. The packaged checks passed. Owner hand-test and Claude’s review are pending.
 Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
 Updated: 3 December 2026
 
@@ -1064,14 +1064,14 @@ Not run: Warcraft III itself; the full packaged suite (release only).
 
 ## Round 3 — what the code is now
 
-Local work in `D:\Codex\model-maker-3` on `codex/model-maker-3`, from `26620cca`. The item-by-item test evidence, suite failure lists and packaged captures are in the worktree’s `report.md`.
+The combined local branch is `codex/model-maker-3`. Build 07 opens the named Footman through `D:\Claude\MDLxL\TestBuilds\model-maker-07\Open Model Maker Test.cmd`. The item commits, before-and-after results, suite comparisons and five packaged captures are under “Second run” in `D:\Codex\model-maker-3\report.md`.
 
-- The Model Maker stage opts into the faceted clay material, hemisphere colors and back light in `app/Viewport.jsx`. The shader and lighting changes require the `clayLook` prop.
-- `src/model-maker-refine.js` owns the cached topology, curved edge midpoints, bone-group unions and interpolated frames. `src/model-maker-make.js` provides the shared body and unsculpted base to the stage, handles and mold sheet. Cage vertex indices remain stable. The Polygons slider acts on the selected part or all eleven parts.
-- `src/model-maker-recipe.js` reads v2 and v3, validates each sculpt array against its own mesh, and encodes little-endian float32 offsets in JSON. `ModelMaker.jsx` upgrades the old saved recipe when the v3 slot is empty.
-- `app/TransferLibraryPicker.jsx` is the shared Warcraft III model picker. `app/model-maker-animations.js` submits the current committed body and donor to the existing Transplant builder. `createBody` applies the matching result through `applyBodyAnimations` on the new document. The donor stays in the window and is independent of Undo.
-- `app/ModelMakerStage.jsx` plays the chosen animation from the staged result, keeps the camera interactive and restores editing when playback is off. Changes made with the sliders cause a new worker request.
-- Items 4–8 stopped. At the same hit on the Medium Human sole, the specified Bulge and Dent weights leave a residual above the reversal limit. The specified foot UV chart maps each sole cap to a line. The dependent brush, Cut and Texture workflows need those decisions. Item 11’s full-control sweep and item 12’s five-capture handoff therefore remain incomplete. See the report for the exact measurements and partial package checks.
+- **Stage and polygons.** Only `app/ModelMakerStage.jsx` enables the faceted clay material and back light in `app/Viewport.jsx`. `src/model-maker-refine.js` owns the curved midpoints, bone-group unions and interpolated frames. The Polygons slider acts on the selected part or all parts. `src/model-maker-make.js` shares the refined, sculpted geometry across the stage, handles and Create.
+- **Recipe and sculpt.** `src/model-maker-recipe.js` upgrades v2, normalizes the v3 cuts and texture settings and validates sculpt offsets against their original mesh. Round trips preserve the float32 offsets. `src/model-maker-sculpt.js` owns picking, brush reach, the four strokes, mirror and transfer across mesh changes. The sculpt mesh follows Detail, part refinement and the active feature flags, including Face and Bust. `app/ModelMaker.jsx` owns the frame-coalesced preview, settings and recipe history.
+- **Cut.** `src/model-maker-pieces.js` reads part boundaries from shared triangle edges and names the connected pieces in body-part order. On a detailed head, either neck seam in a recipe expands to both. The stage highlights, cuts or rejoins the whole ring with one click and one Undo. The simple head uses its single neck seam. The face perimeter has its own cut.
+- **Textures and Create.** The Parts tool applies the library choice, size or Clear to all parts of the picked cut piece. With Body selected, it applies the change to every part. The stage reloads saved paths and retains the selected bytes for Create. `sliceBody` copies whole-body normals and generates mirrored cylindrical charts with flat projection on caps, optional pieces and near-collapsed wraps. `src/model-maker-commit.js` builds the same pieces for the stage and the new document. Each distinct image shares one material. Untextured pieces keep their clay.
+- **Animations.** `app/TransferLibraryPicker.jsx` shares the Warcraft III model picker with Transfer. `app/model-maker-animations.js` stages the current body and the donor through the Transplant builder. `createBody` applies the matching result and loads the chosen textures into the new tab. Play and Pause keep the camera interactive. Still restores the shaping tools.
+- **Packaged checks.** The default `test/model-maker.electron.cjs` exercises the menus and stage with the real mouse, including the Human woman’s Bust handle, both head meshes, sculpt, cuts, textures and Create. Body definitions supply the parts, molds, handle keys, slider list and geometry counts. The five report pictures come from this same run.
 
 ## Round 3 — Claude Code's half (3 December 2026)
 

@@ -1,8 +1,6 @@
 # Model Maker round 3: Codex work order
 
-Status: **ready for Codex, second run** (3 Dec 2026). The first run built items 1, 2, 3, 9 and 10.
-Items 4 and 6 are corrected below; the second run builds items 4 to 8, then 11 and 12. Read
-"Second run" near the end first.
+Status: **all twelve items complete locally**. The first run delivered items 1–3, 9 and 10. The second run delivered items 4–8, 11 and 12 on `codex/model-maker-3`, including Claude’s Bust merge. The packaged mouse test, five pictures and both source failure lists are recorded under “Second run” in `D:\Codex\model-maker-3\report.md`.
 
 Design: Claude. Build: Codex ("astra ultra"). Review: Claude. Everything below is decided; build
 it as written, not an alternative. If something cannot be built as written, stop **that item**,
@@ -413,6 +411,7 @@ export function sliceBody(body, recipe)     // → [{ name, parts, texture: { pa
 
 - With no cut and no texture the one geoset keeps the body's vertex order (that is what makes it
   byte-identical to today's).
+- The neck is one physical ring. With Face detail on, reading either `head|neck` or `face|neck` in a recipe expands it to both seams. With Face detail off, the neck ring consists of `head|neck`. The `head|face` perimeter remains a separate cut.
 - Pieces: start with all the body's parts (every entry of `BODY_PARTS` that owns a face of this
   body; the Face only while Face detail is on) joined along the `SEAMS` that occur on it. Two parts stay joined across a
   seam only when the seam is not in `recipe.cuts` **and** both parts have the same texture (same
@@ -469,7 +468,7 @@ projection), and `n` is a whole number for every chart; left and right UVs mirro
   the mesh edges whose two faces belong to the seam's two parts. A cut seam is gold and solid; a
   joined seam is pale and dashed; the seam under the pointer (nearest within 8 px of its drawn
   lines) is drawn white (`#ffffff`).
-- A click (press and release within 5 px) on a seam toggles it in `recipe.cuts`: one Undo step. A
+- A click (press and release within 5 px) toggles one physical ring in one Undo step. On a detailed head, `head|neck` and `face|neck` highlight and toggle together. `head|face` is independent. A
   drag always rotates the camera.
 - Right column: heading `Cut`, then one plain row per piece with its name. Nothing else.
 
@@ -578,10 +577,10 @@ compared before and after each new control (only a mold choice may change them).
 - `pnpm run test:source`: its failures must be name-for-name the failures of the same command on
   the starting commit (run it there once and keep both lists in the report folder). `pnpm test`
   passes.
-- Package to `D:\Claude\MDLxL\TestBuilds\model-maker-04` (the second run's build; `-03` is the first run's) (TEMP/TMP inside the worktree's `out`),
+- Package to `D:\Claude\MDLxL\TestBuilds\model-maker-07` (TEMP/TMP inside the worktree's `out`),
   with `Open Model Maker Test.cmd` like the one in `TestBuilds\model-maker-02`, opening
-  `D:\Claude\MDLxL\TestBuilds\test-models\TEST MODEL MAKER 04.mdx` (a Footman copy with its
-  textures). Run item 11 hidden against that build. Do not open it on screen.
+  `D:\Claude\MDLxL\TestBuilds\test-models\TEST MODEL MAKER 07.mdx` (a byte copy of 06 with its
+  Footman textures). Run item 11 hidden against that build. Do not open it on screen.
 - Update `docs/agent-tasks/model-maker.md` with a section "Round 3 ... what the code is now"
   (files, data, where each rule above lives) and mark this note's items done.
 - Report: `D:\Codex\model-maker-3\report.md`: per item the commit, what was built, how each test
@@ -621,6 +620,7 @@ Changed since the first run, and binding for the second:
     `BODY_PARTS` / `SEAMS`. (The hand tip `rings.handTipL[0]`, the sole `rings.soleL[0]` and the
     limb rings `A1..A5`, `L1..L4` with `L`/`R` stay.) Run every item's tests on bodies with and
     without Face detail.
+- The continuation merges the local `claude/model-maker` tip `50b5fd6c` into the work branch. Use test build 07 and the matching 07 Footman for the final click-through.
 - Work in the same worktree and branch (`D:\Codex\model-maker-3`, `codex/model-maker-3`):
   fast-forward the branch to the new tip of `claude/model-maker` first.
 - The report continues in the same `report.md` under a heading "Second run".
@@ -658,7 +658,7 @@ D:/Claude/MDLxL-TestModels, nothing online.
 Done means: items 4 to 8, 11 and 12 committed (or reported as stopped), every item's tests seen to
 fail before and pass after, pnpm test green, pnpm run test:source with no failing name that does
 not also fail on the starting commit, the hidden click-through of item 11 passing on the packaged
-build in D:/Claude/MDLxL/TestBuilds/model-maker-04 (test model TEST MODEL MAKER 04.mdx) with zero
+build in D:/Claude/MDLxL/TestBuilds/model-maker-07 (test model TEST MODEL MAKER 07.mdx) with zero
 page errors, and report.md continued under "Second run" with qa/sculpt.png and qa/pieces.png.
 
 Hand back to Claude with the branch, the last commit and the report path.
