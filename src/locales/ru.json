@@ -9173,5 +9173,9 @@
   "How wide the brush reaches.": "Область действия кисти.",
   "How much each rub changes.": "Насколько каждый мазок меняет поверхность.",
   "Does the same on the other side of the body.": "Повторяет действие с другой стороны тела.",
-  "Removes everything shaped by hand. Sliders stay.": "Удаляет всю ручную лепку. Значения ползунков сохраняются."
+  "Removes everything shaped by hand. Sliders stay.": "Удаляет всю ручную лепку. Значения ползунков сохраняются.",
+  "Torso": "Торс",
+  "Arms": "Руки",
+  "Legs": "Ноги",
+  "Click a ring to cut the body into separate pieces there, or to join them again.": "Нажмите на кольцо, чтобы разделить тело в этом месте или соединить части снова."
 }

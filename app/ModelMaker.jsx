@@ -4,6 +4,7 @@ import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures } from '../src/model-maker-body.js';
 import { recalculateNormals } from '../src/editor-document.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
+import { bodyPieces } from '../src/model-maker-pieces.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, normalizeRecipe, normalizedCuts, sculptMesh, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
@@ -29,6 +30,7 @@ const tools = {
   Parts:'Click a body part, then drag its handles or sliders.',
   Pull:'Drag the surface to move it.', Bulge:'Rub the surface to raise it.',
   Dent:'Rub the surface to press it in.', Smooth:'Rub the surface to even it out.',
+  Cut:'Click a ring to cut the body into separate pieces there, or to join them again.',
 };
 const sizeField={key:'size',label:'Size',tooltip:'How wide the brush reaches.'};
 const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub changes.'};
@@ -164,6 +166,14 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
   const following = handled.current && draft;
+  function toggleCut(id) {
+    setRecipe(previous=>{
+      const face=previous.params.face>0, ring=normalizedCuts([id],face);
+      const old=normalizedCuts(previous.cuts,face);
+      const cuts=old.includes(id)?old.filter(seam=>!ring.includes(seam)):[...old,...ring];
+      return {...previous,cuts:normalizedCuts(cuts,face)};
+    });
+  }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
     if (recipe.scale !== 1 || recipe.sculpt || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || BODY_PARAMS.some(({key}) => recipe.params[key] !== mold.params[key]))
@@ -212,10 +222,10 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      <ModelMakerStage toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
-        {tool!=='Parts' ? <>
+        {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
           <h3>{tool}</h3>
           <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
             preview={()=>{}} commit={(_,value)=>setSize(value)}/>

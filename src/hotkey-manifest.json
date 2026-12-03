@@ -352,6 +352,7 @@
   {"id":"model-maker:thighThickness-down","label":"Decrease Thigh Thickness","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:thighThickness-up","label":"Increase Thigh Thickness","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:tool-bulge","label":"Bulge","group":"Model Maker","category":"Model Maker"},
+  {"id":"model-maker:tool-cut","label":"Cut","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:tool-dent","label":"Dent","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:tool-parts","label":"Parts","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:tool-pull","label":"Pull","group":"Model Maker","category":"Model Maker"},

@@ -58,7 +58,7 @@ export function buildManifest(root = repoRoot) {
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
     if (file === 'ModelMaker.jsx') {
       add('model-maker:play','Play'); add('model-maker:animation','Animation'); add('model-maker:face-detail','Face detail');
-      for (const label of ['Parts','Pull','Bulge','Dent','Smooth']) add('model-maker:tool-'+label.toLowerCase(),label);
+      for (const label of ['Parts','Pull','Bulge','Dent','Smooth','Cut']) add('model-maker:tool-'+label.toLowerCase(),label);
       add('model-maker:mirror','Mirror'); add('model-maker:clear-shaping','Clear shaping');
       for (const [id,label] of Object.entries({chosen:'Animations',none:'None',library:'Library...',open:'Open file...'}))
         add('model-maker:animations-'+id,label);

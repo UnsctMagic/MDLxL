@@ -9183,5 +9183,9 @@
   "How wide the brush reaches.": "Hasta dónde alcanza el pincel.",
   "How much each rub changes.": "Cuánto cambia la superficie con cada pasada.",
   "Does the same on the other side of the body.": "Hace lo mismo en el otro lado del cuerpo.",
-  "Removes everything shaped by hand. Sliders stay.": "Elimina todo el esculpido a mano. Conserva los deslizadores."
+  "Removes everything shaped by hand. Sliders stay.": "Elimina todo el esculpido a mano. Conserva los deslizadores.",
+  "Torso": "Torso",
+  "Arms": "Brazos",
+  "Legs": "Piernas",
+  "Click a ring to cut the body into separate pieces there, or to join them again.": "Haz clic en un anillo para separar el cuerpo por ahí o volver a unir las piezas."
 }

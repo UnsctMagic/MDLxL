@@ -9079,5 +9079,9 @@
   "How wide the brush reaches.": "笔刷的作用范围。",
   "How much each rub changes.": "每次涂抹的作用强度。",
   "Does the same on the other side of the body.": "在身体另一侧执行相同的操作。",
-  "Removes everything shaped by hand. Sliders stay.": "清除所有手动雕刻，保留滑块设置。"
+  "Removes everything shaped by hand. Sliders stay.": "清除所有手动雕刻，保留滑块设置。",
+  "Torso": "躯干",
+  "Arms": "双臂",
+  "Legs": "双腿",
+  "Click a ring to cut the body into separate pieces there, or to join them again.": "点击一个环，在此处拆分身体或重新合并。"
 }

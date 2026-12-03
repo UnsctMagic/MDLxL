@@ -381,6 +381,102 @@ async function verifyBrushes(page,maker,action) {
   console.log('PASS brushes on both head meshes, circle, mirror, chest slider, history and real camera rotation');
 }
 
+async function pickVisiblePart(page,id) {
+  for(const [x,y] of (await page.evaluate(stagePoints,id)).points) {
+    await page.mouse.move(x,y);
+    if(!await until(page,picked,s=>s.hover===id,400)) continue;
+    await page.mouse.click(x,y);
+    if(await until(page,picked,s=>s.part===id,500)) return;
+  }
+  assert.fail('No visible '+id+' part');
+}
+
+function ringSegments(id) {
+  const selector='.model-maker-stage .viewport';
+  const {editHandles}=findFiberProps(selector,p=>p?.editHandles);
+  const rt=findFiberState(selector,s=>s?.camera && s?.entries,{current:true});
+  const rect=document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  return editHandles.lines.filter(l=>l.seam===id).map(l=>{
+    const a=rt.camera.position.clone().set(...l.points[0]), b=rt.camera.position.clone().set(...l.points[1]);
+    const p=a.lerp(b,.5).project(rt.camera);
+    return {x:rect.left+(1+p.x)*rect.width/2,y:rect.top+(1-p.y)*rect.height/2,z:p.z};
+  }).sort((a,b)=>a.z-b.z);
+}
+async function hitRing(page,id,ring=id) {
+  const stage=await page.locator('.model-maker-stage canvas').first().boundingBox();
+  for(const segment of await page.evaluate(ringSegments,id)) {
+    // Hover is coalesced. Confirm a fresh transition at the exact pixel that will be clicked.
+    await page.mouse.move(stage.x+8,stage.y+8);
+    await page.waitForFunction(()=>!document.querySelector('.model-maker-stage').dataset.hover);
+    const x=Math.round(segment.x), y=Math.round(segment.y);
+    await page.mouse.move(x,y);
+    const hover=await until(page,()=>document.querySelector('.model-maker-stage').dataset.hover,s=>s===ring,220);
+    if(hover) return [x,y];
+  }
+  assert.fail('No selectable segment for '+id);
+}
+function cutState(){
+  const viewport='.model-maker-stage .viewport';
+  const {recipe}=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
+  const {editHandles}=findFiberProps(viewport,p=>p?.editHandles);
+  return {cuts:recipe.cuts,rows:[...document.querySelectorAll('.model-maker-controls [data-piece]')].map(e=>e.textContent),
+    geosets:findFiberState(viewport,s=>s?.camera && s?.entries,{current:true}).entries.length,
+    lines:editHandles.lines.map(l=>[l.seam,l.color,!!l.dashed]),handles:editHandles.points.length};
+}
+async function ringIds(){
+  const {SEAMS}=await import('../src/model-maker-params.js');
+  const end=(p,from)=>SEAMS.find(s=>s.split('|')[1]===p && (!from || s.split('|')[0]===from));
+  return {neck:end('neck','head'),faceNeck:end('neck','face'),face:end('face'),shoulder:end('upper-arm'),hip:end('thigh')};
+}
+async function verifyCuts(page,maker,action) {
+  const ids=await ringIds();
+  assert.equal(await action('tool-cut').count(),1,'Cut must be the sixth tool');
+  const rows=async(expected)=>result(page,cutState,s=>JSON.stringify(s.rows)===JSON.stringify(expected) && s.geosets===expected.length,'Piece rows '+expected.join(', '));
+  for(const face of [true,false]){
+    if(!face) {await pickVisiblePart(page,'face'); await click(page,action('face-detail'));}
+    const camera=(await settledPreview(page)).camera;
+    await click(page,action('tool-cut')); const joined=await rows(['Body']);
+    assert.equal(joined.handles,0); assert.ok(joined.lines.every(l=>l[2]));
+    const move=await hitRing(page,face?ids.faceNeck:ids.neck,ids.neck);
+    const hovered=await page.evaluate(cutState);
+    const neckLines=hovered.lines.filter(l=>l[0]===ids.neck || l[0]===ids.faceNeck);
+    assert.ok(neckLines.length && neckLines.every(l=>l[1]==='#ffffff'),'Entire neck ring highlights');
+    await page.mouse.click(...move);
+    const head=await result(page,cutState,s=>s.rows.includes('Head'),'Neck cut');
+    assert.equal(head.cuts.includes(ids.faceNeck),face); assert.ok(head.cuts.includes(ids.neck)); assert.ok(!head.cuts.includes(ids.face));
+    await page.mouse.click(...await hitRing(page,ids.shoulder));
+    await page.mouse.click(...await hitRing(page,ids.hip));
+    await rows(['Head','Torso','Arms','Legs']);
+    const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox();
+    await page.mouse.move(stage.x+12,stage.y+12);
+    const colored=await result(page,cutState,s=>s.lines.every(l=>l[1]!=='#ffffff'),'Clear seam hover');
+    for(const [id,color,dashed] of colored.lines) {
+      assert.equal(color,colored.cuts.includes(id)?'#ffd166':'#f6f1e9'); assert.equal(dashed,!colored.cuts.includes(id));
+    }
+    await page.mouse.click(...await hitRing(page,ids.neck)); await rows(['Torso','Arms','Legs']);
+    await page.keyboard.press('Control+z'); await rows(['Head','Torso','Arms','Legs']);
+    await page.keyboard.press('Control+y'); await rows(['Torso','Arms','Legs']);
+    assert.deepEqual((await settledPreview(page)).camera,camera,'Cut or history moved camera');
+    if(face) {
+      await page.mouse.click(...await hitRing(page,ids.neck)); await rows(['Head','Torso','Arms','Legs']);
+      await page.mouse.click(...await hitRing(page,ids.face));
+      await rows(['Head','Face','Torso','Arms','Legs']);
+      await page.mouse.click(...await hitRing(page,ids.face)); await rows(['Head','Torso','Arms','Legs']);
+      await page.mouse.click(...await hitRing(page,ids.neck)); await rows(['Torso','Arms','Legs']);
+    }
+    const from=await hitRing(page,ids.shoulder);
+    await page.mouse.down(); await page.mouse.move(from[0]+30,from[1]+4,{steps:5}); await page.mouse.up();
+    await result(page,preview,s=>difference(s.camera.slice(0,4),camera.slice(0,4)),'Drag on seam must rotate');
+    await rows(['Torso','Arms','Legs']);
+    await page.mouse.click(...await hitRing(page,ids.shoulder)); await result(page,cutState,s=>s.cuts.length===1 && s.cuts.includes(ids.hip),'Rejoin shoulder after orbit');
+    await page.mouse.click(...await hitRing(page,ids.hip)); await rows(['Body']);
+    await click(page,action('tool-parts'));
+  }
+  await click(page,action('face-detail'));
+  const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox(); await page.mouse.click(stage.x+10,stage.y+10);
+  console.log('PASS Cut rings, coupled neck, independent face edge, colored rows, history and mouse rotation on both heads');
+}
+
 async function main() {
   const target = appTarget();
   assert.ok(target.packaged, 'Set MDLXL_TEST_EXE or MDLXL_SUITE_PKG to the packaged build.');
@@ -399,6 +495,7 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--brushes')) {
       await verifyBrushes(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
