@@ -88,7 +88,7 @@ async function main() {
     assert.ok(initialCount >= 3);
     await twitch.selectOption(String(initialCount - 1));
     const vanish = fx.getByRole('slider', { name: 'Vanish mark', exact: true });
-    const solid = fx.getByRole('slider', { name: 'Solid mark', exact: true });
+    const solid = fx.getByRole('slider', { name: 'Reappear mark', exact: true });
     const detectedVanish = Number(await vanish.getAttribute('aria-valuenow'));
     const gap = Number(await solid.getAttribute('aria-valuenow')) - detectedVanish;
     const track = await fx.getByLabel('Attack frame').boundingBox();
@@ -141,7 +141,7 @@ async function main() {
     report.push('Reset timing restored the detected marks and twitches');
 
     // What the preview shows is the model Apply writes: read the strike's parts from it.
-    const look = () => page.evaluate(selector => {
+    const look = () => page.evaluate(({ selector, source }) => {
       const { model, sequenceIndex } = mdlxlProbe(selector).props, base = mdlxlProbe().session.doc.model;
       const [a, b] = model.Sequences[sequenceIndex].Interval;
       const shell = model.Geosets.length > base.Geosets.length ? model.Geosets.length - 1 : -1;
@@ -150,17 +150,20 @@ async function main() {
       const clouds = added.filter(node => node.Name.startsWith('Wraith Strike cloud')), burst = added.filter(node => / hit /.test(node.Name));
       const weapon = added.filter(node => !clouds.includes(node) && !burst.includes(node));
       const ribbons = model.RibbonEmitters.slice(base.RibbonEmitters.length);
+      // The body hides when its geosets have more hidden keys in the copy than in the attack it was copied from.
+      const zeros = (from, [lo, hi]) => base.Geosets.reduce((count, _, id) => count + (from.GeosetAnims.find(item => item.GeosetId === id)?.Alpha?.Keys?.filter(key => key.Frame >= lo && key.Frame <= hi && key.Vector[0] === 0).length ?? 0), 0);
+      const hides = zeros(model, [a, b]) > zeros(base, base.Sequences[source].Interval);
       let far = 0;
       if (shell >= 0) for (const value of model.Geosets[shell].Vertices) far = Math.max(far, Math.abs(value));
       return {
-        shell: shell >= 0 ? 1 : 0, tint: anim ? Array.from(anim.Color, value => Math.round(value * 100) / 100) : null,
+        vanish: hides ? 1 : 0, shell: shell >= 0 ? 1 : 0, tint: anim ? Array.from(anim.Color, value => Math.round(value * 100) / 100) : null,
         glow: anim ? Math.max(...anim.Alpha.Keys.filter(key => key.Frame >= a && key.Frame <= b).map(key => key.Vector[0])) : 0, thickness: far,
         clouds: clouds.length, cloudRate: clouds[0]?.EmissionRate ?? 0,
         trail: ribbons.length, trailLife: ribbons[0]?.LifeSpan ?? 0,
         particles: weapon.length, particleRate: weapon[0]?.EmissionRate ?? 0,
         burst: burst.length, burstSize: burst[0]?.ParticleScaling[1] ?? 0,
       };
-    }, preview);
+    }, { selector: preview, source: Number(chosenSource) });
     const until = async (check, message) => {
       let seen;
       for (let i = 0; i < 100; i++) { seen = await look(); if (check(seen)) return seen; await page.waitForTimeout(50); }
@@ -192,6 +195,7 @@ async function main() {
 
     // Each part: its row shows its sliders, - and + move one step, and its switch removes and restores it.
     const parts = [
+      ['vanish', 'Disappearing', []],
       ['shell', 'Body glow', [['Glow', 'glow', -1, 1], ['Thickness', 'thickness', 1, 1]]],
       ['clouds', 'Clouds', [['Amount', 'cloudRate', 1, 1]]],
       ['trail', 'Weapon trail', [['Length', 'trailLife', -1, 5]]],
@@ -221,6 +225,42 @@ async function main() {
       await until(state => state[id] === shown, label + ' switched on');
     }
     report.push('Every part: row, slider steps and switch passed');
+
+    // The tracks say what they do: each mark is named under its diamond and the hidden stretches are shaded.
+    const names = fx.locator('.wraith-marks .wraith-mark-name');
+    assert.deepEqual(await names.allInnerTexts(), ['Vanish', 'Reappear', 'Hit', 'End of hit']);
+    const centre = async locator => { const rect = await locator.boundingBox(); return rect.x + rect.width / 2; };
+    assert.ok(Math.abs(await centre(names.nth(0)) - await centre(vanish)) < 3, 'the Vanish name sits under its diamond');
+    const bands = fx.locator('.wraith-marks .wraith-hidden'), twitchBands = fx.locator('.wraith-spans .wraith-hidden');
+    assert.ok(await bands.count() >= 2);
+    assert.equal(await twitchBands.count(), await bands.count());
+    const first = await bands.first().boundingBox();
+    assert.ok(Math.abs(first.x - await centre(vanish)) < 3, 'the first hidden stretch starts at Vanish');
+    const caption = fx.locator('.wraith-caption small');
+    assert.equal(await caption.innerText(), 'Body reappears briefly');
+    const legend = fx.locator('.wraith-marks .wraith-legend');
+    assert.equal(await legend.innerText(), 'Body hidden');
+    // The name follows its diamond while it is dragged.
+    const nameBefore = await centre(names.nth(0));
+    const grip = await vanish.boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2 + 16, grip.y + grip.height / 2, { steps: 6 });
+    assert.ok(await centre(names.nth(0)) - nameBefore > 8, 'the name moved with the held diamond');
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2, { steps: 6 });
+    await page.mouse.up();
+    // Disappearing off: the body stays visible, the effect stays, and the tracks stop showing hidden stretches.
+    const withBody = await look();
+    await box('Disappearing').click();
+    const kept = await until(state => state.vanish === 0, 'Disappearing off');
+    assert.deepEqual({ ...kept, vanish: 1 }, withBody, 'only the body switching left the preview');
+    assert.equal(await bands.count(), 0);
+    assert.equal(await legend.count(), 0);
+    assert.equal(await caption.innerText(), 'Effect flashes briefly');
+    await box('Disappearing').click();
+    await until(state => state.vanish === 1, 'Disappearing on');
+    assert.ok(await bands.count() >= 2);
+    report.push('Named marks, shaded hidden stretches and the Disappearing switch passed');
 
     const normalName = 'Attack - Wraith Strike QA';
     const shown = await look();

@@ -125,13 +125,31 @@ test('Dark shadow is saved as blended black parts with a trail material of its o
  assert.notEqual(lit.shell,made.shell);
 });
 
+test('Disappearing off keeps the body as authored and still plays the whole effect',()=>{
+ const base=wraithSettings('fire'),source=open().model;
+ const run=settings=>{const doc=open(),made=strike(doc,'Attack - 1',settings);return {made,saved:reopen(doc)};};
+ const full=run(base),kept=run({...base,layers:{...base.layers,vanish:false}});
+ const [a,b]=kept.saved.Sequences[kept.made.sequence].Interval,from=source.Sequences[kept.made.source].Interval[0];
+ const times=Array.from({length:120},(_,k)=>Math.round(a+(b-a)*k/119));
+ const bodyAt=(model,t,i)=>source.Geosets.map((_,g)=>sampleGeosetAnimation(model,g,t,i).alpha);
+ // Every body geoset shows exactly as in the source attack; with Disappearing on it hides.
+ for(const t of times)assert.deepEqual(bodyAt(kept.saved,t,kept.made.sequence),bodyAt(source,t-a+from,kept.made.source),'body at '+(t-a)+' ms');
+ assert.ok(times.some(t=>bodyAt(full.saved,t,full.made.sequence).includes(0)));
+ // The glow, clouds, trail, particles and burst are the same as with Disappearing on.
+ assert.ok(times.some(t=>sampleGeosetAnimation(kept.saved,kept.made.shell,t,kept.made.sequence).alpha>.5));
+ const parts=r=>[...r.saved.ParticleEmitters2.slice(source.ParticleEmitters2.length),...r.saved.RibbonEmitters.slice(source.RibbonEmitters.length)].map(n=>[n.Name,keysInInterval(n.Visibility,r.saved.Sequences[r.made.sequence].Interval).map(k=>[k.Frame,k.Vector[0]])]);
+ assert.deepEqual(parts(kept),parts(full));
+ assert.deepEqual(keysInInterval(kept.saved.GeosetAnims.find(g=>g.GeosetId===kept.made.shell).Alpha,[a,b]),keysInInterval(full.saved.GeosetAnims.find(g=>g.GeosetId===full.made.shell).Alpha,[a,b]));
+});
+
 test('switches and sliders change exactly their part',()=>{
  const base=wraithSettings('fire');
  const run=settings=>{const doc=open(),source=open().model,made=strike(doc,'Attack - 1',settings),saved=reopen(doc);
   return {made,saved,source,added:saved.ParticleEmitters2.slice(source.ParticleEmitters2.length),ribbons:saved.RibbonEmitters.slice(source.RibbonEmitters.length)};};
  const full=run(base);
 
- const bare=run({...base,layers:{shell:false,clouds:false,trail:false,particles:false,burst:false}});
+ // Only Disappearing left on: the body hides and returns and nothing else is added.
+ const bare=run({...base,layers:{vanish:true,shell:false,clouds:false,trail:false,particles:false,burst:false}});
  assert.equal(bare.made.shell,undefined);
  assert.equal(bare.saved.Geosets.length,bare.source.Geosets.length);
  assert.equal(bare.added.length,0);assert.equal(bare.ribbons.length,0);

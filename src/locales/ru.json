@@ -9108,5 +9108,15 @@
   "The body is back and solid for the strike.": "Тело вернулось и плотное для удара.",
   "The moment the weapon lands.": "Момент, когда оружие попадает.",
   "The body disappears again after this.": "После этого тело снова исчезает.",
-  "Dark shadow": "Тёмная тень"
+  "Dark shadow": "Тёмная тень",
+  "Disappearing": "Исчезновение",
+  "The body hides from Vanish to Reappear and again after End of hit. Off keeps the body visible and plays only the effect.": "Тело скрыто от «Исчезнуть» до «Появиться» и снова после «Конец удара». Если выключено, тело остаётся видимым и проигрывается только эффект.",
+  "Vanish": "Исчезнуть",
+  "Reappear": "Появиться",
+  "End of hit": "Конец удара",
+  "Body reappears briefly": "Тело ненадолго появляется",
+  "Effect flashes briefly": "Эффект коротко вспыхивает",
+  "The effect flashes here.": "Здесь вспыхивает эффект.",
+  "Brief flashes of the effect.": "Короткие вспышки эффекта.",
+  "Body hidden": "Тело скрыто"
 }

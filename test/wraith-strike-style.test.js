@@ -14,7 +14,7 @@ test('the variations are the elements of Add ribbon with the original Spirit fir
 });
 test('Dark shadow draws only blacks, over the scene instead of as added light',()=>{
  const settings=wraithSettings('dark'),style=wraithStyle(settings);
- assert.deepEqual(settings.layers,{shell:true,clouds:true,trail:true,particles:true,burst:true});
+ assert.deepEqual(settings.layers,{vanish:true,shell:true,clouds:true,trail:true,particles:true,burst:true});
  const colours=[style.tint,Array.from(style.trail.ribbon.Color),...style.clouds.colors,...style.burst.colors,...style.particles.emitters.flatMap(e=>e.colors)];
  for(const [r,g,b] of colours)assert.ok(r===g&&g===b&&r<=.1,'black, not '+[r,g,b]);
  assert.ok(style.particles.emitters.length>0);
@@ -29,7 +29,7 @@ test('Dark shadow draws only blacks, over the scene instead of as added light',(
 });
 test('Spirit starts as the original strike: teal, three parts, standard amounts',()=>{
  const settings=wraithSettings(),style=wraithStyle(settings);
- assert.deepEqual(settings.layers,{shell:true,clouds:true,trail:true,particles:false,burst:false});
+ assert.deepEqual(settings.layers,{vanish:true,shell:true,clouds:true,trail:true,particles:false,burst:false});
  assert.deepEqual(style.tint,[.28,1,.5]);
  assert.equal(style.original,true);
  assert.deepEqual(style.clouds,{on:true,amount:1,texture:'ReplaceableTextures\\Weather\\Clouds8x8.blp',filter:1,gravity:-8,alpha:[50,110,0],
@@ -42,7 +42,7 @@ test('every other element has its own colours and starts with weapon particles a
  const seen=new Set();
  for(const id of elements.filter(id=>id!=='spirit')){
   const settings=wraithSettings(id),style=wraithStyle(settings);
-  assert.deepEqual(settings.layers,{shell:true,clouds:true,trail:true,particles:true,burst:true},id);
+  assert.deepEqual(settings.layers,{vanish:true,shell:true,clouds:true,trail:true,particles:true,burst:true},id);
   assert.equal(style.original,false,id);
   assert.deepEqual(Array.from(style.trail.ribbon.Color),Array.from(sweepRibbonStyle(id).Color),id);
   assert.deepEqual(style.particles.emitters,sweepEmitters(id),id);
@@ -60,6 +60,13 @@ test('a chosen colour recolours every part; Reset (no tint) returns the variatio
  for(const emitter of style.particles.emitters)assert.deepEqual(emitter.colors[1],tint);
  assert.deepEqual(style.burst.colors[1],tint);
  assert.deepEqual(wraithStyle({...wraithSettings('frost'),tint:null}),wraithStyle(wraithSettings('frost')));
+});
+test('Disappearing is the first switch, on in every variation',()=>{
+ assert.deepEqual(WRAITH_LAYERS[0],['vanish','Disappearing']);
+ for(const id of ids){
+  assert.equal(wraithStyle(wraithSettings(id)).vanish.on,true,id);
+  assert.equal(wraithStyle({...wraithSettings(id),layers:{vanish:false}}).vanish.on,false,id);
+ }
 });
 test('every slider starts inside its range, and a switched-off part is reported off',()=>{
  for(const id of ids){

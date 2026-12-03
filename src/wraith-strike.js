@@ -387,7 +387,8 @@ export function applyWraithStrike(model,{sequence,marks,name,fit,twitches,settin
  if(style.trail.on)writeRibbon(model,index,fit,t,offset,ribbon,style);
  if(style.particles.on)writeParticles(model,index,fit,t,offset,style);
  if(style.burst.on)writeBurst(model,index,fit,t,offset,style);
- switchBody(model,body,index,shift(t.body));
+ // Without its disappearing the copy keeps the body's authored visibility: only the effect plays.
+ if(style.vanish.on)switchBody(model,body,index,shift(t.body));
  canonicalizeSerializedNodeOrder(model,{preserveUnusedPivots:true});updateCounts(model);
  return {sequence:index,shell:id};
 }

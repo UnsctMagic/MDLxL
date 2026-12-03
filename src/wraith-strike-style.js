@@ -41,8 +41,8 @@ const OWN={
 const sweepOf=variation=>OWN[variation].sweep??variation;
 const named=id=>[id,OWN[id].label??RIBBON_SWEEPS.find(([sweep])=>sweep===id)[1]];
 export const WRAITH_VARIATIONS=[named('spirit'),...Object.keys(OWN).filter(id=>id!=='spirit').map(named)];
-/** [id, name] of the parts of a strike, each with its own on/off switch. */
-export const WRAITH_LAYERS=[['shell','Body glow'],['clouds','Clouds'],['trail','Weapon trail'],['particles','Weapon particles'],['burst','Hit burst']];
+/** [id, name] of the parts of a strike, each with its own on/off switch. `vanish` is the body's own disappearing. */
+export const WRAITH_LAYERS=[['vanish','Disappearing'],['shell','Body glow'],['clouds','Clouds'],['trail','Weapon trail'],['particles','Weapon particles'],['burst','Hit burst']];
 /** Slider ranges as [min, max, step]. */
 export const WRAITH_BOUNDS={glow:[.2,1.5,.05],thickness:[0,5,.1],clouds:[.2,2,.05],trail:[.05,1.5,.05],particles:[.2,2,.05],burst:[.5,3,.1]};
 
@@ -60,7 +60,7 @@ export function wraithTint(variation){
 export function wraithSettings(variation='spirit'){
  if(!OWN[variation])throw Error('Unknown variation.');
  const extras=OWN[variation].extras!==false;
- return {variation,tint:null,layers:{shell:true,clouds:true,trail:true,particles:extras,burst:extras},
+ return {variation,tint:null,layers:{vanish:true,shell:true,clouds:true,trail:true,particles:extras,burst:extras},
   glow:1,thickness:1,clouds:1,trail:plain([sweepRibbonStyle(sweepOf(variation)).LifeSpan])[0],particles:1,burst:1};
 }
 /** Settings as native looks: what each part of the strike is drawn with. */
@@ -74,6 +74,7 @@ export function wraithStyle(settings){
  return {variation:s.variation,tint,
   // The untouched original: older hand-made strikes are recognised and reused only for it.
   original:s.variation==='spirit'&&!s.tint&&s.clouds===1,
+  vanish:{on:s.layers.vanish},
   shell:{on:s.layers.shell,glow:s.glow,thickness:s.thickness,base:own.base&&!s.tint?own.base:shellBase(tint),arc:SHELL_ARC},
   clouds:{on:s.layers.clouds,amount:s.clouds,texture:own.clouds.texture??PUFFS,filter:own.clouds.filter??1,
    gravity:own.clouds.gravity??-8,alpha:own.clouds.alpha??[50,110,0],colors:custom??own.clouds.colors},

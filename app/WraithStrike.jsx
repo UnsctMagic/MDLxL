@@ -1,25 +1,28 @@
 import React,{lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {ChoiceSelect,NumberField,RangeField} from './Fields.jsx';
-import {KeyDiamonds} from './ParticleKeyTrack.jsx';
+import {KeyDiamonds,keyLeft} from './ParticleKeyTrack.jsx';
 import {CameraTools} from './EditorControls.jsx';
 import {createGlobalLibrary} from './global-animation-library.js';
 import {applyWraithStrike,fitWraithWeapon,WRAITH_SECTIONS} from '../src/wraith-strike.js';
-import {addTwitch,defaultTwitches,detectWraithMarks,fitTwitches,twitchLimits} from '../src/wraith-strike-timing.js';
+import {addTwitch,defaultTwitches,detectWraithMarks,fitTwitches,twitchLimits,wraithTiming} from '../src/wraith-strike-timing.js';
 import {WRAITH_BOUNDS,WRAITH_LAYERS,WRAITH_VARIATIONS,wraithSettings,wraithTextures,wraithTint} from '../src/wraith-strike-style.js';
 import {sequenceWords} from '../src/sequence-editor.js';
 
 const Preview=lazy(()=>import('./GamePreview.jsx'));
-const labels={V:'Vanish',S:'Solid',H:'Hit',E:'End of hit'},markIds=Object.keys(labels);
+const labels={V:'Vanish',S:'Reappear',H:'Hit',E:'End of hit'},markIds=Object.keys(labels);
 const markTips={
  V:'The body disappears here.',
  S:'The body is back and solid for the strike.',
  H:'The moment the weapon lands.',
  E:'The body disappears again after this.',
 };
+// With Disappearing off the body stays visible; the same marks time the effect.
+const effectTips={...markTips,V:'The effect flashes here.',S:'The effect flashes here.',E:'The effect flashes here.'};
 const overlays={bones:false,nodes:false,particles:false,attachments:false};
 const percent=value=>Math.round(value*100)+'%';
 // The sliders of each part: [setting, label, shown value, tooltip].
 const layerSliders={
+ vanish:[],
  shell:[['glow','Glow',percent,'How strongly the glowing body shows.'],
   ['thickness','Thickness',value=>value.toFixed(1),'Distance of the glow above the body surface.']],
  clouds:[['clouds','Amount',percent,'How many cloud puffs each flash throws.']],
@@ -28,6 +31,7 @@ const layerSliders={
  burst:[['burst','Size',percent,'Size of the flash and spray at the hit.']],
 };
 const layerTips={
+ vanish:'The body hides from Vanish to Reappear and again after End of hit. Off keeps the body visible and plays only the effect.',
  shell:'The glowing copy of the body that flickers while the body is hidden.',
  clouds:'Puffs where the body vanishes and returns.',
  trail:'The ribbon behind the weapon during the swing.',
@@ -52,7 +56,9 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
  const [loaded,setLoaded]=useState(null),[assetError,setAssetError]=useState(''),[loadAssets]=useState(()=>createGlobalLibrary());
  const [edited,setEdited]=useState(null),[active,setActive]=useState(0),[markError,setMarkError]=useState('');
  const [settings,setSettings]=useState(()=>wraithSettings()),[layer,setLayer]=useState('shell');
- const trackBox=useRef(null),twitchBox=useRef(null);
+ const trackBox=useRef(null),twitchBox=useRef(null),dragged=useRef(0);
+ // The mark under the pointer while it is dragged, so its name and the hidden stretches follow it.
+ const [live,setLive]=useState(null);
 
  const fit=useMemo(()=>attempt(()=>fitWraithWeapon(model,part==='auto'?selection:null,part==='auto'?null:Number(part),index)),[model,doc.revision,selection,part,index]);
  const detected=useMemo(()=>seq && fit.value?attempt(()=>detectWraithMarks(model,index,fit.value)):{},[model,seq,index,fit]);
@@ -84,7 +90,7 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
  const interval=displayed.Sequences[clip]?.Interval||range;
  const previewOffset=interval[0]-range[0];
  const seek=value=>{setPlaying(false);setTime(value);};
- const resetTiming=()=>{setCustom(null);setEdited(null);setActive(0);setMarkError('');setTime(null);};
+ const resetTiming=()=>{setCustom(null);setEdited(null);setActive(0);setMarkError('');setTime(null);setLive(null);};
  const changeMarks=groups=>{
   const next=Object.fromEntries(markIds.map((id,i)=>[id,groups[i][0]]));
   const result=attempt(()=>edited?fitTwitches(range,marks,twitches,next):defaultTwitches(range,next));
@@ -105,6 +111,20 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
  };
  const fitToAttack=()=>{setEdited(fitTwitches(range,marks,twitches));setMarkError('');};
 
+
+ // What the tracks draw: where each mark is now, and the stretches where the body is hidden.
+ const vanishes=settings.layers.vanish,tips=vanishes?markTips:effectTips;
+ const shown=marks&&live?{...marks,[markIds[live.index]]:live.frame}:marks;
+ const hidden=useMemo(()=>{
+  if(!shown||!vanishes)return [];
+  const spans=edited??attempt(()=>defaultTwitches(range,shown)).value??[];
+  const body=attempt(()=>wraithTiming(range,shown,spans).body).value
+   ??[[shown.V,0],...spans.flatMap(([a,b])=>[[a,1],[b,0]]),[shown.S,1],[shown.E,0],[range[1],1]].sort(([a],[b])=>a-b);
+  return body.flatMap(([from,value],i)=>value?[]:[[from,body.slice(i+1).find(([,next])=>next)?.[0]??range[1]]]).filter(([a,b])=>b>a);
+ },[shown,vanishes,edited,range]);
+ const span=Math.max(1,range[1]-range[0]);
+ const bands=hidden.map(([a,b])=><div key={a} className="wraith-hidden" style={{left:keyLeft(a,range[0],span),width:`calc((100% - 12px) * ${(b-a)/span})`}}/>);
+
  const change=values=>setSettings(current=>({...current,...values}));
  const toggle=(id,on)=>setSettings(current=>({...current,layers:{...current.layers,[id]:on}}));
  const defaultTint=wraithTint(settings.variation);
@@ -122,18 +142,21 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
     time={(sourceTime??range[0])+previewOffset} onTimeChange={v=>setTime(v-previewOffset)} cameraMode={camera}
     playbackSpeed={100} loop showParticles showGrid={false} showAxes={false} interactivePreview overlays={overlays}/></Suspense>
   </div>
-  <div className="sfx-transport"><CameraTools value={camera} onChange={setCamera}/><button onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button>
-   <div ref={trackBox} className="pe-key-track wraith-track"><input data-time-scrub type="range" aria-label="Attack frame" min={range[0]} max={range[1]} value={Math.round(sourceTime??range[0])} onChange={e=>seek(Number(e.target.value))}/>
-    {marks&&<KeyDiamonds box={trackBox} start={range[0]} end={range[1]} groups={markIds.map(id=>[marks[id]])}
+  <div className="sfx-transport wraith-tracks"><div className="wraith-lead"><CameraTools value={camera} onChange={setCamera}/><button onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button></div>
+   <div ref={trackBox} className="pe-key-track wraith-track wraith-marks">{bands}<input data-time-scrub type="range" aria-label="Attack frame" min={range[0]} max={range[1]} value={Math.round(sourceTime??range[0])} onChange={e=>seek(Number(e.target.value))}/>
+    {marks&&<KeyDiamonds box={trackBox} start={range[0]} end={range[1]} groups={markIds.map(id=>[marks[id]])} onSelect={i=>{dragged.current=i;}}
      limits={(list,i)=>[(list[i-1]?.[0]??range[0])+1,(list[i+1]?.[0]??range[1])-1]}
-     describe={(i,_side,t)=>({label:labels[markIds[i]]+' mark',title:labels[markIds[i]]+' · '+(t-range[0])+' ms. '+markTips[markIds[i]],kind:'span-start'})}
-     onContext={e=>e.preventDefault()} onScrub={seek} onChange={changeMarks}/>}</div>
-  </div>
-  {marks&&<div className="sfx-transport"><span title="Brief flashes of the body while it is hidden.">Twitches</span><div ref={twitchBox} className="pe-key-track wraith-track ribbon wraith-spans">
+     describe={(i,_side,t)=>({label:labels[markIds[i]]+' mark',title:labels[markIds[i]]+' · '+(t-range[0])+' ms. '+tips[markIds[i]],kind:'span-start'})}
+     onContext={e=>e.preventDefault()} onScrub={frame=>{seek(frame);setLive({index:dragged.current,frame});}} onChange={groups=>{setLive(null);changeMarks(groups);}}/>}
+    {shown&&markIds.map(id=><span key={id} className={'wraith-mark-name '+id} title={tips[id]} style={{left:keyLeft(shown[id],range[0],span)}}>{labels[id]}</span>)}
+    {shown&&vanishes&&<span className="wraith-legend"><i/>Body hidden</span>}</div>
+   {marks&&<><div className="wraith-lead wraith-caption" title={vanishes?'Brief flashes of the body while it is hidden.':'Brief flashes of the effect.'}><span>Twitches</span><small>{vanishes?'Body reappears briefly':'Effect flashes briefly'}</small></div>
+   <div ref={twitchBox} className="pe-key-track wraith-track ribbon wraith-spans">{bands}
    <KeyDiamonds box={twitchBox} start={range[0]} end={range[1]} groups={twitches} onSelect={setActive}
     limits={(list,i,side)=>{const [lo,hi]=twitchLimits(range,marks,list,i);return side?[list[i][0]+1,hi]:[lo,list[i][1]-1];}}
     describe={(i,side,t)=>({label:(i===active?'Twitch':'Twitch '+(i+1))+(side?' end':' start'),title:'Twitch '+(i+1)+' · '+(t-range[0])+' ms',kind:(side?'hides':'shows')+(i===active?' wraith-selected':'')})}
-    onChange={setEdited} onContext={e=>e.preventDefault()} onScrub={seek}/></div></div>}
+    onChange={setEdited} onContext={e=>e.preventDefault()} onScrub={seek}/></div></>}
+  </div>
  </main>
  <aside className="sfx-controls wraith-controls"><h3>Wraith Strike</h3>
   <label className="field"><span>Source attack</span><select aria-label="Source attack" value={index} onChange={e=>{setIndex(Number(e.target.value));setName(null);resetTiming();}}>{model.Sequences.map((s,i)=><option key={i} value={i}>{s.Name}</option>)}</select></label>
@@ -151,7 +174,7 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
    const [min,max,step]=WRAITH_BOUNDS[key];
    return <RangeField key={layer+key} disabled={!settings.layers[layer]} title={tip} label={label} output={output} min={min} max={max} step={step} value={settings[key]} onCommit={value=>change({[key]:value})}/>;
   })}
-  {marks&&<fieldset><legend title="Brief flashes of the body while it is hidden.">Twitches</legend>
+  {marks&&<fieldset><legend title={vanishes?'Brief flashes of the body while it is hidden.':'Brief flashes of the effect.'}>Twitches</legend>
    {selected&&<><label>Twitch<select aria-label="Twitch" value={active} onChange={e=>{const i=Number(e.target.value);setActive(i);seek(twitches[i][0]);}}>
     {twitches.map(([a],i)=><option key={i} value={i}>{i+1} · {a<marks.S?'Wind-up':'Recovery'} · {a-range[0]} ms</option>)}</select></label>
     <NumberField label="Duration (ms)" value={selected[1]-selected[0]} min={1} max={bounds[1]-bounds[0]} step={1} onChange={duration}/></>}
