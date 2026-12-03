@@ -59,12 +59,13 @@ export function buildManifest(root = repoRoot) {
     if (file === 'ModelMaker.jsx') {
       add('model-maker:play','Play'); add('model-maker:animation','Animation'); add('model-maker:face-detail','Face detail');
       for (const label of ['Parts','Pull','Bulge','Dent','Smooth','Cut']) add('model-maker:tool-'+label.toLowerCase(),label);
+      add('model-maker:texture-choose','Texture'); add('model-maker:texture-clear','Clear');
       add('model-maker:mirror','Mirror'); add('model-maker:clear-shaping','Clear shaping');
       for (const [id,label] of Object.entries({chosen:'Animations',none:'None',library:'Library...',open:'Open file...'}))
         add('model-maker:animations-'+id,label);
       for (const [id,{name}] of Object.entries(BODY_DETAILS)) add('model-maker:detail-' + id,name);
       for (const {id,name} of BODY_MOLDS) add('model-maker:mold-' + id,name);
-      for (const field of [...BODY_PARAMS, {key:'polygons',label:'Polygons'}, {key:'size',label:'Size'}, {key:'strength',label:'Strength'}]) {
+      for (const field of [...BODY_PARAMS, {key:'polygons',label:'Polygons'}, {key:'size',label:'Size'}, {key:'strength',label:'Strength'}, {key:'texture-size',label:'Texture size'}]) {
         const label = !field.part ? field.label : BODY_PARTS.find(p => p.id === field.part).name + ' ' + field.label;
         add('model-maker:slider-' + field.key,label);
         add('model-maker:' + field.key + '-up','Increase ' + label);

@@ -9177,5 +9177,9 @@
   "Torso": "Торс",
   "Arms": "Руки",
   "Legs": "Ноги",
-  "Click a ring to cut the body into separate pieces there, or to join them again.": "Нажмите на кольцо, чтобы разделить тело в этом месте или соединить части снова."
+  "Click a ring to cut the body into separate pieces there, or to join them again.": "Нажмите на кольцо, чтобы разделить тело в этом месте или соединить части снова.",
+  "Choose...": "Выбрать...",
+  "Back to clay.": "Вернуться к глине.",
+  "How large the picture is on the body.": "Размер изображения на теле.",
+  "Pick a picture for this piece from the model's own or the game's textures.": "Выберите для этой части изображение из текстур модели или игры."
 }

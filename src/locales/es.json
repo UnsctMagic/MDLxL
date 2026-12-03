@@ -9187,5 +9187,9 @@
   "Torso": "Torso",
   "Arms": "Brazos",
   "Legs": "Piernas",
-  "Click a ring to cut the body into separate pieces there, or to join them again.": "Haz clic en un anillo para separar el cuerpo por ahí o volver a unir las piezas."
+  "Click a ring to cut the body into separate pieces there, or to join them again.": "Haz clic en un anillo para separar el cuerpo por ahí o volver a unir las piezas.",
+  "Choose...": "Elegir...",
+  "Back to clay.": "Vuelve a la arcilla.",
+  "How large the picture is on the body.": "Tamaño de la imagen sobre el cuerpo.",
+  "Pick a picture for this piece from the model's own or the game's textures.": "Elige una imagen para esta pieza entre las texturas del modelo o del juego."
 }

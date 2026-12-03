@@ -1401,7 +1401,7 @@ export default function App() {
     } catch (error) { say(error.message, true); }
   }
   function showHistory() { setHistoryMB(Math.round(doc.historyStats.budgetBytes / 1048576)); setHistorySteps(doc.historyStats.maxSteps); setDialog({ type: 'history' }); }
-  function createBody(recipe, body, extras = {}) {
+  async function createBody(recipe, body, extras = {}) {
     const document = bodyToDocument(body, {version: preferences.newModelVersion, name: recipe.name + ' body', recipe});
     if (extras.staged) applyBodyAnimations(document, extras.staged);
     const created = newSession(document);
@@ -1409,6 +1409,7 @@ export default function App() {
     created.viewState.selection = Object.fromEntries(document.model.Geosets.map((g,i) => [i,Array.from({length:g.Vertices.length/3},(_,v)=>v)]));
     install(created);
     requestAnimationFrame(() => frame(false));
+    if(extras.assets?.length) await loadTextures(extras.assets,created,{source:'library'});
   }
   async function forgeItem({mesh,name,items}) {
     const {commitForge}=await import('../src/forge.js');

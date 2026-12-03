@@ -9083,5 +9083,9 @@
   "Torso": "躯干",
   "Arms": "双臂",
   "Legs": "双腿",
-  "Click a ring to cut the body into separate pieces there, or to join them again.": "点击一个环，在此处拆分身体或重新合并。"
+  "Click a ring to cut the body into separate pieces there, or to join them again.": "点击一个环，在此处拆分身体或重新合并。",
+  "Choose...": "选择...",
+  "Back to clay.": "恢复黏土。",
+  "How large the picture is on the body.": "图案在身体上的大小。",
+  "Pick a picture for this piece from the model's own or the game's textures.": "从模型或游戏纹理中为此部件选择图片。"
 }

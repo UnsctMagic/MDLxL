@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { segmentDistance } from '../src/forge-geometry.js';
-import { bodyPieces, bodySeams, sliceBody } from '../src/model-maker-pieces.js';
+import { bodySeams, sliceBody } from '../src/model-maker-pieces.js';
 import { bodyToModel } from '../src/model-maker-commit.js';
 import { bodyHandles, handleDragValue, partOutline, startHandleDrag } from '../src/model-maker-handles.js';
 import { pickBodyPoint, startStroke } from '../src/model-maker-sculpt.js';
@@ -73,20 +73,40 @@ function brushDrag(state,start,camera,hit) {
   };
 }
 
-export default function ModelMakerStage({ tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
-  // Keep the material array alive while the stage swaps geometry during a drag.
+/** A cut or a different picture can change the material list. Slider and sculpt previews reuse it. */
+export function useStageBodyModel(body,recipe,version) {
   const cached=useRef(null);
-  const model=useMemo(()=>{
-    const pieces=bodyPieces(recipe,body);
-    const key=JSON.stringify(pieces.map(p=>[p.name,recipe.textures[p.parts[0]]?.path || null]));
-    if(cached.current?.key!==key) {
-      cached.current={key,model:bodyToModel(body,{version:preferences.newModelVersion,recipe})};
+  const layout=useMemo(()=>{
+    const pieces=sliceBody(body,recipe);
+    const key=JSON.stringify([version,...pieces.map(p=>[p.name,p.texture?.path || null])]);
+    return {pieces,key,positions:body.positions};
+  },[body.faces,body.base,recipe.cuts,recipe.textures,version]);
+  return useMemo(()=>{
+    if(cached.current?.key!==layout.key) {
+      cached.current={key:layout.key,model:bodyToModel(body,{version,recipe})};
       return cached.current.model;
     }
-    const base=cached.current.model, slices=sliceBody(body,recipe);
-    return {...base,Geosets:slices.map((p,i)=>({...base.Geosets[i], Vertices:p.Vertices, Normals:p.Normals,
-      Faces:p.Faces,VertexGroup:p.VertexGroup,TVertices:p.TVertices,Groups:body.groups}))};
-  },[body,recipe,preferences.newModelVersion]);
+    const base=cached.current.model;
+    const geosets=layout.pieces.map((p,i)=>{
+      let positions=p.Vertices,normals=p.Normals;
+      // A sculpt stroke changes positions and normals only. Keep the chart and its point-copy map.
+      if(layout.positions!==body.positions){
+        if(layout.pieces.length===1 && !p.texture) {positions=body.positions; normals=body.normals;}
+        else {
+          positions=new Float32Array(p.Vertices.length); normals=new Float32Array(p.Normals.length);
+          for(const [j,v] of p.vertices.entries()) for(let k=0;k<3;k++){
+            positions[3*j+k]=body.positions[3*v+k]; normals[3*j+k]=body.normals[3*v+k];
+          }
+        }
+      }
+      return {...base.Geosets[i],Vertices:positions,Normals:normals,Faces:p.Faces,VertexGroup:p.VertexGroup,TVertices:p.TVertices,Groups:body.groups};
+    });
+    return {...base,Geosets:geosets};
+  },[layout,body]);
+}
+
+export default function ModelMakerStage({ model, textureAssets, tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
+
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
   // frame it was on: the clock starts over only for another animation or another animated body.
@@ -184,7 +204,7 @@ export default function ModelMakerStage({ tool, brush, toggleCut, previewStroke,
       if(cutting) {if(pressed.ring) live.current.toggleCut(pressed.ring); return;}
       live.current.onPart(hitAt(live.current.body, pressed.at, pressed.camera)?.part ?? null);
     }}>
-    <Viewport model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
+    <Viewport textureAssets={textureAssets} model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
       restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}
       time={clock.current.time} onTimeChange={onTimeChange}
       view="perspective" cameraMode="rotate" forgeGeometryPreview preferences={preferences}

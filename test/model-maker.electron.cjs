@@ -477,6 +477,83 @@ async function verifyCuts(page,maker,action) {
   console.log('PASS Cut rings, coupled neck, independent face edge, colored rows, history and mouse rotation on both heads');
 }
 
+function textureState(){
+  const selector='.model-maker-stage .viewport';
+  const rt=findFiberState(selector,s=>s?.camera && s?.entries,{current:true});
+  const props=findFiberProps(selector,p=>p?.presentation==='preview' && p?.model);
+  const maker=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
+  if(!rt || !props || !maker) return null;
+  return {paths:props.model.Textures.map(t=>t.Image),settings:maker.recipe.textures,
+    entries:rt.entries.map(e=>{
+      const mat=e.meshes[0].material,layer=props.model.Materials[e.geoset.MaterialID]?.Layers[0];
+      return {name:e.geoset.Name,clay:e.geoset.MaterialID===-1,id:mat.uuid,
+        loaded:!!layer && !!mat.map && mat.map!==rt.checker && mat.map===rt.textures.get(layer.TextureID),
+        uv:Array.from(e.meshes[0].geometry.attributes.uv.array)};
+    })};
+}
+async function verifyTextures(page,maker,action) {
+  assert.equal(await action('texture-choose').count(),1,'Parts must offer the Texture picker');
+  const ids=await ringIds(), dock=page.locator('button[data-hotkey="modelMaker"]');
+  async function pickImage(index) {
+    await click(page,action('texture-choose'));
+    const library=page.getByRole('dialog',{name:'Material and Texture Library',exact:true});
+    const tile=library.locator('.tl-grid button.tl-tile').nth(index);
+    await click(page,tile);
+    const use=library.locator('[data-hotkey="texture-library:use-texture"]');
+    await page.waitForFunction(e=>!e.disabled,await use.elementHandle(),{timeout:120000});
+    const name=await library.locator('.tl-details > code').first().innerText();
+    await click(page,use); await library.waitFor({state:'hidden'});
+    await result(page,textureState,s=>s.paths.includes(name) && s.entries.some(e=>e.loaded),'Stage did not load '+name);
+    assert.equal(await action('texture-choose').textContent(),name.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,''));
+    return name;
+  }
+  for(const face of [true,false]){
+    // Start from the default mold even when the previous workflow left a saved model.
+    await click(page,action('mold-human'));
+    const replace=page.getByRole('dialog',{name:'Replace the current body?',exact:true});
+    if(await replace.count()) {await click(page,replace.getByRole('button',{name:'OK',exact:true}));await replace.waitFor({state:'hidden'});}
+    await settledPreview(page);
+    if(!face){ await pickVisiblePart(page,'face'); await click(page,action('face-detail')); }
+    const camera=(await settledPreview(page)).camera;
+    await click(page,action('tool-cut'));
+    for(const seam of [ids.neck,ids.shoulder,ids.hip]) await page.mouse.click(...await hitRing(page,seam));
+    await result(page,cutState,s=>s.rows.join(',')==='Head,Torso,Arms,Legs','Four cut pieces');
+    await click(page,action('tool-parts')); await selectChest(page);
+    assert.equal(await action('texture-choose').textContent(),'Choose...');
+    const first=await pickImage(0);
+    const before=(await page.evaluate(textureState)).entries.find(e=>e.name==='Torso');
+    const slider=action('slider-texture-size'), oldSize=Number(await slider.inputValue());
+    await slider.scrollIntoViewIfNeeded();
+    const box=await slider.boundingBox();
+    await page.mouse.move(box.x+box.width*.5,box.y+box.height/2);await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.04,box.y+box.height/2,{steps:5});await page.mouse.up();
+    const resized=await result(page,textureState,s=>s.settings.chest?.size!==oldSize &&
+      difference(s.entries.find(e=>e.name==='Torso').uv,before.uv),'Texture size did not change UVs');
+    assert.equal(resized.entries.find(e=>e.name==='Torso').id,before.id,'Texture size rebuilt the stage materials');
+    assert.deepEqual((await settledPreview(page)).camera,camera);
+    await click(page,action('texture-clear'));await result(page,textureState,s=>s.entries.every(e=>e.clay),'Clear must restore clay');
+    assert.equal(await action('texture-choose').textContent(),'Choose...');
+    await page.keyboard.press('Control+z');await result(page,textureState,s=>s.entries.some(e=>e.loaded),'Undo Clear');
+    if(face) {
+      await pickVisiblePart(page,'forearm');const second=await pickImage(1);
+      assert.notEqual(first,second);
+      await result(page,textureState,s=>s.entries.filter(e=>e.loaded).length===2 && s.entries.filter(e=>e.clay).length===2,'Four pieces with two different textures');
+      await maker.screenshot({path:path.join(out,'pieces.png')});
+      await page.keyboard.press('Control+z');await result(page,textureState,s=>s.entries.filter(e=>e.loaded).length===1,'Undo second picture');
+    }
+    assert.deepEqual((await settledPreview(page)).camera,camera,'Texture choice or history moved camera');
+    await click(page,action('create'));await maker.waitFor({state:'hidden'});
+    await page.waitForFunction(name=>{
+      const session=window.__mdlxl.session(), m=session?.doc?.model;
+      return m?.Textures?.some(t=>t.Image===name) && m.Geosets.some(g=>g.MaterialID===-1) &&
+        m.Geosets.some(g=>m.Materials[g.MaterialID]?.Layers.length) && [...session.assets.values()].some(a=>a.name===name && a.bytes);
+    },first);
+    await click(page,dock);await maker.waitFor();
+    await result(page,textureState,s=>s.entries.some(e=>e.loaded),'Stored picture failed to reload');
+  }
+  console.log('PASS texture library, live maps and UV size, Clear and Undo, two textured pieces, saved recipe reload, textured and clay Create on both head meshes');
+}
+
 async function main() {
   const target = appTarget();
   assert.ok(target.packaged, 'Set MDLXL_TEST_EXE or MDLXL_SUITE_PKG to the packaged build.');
@@ -495,6 +572,7 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--textures')) { await verifyTextures(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--brushes')) {
       await verifyBrushes(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;

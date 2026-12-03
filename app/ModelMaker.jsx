@@ -15,7 +15,11 @@ import { createFrameCoalescer } from './viewport-performance.js';
 import useStoredState from './useStoredState.js';
 import Dialog from './Dialog.jsx';
 import ToolWindow from './ToolWindow.jsx';
-import ModelMakerStage from './ModelMakerStage.jsx';
+import TextureLibrary from './TextureLibrary.jsx';
+import { previewAssets } from './GameFileBrowser.jsx';
+import { resolveGameFiles } from './desktop.js';
+import { gamePathKey } from '../src/game-path.js';
+import ModelMakerStage, { useStageBodyModel } from './ModelMakerStage.jsx';
 import TransferLibraryPicker from './TransferLibraryPicker.jsx';
 import { useBodyAnimations } from './model-maker-animations.js';
 import './resource-editors.css';
@@ -32,6 +36,7 @@ const tools = {
   Dent:'Rub the surface to press it in.', Smooth:'Rub the surface to even it out.',
   Cut:'Click a ring to cut the body into separate pieces there, or to join them again.',
 };
+const textureSizeField={key:'texture-size',label:'Texture size',tooltip:'How large the picture is on the body.'};
 const sizeField={key:'size',label:'Size',tooltip:'How wide the brush reaches.'};
 const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub changes.'};
 const percent=value=>value+'%';
@@ -62,7 +67,25 @@ function BodySlider({ field, recipe, height, preview, commit, range, output = sh
   </div>;
 }
 
-export default function ModelMaker({preferences, onClose, onCreate}) {
+function textureParts(recipe,part) {
+  const pieces=bodyPieces({...recipe,textures:{}});
+  return part ? pieces.find(p=>p.parts.includes(part))?.parts || [] : pieces.flatMap(p=>p.parts);
+}
+function pickedTexture(recipe,part) {
+  if(part) return recipe.textures[part];
+  const parts=textureParts(recipe,null), first=recipe.textures[parts[0]];
+  return first && parts.every(id=>recipe.textures[id]?.path===first.path && recipe.textures[id]?.size===first.size) ? first : null;
+}
+function withTexture(recipe,part,texture) {
+  const textures={...recipe.textures};
+  for(const id of textureParts(recipe,part)) {
+    if(texture) textures[id]=texture;
+    else delete textures[id];
+  }
+  return {...recipe,textures};
+}
+
+export default function ModelMaker({preferences, modelPath, onClose, onCreate}) {
   // The key carries the recipe version: a body saved by the first build has other proportions.
   const [recipe,storeRecipe] = useStoredState(recipeKey,initialRecipe,normalizeRecipe);
   // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
@@ -88,11 +111,47 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
   const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
-  const built = useMemo(() => makeBody(active),[active]);
+  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.polygons,active.sculpt]);
   const body = strokeBody || built;
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
-  const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,onCreate);
+  const stageModel=useStageBodyModel(body,active,preferences.newModelVersion);
+  const [images,setImages]=useState(()=>new Map());
+  const [pickingImage,setPickingImage]=useState(false);
+  const [textureAssets,setTextureAssets]=useState(null);
+  useEffect(()=>{
+    const preview=previewAssets([...images.values()]);
+    setTextureAssets(preview.assets);
+    return preview.release;
+  },[images]);
+  useEffect(()=>{
+    let closed=false;
+    const paths=[...new Set(Object.values(opened.current.textures).map(t=>t.path))];
+    if(paths.length) resolveGameFiles(paths,modelPath).then(records=>{
+      if(closed) return;
+      setImages(previous=>{
+        const next=new Map(previous);
+        for(const record of records) {
+          const name=record.logicalName || record.texturePath || record.name, key=gamePathKey(name);
+          if(record.bytes && !next.has(key)) next.set(key,{name,bytes:record.bytes});
+        }
+        return next.size===previous.size ? previous : next;
+      });
+    }).catch(()=>{}); // Unavailable saved pictures keep their path and use the viewport checker.
+    return ()=>{closed=true;};
+  },[modelPath]);
+  function pickTexture(asset) {
+    const name=asset.name, record={name,bytes:asset.bytes};
+    setImages(previous=>new Map(previous).set(gamePathKey(name),record));
+    setRecipe(previous=>withTexture(previous,part,{path:name,size:pickedTexture(previous,part)?.size || 48}));
+    setPickingImage(false);
+  }
+  const createWithTextures=(r,b,extras)=>{
+    const paths=new Set(Object.values(r.textures).map(t=>gamePathKey(t.path)));
+    const assets=[...images].filter(([key])=>paths.has(key)).map(([,record])=>record);
+    onCreate(r,b,{...extras,assets});
+  };
+  const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,createWithTextures);
   const [picker,setPicker] = useState(false);
   // No chosen animation is Still: the body in the pose it is shaped in, with its handles. A chosen
   // one shows on the body, moving while Play is on and held on its frame while it is paused.
@@ -131,6 +190,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
     const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.value === change.value;
     let next;
     if (same) next = last.next;
+    else if(change.key==='texture-size') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),size:change.value});
     else if (change.key === 'polygons') {
       const polygons = { ...change.recipe.polygons };
       for (const id of change.part ? [change.part] : Object.keys(polygons)) polygons[id] = change.value;
@@ -165,6 +225,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
     preview: (key,value) => { handled.current = value != null; preview(key,value); },
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
+  const texture=useMemo(()=>pickedTexture(recipe,part),[recipe,part]);
   const following = handled.current && draft;
   function toggleCut(id) {
     setRecipe(previous=>{
@@ -188,7 +249,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
     overlayClass="resource-editor model-maker" onClose={onClose} sectionProps={{ 'data-hotkey-scope': 'model-maker' }}
     unapplied={JSON.stringify(recipe) !== JSON.stringify(opened.current)}
-    after={picker ? <TransferLibraryPicker onPick={animations.pick} onClose={() => setPicker(false)}/> : replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
+    after={pickingImage ? <TextureLibrary model={stageModel} modelPath={modelPath} onClose={()=>setPickingImage(false)} onSelectTexture={pickTexture} selectLabel="Use texture"/> : picker ? <TransferLibraryPicker onPick={animations.pick} onClose={() => setPicker(false)}/> : replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
       onClose={() => setReplace(null)} onSubmit={() => acceptMold(replace)}/>}>
     <div className="model-maker-detail">
       <span title={detailTip}>Detail</span>
@@ -222,7 +283,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      <ModelMakerStage model={stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
@@ -245,6 +306,12 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <BodySlider field={polygonField}
           range={{min:0,max:3,step:1,value:part ? recipe.polygons[part] : Math.max(...Object.values(recipe.polygons))}}
           output={level => '×' + 4**level} preview={preview} commit={commit}/>
+        <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
+          title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
+          {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
+        </div>
+        {texture && <BodySlider field={textureSizeField} range={{min:8,max:128,step:1,value:texture.size}}
+          preview={preview} commit={commit}/>}
         </>}
       </div>
     </div>
