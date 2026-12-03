@@ -9110,13 +9110,7 @@
   "The body disappears again after this.": "После этого тело снова исчезает.",
   "Dark shadow": "Тёмная тень",
   "Disappearing": "Исчезновение",
-  "The body hides from Vanish to Reappear and again after End of hit. Off keeps the body visible and plays only the effect.": "Тело скрыто от «Исчезнуть» до «Появиться» и снова после «Конец удара». Если выключено, тело остаётся видимым и проигрывается только эффект.",
-  "Vanish": "Исчезнуть",
-  "Reappear": "Появиться",
-  "End of hit": "Конец удара",
-  "Body reappears briefly": "Тело ненадолго появляется",
-  "Effect flashes briefly": "Эффект коротко вспыхивает",
+  "Hides the body during the wind-up and after the hit. Off keeps the body visible and plays only the effect.": "Скрывает тело во время замаха и после удара. Если выключено, тело остаётся видимым и проигрывается только эффект.",
   "The effect flashes here.": "Здесь вспыхивает эффект.",
-  "Brief flashes of the effect.": "Короткие вспышки эффекта.",
-  "Body hidden": "Тело скрыто"
+  "Brief flashes of the effect.": "Короткие вспышки эффекта."
 }

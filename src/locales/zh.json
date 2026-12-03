@@ -9016,13 +9016,7 @@
   "The body disappears again after this.": "此后身体再次消失。",
   "Dark shadow": "黑暗阴影",
   "Disappearing": "消失",
-  "The body hides from Vanish to Reappear and again after End of hit. Off keeps the body visible and plays only the effect.": "身体从“消失”到“重现”之间隐藏，并在“打击结束”后再次隐藏。关闭后身体保持可见，只播放效果。",
-  "Vanish": "消失",
-  "Reappear": "重现",
-  "End of hit": "打击结束",
-  "Body reappears briefly": "身体短暂重现",
-  "Effect flashes briefly": "效果短暂闪现",
+  "Hides the body during the wind-up and after the hit. Off keeps the body visible and plays only the effect.": "在蓄力期间和命中之后隐藏身体。关闭后身体保持可见，只播放效果。",
   "The effect flashes here.": "效果在此闪现。",
-  "Brief flashes of the effect.": "效果的短暂闪现。",
-  "Body hidden": "身体隐藏"
+  "Brief flashes of the effect.": "效果的短暂闪现。"
 }

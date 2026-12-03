@@ -88,7 +88,7 @@ async function main() {
     assert.ok(initialCount >= 3);
     await twitch.selectOption(String(initialCount - 1));
     const vanish = fx.getByRole('slider', { name: 'Vanish mark', exact: true });
-    const solid = fx.getByRole('slider', { name: 'Reappear mark', exact: true });
+    const solid = fx.getByRole('slider', { name: 'Solid mark', exact: true });
     const detectedVanish = Number(await vanish.getAttribute('aria-valuenow'));
     const gap = Number(await solid.getAttribute('aria-valuenow')) - detectedVanish;
     const track = await fx.getByLabel('Attack frame').boundingBox();
@@ -226,41 +226,16 @@ async function main() {
     }
     report.push('Every part: row, slider steps and switch passed');
 
-    // The tracks say what they do: each mark is named under its diamond and the hidden stretches are shaded.
-    const names = fx.locator('.wraith-marks .wraith-mark-name');
-    assert.deepEqual(await names.allInnerTexts(), ['Vanish', 'Reappear', 'Hit', 'End of hit']);
-    const centre = async locator => { const rect = await locator.boundingBox(); return rect.x + rect.width / 2; };
-    assert.ok(Math.abs(await centre(names.nth(0)) - await centre(vanish)) < 3, 'the Vanish name sits under its diamond');
-    const bands = fx.locator('.wraith-marks .wraith-hidden'), twitchBands = fx.locator('.wraith-spans .wraith-hidden');
-    assert.ok(await bands.count() >= 2);
-    assert.equal(await twitchBands.count(), await bands.count());
-    const first = await bands.first().boundingBox();
-    assert.ok(Math.abs(first.x - await centre(vanish)) < 3, 'the first hidden stretch starts at Vanish');
-    const caption = fx.locator('.wraith-caption small');
-    assert.equal(await caption.innerText(), 'Body reappears briefly');
-    const legend = fx.locator('.wraith-marks .wraith-legend');
-    assert.equal(await legend.innerText(), 'Body hidden');
-    // The name follows its diamond while it is dragged.
-    const nameBefore = await centre(names.nth(0));
-    const grip = await vanish.boundingBox();
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(grip.x + grip.width / 2 + 16, grip.y + grip.height / 2, { steps: 6 });
-    assert.ok(await centre(names.nth(0)) - nameBefore > 8, 'the name moved with the held diamond');
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2, { steps: 6 });
-    await page.mouse.up();
-    // Disappearing off: the body stays visible, the effect stays, and the tracks stop showing hidden stretches.
+    // Disappearing off: the body stays visible and the effect stays; the mark tooltips say so.
+    assert.match(await vanish.getAttribute('title'), /^Vanish · \d+ ms\. The body disappears here\.$/);
     const withBody = await look();
     await box('Disappearing').click();
     const kept = await until(state => state.vanish === 0, 'Disappearing off');
     assert.deepEqual({ ...kept, vanish: 1 }, withBody, 'only the body switching left the preview');
-    assert.equal(await bands.count(), 0);
-    assert.equal(await legend.count(), 0);
-    assert.equal(await caption.innerText(), 'Effect flashes briefly');
+    assert.match(await vanish.getAttribute('title'), /^Vanish · \d+ ms\. The effect flashes here\.$/);
     await box('Disappearing').click();
     await until(state => state.vanish === 1, 'Disappearing on');
-    assert.ok(await bands.count() >= 2);
-    report.push('Named marks, shaded hidden stretches and the Disappearing switch passed');
+    report.push('The Disappearing switch passed');
 
     const normalName = 'Attack - Wraith Strike QA';
     const shown = await look();

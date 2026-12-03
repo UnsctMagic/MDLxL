@@ -1,14 +1,14 @@
 # Wraith Strike
 
-FX → Attacks → Wraith Strike previews the selected attack and applies the effect to a named copy. Drag the four upper diamonds to set Vanish, Reappear (called Solid until 3 Dec 2026), Hit and End of hit. Use Add twitch or Remove twitch for the hidden wind-up and recovery. Select a twitch directly on the lower track or from the list. Drag either end of its span or enter its duration in milliseconds. Fit to attack shortens and spaces the chosen twitches within the source duration. Reset timing returns the marks and twitches to the detected ones.
+FX → Attacks → Wraith Strike previews the selected attack and applies the effect to a named copy. Drag the four upper diamonds to set Vanish, Solid, Hit and End of hit. Use Add twitch or Remove twitch for the hidden wind-up and recovery. Select a twitch directly on the lower track or from the list. Drag either end of its span or enter its duration in milliseconds. Fit to attack shortens and spaces the chosen twitches within the source duration. Reset timing returns the marks and twitches to the detected ones.
 
-The two tracks say what they do without hovering (owner, 3 Dec 2026: "on the two diamond tracks make it CLEAR what they do"): each mark's name sits under its diamond and follows it while dragged, the stretches where the body is hidden are hatched on both tracks with a "Body hidden" key, and the lower track is captioned Twitches with "Body reappears briefly". Both tracks share one time axis.
+Each diamond and the Twitches label explain themselves in a tooltip. A redesign with names under the diamonds and hatched hidden stretches was tried on 3 Dec 2026 and taken out again at the owner's request ("return the tooltip").
 
 ## Variations and parts
 
 Variation offers the same strike in the nine elements of Add ribbon's sweeps: Spirit (the original teal strike), Fire, Frost, Lightning, Fel, Shadow, Holy, Arcane and Blood. Dark shadow (owner, 3 Dec 2026: "add dark shadow - with only blacks") is a tenth of its own, listed after Shadow. Colour recolours the whole strike; Reset colour returns the variation's own colours. Choosing a variation resets the colour and the parts.
 
-The first switch is Disappearing (owner, 3 Dec 2026: "Allow also the removable of visiblity keyframes if i just want the effect with no disappearing and vice versa"). Off writes no body visibility keys: the copy keeps the body exactly as the source attack shows it and only the effect plays, timed by the same marks; the tracks then drop the hatching and say "Effect flashes briefly". Disappearing alone, with every part off, only hides and returns the body.
+The first switch is Disappearing (owner, 3 Dec 2026: "Allow also the removable of visiblity keyframes if i just want the effect with no disappearing and vice versa"). Off writes no body visibility keys: the copy keeps the body exactly as the source attack shows it and only the effect plays, timed by the same marks; the mark tooltips then say the effect flashes there. Disappearing alone, with every part off, only hides and returns the body.
 
 A strike has five parts, each with a switch and its own sliders:
 
@@ -36,7 +36,7 @@ Copies share what looks the same. A shell is shared by copies with the same body
 
 ## Tests
 
-- [Packaged UI test](../../test/wraith-strike.electron.cjs): stock Footman or Grunt; mouse orbit, both twitch handles, duration, Reset timing, Variation (ten choices), Colour and Reset colour, every part's row, slider steps and switch, the named marks, hatched stretches and the Disappearing switch, applying a named copy, byte-exact Undo.
+- [Packaged UI test](../../test/wraith-strike.electron.cjs): stock Footman or Grunt; mouse orbit, both twitch handles, duration, Reset timing, Variation (ten choices), Colour and Reset colour, every part's row, slider steps and switch, the Disappearing switch and its mark tooltips, applying a named copy, byte-exact Undo.
 - [Style table](../../test/wraith-strike-style.test.js) and [timing](../../test/wraith-strike-timing.test.js) tests run in CI.
 - Manual tests (need the test-model collection): [every variation saved and reopened, Disappearing off, Dark shadow's blended black parts, sharing between copies, switches and sliders](../../test/manual/wraith-strike-variations.test.js); [stock regression](../../test/manual/wraith-strike-stock.test.js) over Footman, Grunt, Knight, Tauren, Green Archnathid, Demon Hunter and Green Lobstrokk; [owner reference](../../test/manual/wraith-strike.test.js), Khamul's Nazgul Slam.
 
@@ -44,6 +44,6 @@ Copies share what looks the same. A shell is shared by copies with the same body
 
 Local branch `claude/fx-wraith-strike`, continued from Codex's `codex/fx-wraith-strike` at `8c0d68ff`. Owner visual review in MDLxL precedes merge. Not checked in Warcraft III itself.
 
-Known differences from the owner's approved Khamul marks (Vanish 167, Solid 587, Hit 670, End of hit 779 ms): Vanish, Hit and End of hit are detected within 5 ms; Reappear (his Solid) is detected 50 ms earlier (537 ms). Two rules that matched his Solid mark moved it on nearly every stock attack and were dropped. Khamul also gets a fourth cloud because the copy keeps the authored follow-through.
+Known differences from the owner's approved Khamul marks (Vanish 167, Solid 587, Hit 670, End of hit 779 ms): Vanish, Hit and End of hit are detected within 5 ms; Solid is detected 50 ms earlier (537 ms). Two rules that matched his Solid mark moved it on nearly every stock attack and were dropped. Khamul also gets a fourth cloud because the copy keeps the authored follow-through.
 
 Open: an applied strike can be removed only with Undo; there is no way to reopen and re-edit it. The Blood drops are the stock sweep art and draw as dark discs.
