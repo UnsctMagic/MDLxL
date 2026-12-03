@@ -29,12 +29,13 @@ function shellMaterial(model){
   layer(arc,3,49,nativeTrack(flash,0,burst),uv(nativeTrack(offset,0,burst)))];
  return model.Materials.push({PriorityPlane:1,RenderMode:0,Layers})-1;
 }
-export function findWraithShell(model){
- return model.Geosets.findIndex((g,i)=>{
+export function findWraithShell(model){return wraithShellIds(model)[0]??-1;}
+export function wraithShellIds(model){
+ return model.Geosets.map((g,i)=>{
   const layers=model.Materials[g.MaterialID]?.Layers||[],anim=model.GeosetAnims.find(a=>a.GeosetId===i);
   return layers.length===3 && layers.every((l,j)=>gamePathKey(model.Textures[l.TextureID]?.Image)===gamePathKey(j?lightning:ice))
-   && (anim?.Flags&2)!==0 && Math.abs(anim.Color?.[0]-.28)<1e-5 && anim.Color?.[1]===1 && anim.Color?.[2]===.5 && anim.Alpha?.LineType===1;
- });
+   && (anim?.Flags&2)!==0 && Math.abs(anim.Color?.[0]-.28)<1e-5 && anim.Color?.[1]===1 && anim.Color?.[2]===.5 && anim.Alpha?.LineType===1?i:-1;
+ }).filter(i=>i>=0);
 }
 function clusterShell(model,indices){
  const cells=new Map(),points=[],faces=[],seenFaces=new Set();
@@ -86,10 +87,10 @@ function clusterShell(model,indices){
  if(weighted)g.SkinWeights=model.Version>=1400?new Uint16Array(weights):new Uint8Array(weights);
  fillSequenceExtents(model,g);return g;
 }
-export function addWraithShell(model,body){
+export function addWraithShell(model,body,material){
  const solid=body.filter(i=>model.Materials[model.Geosets[i].MaterialID].Layers.some(l=>l.FilterMode<=2));
  const shell=clusterShell(model,solid.length?solid:body);
- shell.MaterialID=shellMaterial(model);
+ shell.MaterialID=material??shellMaterial(model);
  const index=model.Geosets.push(shell)-1;
  model.GeosetAnims.push({GeosetId:index,Color:new Float32Array([.28,1,.50]),Flags:2,Alpha:0,_MdxDefaults:{Alpha:1}});
  return index;

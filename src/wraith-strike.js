@@ -1,6 +1,6 @@
 import {Quaternion,Vector3} from 'three';
 import {createNode,updateCounts} from './editor-document.js';
-import {skinGeoset,sampleNodeMatrices,sampleNodeProperty,isGlobalTrack,keysInInterval} from './animation.js';
+import {nodeIndex,sampleSomeNodeMatrices,skinGeoset,sampleNodeMatrices,sampleNodeProperty,isGlobalTrack,keysInInterval} from './animation.js';
 import {makeKey} from './animation-tracks.js';
 import {ensureGeosetAnimation, geosetAnimationOf} from './geoset-animation-defaults.js';
 import {createSequenceFromCurrent,setSequenceName} from './sequence-editor.js';
@@ -9,11 +9,12 @@ import {fitRibbonToPolygons,ribbonPolygonSelection} from './particle-ribbon-fit.
 import {sweepRibbonStyle} from './ribbon-sweeps.js';
 import {canonicalizeSerializedNodeOrder} from './node-id-order.js';
 import {FX_SECTIONS} from './global-animation-model.js';
-import {createStarterRecipe} from './particle-starters.js';
+import {attackContact} from './fx-attack-contact.js';
+import {physicalSurfaceComponents} from './geoset-operations.js';
 import {gamePathKey} from './game-path.js';
 import {vertexBones} from './part-bones.js';
 import {fittedTiming} from './wraith-strike-timing.js';
-import {addWraithShell,findWraithShell,nativeTexture,nativeTrack,WRAITH_TEXTURES} from './wraith-strike-shell.js';
+import {addWraithShell,findWraithShell,wraithShellIds,nativeTexture,nativeTrack,WRAITH_TEXTURES} from './wraith-strike-shell.js';
 
 export const WRAITH_SECTIONS=[...new Set([...FX_SECTIONS,...ANIMATION_SPEED_SECTIONS])];
 const cloudName='Wraith Strike cloud ',ribbonName='Wraith Strike ribbon';
@@ -54,36 +55,63 @@ function ownedRibbon(model){
  return model.RibbonEmitters.find(n=>n.Name==='Spirit sweep' && n.LifeSpan===.5 && n.EmissionRate===35 &&
   Math.abs(n.Alpha-.35)<1e-5 && n.Visibility?.LineType===0 && n.Rotation?.LineType===0);
 }
-export function fitWraithWeapon(model, selection, geoset){
- const named=new Set(model.Bones.filter(b=>/weapon|sword|blade|mace|axe|staff|spear|hammer|lance/i.test(b.Name)).map(b=>b.ObjectId));
- const weaponOnly=model.Geosets.flatMap((g,i)=>boundTo(g,named)?[i]:[]);
- const selected=selection && Object.values(selection).some(ids=>ids.length);
- if(!selected && geoset==null){
-  const existing=ownedRibbon(model);
-  if(existing){
-   const recipe=createStarterRecipe('ribbon'),ribbon=recipe.native.RibbonEmitters[0],rotation=existing.Rotation.Keys[0].Vector;
-   const pivot=new Vector3(...existing.PivotPoint),axis=new Vector3(0,1,0).applyQuaternion(new Quaternion().fromArray(rotation));
-   ribbon.Rotation=nativeTrack([[0,rotation]]);ribbon.PivotPoint.set(existing.PivotPoint);
-   ribbon.HeightBelow=existing.HeightBelow;ribbon.HeightAbove=existing.HeightAbove;ribbon.EmissionRate=existing.EmissionRate;
-   return {recipe,parent:existing.Parent,center:pivot.toArray(),length:existing.HeightBelow+existing.HeightAbove,weaponOnly,
-    endpoints:[pivot.clone().addScaledVector(axis,-existing.HeightBelow).toArray(),pivot.clone().addScaledVector(axis,existing.HeightAbove).toArray()]};
+function strikingRefs(model,index){
+ const refs=model.Attachments.filter(n=>/weapon/i.test(n.Name)&&n.Parent!=null);
+ const natural=n=>/claw|tail|pincer|talon|mandible|fang/i.test(model.Nodes[n.Parent]?.Name);
+ if(!refs.some(natural))return new Set(refs.map(n=>n.Parent));
+ const choices=model.Attachments.filter(n=>/hand|weapon/i.test(n.Name)&&natural(n));
+ const [a,b]=model.Sequences[index].Interval,rig=nodeIndex(model);
+ const groups=choices.map(n=>({id:n.Parent,pivot:new Vector3(...n.PivotPoint),peak:0,reach:0}));
+ for(let i=0;i<=36;i++){
+  const t=Math.round(a+(b-a)*i/40),m=sampleSomeNodeMatrices(model,groups.map(g=>g.id),t,index,t,new Map(),rig);
+  for(const g of groups){
+   const point=g.pivot.clone().applyMatrix4(m.get(g.id));
+   g.origin??=point;
+   if(g.last)g.peak=Math.max(g.peak,point.distanceTo(g.last));
+   g.reach=Math.max(g.reach,point.distanceTo(g.origin));g.last=point;
   }
  }
- let picks=selected?selection:null;
+ const score=g=>g.peak+.12*g.reach;
+ return new Set([groups.reduce((a,b)=>score(b)>score(a)?b:a).id]);
+}
+export function fitWraithWeapon(model, selection, geoset, sequence=0){
+ const selected=selection && Object.values(selection).some(ids=>ids.length);
+ let picks=selected?selection:null,hit;
  if(!picks && geoset!=null && model.Geosets[geoset])picks={[geoset]:verticesOf(model.Geosets[geoset])};
- if(!picks && weaponOnly.length){
-  // Use one complete weapon assembly; a second weapon on another bone is a separate choice.
-  const longest=weaponOnly.reduce((a,b)=>model.Geosets[a].BoundsRadius>=model.Geosets[b].BoundsRadius?a:b);
-  const bones=new Set(vertexBones(model.Geosets[longest],0));
-  picks=Object.fromEntries(weaponOnly.filter(i=>boundTo(model.Geosets[i],bones)).map(i=>[i,verticesOf(model.Geosets[i])]));
+ if(!picks){
+  const shells=new Set(wraithShellIds(model)),refs=strikingRefs(model,sequence);
+  const named=new Set(model.Bones.filter(n=>/weapon|sword|blade|mace|axe|staff|spear|hammer|lance/i.test(n.Name)).map(n=>n.ObjectId));
+  const descends=(id,parents)=>{
+   const seen=new Set();
+   while(id!=null && !seen.has(id)){if(parents.has(id))return true;seen.add(id);id=model.Nodes[id]?.Parent;}
+   return false;
+  };
+  const eligible=(i)=>!shells.has(i) && model.Materials[model.Geosets[i].MaterialID]?.Layers.some(l=>l.FilterMode<=2);
+  let result;
+  for(const parents of [refs,named,null]){
+   if(parents?.size===0)continue;
+   result=attackContact(model,sequence,undefined,(i,v)=>eligible(i)&&(!parents||vertexBones(model.Geosets[i],v).some(id=>descends(id,parents))));
+   if(result.contact)break;
+  }
+  if(!result?.contact)throw Error('Choose a visible strike surface in Vertices.');
+  hit=result.hit;
+  const {geoset:i,vertex}=result.contact,g=model.Geosets[i];
+  const component=physicalSurfaceComponents(g).find(c=>c.vertices.includes(vertex));
+  const bones=new Set(vertexBones(g,vertex));
+  const rigid=component.vertices.filter(v=>vertexBones(g,v).some(id=>bones.has(id)));
+  picks={[i]:rigid};
+  if(!ribbonPolygonSelection(model,picks).polygons){
+   // A fingertip can have a different blend of bones from the adjacent knuckle.
+   const faces=Array.from(component.faces),local=new Set();
+   for(let j=0;j<faces.length;j+=3){const tri=faces.slice(j,j+3);if(tri.some(v=>rigid.includes(v)))tri.forEach(v=>local.add(v));}
+   picks={[i]:[...local]};
+  }
  }
- if(!picks)throw Error('Choose the weapon geoset or mark its polygons in Vertices.');
  let fit=fitRibbonToPolygons(model,picks);
- if(!selected && geoset==null && fit.parent!=null)fit=autoEdge(model,picks,fit);
- if(fit.parent==null)throw Error('Choose weapon polygons attached to the attack rig.');
- const selectedParts=Object.keys(picks).map(Number);
- const exclude=new Set([...weaponOnly,...selectedParts.filter(i=>boundTo(model.Geosets[i],new Set([fit.parent])))]);
- return {...fit,weaponOnly:[...exclude]};
+ if(!selected&&geoset==null&&fit.parent!=null)fit=autoEdge(model,picks,fit);
+ if(fit.parent==null)throw Error('Choose strike polygons attached to the attack rig.');
+ const weaponOnly=Object.keys(picks).map(Number).filter(i=>boundTo(model.Geosets[i],new Set([fit.parent])));
+ return {...fit,hit,weaponOnly};
 }
 function replaceWindow(track,pairs,range,type){
  const keys=(track?.Keys||[]).filter(k=>k.Frame<range[0]||k.Frame>range[1]);
@@ -99,10 +127,10 @@ function trackInCopy(model,track,index,pairs,type=0,hidden=true){
  }
  result.Keys.sort((a,b)=>a.Frame-b.Frame);return result;
 }
-function visibleBody(model,index,shell){
+function visibleBody(model,index,shells){
  const interval=model.Sequences[index].Interval;
  return model.Geosets.flatMap((g,i)=>{
-  if(i===shell || !g.Faces.length)return [];
+  if(shells.includes(i) || !g.Faces.length)return [];
   const a=geosetAnimationOf(model,i)?.Alpha;
   if(!a?.Keys)return (a??1)>0?[i]:[];
   const keys=isGlobalTrack(a)?a.Keys:keysInInterval(a,interval);
@@ -129,20 +157,74 @@ function switchBody(model,body,index,pairs){
   track.Keys.sort((a,b)=>a.Frame-b.Frame);anim.Alpha=track;
  }
 }
+// Split the last visible spline at the hold frame. Scaling its tangents keeps
+// the authored wind-up and contact on the original curve.
+function splitReturnCurve(model,index,node,prop,left,right,hold){
+ const type=node[prop].LineType;
+ if(type<2||!left||!right||left.Frame===hold.Frame)return [];
+ if(prop==='Rotation'){
+  // MDX blends two quaternion arcs for spline rotations. Subdivide only the
+  // cut segment until plain slerp agrees with the authored arc within .02°.
+  const extras=[],tolerance=Math.cos(.01*Math.PI/180);
+  const sample=f=>new Quaternion(...sampleNodeProperty(model,node,prop,f,index)).normalize();
+  const split=(a,b,qa,qb)=>{
+   if(b-a<2)return;
+   for(const fraction of [.25,.5,.75]){
+    const f=Math.round(a+(b-a)*fraction);
+    if(f===a||f===b)continue;
+    const q=sample(f),linear=qa.clone().slerp(qb,(f-a)/(b-a));
+    if(Math.abs(q.dot(linear))<tolerance){
+     split(a,f,qa,q);extras.push(makeKey(f,q.toArray(),type,prop));split(f,b,q,qb);break;
+    }
+   }
+  };
+  split(left.Frame,hold.Frame,new Quaternion(...left.Vector).normalize(),new Quaternion(...hold.Vector).normalize());
+  left.OutTan=left.Vector.slice();hold.InTan=hold.Vector.slice();
+  return extras;
+ }
+ const u=(hold.Frame-left.Frame)/(right.Frame-left.Frame);
+ for(let i=0;i<hold.Vector.length;i++){
+  const p=left.Vector[i],q=right.Vector[i];
+  const a=type===3?left.OutTan[i]:p+left.OutTan[i]/3;
+  const b=type===3?right.InTan[i]:q-right.InTan[i]/3;
+  const first=p+(a-p)*u,second=a+(b-a)*u,last=first+(second-first)*u;
+  left.OutTan[i]=type===3?first:3*(first-p);
+  hold.InTan[i]=type===3?last:3*(hold.Vector[i]-last);
+ }
+ return [];
+}
 function hiddenReturn(model,index,E,B,end){
- for(const bone of model.Bones)for(const prop of ['Translation','Rotation','Scaling']){
-  const track=bone[prop];
-  if(!track?.Keys || isGlobalTrack(track) || !track.Keys.some(k=>k.Frame>E && k.Frame<end))continue;
-  const value=sampleNodeProperty(model,bone,prop,end,index);
-  const last=keysInInterval(track,model.Sequences[index].Interval).at(-1);
-  const key=last?{...structuredClone(last),Frame:B}:makeKey(B,value,track.LineType,prop);
-  key.Vector=new Float32Array(value);
-  const previous=track.Keys.filter(k=>k.Frame<=E && k.Frame>=model.Sequences[index].Interval[0]).at(-1);
-  if(prop==='Rotation' && previous && key.Vector.reduce((sum,v,i)=>sum+v*previous.Vector[i],0)<0){
-   for(const k of ['Vector','InTan','OutTan'])if(key[k])key[k]=key[k].map(v=>-v);
+ const range=model.Sequences[index].Interval;
+ for(const node of [...model.Bones,...model.Helpers])for(const prop of ['Translation','Rotation','Scaling']){
+  const track=node[prop];
+  if(!track?.Keys||isGlobalTrack(track))continue;
+  const keys=keysInInterval(track,range),last=keys.at(-1);
+  if(keys.length<2||last.Frame<=E)continue;
+  const type=track.LineType,holdValue=sampleNodeProperty(model,node,prop,E,index);
+  const target=sampleNodeProperty(model,node,prop,end,index);
+  const before=keys.filter(k=>k.Frame<=E),left=before.at(-1);
+  let hold=left;
+  if(left?.Frame!==E){
+   hold=makeKey(E,holdValue,type,prop);
+   before.push(...splitReturnCurve(model,index,node,prop,left,keys.find(k=>k.Frame>E),hold),hold);
   }
-  track.Keys=track.Keys.filter(k=>k.Frame<=E||k.Frame>=end);
-  track.Keys.push(key);track.Keys.sort((a,b)=>a.Frame-b.Frame);
+  const rest=makeKey(B,target,type,prop);
+  if(prop==='Rotation'&&hold.Vector.reduce((sum,v,i)=>sum+v*rest.Vector[i],0)<0){
+   rest.Vector=rest.Vector.map(v=>-v);
+   if(type>=2)rest.InTan=rest.OutTan=rest.Vector.slice();
+  }
+  if(B>E&&type>=2){
+   if(prop==='Rotation'){hold.OutTan=hold.Vector.slice();rest.InTan=rest.Vector.slice();}
+   else for(let i=0;i<target.length;i++){
+    const delta=target[i]-hold.Vector[i];
+    hold.OutTan[i]=type===2?delta:hold.Vector[i]+delta/3;
+    rest.InTan[i]=type===2?delta:target[i]-delta/3;
+   }
+  }
+  const next=before;
+  if(B>E&&B<end)next.push(rest);
+  next.push(makeKey(end,rest.Vector,type,prop));
+  track.Keys=[...track.Keys.filter(k=>k.Frame<range[0]||k.Frame>end),...next].sort((a,b)=>a.Frame-b.Frame);
  }
 }
 function bodyBox(model,body,frame,index){
@@ -162,9 +244,11 @@ function bodyBox(model,body,frame,index){
 function writeClouds(model,index,t,body,weaponOnly,offset,existing){
  const torso=body.filter(i=>!weaponOnly.includes(i));
  const sample=frame=>bodyBox(model,torso.length?torso:body,frame+offset,index);
- const air1=sample(t.A),air2=sample(t.A+50);
- const air=Object.fromEntries(['centre','size'].map(k=>[k,air1[k].map((v,i)=>(v+air2[k][i])/2)]));
- const boxes=[sample(t.V),air,sample(t.OUT),...(t.dropMid?[]:[sample(t.MID)]),sample(t.R)];
+ const boxes=t.cues.map(({frame})=>{
+  if(!Array.isArray(frame))return sample(frame);
+  const samples=frame.map(sample);
+  return Object.fromEntries(['centre','size'].map(k=>[k,samples[0][k].map((_,i)=>samples.reduce((n,box)=>n+box[k][i],0)/samples.length)]));
+ });
  const scale=new Float32Array([.12,.18,.24].map(n=>Math.max(1,Math.round(n*boxes[0].size[2]))));
  const groups=[];
  boxes.forEach((box,i)=>{
@@ -181,19 +265,60 @@ function writeClouds(model,index,t,body,weaponOnly,offset,existing){
    for(const k of ['DecayUVAnim','TailDecayUVAnim'])node[k]=new Uint32Array([32,63,1]);
   }
   let group=groups.find(g=>g.node===node);if(!group){group={node,windows:[]};groups.push(group);}
-  group.windows.push(t.windows[i].map(f=>f+offset));
+  group.windows.push(t.cues[i].window.map(f=>f+offset));
  });
  const rot=[.6532815,.27059805,.27059805,.6532815];
  const [start,end]=model.Sequences[index].Interval;
  for(const {node,windows} of groups){
-  node.Visibility=trackInCopy(model,node.Visibility,index,[[start,0],...windows.flatMap(([a,b])=>[[a,1],[b,0]])]);
+  const merged=[];
+  for(const [a,b] of windows.sort((x,y)=>x[0]-y[0])){
+   const last=merged.at(-1);
+   if(last&&a<=last[1])last[1]=Math.max(last[1],b);else merged.push([a,b]);
+  }
+  node.Visibility=trackInCopy(model,node.Visibility,index,[[start,0],...merged.flatMap(([a,b])=>[[a,1],[b,0]])]);
   node.Rotation=trackInCopy(model,node.Rotation,index,[[start,rot],[end,rot]],0,false);
  }
 }
+// A model may use a different sword, claw or skeleton in its next attack.
+// Store only the emitting window in world space when one native ribbon must serve both.
+function bakeEdge(model,index,node,from,to,edgeAt,landmarks=[]){
+ const pivot=new Vector3(...node.PivotPoint),up=new Vector3(0,1,0),translation=[],rotation=[],scale=[];
+ const rig=nodeIndex(model),length=node.HeightAbove+node.HeightBelow;
+ const frames=new Set([from,to,...landmarks.filter(f=>f>=from&&f<=to)]);
+ for(let f=from+8;f<to;f+=8)frames.add(f);
+ for(const f of [...frames].sort((a,b)=>a-b)){
+  const edge=edgeAt(f,rig);if(!edge)return null;
+  const [a,b]=edge,axis=b.clone().sub(a);
+  const q=new Quaternion().setFromUnitVectors(up,axis.clone().normalize());
+  rotation.push([f,q.toArray()]);scale.push([f,[1,axis.length()/length,1]]);
+  translation.push([f,a.lerp(b,node.HeightBelow/length).sub(pivot).toArray()]);
+ }
+ return {index,translation,rotation,scale};
+}
+function writeBaked(model,node,{index,translation,rotation,scale}){
+ for(const [field,pairs] of [['Translation',translation],['Rotation',rotation],['Scaling',scale]]){
+  node[field]=trackInCopy(model,node[field],index,pairs,1,false);
+ }
+}
+function detachRibbon(model,node,except){
+ const pivot=new Vector3(...node.PivotPoint);
+ const base=[-node.HeightBelow,node.HeightAbove].map(y=>pivot.clone().add(new Vector3(0,y,0)));
+ const old=[];
+ for(const [i,s] of model.Sequences.entries()){
+  if(i===except)continue;
+  const keys=keysInInterval(node.Visibility,s.Interval),on=keys.find(k=>k.Vector[0]>0);
+  if(!on)continue;
+  const off=keys.find(k=>k.Frame>on.Frame && !k.Vector[0]);
+  old.push(bakeEdge(model,i,node,on.Frame,off?.Frame??s.Interval[1],(f,rig)=>{
+   const mat=sampleSomeNodeMatrices(model,[node.ObjectId],f,i,f-s.Interval[0],new Map(),rig).get(node.ObjectId);
+   return base.map(p=>p.clone().applyMatrix4(mat));
+  }));
+ }
+ node.Parent=null;
+ for(const baked of old)writeBaked(model,node,baked);
+}
 function writeRibbon(model,index,fit,t,offset,node){
  const example=fit.recipe.native.RibbonEmitters[0];
- if(node && (node.Parent!==fit.parent || vectorDistance(node.PivotPoint,example.PivotPoint)>.02 || Math.abs(node.HeightAbove-example.HeightAbove)>.02))
-  throw Error('Choose the same weapon edge as the existing Wraith Strike ribbon.');
  if(!node){
   node=createNode(model,'RibbonEmitter');node.Name=ribbonName;node.Parent=fit.parent;
   node.PivotPoint.set(example.PivotPoint);
@@ -203,21 +328,45 @@ function writeRibbon(model,index,fit,t,offset,node){
   Object.assign(node,sweepRibbonStyle('spirit'),{HeightAbove:example.HeightAbove,HeightBelow:example.HeightBelow,EmissionRate:example.EmissionRate});
  }
  const [a,b]=model.Sequences[index].Interval,rotation=example.Rotation.Keys[0].Vector;
- node.Visibility=trackInCopy(model,node.Visibility,index,[[a,0],[t.S-22+offset,1],[t.H+20+offset,0]]);
- node.Rotation=trackInCopy(model,node.Rotation,index,[[a,rotation],[b,rotation]],0,false);
+ const from=Math.max(a+1,t.S-22+offset),to=Math.min(b,t.H+20+offset);
+ // The native lifetime is shared by the ribbon. Let the last strip die before
+ // the rest pose appears, including when a short attack immediately loops.
+ node.LifeSpan=Math.min(node.LifeSpan,Math.max(.06,(t.B+offset-to)/1000));
+ node.Visibility=trackInCopy(model,node.Visibility,index,[[a,0],[from,1],[to,0]]);
+ if(node.Parent===fit.parent && vectorDistance(node.PivotPoint,example.PivotPoint)<.02 && Math.abs(node.HeightAbove-example.HeightAbove)<.02){
+  node.Rotation=trackInCopy(model,node.Rotation,index,[[a,rotation],[b,rotation]],0,false);
+ }else{
+  const bake=parent=>bakeEdge(model,index,node,from,to,(f,rig)=>{
+   const ids=parent==null?[fit.parent]:[fit.parent,parent];
+   const mats=sampleSomeNodeMatrices(model,ids,f,index,f-a,new Map(),rig);
+   const target=mats.get(fit.parent).clone();
+   if(parent!=null){
+    const base=mats.get(parent);
+    if(Math.abs(base.determinant())<1e-10)return null;
+    target.premultiply(base.clone().invert());
+   }
+   return fit.endpoints.map(v=>new Vector3(...v).applyMatrix4(target));
+  },[t.S+offset,t.H+offset]);
+  let pose=bake(node.Parent);
+  if(!pose){detachRibbon(model,node,index);pose=bake(null);}
+  writeBaked(model,node,pose);
+ }
 }
-export function applyWraithStrike(model,{sequence,marks,name,fit,mode='full'}){
+export function applyWraithStrike(model,{sequence,marks,name,fit,twitches,slow=false}){
  const source=model.Sequences[sequence];
  if(!source || !name?.trim())throw Error('Choose an attack and name its copy.');
  if(model.Sequences.some(s=>s.Name.toLowerCase()===name.trim().toLowerCase()))throw Error('Choose a unique name for the attack copy.');
- const base=source.Interval[0],{timing:t,speed}=fittedTiming(source.Interval,marks,mode,animationSpeed(source));
- if(t.missing)throw Error('The timing needs '+t.missing+' ms more room. Move a mark, slow the copy, or drop the halfway twitch.');
- const shell=findWraithShell(model),body=visibleBody(model,sequence,shell),ribbon=ownedRibbon(model);
+ const base=source.Interval[0],{timing:t,speed}=fittedTiming(source.Interval,marks,{twitches,slow},animationSpeed(source));
+ const shells=wraithShellIds(model),body=visibleBody(model,sequence,shells),ribbon=ownedRibbon(model);
+ const solid=ids=>ids.filter(i=>model.Materials[model.Geosets[i].MaterialID]?.Layers.some(l=>l.FilterMode<=2)).join(',');
+ const signature=solid(body);
+ const shell=shells.find(id=>model.Sequences.some((s,j)=>
+  keysInInterval(geosetAnimationOf(model,id).Alpha,s.Interval).some(k=>k.Vector[0]>0) && solid(visibleBody(model,j,shells))===signature));
  const index=createSequenceFromCurrent(model,sequence);setSequenceName(model,index,name.trim());
  if(speed!==animationSpeed(source))setAnimationActualSpeed(model,index,speed);
  const [start,end]=model.Sequences[index].Interval,offset=start-base;
  const shift=pairs=>pairs.map(([time,value])=>[time+offset,value]);
- const id=shell<0?addWraithShell(model,body):shell;
+ const id=shell??addWraithShell(model,body,model.Geosets[shells[0]]?.MaterialID);
  const shellAnim=ensureGeosetAnimation(model,id);
  shellAnim.Alpha=trackInCopy(model,shellAnim.Alpha,index,shift(t.shell),1);
  hiddenReturn(model,index,t.E+offset,t.B+offset,end);

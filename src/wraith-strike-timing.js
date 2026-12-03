@@ -1,4 +1,4 @@
-import {isGlobalTrack, nodeIndex, sampleSomeNodeMatrices} from './animation.js';
+import {nodeIndex, sampleSomeNodeMatrices} from './animation.js';
 import {Vector3} from 'three';
 
 const vanish = [[-77,0],[-17,.75],[0,1],[15,.45],[31,.95],[49,.4],[65,.8],[113,0]];
@@ -7,9 +7,7 @@ const middle = [[-80,0],[-30,.6],[-15,.35],[0,1],[12,.5],[25,.9],[38,.3],[95,0]]
 const rest = [[-70,0],[-30,.35],[-15,.2],[0,.5],[25,.25],[90,0]];
 const at = (frame, pattern) => pattern.map(([offset,value])=>[frame+offset,value]);
 
-// Keep all pattern durations in milliseconds. Round MID on the source timeline,
-// so moving an identical copy to a different interval cannot change the flicker.
-export function wraithTiming([start,end], marks, dropMid=false) {
+function referenceTiming([start,end], marks, dropMid=false) {
  const {V,S,H,E}=marks, A=S-97, OUT=E+11, R=end-192, B=R-80;
  const MID=Math.floor((OUT+R)/20)*10;
  if (![start,end,V,S,H,E].every(Number.isInteger) || !(start<V && V<S && S<=H && H<=E && E<end))
@@ -22,71 +20,181 @@ export function wraithTiming([start,end], marks, dropMid=false) {
  return {V,S,H,E,A,OUT,MID,B,R,shell,body,windows,missing,dropMid};
 }
 
-export function fittedTiming(interval,marks,mode='full',currentSpeed=100) {
- const [start,end]=interval;
- const normal=wraithTiming(interval,marks,mode==='drop');
- if (!normal.missing || mode!=='slow') return {timing:normal,speed:currentSpeed,length:end-start};
- // Whole-percent speeds match the editor's Animation Speed command.
- for(let speed=currentSpeed-1;speed>=1;speed--){
-  const length=Math.round((end-start)*currentSpeed/speed);
-  const mapped=Object.fromEntries(Object.entries(marks).map(([k,t])=>[k,start+Math.round((t-start)*length/(end-start))]));
-  const timing=wraithTiming([start,start+length],mapped);
-  if(!timing.missing)return {timing,speed,length};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const between=(a,b,f)=>Math.round(a+(b-a)*f);
+
+function phases([start,end],{V,S,H,E}){
+ if(![start,end,V,S,H,E].every(Number.isInteger)||!(start<V&&V<S&&S<=H&&H<=E&&E<end))
+  throw Error('Place Vanish, Solid, Hit and End of hit in order inside the attack.');
+ const R=end-Math.min(192,Math.floor((end-E)*.25)), OUT=E+Math.min(11,Math.floor((R-E)*.12));
+ const B=R-Math.min(80,Math.floor((R-OUT)*.2));
+ return {V,S,H,E,OUT,B,R};
+}
+
+// Spans live in source time, even while the artist previews a slightly slower copy.
+export function twitchBands(interval,marks){
+ const {V,S,OUT,R}=phases(interval,marks);
+ return [[V+1,S-1],[OUT+1,R-1]];
+}
+export function defaultTwitches(interval,marks){
+ const [[a,b],[c,d]]=twitchBands(interval,marks),spans=[];
+ const count=b-a>=135?2:b-a>=55?1:0;
+ const step=Math.min(49,Math.floor((b-a)/(count+1)));
+ for(let i=count;i>0;i--){
+  const start=b+1-i*step+(i===2?1:2);
+  spans.push([start,start+Math.min(i===1?22:25,Math.max(20,Math.ceil(step*.5)))]);
  }
- throw Error('Move the timing marks farther apart to fit the strike.');
+ if(d-c>=52){
+  const mid=clamp(Math.floor((c+d)/20)*10,c+5,d-22);
+  spans.push([mid,mid+Math.min(25,Math.round((d-c)*.22))]);
+ }
+ return spans;
+}
+export function twitchLimits(interval,marks,spans,i){
+ const [a,b]=spans[i],band=twitchBands(interval,marks).find(([lo,hi])=>lo<=a&&b<=hi);
+ if(!band)throw Error('Place twitches in the vanished wind-up or recovery.');
+ return [Math.max(band[0],(spans[i-1]?.[1]??-Infinity)+1),Math.min(band[1],(spans[i+1]?.[0]??Infinity)-1)];
+}
+export function addTwitch(interval,marks,spans,at){
+ const gaps=[];
+ for(const [lo,hi] of twitchBands(interval,marks)){
+  let left=lo;
+  for(const [a,b] of spans.filter(([a])=>a>=lo&&a<=hi)){
+   gaps.push([left,a-1]);left=b+1;
+  }
+  gaps.push([left,hi]);
+ }
+ const room=gaps.filter(([a,b])=>b-a>=2).sort(([a,b],[c,d])=>(d-c)-(b-a));
+ const gap=room.find(([a,b])=>at>=a&&at<=b)||room[0];
+ if(!gap)return null;
+ const [a,b]=gap,width=Math.min(25,Math.max(1,Math.floor((b-a)/3)));
+ const start=clamp(at>=a&&at<=b?Math.round(at):between(a,b-width,.5),a,b-width);
+ return [start,start+width];
+}
+// Re-space the chosen number of pulses within each hidden passage, restoring
+// a readable gap between flashes even after lengthening individual pulses.
+export function fitTwitches(interval,oldMarks,spans,newMarks=oldMarks){
+ const old=twitchBands(interval,oldMarks),bands=twitchBands(interval,newMarks);
+ return bands.flatMap(([a,b],i)=>{
+  const selected=spans.filter(([s])=>s>=old[i][0]&&s<=old[i][1]);
+  const count=selected.length;
+  if(!count)return [];
+  if(b-a+1<count*2)throw Error('Leave more room for these twitches or remove one.');
+  const pitch=(b-a+1)/count;
+  return selected.map(([s,e],n)=>{
+   const width=Math.min(e-s,25,Math.max(1,Math.floor(pitch*.48)));
+   const center=a+pitch*(n+.5);
+   const cellStart=a+Math.floor(n*pitch),cellEnd=a+Math.floor((n+1)*pitch)-1;
+   const from=clamp(Math.round(center-width/2),cellStart,cellEnd-width);
+   return [from,from+width];
+  });
+ });
+}
+function makeCues(t,spans,start,end){
+ const window=(a,b)=>[clamp(a,start,end-1),clamp(b,start+1,end)];
+ const ones=spans.map(([a,b])=>({frame:a,window:window(a-15,Math.min(b+12,a+75))}));
+ return [{frame:t.V,window:window(t.V-27,t.V+43)},...ones,{frame:t.S,window:window(t.S-15,t.S+3)},
+  {frame:t.OUT,window:window(t.OUT-35,t.OUT+30)},{frame:t.R,window:window(t.R-25,t.R+25)}].sort((a,b)=>a.frame-b.frame);
+}
+
+export function wraithTiming(interval,marks,spans=defaultTwitches(interval,marks)){
+ const [start,end]=interval,t=phases(interval,marks);
+ for(let i=0;i<spans.length;i++){
+  const [a,b]=spans[i],[lo,hi]=twitchLimits(interval,marks,spans,i);
+  if(!Number.isInteger(a)||!Number.isInteger(b)||a<lo||b>hi||a>=b)throw Error('Leave space between twitch endpoints.');
+ }
+ const ref=referenceTiming(interval,marks);
+ if(!ref.missing&&JSON.stringify(spans)===JSON.stringify([[ref.A,ref.A+25],[ref.A+50,ref.A+72],[ref.MID,ref.MID+25]])){
+  const frames=[ref.V,[ref.A,ref.A+50],ref.OUT,ref.MID,ref.R];
+  return {...ref,twitches:spans,cues:frames.map((frame,i)=>({frame,window:ref.windows[i]}))};
+ }
+ const entry=[[-80,0],[-30,.6],[-15,.35],[0,1],[25,.5],[93,0]];
+ const on=[[-80,0],[-30,.6],[-15,.35],[0,1]];
+ const events=[{frame:t.V,pattern:vanish},{frame:t.S,pattern:entry},{frame:t.OUT,pattern:vanish},{frame:t.R,pattern:rest},
+  ...spans.map(([a,b])=>({frame:a,until:b,pattern:on}))].sort((a,b)=>a.frame-b.frame);
+ const alpha=new Map([[start,0],[end,0]]);
+ for(const [i,event] of events.entries()){
+  const {frame,until=frame,pattern}=event;
+  const previous=events[i-1],prevEnd=previous?.until??previous?.frame;
+  const next=events[i+1]?.frame;
+  const left=prevEnd==null?start:between(prevEnd,frame,frame-prevEnd>=70?.66:.5);
+  const right=next==null?end:between(until,next,next-until>=70?.34:.5);
+  const pre=Math.min(1,(frame-left)/-pattern[0][0]);
+  const tail=event.until==null?pattern.filter(([d])=>d>0):[[13,.3],[70,0]];
+  const post=Math.min(1,(right-until)/tail.at(-1)[0]);
+  for(const [d,v] of pattern.filter(([d])=>d<=0))alpha.set(frame+Math.round(d*pre),v);
+  if(event.until!=null){
+   alpha.set(between(frame,until,.48),.5);alpha.set(until,.9);
+  }
+  for(const [d,v] of tail)alpha.set(until+Math.round(d*post),v);
+  if(prevEnd!=null && frame-prevEnd<64 && (event.until!=null||previous.until!=null))alpha.set(left,.3);
+ }
+ const body=[[start,1],[t.V,0],...spans.flatMap(([a,b])=>[[a,1],[b,0]]),[t.S,1],[t.OUT,0],[t.R,1]].sort(([a],[b])=>a-b);
+ // A compressed tail can collapse onto a switch at millisecond resolution.
+ for(const [f] of body.slice(1))alpha.set(f,f===t.R?.5:Math.max(alpha.get(f)??0,.9));
+ alpha.set(start,0);alpha.set(end,0);
+ const cues=makeCues(t,spans,start,end);
+ return {...t,twitches:spans,shell:[...alpha].sort(([a],[b])=>a-b),body,cues,windows:cues.map(c=>c.window),missing:0};
+}
+
+export function fittedTiming(interval,marks,options={},currentSpeed=100){
+ const [a,b]=interval,slow=options?.slow===true;
+ const speed=slow?Math.max(1,Math.round(currentSpeed*.95)):currentSpeed;
+ const length=Math.round((b-a)*currentSpeed/speed),map=f=>a+Math.round((f-a)*length/(b-a));
+ const spans=options?.twitches??defaultTwitches(interval,marks);
+ const mapped=Object.fromEntries(Object.entries(marks).map(([id,f])=>[id,map(f)]));
+ return {timing:wraithTiming([a,a+length],mapped,spans.map(pair=>pair.map(map))),length,speed};
 }
 
 export function detectWraithMarks(model,index,fit){
- const [start,end]=model.Sequences[index].Interval, length=end-start;
- if(length<5)throw Error('The attack needs room for four distinct timing marks.');
- const count=Math.max(8,Math.min(140,Math.ceil(length/15)));
- const frames=new Set(Array.from({length:count+1},(_,i)=>start+Math.round(i*length/count)));
- const authored=new Set([start,end]),parents=new Set();
- for(let n=model.Nodes[fit.parent]; n && !parents.has(n.ObjectId); n=model.Nodes[n.Parent]){
-  parents.add(n.ObjectId);
-  for(const field of ['Translation','Rotation','Scaling']){
-   const tr=n[field]; if(isGlobalTrack(tr))continue;
-   for(const k of tr?.Keys||[])if(k.Frame>=start && k.Frame<=end){frames.add(k.Frame);authored.add(k.Frame);}
+ const [start,end]=model.Sequences[index].Interval,duration=end-start;
+ if(duration<6)throw Error('The attack needs at least six milliseconds.');
+ const from=f=>between(start,end,f);
+ const authoredHit=fit.hit;
+ const rig=nodeIndex(model),pivot=model.Nodes[fit.parent].PivotPoint;
+ const grip=new Vector3(...pivot),tip=fit.endpoints.map(v=>new Vector3(...v)).sort((a,b)=>b.distanceToSquared(grip)-a.distanceToSquared(grip))[0];
+ const samples=Array.from({length:61},(_,i)=>{
+  const time=from(i/60),mat=sampleSomeNodeMatrices(model,[fit.parent],time,index,time,new Map(),rig).get(fit.parent);
+  return {time,p:mat?tip.clone().applyMatrix4(mat):tip.clone()};
+ });
+ const reach=samples.reduce((best,s)=>s.p.x>best.p.x?s:best);
+ let impact=clamp(authoredHit??reach.time,from(.12),from(.9));
+ // The farthest-forward pose may be a slow drift during a held impact. Find
+ // the preceding approach to that pose and its first sustained deceleration.
+ const atImpact=samples.reduce((a,b)=>Math.abs(a.time-impact)<Math.abs(b.time-impact)?a:b).p;
+ const approach=samples.slice(1).map((s,i)=>({time:s.time,advance:samples[i].p.distanceTo(atImpact)-s.p.distanceTo(atImpact)}))
+  .filter(s=>s.time<=impact);
+ if(approach.length){
+  const peak=approach.reduce((a,b)=>b.advance>a.advance?b:a);
+  const recent=approach.filter(s=>s.time>=impact-duration*.15);
+  if(peak.advance>0&&recent.every(s=>s.advance<peak.advance*.55)){
+   const arrived=approach.find((s,i)=>s.time>peak.time && s.advance<peak.advance*.24 &&
+    (approach[i+1]?.advance??0)<peak.advance*.35);
+   const extent=Math.max(...samples.map(s=>s.p.distanceTo(atImpact)));
+   if(arrived&&samples.find(s=>s.time===arrived.time).p.distanceTo(atImpact)<=.45*extent)impact=Math.max(from(.12),arrived.time);
   }
  }
- const pivot=model.Nodes[fit.parent]?.PivotPoint||fit.center;
- const grip=new Vector3(...pivot),ends=fit.endpoints.map(v=>new Vector3(...v));
- const tip=ends.sort((a,b)=>b.distanceToSquared(grip)-a.distanceToSquared(grip))[0];
- const rig=nodeIndex(model),cache=new Map();
- const sample=t=>{
-  if(!cache.has(t)){
-   const matrix=sampleSomeNodeMatrices(model,[fit.parent],t,index,t,new Map(),rig).get(fit.parent);
-   const p=tip.clone(),g=grip.clone();if(matrix){p.applyMatrix4(matrix);g.applyMatrix4(matrix);}
-   cache.set(t,{t,p,g});
+ // Find the forward swing leading into contact. In a thrust or horizontal cut
+ // weapon height alone gives the wrong answer.
+ // A short authored attack burst identifies the release on ranged attack rigs.
+ // Use the fastest forward part of that burst to place the hit.
+ for(const emitter of model.ParticleEmitters2){
+  if(!/attack|strike|impact|missile|projectile/i.test(emitter.Name) || /wraith strike/i.test(emitter.Name))continue;
+  const keys=(emitter.Visibility?.Keys||[]).filter(k=>k.Frame>=start&&k.Frame<=end);
+  const on=keys.findIndex(k=>k.Vector[0]>0),off=on>=0?keys.slice(on+1).find(k=>k.Vector[0]===0):null;
+  if(!off||off.Frame-keys[on].Frame>duration*.45)continue;
+  const inBurst=approach.filter(s=>s.time>=keys[on].Frame&&s.time<=off.Frame);
+  if(inBurst.length){
+   impact=inBurst.reduce((a,b)=>a.advance>b.advance?a:b).time;
+   break;
   }
-  return cache.get(t);
- };
- const samples=[...frames].sort((a,b)=>a-b).map(sample);
- const peak=samples.filter(s=>s.t>start && s.t<end-length*.18).reduce((a,b)=>a.p.z>b.p.z?a:b,samples[1]);
- const descending=samples.filter(s=>s.t>peak.t && s.t<end-length*.12);
- const low=descending.find((s,i)=>i>0 && descending[i+1]?.p.z>=s.p.z && descending[i-1].p.z>s.p.z+.01)
-  ||descending.reduce((a,b)=>a.p.z<=b.p.z?a:b,descending[0]||samples.at(-2));
- const step=Math.ceil(length/count);
- let apex=peak;
- for(let t=Math.max(start,peak.t-step);t<=Math.min(low.t,peak.t+step);t++)if(sample(t).p.z>apex.p.z)apex=sample(t);
- const snap=(time,limit)=>[...authored].filter(t=>Math.abs(t-time)<=limit).sort((a,b)=>Math.abs(a-time)-Math.abs(b-time))[0]??time;
- const S=Math.min(low.t,snap(apex.t+17,4)),H=low.t;
- const before=samples.filter(s=>authored.has(s.t)&&s.t>start&&s.t<peak.t);
- // End of wind-up: the held/backmost weapon position before its climb to the apex.
- const wind=before.reduce((a,b)=>b.p.distanceToSquared(peak.p)>a.p.distanceToSquared(peak.p)?b:a,before[0]||samples[1]);
- // The weapon can still rotate through a held hit. Detect the grip settling
- // and resuming movement, rather than treating tip drift as the end of hold.
- const gripSpeed=(t,dt)=>sample(t).g.distanceTo(sample(t+dt).g)/Math.abs(dt);
- const incoming=gripSpeed(H,-Math.max(1,Math.min(5,H-start)));
- const outgoing=gripSpeed(H,Math.max(1,Math.min(5,end-H)));
- let held=H;
- if(outgoing<=Math.max(.025,incoming*.5)){
-  const next=[...authored].sort((a,b)=>a-b).find(t=>{
-   if(t<=H || t>=end-2)return false;
-   const before=gripSpeed(t,-2),after=gripSpeed(t,2);
-   return after>Math.max(.01,before*1.5,outgoing*1.4);
-  });
-  if(next!=null)held=next;
  }
- return {V:Math.min(wind.t,S-1),S,H,E:Math.min(end-1,held)};
+ const target=samples.reduce((a,b)=>Math.abs(a.time-impact)<Math.abs(b.time-impact)?a:b).p;
+ const window=samples.filter(s=>s.time>=impact-duration*.4&&s.time<impact);
+ const back=window.reduce((a,b)=>b.p.distanceToSquared(target)>a.p.distanceToSquared(target)?b:a,window[0]||samples[0]);
+ const H=clamp(impact,start+3,end-2);
+ const S=clamp(Math.max(back.time,H-Math.min(175,Math.round(duration*.19))),start+2,H-1);
+ const V=clamp(S-Math.min(420,Math.max(2,Math.round((S-start)*.68))),start+1,S-1);
+ const E=clamp(H+Math.min(110,Math.max(1,Math.round(duration*.075))),H,end-1);
+ return {V,S,H,E};
 }
