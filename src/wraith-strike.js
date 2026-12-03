@@ -5,7 +5,7 @@ import {makeKey} from './animation-tracks.js';
 import {ensureGeosetAnimation, geosetAnimationOf} from './geoset-animation-defaults.js';
 import {createSequenceFromCurrent,setSequenceName} from './sequence-editor.js';
 import {fitRibbonToPolygons,ribbonPolygonSelection} from './particle-ribbon-fit.js';
-import {sweepRibbonStyle} from './ribbon-sweeps.js';
+import {sweepEmitterFields} from './ribbon-sweeps.js';
 import {canonicalizeSerializedNodeOrder} from './node-id-order.js';
 import {FX_SECTIONS} from './global-animation-model.js';
 import {attackContact} from './fx-attack-contact.js';
@@ -13,10 +13,15 @@ import {physicalSurfaceComponents} from './geoset-operations.js';
 import {gamePathKey} from './game-path.js';
 import {vertexBones} from './part-bones.js';
 import {wraithTiming} from './wraith-strike-timing.js';
-import {addWraithShell,findWraithShell,wraithShellIds,nativeTexture,nativeTrack,WRAITH_TEXTURES} from './wraith-strike-shell.js';
+import {addWraithShell,buildWraithShell,findWraithShell,shellPictures,wraithShellIds,nativeTexture,nativeTrack} from './wraith-strike-shell.js';
+import {wraithStyle} from './wraith-strike-style.js';
+import {RIBBON_TEXTURE,STARTER_TEXTURE} from './particle-starters.js';
 
 export const WRAITH_SECTIONS=[...FX_SECTIONS,'Sequences','Cameras'];
-const cloudName='Wraith Strike cloud ',ribbonName='Wraith Strike ribbon';
+const cloudName='Wraith Strike cloud ',ribbonName='Wraith Strike ribbon',partName='Wraith Strike ';
+const UNSHADED=32768,LEGACY_CLOUDS='ReplaceableTextures\\Weather\\Clouds8x8.blp';
+const near=(a,b,eps=1e-4)=>a?.length===b.length&&Array.prototype.every.call(a,(v,i)=>Math.abs(v-b[i])<eps);
+const pictureIs=(model,id,image)=>gamePathKey(model.Textures[id]?.Image)===gamePathKey(image);
 const vectorDistance=(a,b)=>Math.hypot(...Array.from(a,(v,i)=>v-b[i]));
 const verticesOf=g=>Array.from({length:g.Vertices.length/3},(_,i)=>i);
 function boundTo(geo,ids){
@@ -44,12 +49,16 @@ function autoEdge(model,picks,fit){
 }
 function wraithCloud(model,node){
  return node.Parent==null && node.EmissionRate===450 && Math.abs(node.LifeSpan-.2)<1e-5 && node.Rows===8 && node.Columns===8 &&
-  (node.Flags&32768)!==0 && gamePathKey(model.Textures[node.TextureID]?.Image)===gamePathKey(WRAITH_TEXTURES[2]) &&
+  (node.Flags&32768)!==0 && pictureIs(model,node.TextureID,LEGACY_CLOUDS) &&
   node.Alpha?.[0]===50 && node.Alpha?.[1]===110 && node.Rotation?.LineType===0;
 }
-function ownedRibbon(model){
- const named=model.RibbonEmitters.find(n=>n.Name===ribbonName);
- if(named || findWraithShell(model)<0 || !model.ParticleEmitters2.some(n=>wraithCloud(model,n)))return named;
+// The ribbon a new copy may share: the same colour and see-through, and a lifetime no
+// longer than this copy asks for (a shared lifetime only ever shortens).
+function ownedRibbon(model,style){
+ const look=style.trail.ribbon;
+ const named=model.RibbonEmitters.find(n=>n.Name.startsWith(ribbonName) && near(n.Color,look.Color) &&
+  Math.abs(n.Alpha-look.Alpha)<1e-4 && n.LifeSpan<=look.LifeSpan+1e-4);
+ if(named || !style.original || findWraithShell(model)<0 || !model.ParticleEmitters2.some(n=>wraithCloud(model,n)))return named;
  // Older artist-authored strikes have native names, without editor metadata.
  return model.RibbonEmitters.find(n=>n.Name==='Spirit sweep' && n.LifeSpan===.5 && n.EmissionRate===35 &&
   Math.abs(n.Alpha-.35)<1e-5 && n.Visibility?.LineType===0 && n.Rotation?.LineType===0);
@@ -104,6 +113,15 @@ export function fitWraithWeapon(model, selection, geoset, sequence=0){
    const faces=Array.from(component.faces),local=new Set();
    for(let j=0;j<faces.length;j+=3){const tri=faces.slice(j,j+3);if(tri.some(v=>rigid.includes(v)))tri.forEach(v=>local.add(v));}
    picks={[i]:[...local]};
+  }
+  // A weapon built from separate pieces: every other piece held rigidly by the
+  // same bone belongs to it, so the trail spans the whole weapon.
+  for(const [j,other] of model.Geosets.entries()){
+   if(!eligible(j))continue;
+   for(const piece of physicalSurfaceComponents(other)){
+    if((j===i&&piece===component)||!piece.vertices.every(v=>{const ids=vertexBones(other,v);return ids.length&&ids.every(id=>bones.has(id));}))continue;
+    picks[j]=[...(picks[j]||[]),...piece.vertices];
+   }
   }
  }
  let fit=fitRibbonToPolygons(model,picks);
@@ -170,7 +188,12 @@ function bodyBox(model,body,frame,index){
  }
  return {centre,size};
 }
-function writeClouds(model,index,t,body,weaponOnly,offset,existing){
+function sameCloud(model,node,look){
+ return pictureIs(model,node.TextureID,look.texture) && node.FilterMode===look.filter && node.EmissionRate===look.rate &&
+  node.Gravity===look.gravity && near(node.Alpha,look.alpha) && node.SegmentColor.every((c,i)=>near(c,look.colors[i]));
+}
+function writeClouds(model,index,t,body,weaponOnly,offset,style,legacy){
+ const look={...style.clouds,rate:Math.max(1,Math.round(450*style.clouds.amount))};
  const torso=body.filter(i=>!weaponOnly.includes(i));
  const sample=frame=>bodyBox(model,torso.length?torso:body,frame+offset,index);
  const boxes=t.cues.map(({frame})=>{
@@ -181,15 +204,15 @@ function writeClouds(model,index,t,body,weaponOnly,offset,existing){
  const scale=new Float32Array([.12,.18,.24].map(n=>Math.max(1,Math.round(n*boxes[0].size[2]))));
  const groups=[];
  boxes.forEach((box,i)=>{
-  const candidates=model.ParticleEmitters2.filter(n=>(n.Name.startsWith(cloudName)||(existing&&wraithCloud(model,n)))&&vectorDistance(n.PivotPoint,box.centre)<=15);
+  const candidates=model.ParticleEmitters2.filter(n=>((n.Name.startsWith(cloudName)&&sameCloud(model,n,look))||(legacy&&wraithCloud(model,n)))&&vectorDistance(n.PivotPoint,box.centre)<=15);
   let node=candidates.sort((a,b)=>vectorDistance(a.PivotPoint,box.centre)-vectorDistance(b.PivotPoint,box.centre))[0];
   if(!node){
    node=createNode(model,'ParticleEmitter2');node.Name=cloudName+node.ObjectId;
    node.PivotPoint.set(box.centre.map(Math.round));
-   Object.assign(node,{Flags:node.Flags|32768,TextureID:nativeTexture(model,WRAITH_TEXTURES[2]),Speed:5,Variation:.5,Latitude:180,Gravity:-8,LifeSpan:.2,EmissionRate:450,
+   Object.assign(node,{Flags:node.Flags|UNSHADED,TextureID:nativeTexture(model,look.texture),FilterMode:look.filter,Speed:5,Variation:.5,Latitude:180,Gravity:look.gravity,LifeSpan:.2,EmissionRate:look.rate,
     Width:Math.max(1,Math.round(.42*box.size[2])),Length:Math.max(1,Math.round(.37*(box.size[0]+box.size[1])/2)),
-    Rows:8,Columns:8,Time:.35,Alpha:new Uint8Array([50,110,0]),ParticleScaling:scale.slice(),
-    SegmentColor:[[.22,.95,.50],[.08,.65,.42],[0,.22,.20]].map(c=>new Float32Array(c))});
+    Rows:8,Columns:8,Time:.35,Alpha:new Uint8Array(look.alpha),ParticleScaling:scale.slice(),
+    SegmentColor:look.colors.map(c=>new Float32Array(c))});
    for(const k of ['LifeSpanUVAnim','TailUVAnim'])node[k]=new Uint32Array([0,31,1]);
    for(const k of ['DecayUVAnim','TailDecayUVAnim'])node[k]=new Uint32Array([32,63,1]);
   }
@@ -246,15 +269,21 @@ function detachRibbon(model,node,except){
  node.Parent=null;
  for(const baked of old)writeBaked(model,node,baked);
 }
-function writeRibbon(model,index,fit,t,offset,node){
+function writeRibbon(model,index,fit,t,offset,node,style){
  const example=fit.recipe.native.RibbonEmitters[0];
  if(!node){
-  node=createNode(model,'RibbonEmitter');node.Name=ribbonName;node.Parent=fit.parent;
+  node=createNode(model,'RibbonEmitter');node.Parent=fit.parent;
+  node.Name=model.RibbonEmitters.some(n=>n!==node&&n.Name===ribbonName)?ribbonName+' '+node.ObjectId:ribbonName;
   node.PivotPoint.set(example.PivotPoint);
-  const material=structuredClone(fit.recipe.native.Materials[example.MaterialID]);
-  material.Layers[0].TextureID=nativeTexture(model,WRAITH_TEXTURES[3]);
-  node.MaterialID=model.Materials.push(material)-1;
-  Object.assign(node,sweepRibbonStyle('spirit'),{HeightAbove:example.HeightAbove,HeightBelow:example.HeightBelow,EmissionRate:example.EmissionRate});
+  // Every trail of a strike draws with one material.
+  const twin=model.RibbonEmitters.find(n=>n!==node&&n.Name.startsWith(ribbonName)&&pictureIs(model,model.Materials[n.MaterialID]?.Layers[0]?.TextureID,RIBBON_TEXTURE));
+  if(twin)node.MaterialID=twin.MaterialID;
+  else{
+   const material=structuredClone(fit.recipe.native.Materials[example.MaterialID]);
+   material.Layers[0].TextureID=nativeTexture(model,RIBBON_TEXTURE);
+   node.MaterialID=model.Materials.push(material)-1;
+  }
+  Object.assign(node,{HeightAbove:example.HeightAbove,HeightBelow:example.HeightBelow,EmissionRate:example.EmissionRate},style.trail.ribbon);
  }
  const [a,b]=model.Sequences[index].Interval,rotation=example.Rotation.Keys[0].Vector;
  const from=Math.max(a+1,t.S-22+offset),to=Math.min(b,t.H+20+offset);
@@ -281,24 +310,82 @@ function writeRibbon(model,index,fit,t,offset,node){
   writeBaked(model,node,pose);
  }
 }
-export function applyWraithStrike(model,{sequence,marks,name,fit,twitches}){
+// One emitter of a strike: an equal one already on this weapon is shared between copies.
+function strikeEmitter(model,name,parent,pivot,texture,fields){
+ let node=model.ParticleEmitters2.find(n=>n.Name===name && n.Parent===parent && vectorDistance(n.PivotPoint,pivot)<.02 &&
+  pictureIs(model,n.TextureID,texture) && n.EmissionRate===fields.EmissionRate && near(n.ParticleScaling,fields.ParticleScaling,1e-3) &&
+  n.SegmentColor.every((c,i)=>near(c,fields.SegmentColor[i])));
+ if(!node){
+  node=createNode(model,'ParticleEmitter2');node.Name=name;node.Parent=parent;node.PivotPoint.set(pivot);
+  Object.assign(node,fields,{Name:name,Flags:node.Flags|UNSHADED,TextureID:nativeTexture(model,texture)});
+ }
+ return node;
+}
+// The sweep's own emitters along the weapon, emitting through the swing like the ribbon.
+function writeParticles(model,index,fit,t,offset,style){
+ const example=fit.recipe.native.RibbonEmitters[0],rotation=example.Rotation.Keys[0].Vector;
+ const [a,b]=model.Sequences[index].Interval;
+ const from=Math.max(a+1,t.S-22+offset),to=Math.min(b,t.H+20+offset);
+ for(const spec of style.particles.emitters){
+  const {texture,fields}=sweepEmitterFields(spec,fit.length);
+  fields.EmissionRate=Math.max(1,Math.round(fields.EmissionRate*style.particles.amount));
+  const node=strikeEmitter(model,partName+spec.Name.replace(/^\S+ sweep /,''),fit.parent,example.PivotPoint,texture,fields);
+  node.Visibility=trackInCopy(model,node.Visibility,index,[[a,0],[from,1],[to,0]]);
+  node.Rotation=trackInCopy(model,node.Rotation,index,[[a,rotation],[b,rotation]],0,false);
+ }
+}
+// A flash and a spray of the sweep's sparks, thrown from the weapon's tip at the hit.
+function writeBurst(model,index,fit,t,offset,style){
+ const grip=new Vector3(...model.Nodes[fit.parent].PivotPoint);
+ const tip=fit.endpoints.map(v=>new Vector3(...v)).sort((p,q)=>q.distanceToSquared(grip)-p.distanceToSquared(grip))[0].toArray();
+ const [a,b]=model.Sequences[index].Interval,{size,colors,sparks}=style.burst;
+ const from=Math.min(b-1,Math.max(a+1,t.H+offset)),to=Math.min(b,from+60);
+ const reach=Math.max(12,Math.min(60,fit.length))*size;
+ const flash={FilterMode:1,LifeSpan:.2,EmissionRate:34,Speed:0,Variation:0,Latitude:0,Gravity:0,Width:0,Length:0,Time:.25,
+  ParticleScaling:new Float32Array([reach*.15,reach*.55,reach*.7]),SegmentColor:colors.map(c=>new Float32Array(c)),Alpha:new Uint8Array([255,150,0])};
+ const spray=sweepEmitterFields(sparks,fit.length);
+ Object.assign(spray.fields,{Width:reach*.05,Length:reach*.05,Latitude:180,Variation:.6,Speed:reach*4,
+  LifeSpan:Math.min(.5,spray.fields.LifeSpan),EmissionRate:Math.round(520*size)});
+ for(const [name,texture,fields] of [['hit flash',STARTER_TEXTURE,flash],['hit sparks',spray.texture,spray.fields]]){
+  const node=strikeEmitter(model,partName+name,fit.parent,tip,texture,fields);
+  node.Visibility=trackInCopy(model,node.Visibility,index,[[a,0],[from,1],[to,0]]);
+ }
+}
+export function applyWraithStrike(model,{sequence,marks,name,fit,twitches,settings}){
  const source=model.Sequences[sequence];
  if(!source || !name?.trim())throw Error('Choose an attack and name its copy.');
  if(model.Sequences.some(s=>s.Name.toLowerCase()===name.trim().toLowerCase()))throw Error('Choose a unique name for the attack copy.');
+ const style=wraithStyle(settings);
  const base=source.Interval[0],t=wraithTiming(source.Interval,marks,twitches);
- const shells=wraithShellIds(model),body=visibleBody(model,sequence,shells),ribbon=ownedRibbon(model);
+ const shells=wraithShellIds(model),body=visibleBody(model,sequence,shells),ribbon=ownedRibbon(model,style);
  const solid=ids=>ids.filter(i=>model.Materials[model.Geosets[i].MaterialID]?.Layers.some(l=>l.FilterMode<=2)).join(',');
  const signature=solid(body);
- const shell=shells.find(id=>model.Sequences.some((s,j)=>
+ // Shells already worn over this same body in another attack.
+ const worn=shells.filter(id=>model.Sequences.some((s,j)=>
   keysInInterval(geosetAnimationOf(model,id).Alpha,s.Interval).some(k=>k.Vector[0]>0) && solid(visibleBody(model,j,shells))===signature));
  const index=createSequenceFromCurrent(model,sequence);setSequenceName(model,index,name.trim());
  const offset=model.Sequences[index].Interval[0]-base;
  const shift=pairs=>pairs.map(([time,value])=>[time+offset,value]);
- const id=shell??addWraithShell(model,body,model.Geosets[shells[0]]?.MaterialID);
- const shellAnim=ensureGeosetAnimation(model,id);
- shellAnim.Alpha=trackInCopy(model,shellAnim.Alpha,index,shift(t.shell),1);
- writeClouds(model,index,t,body,fit.weaponOnly,offset,ribbon);
- writeRibbon(model,index,fit,t,offset,ribbon);
+ let id;
+ if(style.shell.on){
+  // A worn shell is shared when it has this tint and stands this far off the body.
+  // A hand-made shell (another vertex count) is shared at the standard distance.
+  const built=buildWraithShell(model,body,style.shell.thickness);
+  const sameBase=i=>shellPictures(model,model.Geosets[i])[0]===gamePathKey(style.shell.base);
+  const fits=i=>{
+   const g=model.Geosets[i];
+   return near(geosetAnimationOf(model,i).Color,style.tint) && sameBase(i) &&
+    (g.Vertices.length===built.Vertices.length?near(g.Vertices,built.Vertices,1e-3):style.shell.thickness===1);
+  };
+  id=worn.find(fits)??addWraithShell(model,built,{...style.shell,tint:style.tint},model.Geosets[shells.find(sameBase)]?.MaterialID);
+  const shellAnim=ensureGeosetAnimation(model,id);
+  const glow=shift(t.shell).map(([time,value])=>[time,Math.min(1,value*style.shell.glow)]);
+  shellAnim.Alpha=trackInCopy(model,shellAnim.Alpha,index,glow,1);
+ }
+ if(style.clouds.on)writeClouds(model,index,t,body,fit.weaponOnly,offset,style,style.original&&!!ribbon);
+ if(style.trail.on)writeRibbon(model,index,fit,t,offset,ribbon,style);
+ if(style.particles.on)writeParticles(model,index,fit,t,offset,style);
+ if(style.burst.on)writeBurst(model,index,fit,t,offset,style);
  switchBody(model,body,index,shift(t.body));
  canonicalizeSerializedNodeOrder(model,{preserveUnusedPivots:true});updateCounts(model);
  return {sequence:index,shell:id};

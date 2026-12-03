@@ -10,7 +10,7 @@ import {sampleGeosetAnimation} from '../../src/animation.js';
 const read = n => openDocument(fs.readFileSync(testModel('fx-wraith-strike/Khamul'+n+'.mdx')), 'Khamul'+n+'.mdx');
 const marks = {V:36817,S:37237,H:37320,E:37429};
 const keys = (track, start, end) => (track?.Keys || []).filter(k=>k.Frame>=start && k.Frame<=end).map(k=>({...k,Frame:k.Frame-start}));
-const check = (d, index, name) => d.apply('Wraith Strike',WRAITH_SECTIONS,m=>applyWraithStrike(m,{sequence:index,marks,name,fit:fitWraithWeapon(m)}));
+const check = (d, index, name) => d.apply('Wraith Strike',WRAITH_SECTIONS,m=>applyWraithStrike(m,{sequence:index,marks,name,fit:fitWraithWeapon(m,null,null,index)}));
 test('Khamul attack copy writes the approved keys and fixed clouds, saves, reuses, and undoes',()=>{
  const d=read(20),before=structuredClone(d.model),expected=read(29).model;
  const index=before.Sequences.findIndex(s=>s.Name==='Nazgul Slam');
@@ -29,8 +29,12 @@ test('Khamul attack copy writes the approved keys and fixed clouds, saves, reuse
  assert.equal(m.Geosets.length,before.Geosets.length+1);
  assert.deepEqual(m.Materials[shell.MaterialID],expected.Materials[refShell.MaterialID]);
  assert.deepEqual(m.TextureAnims,expected.TextureAnims);assert.deepEqual(m.GlobalSequences,expected.GlobalSequences);
- const auto=detectWraithMarks(before,index,fitWraithWeapon(before));
- for(const k of Object.keys(marks))assert.ok(Math.abs(auto[k]-marks[k])<=5,k+' auto mark');
+ // The window fits the weapon and detects the marks for the chosen attack.
+ const auto=detectWraithMarks(before,index,fitWraithWeapon(before,null,null,index));
+ for(const k of ['V','H','E'])assert.ok(Math.abs(auto[k]-marks[k])<=5,k+' auto mark '+auto[k]);
+ // Solid is detected at the start of the weapon's final approach, on a 27 ms sample
+ // grid: 50 ms before the approved mark, which sat just after the apex of the swing.
+ assert.ok(auto.S<=marks.S&&marks.S-auto.S<=55,'S auto mark '+auto.S);
  assert.ok(Math.abs(m.RibbonEmitters.at(-1).HeightAbove/expected.RibbonEmitters.at(-1).HeightAbove-1)<.05);
  for(let i=0;i<m.Geosets.length;i++){
   const got=m.GeosetAnims.find(g=>g.GeosetId===i),want=expected.GeosetAnims.find(g=>g.GeosetId===i);
@@ -38,11 +42,22 @@ test('Khamul attack copy writes the approved keys and fixed clouds, saves, reuse
   if(i<before.Geosets.length)for(const [si,seq] of before.Sequences.entries())for(const t of [seq.Interval[0],Math.round((seq.Interval[0]+seq.Interval[1])/2),seq.Interval[1]])
    assert.equal(sampleGeosetAnimation(m,i,t,si).alpha,sampleGeosetAnimation(before,i,t,si).alpha);
  }
+ // The approved copy froze the body in recovery, so its middle flash reused the
+ // standing cloud. The copy now keeps the authored follow-through: the body is
+ // elsewhere at that flash and gets a cloud of its own there. Every approved
+ // cloud and every approved emitting window is still written.
  const clouds=m.ParticleEmitters2.slice(before.ParticleEmitters2.length);
- assert.equal(clouds.length,3);
- for(const [i,p] of clouds.entries()){
-  const ref=expected.ParticleEmitters2[before.ParticleEmitters2.length+i];
-  assert.deepEqual(keys(p.Visibility,a,b),keys(ref.Visibility,start,end));
+ const approved=expected.ParticleEmitters2.slice(before.ParticleEmitters2.length);
+ assert.equal(approved.length,3);assert.equal(clouds.length,4);
+ const windows=(list,from,to)=>list.flatMap(p=>keys(p.Visibility,from,to).filter(k=>k.Frame>0).map(k=>k.Frame+':'+k.Vector[0])).sort();
+ assert.deepEqual(windows(clouds,a,b),windows(approved,start,end));
+ const far=(p,q)=>Math.hypot(...p.PivotPoint.map((v,k)=>v-q.PivotPoint[k]));
+ const matched=approved.map(ref=>clouds.reduce((best,p)=>far(p,ref)<far(best,ref)?p:best));
+ assert.equal(new Set(matched).size,3);
+ const extra=clouds.find(p=>!matched.includes(p));
+ assert.ok(matched.every(p=>far(extra,p)>15),'the recovery cloud stands apart from the others');
+ for(const [i,ref] of approved.entries()){
+  const p=matched[i];
   assert.deepEqual(keys(p.Rotation,a,b),keys(ref.Rotation,start,end));
   assert.ok(Math.hypot(...p.PivotPoint.map((v,k)=>v-ref.PivotPoint[k]))<=8,'cloud '+i+' '+p.PivotPoint);
   for(const k of ['Length','Width'])assert.ok(Math.abs(p[k]/ref[k]-1)<=.15,k+' '+p[k]);

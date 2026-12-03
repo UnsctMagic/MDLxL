@@ -158,11 +158,26 @@ export function detectWraithMarks(model,index,fit){
  if(approach.length){
   const peak=approach.reduce((a,b)=>b.advance>a.advance?b:a);
   const recent=approach.filter(s=>s.time>=impact-duration*.15);
-  if(peak.advance>0&&recent.every(s=>s.advance<peak.advance*.55)){
+  if(peak.advance>0){
    const arrived=approach.find((s,i)=>s.time>peak.time && s.advance<peak.advance*.24 &&
     (approach[i+1]?.advance??0)<peak.advance*.35);
    const extent=Math.max(...samples.map(s=>s.p.distanceTo(atImpact)));
-   if(arrived&&samples.find(s=>s.time===arrived.time).p.distanceTo(atImpact)<=.45*extent)impact=Math.max(from(.12),arrived.time);
+   const close=s=>s.p.distanceTo(atImpact)<=.45*extent;
+   if(recent.every(s=>s.advance<peak.advance*.55)){
+    if(arrived&&close(samples.find(s=>s.time===arrived.time)))impact=Math.max(from(.12),arrived.time);
+   }else{
+    // A short hold: the weapon lands, then creeps on to its farthest pose. The hit is
+    // the landing, where the last fast step ends, not the end of the creep.
+    const last=samples.findLastIndex(s=>s.time<=impact),step=i=>samples[i].p.distanceTo(samples[i-1].p);
+    let fastest=0;
+    for(let i=1;i<=last;i++)fastest=Math.max(fastest,step(i));
+    for(let i=1;i<=last-2;i++){
+     if(samples[i].time<=peak.time||step(i)<fastest*.55)continue;
+     let still=true;
+     for(let j=i+1;j<=last;j++)still&&=step(j)<fastest*(j===i+1?.24:.35);
+     if(still&&close(samples[i])){impact=Math.max(from(.12),samples[i].time);break;}
+    }
+   }
   }
  }
  // Find the forward swing leading into contact. In a thrust or horizontal cut
@@ -183,8 +198,12 @@ export function detectWraithMarks(model,index,fit){
  const target=samples.reduce((a,b)=>Math.abs(a.time-impact)<Math.abs(b.time-impact)?a:b).p;
  const window=samples.filter(s=>s.time>=impact-duration*.4&&s.time<impact);
  const back=window.reduce((a,b)=>b.p.distanceToSquared(target)>a.p.distanceToSquared(target)?b:a,window[0]||samples[0]);
+ // The final approach is the unbroken run of steps that close in on the landing.
+ // The body is solid no earlier than its start.
+ let swing=samples.findLastIndex(s=>s.time<=impact);
+ while(swing>1&&samples[swing-1].p.distanceTo(target)>samples[swing].p.distanceTo(target))swing--;
  const H=clamp(impact,start+3,end-2);
- const S=clamp(Math.max(back.time,H-Math.min(175,Math.round(duration*.19))),start+2,H-1);
+ const S=clamp(Math.max(back.time,samples[swing].time,H-Math.min(175,Math.round(duration*.19))),start+2,H-1);
  const V=clamp(S-Math.min(420,Math.max(2,Math.round((S-start)*.68))),start+1,S-1);
  const E=clamp(H+Math.min(110,Math.max(1,Math.round(duration*.075))),H,end-1);
  return {V,S,H,E};

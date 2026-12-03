@@ -3,9 +3,8 @@ import {fillSequenceExtents} from './sequence-editor.js';
 import {gamePathKey} from './game-path.js';
 import {isHdSkinned,vertexBones} from './part-bones.js';
 import {Vector3} from 'three';
+import {SHELL_ARC,SHELL_BASES} from './wraith-strike-style.js';
 
-export const WRAITH_TEXTURES=['Textures\\Ice3b.blp','Doodads\\Cinematic\\Lightningbolt\\Lightning4b.blp','ReplaceableTextures\\Weather\\Clouds8x8.blp','Textures\\RibbonBlur1.blp'];
-const [ice,lightning]=WRAITH_TEXTURES;
 export function nativeTexture(model,image,flags=0){
  const found=model.Textures.findIndex(t=>gamePathKey(t.Image)===gamePathKey(image) && (!flags||(t.Flags&flags)===flags));
  return found>=0?found:model.Textures.push({Image:image,ReplaceableId:0,Flags:flags})-1;
@@ -14,7 +13,7 @@ export function nativeTrack(pairs,LineType=0,GlobalSeqId=null){
  const keys=new Map(pairs);
  return {LineType,GlobalSeqId,Keys:[...keys].sort(([a],[b])=>a-b).map(([Frame,v])=>({Frame,Vector:new Float32Array(typeof v==='number'?[v]:v)}))};
 }
-function shellMaterial(model){
+function shellMaterial(model,ice,lightning){
  const clock=ms=>{const i=model.GlobalSequences.indexOf(ms);return i>=0?i:model.GlobalSequences.push(ms)-1;};
  const steel=clock(1240),flow=clock(1033),burst=clock(500);
  const offset=[[0,[0,0,0]]],flash=[[0,0]];
@@ -30,14 +29,21 @@ function shellMaterial(model){
  return model.Materials.push({PriorityPlane:1,RenderMode:0,Layers})-1;
 }
 export function findWraithShell(model){return wraithShellIds(model)[0]??-1;}
+/** The [base, arc] pictures of a shell's three layers, or null for any other geoset. */
+export function shellPictures(model,geoset){
+ const layers=model.Materials[geoset?.MaterialID]?.Layers||[];
+ const pictures=layers.map(l=>gamePathKey(model.Textures[l.TextureID]?.Image));
+ return layers.length===3 && SHELL_BASES.some(base=>pictures[0]===gamePathKey(base)) && pictures[1]===gamePathKey(SHELL_ARC) && pictures[2]===pictures[1]?pictures.slice(0,2):null;
+}
+// A shell is known by its three layers and its tinted, keyed geoset animation.
+// The tint itself is the artist's choice.
 export function wraithShellIds(model){
  return model.Geosets.map((g,i)=>{
-  const layers=model.Materials[g.MaterialID]?.Layers||[],anim=model.GeosetAnims.find(a=>a.GeosetId===i);
-  return layers.length===3 && layers.every((l,j)=>gamePathKey(model.Textures[l.TextureID]?.Image)===gamePathKey(j?lightning:ice))
-   && (anim?.Flags&2)!==0 && Math.abs(anim.Color?.[0]-.28)<1e-5 && anim.Color?.[1]===1 && anim.Color?.[2]===.5 && anim.Alpha?.LineType===1?i:-1;
+  const anim=model.GeosetAnims.find(a=>a.GeosetId===i);
+  return shellPictures(model,g) && (anim?.Flags&2)!==0 && anim.Color?.length===3 && anim.Alpha?.LineType===1?i:-1;
  }).filter(i=>i>=0);
 }
-function clusterShell(model,indices){
+function clusterShell(model,indices,thickness){
  const cells=new Map(),points=[],faces=[],seenFaces=new Set();
  for(const index of indices){
   const g=model.Geosets[index],local=[],hd=isHdSkinned(g);
@@ -66,7 +72,7 @@ function clusterShell(model,indices){
  const vertices=[],normals=[],coords=[],groups=[],groupIds=new Map(),vertexGroups=[],weights=[];
  const weighted=compact.some(p=>p.skin);
  for(const {p,n,bones,skin} of compact){
-  p.add(n);vertices.push(...p.toArray());normals.push(...n.toArray());
+  p.addScaledVector(n,thickness);vertices.push(...p.toArray());normals.push(...n.toArray());
   coords.push(Math.atan2(p.y-centre.y,p.x-centre.x)/Math.PI,p.z/70);
   const binding=bones.join(',');
   if(!groupIds.has(binding)){groupIds.set(binding,groups.length);groups.push(bones);}
@@ -87,11 +93,15 @@ function clusterShell(model,indices){
  if(weighted)g.SkinWeights=model.Version>=1400?new Uint16Array(weights):new Uint8Array(weights);
  fillSequenceExtents(model,g);return g;
 }
-export function addWraithShell(model,body,material){
+/** The shell geoset for this body, standing `thickness` units off its surface. Not yet in the model. */
+export function buildWraithShell(model,body,thickness=1){
  const solid=body.filter(i=>model.Materials[model.Geosets[i].MaterialID].Layers.some(l=>l.FilterMode<=2));
- const shell=clusterShell(model,solid.length?solid:body);
- shell.MaterialID=material??shellMaterial(model);
+ return clusterShell(model,solid.length?solid:body,thickness);
+}
+/** Adds a built shell with its tint. `material` shares the material of an existing shell. */
+export function addWraithShell(model,shell,{tint,base,arc},material){
+ shell.MaterialID=material??shellMaterial(model,base,arc);
  const index=model.Geosets.push(shell)-1;
- model.GeosetAnims.push({GeosetId:index,Color:new Float32Array([.28,1,.50]),Flags:2,Alpha:0,_MdxDefaults:{Alpha:1}});
+ model.GeosetAnims.push({GeosetId:index,Color:new Float32Array(tint),Flags:2,Alpha:0,_MdxDefaults:{Alpha:1}});
  return index;
 }

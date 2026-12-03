@@ -89,7 +89,8 @@ async function main() {
     await twitch.selectOption(String(initialCount - 1));
     const vanish = fx.getByRole('slider', { name: 'Vanish mark', exact: true });
     const solid = fx.getByRole('slider', { name: 'Solid mark', exact: true });
-    const gap = Number(await solid.getAttribute('aria-valuenow')) - Number(await vanish.getAttribute('aria-valuenow'));
+    const detectedVanish = Number(await vanish.getAttribute('aria-valuenow'));
+    const gap = Number(await solid.getAttribute('aria-valuenow')) - detectedVanish;
     const track = await fx.getByLabel('Attack frame').boundingBox();
     await drag(page, vanish, (gap - 75) * (track.width - 12) / duration(source));
     assert.equal(await twitchCount(), initialCount - 1);
@@ -129,8 +130,104 @@ async function main() {
     assert.equal(await twitchCount(), beforeCount);
     report.push('Add, both endpoint drags, direct duration change, selection/removal and Fit to attack passed');
 
+    // Reset timing: the marks and twitches return to where they were detected.
+    const reset = button(fx, 'Reset timing');
+    await drag(page, vanish, 14);
+    assert.notEqual(await frame(vanish), detectedVanish);
+    await reset.click();
+    assert.equal(await frame(vanish), detectedVanish);
+    assert.equal(await twitchCount(), initialCount);
+    assert.ok(await reset.isDisabled());
+    report.push('Reset timing restored the detected marks and twitches');
+
+    // What the preview shows is the model Apply writes: read the strike's parts from it.
+    const look = () => page.evaluate(selector => {
+      const { model, sequenceIndex } = mdlxlProbe(selector).props, base = mdlxlProbe().session.doc.model;
+      const [a, b] = model.Sequences[sequenceIndex].Interval;
+      const shell = model.Geosets.length > base.Geosets.length ? model.Geosets.length - 1 : -1;
+      const anim = model.GeosetAnims.find(item => item.GeosetId === shell);
+      const added = model.ParticleEmitters2.slice(base.ParticleEmitters2.length);
+      const clouds = added.filter(node => node.Name.startsWith('Wraith Strike cloud')), burst = added.filter(node => / hit /.test(node.Name));
+      const weapon = added.filter(node => !clouds.includes(node) && !burst.includes(node));
+      const ribbons = model.RibbonEmitters.slice(base.RibbonEmitters.length);
+      let far = 0;
+      if (shell >= 0) for (const value of model.Geosets[shell].Vertices) far = Math.max(far, Math.abs(value));
+      return {
+        shell: shell >= 0 ? 1 : 0, tint: anim ? Array.from(anim.Color, value => Math.round(value * 100) / 100) : null,
+        glow: anim ? Math.max(...anim.Alpha.Keys.filter(key => key.Frame >= a && key.Frame <= b).map(key => key.Vector[0])) : 0, thickness: far,
+        clouds: clouds.length, cloudRate: clouds[0]?.EmissionRate ?? 0,
+        trail: ribbons.length, trailLife: ribbons[0]?.LifeSpan ?? 0,
+        particles: weapon.length, particleRate: weapon[0]?.EmissionRate ?? 0,
+        burst: burst.length, burstSize: burst[0]?.ParticleScaling[1] ?? 0,
+      };
+    }, preview);
+    const until = async (check, message) => {
+      let seen;
+      for (let i = 0; i < 100; i++) { seen = await look(); if (check(seen)) return seen; await page.waitForTimeout(50); }
+      assert.fail(message + ' ' + JSON.stringify(seen));
+    };
+    const box = label => fx.getByRole('checkbox', { name: 'Enable ' + label, exact: true });
+    const spirit = await until(state => state.shell === 1, 'Spirit preview');
+    assert.deepEqual([spirit.particles, spirit.burst], [0, 0]);
+    assert.equal(await box('Weapon particles').isChecked(), false);
+
+    // Variation: Fire turns on the weapon particles and the hit burst and recolours the body glow.
+    const variation = fx.getByLabel('Variation', { exact: true });
+    assert.equal(await variation.locator('option').count(), 9);
+    await variation.selectOption('fire');
+    const fire = await until(state => state.particles > 0 && state.burst === 2 && state.tint[0] > state.tint[1] && state.tint[1] > state.tint[2], 'Fire preview');
+    assert.ok(await box('Weapon particles').isChecked());
+    assert.ok(await box('Hit burst').isChecked());
+    report.push('Fire variation added its particles and burst');
+
+    // Colour: a chosen colour tints the glow; Reset colour returns the variation's own.
+    const resetColour = button(fx, 'Reset colour');
+    assert.ok(await resetColour.isDisabled());
+    await fx.getByLabel('RGB tint', { exact: true }).fill('#3366ff');
+    await until(state => state.tint?.join() === '0.2,0.4,1', 'Chosen colour');
+    await resetColour.click();
+    await until(state => state.tint?.join() === fire.tint.join(), 'Reset colour');
+    assert.ok(await resetColour.isDisabled());
+    report.push('Colour and Reset colour passed');
+
+    // Each part: its row shows its sliders, - and + move one step, and its switch removes and restores it.
+    const parts = [
+      ['shell', 'Body glow', [['Glow', 'glow', -1, 1], ['Thickness', 'thickness', 1, 1]]],
+      ['clouds', 'Clouds', [['Amount', 'cloudRate', 1, 1]]],
+      ['trail', 'Weapon trail', [['Length', 'trailLife', -1, 5]]],
+      ['particles', 'Weapon particles', [['Amount', 'particleRate', 1, 1]]],
+      ['burst', 'Hit burst', [['Size', 'burstSize', 1, 1]]],
+    ];
+    for (const [id, label, sliders] of parts) {
+      await button(fx, label).click();
+      assert.equal(await fx.locator('.wraith-controls h4.fx-selected').innerText(), label);
+      for (const [name, fact, direction, steps] of sliders) {
+        const slider = fx.getByRole('slider', { name, exact: true });
+        const before = await look(), value = Number(await slider.inputValue());
+        const step = word => fx.getByRole('button', { name: 'One step ' + word + ' ' + name, exact: true });
+        for (let i = 0; i < steps; i++) await step(direction > 0 ? 'up' : 'down').click();
+        assert.ok(direction * (Number(await slider.inputValue()) - value) > 0, label + ' ' + name + ' slider moved');
+        await until(state => direction * (state[fact] - before[fact]) > 1e-6, label + ' ' + name + ' changed the preview');
+        for (let i = 0; i < steps; i++) await step(direction > 0 ? 'down' : 'up').click();
+        assert.ok(Math.abs(Number(await slider.inputValue()) - value) < 1e-6, label + ' ' + name + ' stepped back');
+        await until(state => Math.abs(state[fact] - before[fact]) < 1e-6, label + ' ' + name + ' restored the preview');
+      }
+      const shown = (await look())[id];
+      assert.ok(shown > 0, label + ' is in the preview');
+      await box(label).click();
+      await until(state => state[id] === 0, label + ' switched off');
+      for (const [name] of sliders) assert.ok(await fx.getByRole('slider', { name, exact: true }).isDisabled(), label + ' ' + name + ' disabled while off');
+      await box(label).click();
+      await until(state => state[id] === shown, label + ' switched on');
+    }
+    report.push('Every part: row, slider steps and switch passed');
+
     const normalName = 'Attack - Wraith Strike QA';
+    const shown = await look();
     await apply(fx, normalName, original, speed(source), duration(source));
+    const written = await page.evaluate(() => mdlxlProbe().session.doc.model.ParticleEmitters2.map(node => node.Name));
+    assert.equal(written.filter(name => / hit /.test(name)).length, shown.burst);
+    assert.ok(written.includes('Wraith Strike hit flash'));
     await undo(normalName, originalBytes);
 
     assert.deepEqual(errors, []);

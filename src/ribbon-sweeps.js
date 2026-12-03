@@ -50,6 +50,21 @@ export function sweepRibbonStyle(kind){
  return {...style,Color:new Float32Array(style.Color)};
 }
 const REACH=60,clamp=(value,low,high)=>Math.min(high,Math.max(low,value));
+/** The emitter recipes of one sweep, in their listed order. */
+export function sweepEmitters(kind){
+ const sweep=SWEEPS[kind];if(!sweep)throw Error('Unknown sweep.');
+ return structuredClone(sweep.emitters);
+}
+/**
+ * One sweep emitter spread along an edge of this length: its picture and its native fields.
+ * Sizes, speeds and amounts follow the edge the way Add ribbon's sweeps do.
+ */
+export function sweepEmitterFields({texture,scale,colors,Alpha,...look},length){
+ const size=clamp((length/REACH)**.6,.8,1.6),amount=clamp(length/REACH,.85,1.6);
+ return {texture,fields:{FrameFlags:HEAD,...look,Width:length*.06,Length:length*.46,
+  Speed:look.Speed*size,Gravity:look.Gravity*size,EmissionRate:Math.round(look.EmissionRate*amount),
+  ParticleScaling:new Float32Array(scale.map(value=>value*size)),SegmentColor:colors.map(color=>new Float32Array(color)),Alpha:new Uint8Array(Alpha)}};
+}
 
 /**
  * The fitted ribbon with a sweep chosen. `fit` comes from fitRibbonToPolygons (or an
@@ -62,17 +77,14 @@ export function sweepRibbonFit(fit,kind='plain'){
  const sweep=SWEEPS[kind];if(!sweep)throw Error('Unknown sweep.');
  const model=structuredClone(plain.native),ribbon=model.RibbonEmitters[0];
  Object.assign(ribbon,{...sweepRibbonStyle(kind),Name:sweep.label+' sweep'});
- const size=clamp((fit.length/REACH)**.6,.8,1.6),amount=clamp(fit.length/REACH,.85,1.6),ids=[ribbon.ObjectId];
- for(const {texture,scale,colors,Alpha,...look} of sweep.emitters){
+ const ids=[ribbon.ObjectId];
+ for(const spec of sweep.emitters){
+  // Spread along the fitted edge: the emitter shares the ribbon's turn, whose Y runs along the weapon.
+  const {texture,fields}=sweepEmitterFields(spec,fit.length);
   let TextureID=model.Textures.findIndex(item=>item.Image===texture);
   if(TextureID<0)TextureID=model.Textures.push({Image:texture,ReplaceableId:0,Flags:0})-1;
   const node=createNode(model,'ParticleEmitter2');
-  Object.assign(node,{FrameFlags:HEAD,...look,TextureID,Flags:node.Flags|UNSHADED,
-   // Spread along the fitted edge: the emitter shares the ribbon's turn, whose Y runs along the weapon.
-   Width:fit.length*.06,Length:fit.length*.46,
-   Speed:look.Speed*size,Gravity:look.Gravity*size,EmissionRate:Math.round(look.EmissionRate*amount),
-   ParticleScaling:new Float32Array(scale.map(value=>value*size)),SegmentColor:colors.map(color=>new Float32Array(color)),Alpha:new Uint8Array(Alpha),
-   Rotation:structuredClone(ribbon.Rotation)});
+  Object.assign(node,fields,{TextureID,Flags:node.Flags|UNSHADED,Rotation:structuredClone(ribbon.Rotation)});
   node.PivotPoint=new Float32Array(ribbon.PivotPoint);model.PivotPoints[node.ObjectId]=node.PivotPoint;
   ids.push(node.ObjectId);
  }

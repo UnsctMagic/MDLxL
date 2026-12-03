@@ -1,11 +1,43 @@
 # Wraith Strike
 
-FX → Attacks → Wraith Strike previews the selected attack and applies the teal effect to a named copy. Drag the four upper diamonds to set Vanish, Solid, Hit and End of hit. Use Add twitch or Remove twitch for the hidden wind-up and recovery. Select a twitch directly on the lower track or from the list. Drag either end of its span or enter its duration in milliseconds. Fit to attack shortens and spaces the chosen twitches within the source duration.
+FX → Attacks → Wraith Strike previews the selected attack and applies the effect to a named copy. Drag the four upper diamonds to set Vanish, Solid, Hit and End of hit. Use Add twitch or Remove twitch for the hidden wind-up and recovery. Select a twitch directly on the lower track or from the list. Drag either end of its span or enter its duration in milliseconds. Fit to attack shortens and spaces the chosen twitches within the source duration. Reset timing returns the marks and twitches to the detected ones.
 
-The [editor](../../app/WraithStrike.jsx) previews the same [native model operation](../../src/wraith-strike.js) that Apply commits in one Undo step. The [timing](../../src/wraith-strike-timing.js) adapts the flashes to each hidden passage. Automatic fitting uses visible strike geometry in the selected attack and can follow a weapon, hand, claw or tail. A hand-marked polygon selection uses the same ribbon fitter as Add ribbon. Each fixed cloud uses the body bounds at the authored pose for its cue. The copy carries every original bone and helper transform key, including the follow-through while the body is hidden.
+## Variations and parts
 
-Additional attacks reuse the existing ribbon and nearby clouds. The clustered teal shell is shared across clips using the same body mesh. A transformation with different visible geometry uses its own shell geoset and shares the existing shell material. The native ribbon lifetime fits the shortest recovery among its copies.
+Variation offers the same strike in the nine elements of Add ribbon's sweeps: Spirit (the original teal strike), Fire, Frost, Lightning, Fel, Shadow, Holy, Arcane and Blood. Colour recolours the whole strike; Reset colour returns the variation's own colours. Choosing a variation resets the colour and the parts.
 
-The [packaged UI test](../../test/wraith-strike.electron.cjs) covers stock Footman or Grunt, both twitch handles, duration, mouse orbit, applying a named copy, and byte-exact Undo. The [timing tests](../../test/wraith-strike-timing.test.js) cover adding, removing and fitting twitches. The [stock regression](../../test/manual/wraith-strike-stock.test.js) covers contact timing, the attacking limb, saved ribbon placement and exact transform keys across the source and copied sequences. The original owner reference was Khamul’s Nazgul Slam. The current review corpus uses Footman, Grunt, Knight, Tauren, Green Archnathid, Demon Hunter and Green Lobstrokk.
+A strike has five parts, each with a switch and its own sliders:
 
-The local branch is `codex/fx-wraith-strike`. The corrected Witchking spin review is in `D:\Codex\fx-wraith-spin-review`. Owner visual review in MDLxL precedes merge.
+| Part | Slider | What it writes |
+| --- | --- | --- |
+| Body glow | Glow, Thickness | The tinted shell geoset; Glow scales its alpha keys, Thickness is its distance off the body. |
+| Clouds | Amount | The fixed puffs where the body vanishes and returns. |
+| Weapon trail | Length | The ribbon behind the weapon. |
+| Weapon particles | Amount | The element's sweep emitters along the weapon during the swing. |
+| Hit burst | Size | A flash and a spray from the weapon tip at the Hit mark. |
+
+Spirit starts with Weapon particles and Hit burst off and then writes exactly the data the original strike wrote. The body always vanishes and returns, whatever is switched off.
+
+All looks are stock Warcraft III art and live in [the style table](../../src/wraith-strike-style.js): one row per variation on top of its sweep in [ribbon-sweeps.js](../../src/ribbon-sweeps.js). The shell tint is multiplied by the picture under it, so tints led by red (and Lightning) sit on `Textures\white.blp`; the others sit on the original `Textures\Ice3b.blp`. Another attack type can reuse the table, the timing and the parts of [the model operation](../../src/wraith-strike.js) (`writeClouds`, `writeRibbon`, `writeParticles`, `writeBurst`).
+
+## How it works
+
+The [editor](../../app/WraithStrike.jsx) previews the same [native model operation](../../src/wraith-strike.js) that Apply commits in one Undo step. The [timing](../../src/wraith-strike-timing.js) adapts the flashes to each hidden passage. Automatic fitting uses visible strike geometry in the selected attack and can follow a weapon, hand, claw or tail; a weapon made of several pieces on the same bones is fitted whole. A hand-marked polygon selection uses the same ribbon fitter as Add ribbon. Each fixed cloud uses the body bounds at the authored pose for its cue. The copy carries every original bone and helper transform key, including the follow-through while the body is hidden.
+
+The Hit mark is the landing: the last fast step of the strike before the weapon settles. A short hold or rebound after the landing does not move it.
+
+Copies share what looks the same. A shell is shared by copies with the same body, tint, picture and thickness; a trail, cloud or emitter is shared when its look matches. Anything else gets its own piece, so an earlier copy never changes. Shells over the same picture share one material, and all trails share one. [The shell](../../src/wraith-strike-shell.js) is recognised by its three layers and its tinted, keyed geoset animation, whatever its colour. Older hand-made strikes are reused only by the untouched Spirit strike.
+
+## Tests
+
+- [Packaged UI test](../../test/wraith-strike.electron.cjs): stock Footman or Grunt; mouse orbit, both twitch handles, duration, Reset timing, Variation, Colour and Reset colour, every part's row, slider steps and switch, applying a named copy, byte-exact Undo.
+- [Style table](../../test/wraith-strike-style.test.js) and [timing](../../test/wraith-strike-timing.test.js) tests run in CI.
+- Manual tests (need the test-model collection): [every variation saved and reopened, sharing between copies, switches and sliders](../../test/manual/wraith-strike-variations.test.js); [stock regression](../../test/manual/wraith-strike-stock.test.js) over Footman, Grunt, Knight, Tauren, Green Archnathid, Demon Hunter and Green Lobstrokk; [owner reference](../../test/manual/wraith-strike.test.js), Khamul's Nazgul Slam.
+
+## State
+
+Local branch `claude/fx-wraith-strike`, continued from Codex's `codex/fx-wraith-strike` at `8c0d68ff`. Owner visual review in MDLxL precedes merge. Not checked in Warcraft III itself.
+
+Known differences from the owner's approved Khamul marks (Vanish 167, Solid 587, Hit 670, End of hit 779 ms): Vanish, Hit and End of hit are detected within 5 ms; Solid is detected 50 ms earlier (537 ms). Two rules that matched his Solid mark moved it on nearly every stock attack and were dropped. Khamul also gets a fourth cloud because the copy keeps the authored follow-through.
+
+Open: an applied strike can be removed only with Undo; there is no way to reopen and re-edit it. The Blood drops are the stock sweep art and draw as dark discs.
