@@ -2009,7 +2009,8 @@ export default function App() {
   };
   // Box Projection, Cylinder Projection and Unwrap: one UV per triangle corner, in one undo step. A
   // point that needs two UV spots gets a copy; the selection keeps its points and gains the copies.
-  const commitUVCorners = (plans, label) => {
+  // `added`: points the tool brought along (Box, Cylinder, Unwrap from loose points); they join the selection.
+  const commitUVCorners = (plans, label, added = {}) => {
     const created = {};
     const result = edit(label, ['Geosets'], current => {
       for (const plan of plans || []) {
@@ -2018,8 +2019,10 @@ export default function App() {
       }
     });
     setLiveUV(null);
-    if (result === false || !Object.keys(created).length) return;
-    const grow = previous => ({ ...previous, ...Object.fromEntries(Object.entries(created).map(([index, ids]) => [index, [...new Set([...(previous[index] || []), ...ids])]])) });
+    if (result === false) return;
+    const joined = Object.fromEntries([...new Set([...Object.keys(added), ...Object.keys(created)])].map(index => [index, [...(added[index] || []), ...(created[index] || [])]]).filter(([, ids]) => ids.length));
+    if (!Object.keys(joined).length) return;
+    const grow = previous => ({ ...previous, ...Object.fromEntries(Object.entries(joined).map(([index, ids]) => [index, [...new Set([...(previous[index] || []), ...ids])]])) });
     setSelection(grow(validSelection)); setUVEntrySelection(grow);
   };
   const uvWorkspace = <AppUVWorkspace {...{

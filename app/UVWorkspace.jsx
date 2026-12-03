@@ -8,7 +8,7 @@ import { createFrameCoalescer } from './viewport-performance.js';
 import MeshDensitySlider from './MeshDensitySlider.jsx';
 import { selectedDensityTriangles } from '../src/mesh-density.js';
 import { combineSelectedUVGeosets, mirrorCopyUVCoordinates, otherUVMaterials, projectUVFromView, relaxUVCoordinates, relevantUVMaterials, splitSelectedUVGeosets, straightenUVCoordinates } from '../src/uv-tools.js';
-import { boxProjectUVCorners, cylinderProjectUVCorners, planUVCorners, POINT_LIMIT_ERROR, unwrapUVCorners, uvCornerCopies, wholeSelectedTriangles } from '../src/uv-unwrap.js';
+import { boxProjectUVCorners, cylinderProjectUVCorners, planUVCorners, POINT_LIMIT_ERROR, projectionPoints, unwrapUVCorners, uvCornerCopies, wholeSelectedTriangles } from '../src/uv-unwrap.js';
 import { fitUVs, maskOutline } from '../src/uv-fit.js';
 import { magicSelection } from '../src/paint-selection.js';
 import { paintMessage } from '../src/paint-messages.js';
@@ -242,7 +242,10 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
     (preview ? onPreviewChanges : onUVChanges)?.(changes, label);
   };
   const triangleCount = useMemo(() => combined ? wholeSelectedTriangles(combined.geoset.Faces, combined.selectedVertices).length : 0, [combined]);
-  const toolState = uvToolState({ readOnly: editingLocked, selectionCount: selectedCount(allSelected), draftCount, eligibleCount: combined?.eligibleVertices.length || 0, triangleCount });
+  // Box, Cylinder and Unwrap: loose points bring their triangles (whole-triangle selections stay as they are).
+  const projectSelection = useMemo(() => combined ? projectionPoints(combined.geoset.Faces, combined.selectedVertices, combined.eligibleVertices) : [], [combined]);
+  const projectTriangleCount = useMemo(() => combined ? wholeSelectedTriangles(combined.geoset.Faces, projectSelection).length : 0, [combined, projectSelection]);
+  const toolState = uvToolState({ readOnly: editingLocked, selectionCount: selectedCount(allSelected), draftCount, eligibleCount: combined?.eligibleVertices.length || 0, triangleCount, projectTriangleCount });
   useEffect(() => {
     const body = workspaceBody.current;
     if (!body) return;
@@ -289,9 +292,12 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
   // Tools that give each triangle corner its own UV; the App adds point copies where a point needs two.
   const projectCorners = (label, corners) => runTool(() => {
     const view = projectionView.current;
-    const plans = planUVCorners(combined, corners(combined.geoset, combined.selectedVertices, view?.viewMatrix, view?.projectionMatrix, combined.geoset.TVertices[0]));
+    const plans = planUVCorners(combined, corners(combined.geoset, projectSelection, view?.viewMatrix, view?.projectionMatrix, combined.geoset.TVertices[0]));
     for (const plan of plans) if (model.Geosets[plan.geosetIndex].Vertices.length / 3 + uvCornerCopies(model.Geosets[plan.geosetIndex], plan.corners) > 65536) throw Error(POINT_LIMIT_ERROR);
-    onUVCorners?.(plans, label);
+    // The points the loose ones brought along stay selected afterwards, so the user sees what moved.
+    const picked = new Set(combined.selectedVertices), added = {};
+    for (const index of projectSelection) if (!picked.has(index)) { const ref = combined.refs[index]; (added[ref.geosetIndex] ||= []).push(ref.vertexIndex); }
+    onUVCorners?.(plans, label, added);
   });
   const moveUVs = (label, next) => runTool(() => applyCombined(next(combined.geoset.TVertices[0]), false, label));
   const fitAspect = materialPreview?.width > 0 && materialPreview?.height > 0 ? materialPreview.width / materialPreview.height : 1;
