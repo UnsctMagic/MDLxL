@@ -15,7 +15,6 @@ import {vertexBones} from './part-bones.js';
 import {wraithTiming} from './wraith-strike-timing.js';
 import {addWraithShell,buildWraithShell,findWraithShell,shellPictures,wraithShellIds,nativeTexture,nativeTrack} from './wraith-strike-shell.js';
 import {wraithStyle} from './wraith-strike-style.js';
-import {RIBBON_TEXTURE,STARTER_TEXTURE} from './particle-starters.js';
 
 export const WRAITH_SECTIONS=[...FX_SECTIONS,'Sequences','Cameras'];
 const cloudName='Wraith Strike cloud ',ribbonName='Wraith Strike ribbon',partName='Wraith Strike ';
@@ -57,6 +56,7 @@ function wraithCloud(model,node){
 function ownedRibbon(model,style){
  const look=style.trail.ribbon;
  const named=model.RibbonEmitters.find(n=>n.Name.startsWith(ribbonName) && near(n.Color,look.Color) &&
+  pictureIs(model,model.Materials[n.MaterialID]?.Layers[0]?.TextureID,style.trail.texture) &&
   Math.abs(n.Alpha-look.Alpha)<1e-4 && n.LifeSpan<=look.LifeSpan+1e-4);
  if(named || !style.original || findWraithShell(model)<0 || !model.ParticleEmitters2.some(n=>wraithCloud(model,n)))return named;
  // Older artist-authored strikes have native names, without editor metadata.
@@ -275,12 +275,13 @@ function writeRibbon(model,index,fit,t,offset,node,style){
   node=createNode(model,'RibbonEmitter');node.Parent=fit.parent;
   node.Name=model.RibbonEmitters.some(n=>n!==node&&n.Name===ribbonName)?ribbonName+' '+node.ObjectId:ribbonName;
   node.PivotPoint.set(example.PivotPoint);
-  // Every trail of a strike draws with one material.
-  const twin=model.RibbonEmitters.find(n=>n!==node&&n.Name.startsWith(ribbonName)&&pictureIs(model,model.Materials[n.MaterialID]?.Layers[0]?.TextureID,RIBBON_TEXTURE));
+  // Trails drawn with the same picture share one material.
+  const twin=model.RibbonEmitters.find(n=>n!==node&&n.Name.startsWith(ribbonName)&&pictureIs(model,model.Materials[n.MaterialID]?.Layers[0]?.TextureID,style.trail.texture));
   if(twin)node.MaterialID=twin.MaterialID;
   else{
    const material=structuredClone(fit.recipe.native.Materials[example.MaterialID]);
-   material.Layers[0].TextureID=nativeTexture(model,RIBBON_TEXTURE);
+   material.Layers[0].TextureID=nativeTexture(model,style.trail.texture);
+   if(style.trail.filter!=null)material.Layers[0].FilterMode=style.trail.filter;
    node.MaterialID=model.Materials.push(material)-1;
   }
   Object.assign(node,{HeightAbove:example.HeightAbove,HeightBelow:example.HeightBelow,EmissionRate:example.EmissionRate},style.trail.ribbon);
@@ -338,15 +339,15 @@ function writeParticles(model,index,fit,t,offset,style){
 function writeBurst(model,index,fit,t,offset,style){
  const grip=new Vector3(...model.Nodes[fit.parent].PivotPoint);
  const tip=fit.endpoints.map(v=>new Vector3(...v)).sort((p,q)=>q.distanceToSquared(grip)-p.distanceToSquared(grip))[0].toArray();
- const [a,b]=model.Sequences[index].Interval,{size,colors,sparks}=style.burst;
+ const [a,b]=model.Sequences[index].Interval,{size,colors,sparks,flash:look}=style.burst;
  const from=Math.min(b-1,Math.max(a+1,t.H+offset)),to=Math.min(b,from+60);
  const reach=Math.max(12,Math.min(60,fit.length))*size;
- const flash={FilterMode:1,LifeSpan:.2,EmissionRate:34,Speed:0,Variation:0,Latitude:0,Gravity:0,Width:0,Length:0,Time:.25,
+ const flash={FilterMode:look.filter,LifeSpan:.2,EmissionRate:34,Speed:0,Variation:0,Latitude:0,Gravity:0,Width:0,Length:0,Time:.25,
   ParticleScaling:new Float32Array([reach*.15,reach*.55,reach*.7]),SegmentColor:colors.map(c=>new Float32Array(c)),Alpha:new Uint8Array([255,150,0])};
  const spray=sweepEmitterFields(sparks,fit.length);
  Object.assign(spray.fields,{Width:reach*.05,Length:reach*.05,Latitude:180,Variation:.6,Speed:reach*4,
   LifeSpan:Math.min(.5,spray.fields.LifeSpan),EmissionRate:Math.round(520*size)});
- for(const [name,texture,fields] of [['hit flash',STARTER_TEXTURE,flash],['hit sparks',spray.texture,spray.fields]]){
+ for(const [name,texture,fields] of [['hit flash',look.texture,flash],['hit sparks',spray.texture,spray.fields]]){
   const node=strikeEmitter(model,partName+name,fit.parent,tip,texture,fields);
   node.Visibility=trackInCopy(model,node.Visibility,index,[[a,0],[from,1],[to,0]]);
  }

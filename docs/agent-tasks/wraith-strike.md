@@ -4,7 +4,7 @@ FX → Attacks → Wraith Strike previews the selected attack and applies the ef
 
 ## Variations and parts
 
-Variation offers the same strike in the nine elements of Add ribbon's sweeps: Spirit (the original teal strike), Fire, Frost, Lightning, Fel, Shadow, Holy, Arcane and Blood. Colour recolours the whole strike; Reset colour returns the variation's own colours. Choosing a variation resets the colour and the parts.
+Variation offers the same strike in the nine elements of Add ribbon's sweeps: Spirit (the original teal strike), Fire, Frost, Lightning, Fel, Shadow, Holy, Arcane and Blood. Dark shadow (owner, 3 Dec 2026: "add dark shadow - with only blacks") is a tenth of its own, listed after Shadow. Colour recolours the whole strike; Reset colour returns the variation's own colours. Choosing a variation resets the colour and the parts.
 
 A strike has five parts, each with a switch and its own sliders:
 
@@ -18,7 +18,9 @@ A strike has five parts, each with a switch and its own sliders:
 
 Spirit starts with Weapon particles and Hit burst off and then writes exactly the data the original strike wrote. The body always vanishes and returns, whatever is switched off.
 
-All looks are stock Warcraft III art and live in [the style table](../../src/wraith-strike-style.js): one row per variation on top of its sweep in [ribbon-sweeps.js](../../src/ribbon-sweeps.js). The shell tint is multiplied by the picture under it, so tints led by red (and Lightning) sit on `Textures\white.blp`; the others sit on the original `Textures\Ice3b.blp`. Another attack type can reuse the table, the timing and the parts of [the model operation](../../src/wraith-strike.js) (`writeClouds`, `writeRibbon`, `writeParticles`, `writeBurst`).
+All looks are stock Warcraft III art and live in [the style table](../../src/wraith-strike-style.js): one row per variation on top of its sweep in [ribbon-sweeps.js](../../src/ribbon-sweeps.js). The shell tint is multiplied by the picture under it, so tints led by red (and Lightning) sit on `Textures\white.blp`; the others sit on the original `Textures\Ice3b.blp`. Dark shadow is black in every part. Added light cannot darken, so its parts blend over the scene: a solid black body, the black smoke of the Shadow sweep, and a trail and hit puff drawn with `TexturesShadow.blp`, which fades out at its edges. Its row shows how a variation without a sweep of its own is declared (`sweep`, `label`, `ribbon`, `trail`, `flash`, `emitters`). Trails share a material only when they draw with the same picture.
+
+Another attack type can reuse the table, the timing and the parts of [the model operation](../../src/wraith-strike.js) (`writeClouds`, `writeRibbon`, `writeParticles`, `writeBurst`).
 
 ## How it works
 
@@ -30,9 +32,9 @@ Copies share what looks the same. A shell is shared by copies with the same body
 
 ## Tests
 
-- [Packaged UI test](../../test/wraith-strike.electron.cjs): stock Footman or Grunt; mouse orbit, both twitch handles, duration, Reset timing, Variation, Colour and Reset colour, every part's row, slider steps and switch, applying a named copy, byte-exact Undo.
+- [Packaged UI test](../../test/wraith-strike.electron.cjs): stock Footman or Grunt; mouse orbit, both twitch handles, duration, Reset timing, Variation (ten choices), Colour and Reset colour, every part's row, slider steps and switch, applying a named copy, byte-exact Undo.
 - [Style table](../../test/wraith-strike-style.test.js) and [timing](../../test/wraith-strike-timing.test.js) tests run in CI.
-- Manual tests (need the test-model collection): [every variation saved and reopened, sharing between copies, switches and sliders](../../test/manual/wraith-strike-variations.test.js); [stock regression](../../test/manual/wraith-strike-stock.test.js) over Footman, Grunt, Knight, Tauren, Green Archnathid, Demon Hunter and Green Lobstrokk; [owner reference](../../test/manual/wraith-strike.test.js), Khamul's Nazgul Slam.
+- Manual tests (need the test-model collection): [every variation saved and reopened, Dark shadow's blended black parts, sharing between copies, switches and sliders](../../test/manual/wraith-strike-variations.test.js); [stock regression](../../test/manual/wraith-strike-stock.test.js) over Footman, Grunt, Knight, Tauren, Green Archnathid, Demon Hunter and Green Lobstrokk; [owner reference](../../test/manual/wraith-strike.test.js), Khamul's Nazgul Slam.
 
 ## State
 

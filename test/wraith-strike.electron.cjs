@@ -173,7 +173,7 @@ async function main() {
 
     // Variation: Fire turns on the weapon particles and the hit burst and recolours the body glow.
     const variation = fx.getByLabel('Variation', { exact: true });
-    assert.equal(await variation.locator('option').count(), 9);
+    assert.equal(await variation.locator('option').count(), 10);
     await variation.selectOption('fire');
     const fire = await until(state => state.particles > 0 && state.burst === 2 && state.tint[0] > state.tint[1] && state.tint[1] > state.tint[2], 'Fire preview');
     assert.ok(await box('Weapon particles').isChecked());

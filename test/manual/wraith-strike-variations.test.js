@@ -96,6 +96,35 @@ test('two strikes of one variation share their parts; another variation gets its
  assert.ok(mid(second.sequence).every(t=>sampleGeosetAnimation(saved,third.shell,t,second.sequence).alpha===0),'frost shell hidden in the fire copy');
 });
 
+test('Dark shadow is saved as blended black parts with a trail material of its own',()=>{
+ const source=open().model,doc=open();
+ const made=strike(doc,'Attack - 1',wraithSettings('dark'));
+ const lit=strike(doc,'Attack - 2',wraithSettings('shadow'));
+ const saved=reopen(doc),style=wraithStyle(wraithSettings('dark'));
+ const black=colour=>Array.from(colour).every(value=>value<=.1+1e-6);
+ assert.ok(black(saved.GeosetAnims.find(a=>a.GeosetId===made.shell).Color));
+ const [a,b]=saved.Sequences[made.sequence].Interval;
+ const shown=node=>keysInInterval(node.Visibility,[a,b]).some(k=>k.Vector[0]>0);
+ const emitters=saved.ParticleEmitters2.slice(source.ParticleEmitters2.length).filter(shown);
+ assert.deepEqual(emitters.map(n=>n.Name.replace(/ \d+$/,'')).filter((n,i,list)=>list.indexOf(n)===i).sort(),['Wraith Strike cloud','Wraith Strike hit flash','Wraith Strike hit sparks','Wraith Strike smoke']);
+ for(const node of emitters){
+  assert.equal(node.FilterMode,0,node.Name+' blends');
+  assert.ok(node.SegmentColor.every(black),node.Name+' is black');
+ }
+ const trails=saved.RibbonEmitters.slice(source.RibbonEmitters.length),dark=trails.filter(shown);
+ assert.equal(dark.length,1);assert.equal(trails.length,2);
+ assert.ok(black(dark[0].Color));
+ const layer=saved.Materials[dark[0].MaterialID].Layers[0];
+ assert.equal(layer.FilterMode,2);
+ assert.equal(picture(saved,layer.TextureID),gamePathKey(style.trail.texture));
+ // The Shadow strike in the same model keeps its glowing trail.
+ const glowing=trails.find(n=>n!==dark[0]),other=saved.Materials[glowing.MaterialID].Layers[0];
+ assert.notEqual(glowing.MaterialID,dark[0].MaterialID);
+ assert.notEqual(other.FilterMode,2);
+ assert.notEqual(picture(saved,other.TextureID),picture(saved,layer.TextureID));
+ assert.notEqual(lit.shell,made.shell);
+});
+
 test('switches and sliders change exactly their part',()=>{
  const base=wraithSettings('fire');
  const run=settings=>{const doc=open(),source=open().model,made=strike(doc,'Attack - 1',settings),saved=reopen(doc);
