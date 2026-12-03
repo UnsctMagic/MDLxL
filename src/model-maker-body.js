@@ -68,11 +68,23 @@ export function bodyNormals(positions, faces, twin) {
 /** Which optional pieces a recipe switches on: a slider at zero leaves its piece out of the mesh. */
 export function bodyFeatures(params) {
   return { ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
-    fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0 };
+    fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0,
+    // An ear that droops or ends round has a ring of points in its middle.
+    earMid: params.ears > 0 && (params.earDroop > 0 || params.earTip > 0),
+    claws: params.claws > 0, toeClaws: params.toeClaws > 0, spikes: params.spikes > 0, mane: params.mane > 0,
+    armFur: params.armFur > 0, legFur: params.legFur > 0 };
 }
 
+// Small pieces. Claws: three on the fingers and one on the thumb, three on the toes. Spikes stand
+// on these rings of the trunk, down the middle of the back; a mane has four tufts, two on the
+// neck and two on the back of the head; fur is three tufts down the back of a forearm or a shin.
+const FINGER_CLAWS = 3, TOE_CLAWS = 3, TUFTS = 3;
+const SPIKE_ROWS = [1,2,3,4,5], SPIKE_SIZES = [.6,.85,1,.9,.7];
+const MANE_PARTS = ['neck','neck','head','head'], MANE_SIZES = [.8,1,1,.8];
+
 export function buildTopology(detail, features = {}) {
-  const flags = ['ears','tusks','horns','tail','face','bust',...(features.face ? ['fine','mouth'] : [])].filter(key => features[key]);
+  const flags = ['ears','tusks','horns','tail','face','bust',...(features.face ? ['fine','mouth'] : []),
+    ...(features.ears ? ['earMid'] : []),'claws','toeClaws','spikes','mane','armFur','legFur'].filter(key => features[key]);
   const head = features.face ? HEADS[features.fine ? 'fine' : 'plain'] : null, mouth = !!head && !!features.mouth;
   const JAW = jawBone(features.tail);
   const cacheKey = detail + ':' + flags.join(',');
@@ -164,6 +176,9 @@ export function buildTopology(detail, features = {}) {
   const bodyVertices = group.length;
   // Optional pieces come after every body vertex, so body indices never shift.
   if (features.ears) twice(side => { rings['ear'+side] = Array.from({ length: 4 }, () => vertex('head',[HEAD])); });
+  const earMid = features.ears && features.earMid;
+  // Top, front and bottom, as the ear's own ring goes around.
+  if (earMid) twice(side => { rings['earMid'+side] = Array.from({ length: 3 }, () => vertex('head',[HEAD])); });
   if (features.tusks) twice(side => {
     // Tusks grow from the lower jaw: they follow it when the mouth opens.
     const bone = [mouth ? JAW : HEAD];
@@ -182,6 +197,21 @@ export function buildTopology(detail, features = {}) {
     });
     rings.tailTip = [vertex('hips',[TAIL+1])];
   }
+  // A small piece on a limb is three points on the skin and a tip, and the other side has its
+  // twin. One on the middle of the back is four points, up, left, down and right, and a tip.
+  const sidePieces = (name, count, part, bone) => twice(side => {
+    for (let i = 0; i < count; i++) rings[name+i+side] = Array.from({ length: 4 }, () => vertex(part,[sided(bone,side)]));
+  });
+  const midPieces = (name, rows) => rows.forEach(([part,bones],i) => {
+    const ring = rings[name+i] = Array.from({ length: 5 }, () => vertex(part,bones));
+    mirrorOf[ring[1]] = ring[3]; mirrorOf[ring[3]] = ring[1];
+  });
+  if (features.claws) sidePieces('claw',FINGER_CLAWS+1,'hand',ARM_L+2);
+  if (features.toeClaws) sidePieces('toeClaw',TOE_CLAWS,'foot',LEG_L+2);
+  if (features.spikes) midPieces('spike',SPIKE_ROWS.map(r => [TRUNK_PARTS[r],trunkBinding(r,h+1)]));
+  if (features.mane) midPieces('mane',MANE_PARTS.map((part,i) => [part,i ? [HEAD] : [CHEST,HEAD]]));
+  if (features.armFur) sidePieces('armFur',TUFTS,'forearm',ARM_L+1);
+  if (features.legFur) sidePieces('legFur',TUFTS,'shin',LEG_L+1);
   // A mouth that opens: the mouth line, from its middle to the corner, has a second row of points
   // for the lower lip, which follow the jaw. The corner itself is one point. Behind the lips a
   // small closed pocket, to one point at the back, is the inside of the mouth.
@@ -305,11 +335,19 @@ export function buildTopology(detail, features = {}) {
   limbLoft(rings.L0L,spans(LEG,LEG_PARTS),rings.soleL[0],true);
   if (features.ears) {
     const [top,bottom,front,tip] = rings.earL;
-    pair(top,front,tip,'head'); pair(front,bottom,tip,'head'); pair(bottom,top,tip,'head');
+    if (earMid) limbLoft([top,front,bottom],[[rings.earMidL,'head']],tip,false);
+    else { pair(top,front,tip,'head'); pair(front,bottom,tip,'head'); pair(bottom,top,tip,'head'); }
   }
   if (features.tusks) limbLoft(rings.tusk0L,[[rings.tusk1L,'head']],rings.tuskTipL[0],false);
   if (features.horns) limbLoft(rings.horn0L,[[rings.horn1L,'head'],[rings.horn2L,'head']],rings.hornTipL[0],false);
   if (features.tail) halfLoft(['tail0','tail1','tail2'],['hips','hips','hips'],rings.tailTip[0]);
+  for (const [name,ring] of Object.entries(rings)) {
+    if (!/^(claw|toeClaw|armFur|legFur)\d+L$|^(spike|mane)\d+$/.test(name)) continue;
+    const part = vertexPart[ring[0]];
+    // Each is closed underneath, so it is whole from every side.
+    if (ring.length === 4) { const [a,b,c,tip] = ring; pair(a,b,tip,part); pair(b,c,tip,part); pair(c,a,tip,part); pair(a,c,b,part); }
+    else { const [up,left,down,,tip] = ring; pair(up,left,tip,part); pair(left,down,tip,part); pair(up,down,left,part); }
+  }
   const vertices = group.length, triangles = indices.length/3;
   const result = { rings, crown, crotch, mirror, groups, vertexGroup: Uint8Array.from(group), vertexPart, facePart,
     faces: Uint16Array.from(indices), bodyVertices, tail: !!features.tail, counts: { vertices, triangles },
@@ -671,11 +709,21 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
 
   // ------------------------------------------------------------ optional pieces
   if (rings.earL) {
-    const lift=radians(p.earAngle), at=[hx-.14*D,.43*W,zb+.52*HH], tall=p.earWidth;
-    const tip=move(at,unit([-Math.tan(radians(p.earSweep))*Math.cos(lift),Math.cos(lift),Math.sin(lift)+.15]),p.ears+.07*W);
+    const lift=radians(p.earAngle), at=[hx-.14*D,.43*W,zb+.52*HH+.25*HH*(p.earHeight ?? 0)], tall=p.earWidth;
+    const out=unit([-Math.tan(radians(p.earSweep))*Math.cos(lift),Math.cos(lift),Math.sin(lift)+.15]), length=p.ears+.07*W;
+    let tip=move(at,out,length);
     const center=headPoint(...at);
-    [[at[0],at[1],at[2]+.524*tall],[at[0]-.02*D,at[1],at[2]-.476*tall],[at[0]+.11*D,at[1]-.02*W,at[2]-.048*tall],tip]
-      .forEach((pt,i) => sample(rings.earL[i],...headPoint(...pt),center,headAxis,Y,i===3));
+    const top=[at[0],at[1],at[2]+.524*tall], bottom=[at[0]-.02*D,at[1],at[2]-.476*tall], front=[at[0]+.11*D,at[1]-.02*W,at[2]-.048*tall];
+    if (rings.earMidL) {
+      // The ring in the middle of the ear: a round tip keeps the ear wide toward its end, and a
+      // droop bends the half beyond the ring down.
+      const round=p.earTip ?? 0, far=.5+.25*round, wide=.5+.35*round, middle=move(at,out,far*length);
+      const droop=radians(p.earDroop ?? 0), fall=move([0,0,-1],out,out[2]);
+      const down=Math.hypot(...fall) < 1e-3 ? Y : unit(fall);
+      tip=move(middle,unit(move(out.map(n => n*Math.cos(droop)),down,Math.sin(droop))),(1-far)*length);
+      [top,front,bottom].forEach((pt,i) => sample(rings.earMidL[i],...headPoint(...move(middle,sub(pt,at),wide)),center,headAxis,Y));
+    }
+    [top,bottom,front,tip].forEach((pt,i) => sample(rings.earL[i],...headPoint(...pt),center,headAxis,Y,i===3));
   }
   if (rings.tusk0L) {
     const size=p.tusks, r=p.tuskThickness, out=Math.tan(radians(p.tuskSpread))*size;
@@ -693,10 +741,17 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   }
   if (rings.horn0L) {
     const size=p.horns, lift=radians(p.hornAngle), r=p.hornThickness, curl=p.hornCurl;
+    const bend=p.hornBend ?? 0, twist=Math.PI*(p.hornTwist ?? 0), end=p.hornTip ?? 1, place=p.hornPlace ?? 0;
     const start=[0,Math.cos(lift),Math.sin(lift)];
-    const p0=[hx-.04*D,.27*W,zb+.84*HH], p1=move(p0,start,.42*size);
-    const d1=unit(move(move(start,X,.55*curl),Z,.40*curl)), p2=move(p1,d1,.33*size);
-    const d2=unit(move(move(start,X,.9*curl),Z,.75*curl).map((n,i) => i===1 ? .25*n : n));
+    // A twist turns the horn's way about its own first direction, so its curl winds around it.
+    const turned=(v,angle) => {
+      if (!angle) return v;
+      const c=Math.cos(angle), s=Math.sin(angle), k=dot(start,v)*(1-c), x=cross(start,v);
+      return v.map((n,i) => n*c+x[i]*s+start[i]*k);
+    };
+    const p0=[hx-.04*D+.30*D*place,.27*W,zb+.84*HH-.10*HH*place*place], p1=move(p0,start,.42*size);
+    const d1=turned(unit(move(move(move(start,X,.55*curl),Z,.40*curl),Y,.55*bend)),.5*twist), p2=move(p1,d1,.33*size);
+    const d2=turned(unit(move(move(move(start,X,.9*curl),Z,.75*curl).map((n,i) => i===1 ? .25*n : n),Y,.9*bend)),twist);
     const tip=move(p2,d2,.30*size);
     const section=(name,center,axis,radius) => {
       const u=unit(move(X,axis,-axis[0])), w=cross(axis,u);
@@ -706,7 +761,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
         sample(v,...headPoint(...pt),headPoint(...center),headAxis,headU);
       });
     };
-    section('horn0L',p0,start,r); section('horn1L',p1,unit(move(start,d1,1)),.74*r); section('horn2L',p2,unit(move(d1,d2,1)),.46*r);
+    section('horn0L',p0,start,r); section('horn1L',p1,unit(move(start,d1,1)),.74*r*(.5+.5*end)); section('horn2L',p2,unit(move(d1,d2,1)),.46*r*end);
     cap(rings.hornTipL[0],headPoint(...tip),headAxis,headU);
   }
   let tailPivots=null;
@@ -726,6 +781,73 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     section('tail0',p0,d0,r); section('tail1',p1,unit(move(d0,d1,1)),.70*r); section('tail2',p2,unit(move(d1,d2,1)),.42*r);
     cap(rings.tailTip[0],tip,d2,Z);
     tailPivots=[p0,p1];
+  }
+  // A small piece stands on the skin at `c`, where `n` is the way out of the skin and `t` a way
+  // along it. Its base lies a little under the skin, `long` along and `wide` across; `way` and
+  // `length` set its tip, which stays above the ground. It takes the frame of the part it is on.
+  function spike(ring,c,n,t,long,wide,way,length,axis,u) {
+    n=unit(move(n,t,-dot(n,t)));
+    const s=cross(n,t), base=move(c,n,-.3*Math.min(long,wide)), count=ring.length-1;
+    for (let k=0;k<count;k++) {
+      // The right point of a piece on the middle follows its left one.
+      if (count===4 && k===3) continue;
+      const angle=2*Math.PI*k/count;
+      sample(ring[k],...move(move(base,t,long*Math.cos(angle)),s,wide*Math.sin(angle)),base,axis,u);
+    }
+    const tip=move(c,unit(way),length);
+    cap(ring[count],[tip[0],tip[1],Math.max(tip[2],.02*length)],axis,u);
+  }
+  if (rings.claw0L) {
+    const size=p.claws, r=Math.min(.15*HWd,.10*size+.5), end=move(wristL,fore,.90*HL);
+    for (let i=0;i<FINGER_CLAWS;i++) {
+      const o=i-(FINGER_CLAWS-1)/2;
+      // Claws curve toward the palm, which faces the body.
+      spike(rings['claw'+i+'L'],move(end,handU,.30*o*HWd),fore,handU,r,r,move(move(fore,handU,.30*o),armW,-.30),size,fore,handU);
+    }
+    spike(rings['claw'+FINGER_CLAWS+'L'],move(thumbAt,thumbAxis,.34*HL),thumbAxis,thumbU,.6*thumbR,.6*thumbR,thumbAxis,.7*size,fore,handU);
+  }
+  if (rings.toeClaw0L) {
+    const size=p.toeClaws, r=Math.min(.14*FW,.10*size+.5), z=.20*AH;
+    for (let i=0;i<TOE_CLAWS;i++) {
+      const o=i-(TOE_CLAWS-1)/2;
+      spike(rings['toeClaw'+i+'L'],[heel+.94*FL,ankleL[1]+.30*o*FW,z],X,Z,r,r,[1,.18*o,-Math.min(.10,.6*z/Math.max(size,1e-3))],size,Z,X);
+    }
+  }
+  // The middle of the back, ring by ring, and the way along it at each of its points.
+  const backOf=r => [trunk[r][0][0]-trunk[r][3],0,trunk[r][0][2]];
+  const placedAt=v => [0,1,2].map(n => positions[3*v+n]/scale);
+  function ridge(name,path,sizes,size,long,frame) {
+    sizes.forEach((share,i) => {
+      const c=path[i+1], t=direction(path[i],path[i+2]), n=cross(t,Y);
+      const gap=Math.min(Math.hypot(...sub(c,path[i])),Math.hypot(...sub(path[i+2],c)));
+      const [axis,u,way]=frame(i,n,t);
+      spike(rings[name+i],c,n,cross(Y,n),Math.min(long(share),.48*gap),Math.max(.4,.10*share*size+.3),way,share*size,axis,u);
+    });
+  }
+  if (rings.spike0) {
+    const path=[SPIKE_ROWS[0]-1,...SPIKE_ROWS,SPIKE_ROWS.at(-1)+1].map(backOf);
+    ridge('spike',path,SPIKE_SIZES,p.spikes,share => .5*share*(p.spikeWidth ?? 3),(i,n,t) => [Z,X,move(n,t,.25)]);
+  }
+  if (rings.mane0) {
+    // Tufts lie back and down, as hair does.
+    const back=ring => placedAt(ring[ring.length/2]);
+    const path=[backOf(5),backOf(6),backOf(7),back(rings.H2),back(rings.H3),back(rings.H4)];
+    ridge('mane',path,MANE_SIZES,p.mane,() => Infinity,(i,n,t) => [...(i<2 ? [Z,X] : [headAxis,headU]),move(n.map(m => .9*m),t,-.45)]);
+  }
+  // Fur hangs down the back of a limb, toward the hand or the foot.
+  function tufts(name,points,size,long,wide,axis,u) {
+    points.forEach((c,i) => {
+      const t=direction(points[0],points.at(-1)), n=u.map(m => -m);
+      spike(rings[name+i+'L'],c,n,t,long,wide,move(unit(move(n,t,-dot(n,t))).map(m => .75*m),t,.65),size*[1,.85,.7][i],axis,u);
+    });
+  }
+  if (rings.armFur0L) {
+    const radius=f => f<.3 ? .56*ET+(.50*FT-.56*ET)*f/.3 : .50*FT+(.50*WT-.50*FT)*(f-.3)/.7;
+    tufts('armFur',[.12,.40,.68].map(f => move(between(elbowL,wristL,f),handU,-radius(f))),p.armFur,.14*p.forearmLength,.22*FT,fore,handU);
+  }
+  if (rings.legFur0L) {
+    const u=ringU(shin), calf=move(between(kneeL,ankleL,.28),u,-.66*CT), ankle=move(ankleL,X,-.55*AT);
+    tufts('legFur',[.25,.60,.95].map(f => between(calf,ankle,f)),p.legFur,.12*p.shinLength,.20*CT,shin,u);
   }
 
   // ------------------------------------------------------------ skeleton

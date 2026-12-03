@@ -35,7 +35,7 @@ export function bodyPieces(recipe, topology=buildTopology(recipe.detail,bodyFeat
   for(const seam of bodySeams(topology).keys()) {
     if(cuts.includes(seam)) continue;
     const [a,b]=seam.split('|'), left=textures[a], right=textures[b];
-    if(left?.path!==right?.path || left?.size!==right?.size) continue;
+    if(left?.path!==right?.path || left?.repeat!==right?.repeat) continue;
     const before=groups.get(b), after=groups.get(a);
     for(const [id,g] of groups) if(g===before) groups.set(id,after);
   }
@@ -63,7 +63,7 @@ function optionalVertices(body) {
   return optional;
 }
 
-function chartsFor(body,faces) {
+function chartsFor(body,faces,optional) {
   const charts=new Map();
   for(const f of faces) {
     const id=body.facePart[f], tri=body.faces.subarray(3*f,3*f+3);
@@ -81,27 +81,34 @@ function chartsFor(body,faces) {
     origin=scale(origin,1/vertices.size); axis=unit(axis);
     const front=central.has(id)?[1,0,0]:[0,1,0];
     const e1=unit(sub(front,scale(axis,dot(front,axis)))), e2=cross(axis,e1);
-    let radius=0;
-    for(const v of vertices) radius+=length(cross(sub(point(body.base,v),origin),axis));
-    result.set(id,{origin,axis,e1,e2,radius:radius/vertices.size});
+    // The picture's height is the part's own: horns, ears and other added pieces do not stretch it.
+    let radius=0, low=Infinity, high=-Infinity;
+    for(const v of vertices) {
+      const p=sub(point(body.base,v),origin), h=dot(p,axis);
+      radius+=length(cross(p,axis));
+      if(!optional[v]) { low=Math.min(low,h); high=Math.max(high,h); }
+    }
+    result.set(id,{origin,axis,e1,e2,radius:radius/vertices.size,low,span:Math.max(high-low,1e-6)});
   }
   return result;
 }
 
 const area=([a,b,c])=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]));
-function chartUVs(points,chart,size,optional) {
-  const {axis,e1,e2,radius}=chart, n=Math.max(1,Math.round(tau*radius/size)), d=optional?1/size:n/(tau*radius);
+// The picture goes `n` times around the part and `n` times along it: once each, the whole picture
+// lies on the part. Caps and added pieces are laid flat at the scale the picture has around the part.
+function chartUVs(points,chart,n,optional) {
+  const {axis,e1,e2,radius,low,span}=chart, d=n/(tau*radius);
   const normal=unit(cross(sub(points[1],points[0]),sub(points[2],points[0])));
   let dropped=0;
   for(let k=1;k<3;k++) if(Math.abs(normal[k])>Math.abs(normal[dropped])) dropped=k;
-  const flat=points.map(p=>[p[dropped===0?1:0]*d,-p[dropped===2?1:2]*d]);
+  const flat=points.map(p=>[.5+p[dropped===0?1:0]*d,.5-p[dropped===2?1:2]*d]);
   if(optional || Math.abs(dot(normal,axis))>.8) return flat;
   const heights=points.map(p=>dot(p,axis)), radial=points.map((p,i)=>sub(p,scale(axis,heights[i])));
   const angles=radial.map(q=>Math.atan2(dot(q,e2),dot(q,e1)));
   if(Math.max(...angles)-Math.min(...angles)>Math.PI) angles.forEach((v,i)=>{if(v<0) angles[i]+=tau;});
   const wrap=angles.map((theta,i)=>{
     if(length(radial[i])<1e-6*radius) theta=(angles[(i+1)%3]+angles[(i+2)%3])/2;
-    return [.5+n*theta/tau,-heights[i]*d];
+    return [.5+n*theta/tau,n*(1-(heights[i]-low)/span)];
   });
   return area(wrap)<.05*area(flat)?flat:wrap;
 }
@@ -120,6 +127,13 @@ function buffers(body,faceIds,whole) {
     VertexGroup:copy(body.vertexGroup,1),TVertices:[copy(body.uvs,2)],Faces:Uint16Array.from(indices)};
 }
 
+/** A piece's UV map as its triangles' corners hold it: two numbers a corner. */
+export function cornerUVs(faces,uv) {
+  const values=new Float32Array(2*faces.length);
+  faces.forEach((v,c)=>{ values[2*c]=uv[2*v]; values[2*c+1]=uv[2*v+1]; });
+  return values;
+}
+
 export function sliceBody(body,recipe={}) {
   const pieces=bodyPieces(recipe,body), byPart=new Map(), lists=pieces.map(()=>[]);
   for(const [i,piece] of pieces.entries()) for(const id of piece.parts) byPart.set(id,i);
@@ -129,13 +143,18 @@ export function sliceBody(body,recipe={}) {
     const texture=recipe.textures?.[piece.parts[0]] || null, faceIds=lists[i];
     const g={...piece,texture,...buffers(body,faceIds,pieces.length===1)};
     if(!texture) return g;
-    optional ||= optionalVertices(body);
-    const charts=chartsFor(body,faceIds), corners=[];
-    faceIds.forEach((f,j)=>{
+    // A map edited by hand is kept corner by corner, and belongs to the mesh it was made on.
+    const edited=recipe.uv?.[piece.parts[0]], corners=[];
+    g.uvKey=[piece.parts.join(','),body.counts.vertices,faceIds.length].join(':');
+    g.uvEdited=edited?.key===g.uvKey && edited.values.length===6*faceIds.length;
+    if(g.uvEdited) for(let c=0;c<3*faceIds.length;c++) corners.push([c,g.Faces[c],edited.values[2*c],edited.values[2*c+1]]);
+    else optional ||= optionalVertices(body);
+    const charts=g.uvEdited ? null : chartsFor(body,faceIds,optional);
+    if(charts) faceIds.forEach((f,j)=>{
       const part=body.facePart[f], chart=charts.get(part), src=body.faces.subarray(3*f,3*f+3);
       const right=!central.has(part) && src.reduce((s,v)=>s+body.base[3*v+1],0)<0;
       const points=Array.from(src,v=>sub(point(body.base,right?body.mirror[v]:v),chart.origin));
-      const uv=chartUVs(points,chart,texture.size,src.some(v=>optional[v]));
+      const uv=chartUVs(points,chart,texture.repeat || 1,src.some(v=>optional[v]));
       uv.forEach(([u,v],k)=>corners.push([3*j+k,g.Faces[3*j+k],u,v]));
     });
     splitUVCorners(g,0,corners);

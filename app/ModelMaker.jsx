@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
-import { MOUTH_TEXTURE } from '../src/model-maker-commit.js';
+import { MOUTH_TEXTURE, bodyToModel, modelPieces } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
-import { bodyPieces } from '../src/model-maker-pieces.js';
+import { bodyPieces, cornerUVs } from '../src/model-maker-pieces.js';
+import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, normalizeRecipe, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
@@ -20,6 +21,7 @@ import { previewAssets } from './GameFileBrowser.jsx';
 import { resolveGameFiles } from './desktop.js';
 import { gamePathKey } from '../src/game-path.js';
 import ModelMakerStage, { useStageBodyModel } from './ModelMakerStage.jsx';
+import ModelMakerUV from './ModelMakerUV.jsx';
 import TransferLibraryPicker from './TransferLibraryPicker.jsx';
 import { useBodyAnimations } from './model-maker-animations.js';
 import './resource-editors.css';
@@ -39,7 +41,9 @@ const tools = {
   Dent:'Rub the surface to press it in.', Smooth:'Rub the surface to even it out.',
   Cut:'Click a ring to cut the body into separate pieces there, or to join them again.',
 };
-const textureSizeField={key:'texture-size',label:'Texture size',tooltip:'How large the picture is on the body.'};
+const textureRepeatField={key:'texture-repeat',label:'Repeat',tooltip:'How many times the picture goes around the part. At 1 the whole picture lies on it once.'};
+const simplifyField={key:'simplify',label:'Simplify',tooltip:'Removes triangles where the shape barely changes. The body is created that way; here it stays whole, so it can still be shaped.'};
+const editUVTip="Opens this piece's map on its picture, to move, turn and resize it by hand.";
 const sizeField={key:'size',label:'Size',tooltip:'How wide the brush reaches.'};
 const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub changes.'};
 const percent=value=>value+'%';
@@ -73,14 +77,15 @@ function BodySlider({ field, recipe, height, preview, commit, range, output = sh
   </div>;
 }
 
+// A picture goes on the picked part alone, which makes it a piece of its own; with the whole
+// body picked it goes on every part.
 function textureParts(recipe,part) {
-  const pieces=bodyPieces({...recipe,textures:{}});
-  return part ? pieces.find(p=>p.parts.includes(part))?.parts || [] : pieces.flatMap(p=>p.parts);
+  return part ? [part] : bodyPieces({...recipe,textures:{}}).flatMap(p=>p.parts);
 }
 function pickedTexture(recipe,part) {
   if(part) return recipe.textures[part];
   const parts=textureParts(recipe,null), first=recipe.textures[parts[0]];
-  return first && parts.every(id=>recipe.textures[id]?.path===first.path && recipe.textures[id]?.size===first.size) ? first : null;
+  return first && parts.every(id=>recipe.textures[id]?.path===first.path && recipe.textures[id]?.repeat===first.repeat) ? first : null;
 }
 function withTexture(recipe,part,texture) {
   const textures={...recipe.textures};
@@ -122,6 +127,23 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
   const stageModel=useStageBodyModel(body,active,preferences.newModelVersion);
+  // Simplify: the body as Create will make it, worked out a moment after the body comes to rest.
+  // The stage shows that look; a slider or a brush in use shows the whole body again.
+  const [simple,setSimple]=useState(null), [simplifyDraft,setSimplifyDraft]=useState(null);
+  const simplify=simplifyDraft ?? recipe.simplify, resting=!draft && !strokeBody;
+  useEffect(()=>{
+    if(!simplify || !resting) return undefined;
+    let closed=false;
+    const timer=setTimeout(()=>simplifyPieces(modelPieces(built,recipe,true),built.groups,simplify,built.height).then(pieces=>{
+      if(!closed) setSimple({body:built,recipe,percent:simplify,pieces});
+    },()=>{}),120);
+    return ()=>{closed=true;clearTimeout(timer);};
+  },[built,recipe,simplify,resting]);
+  const settled=simple && simple.body===committedBody.current && simple.recipe===recipe ? simple : null;
+  const createPieces=recipe.simplify>0 && settled?.percent===recipe.simplify ? settled.pieces : null;
+  const look=resting && simplify>0 && settled?.percent===simplify ? settled : null;
+  const simpleModel=useMemo(()=>look ? bodyToModel(look.body,{version:preferences.newModelVersion,recipe:look.recipe,mouthInside:true,pieces:look.pieces}) : null,
+    [look,preferences.newModelVersion]);
   const [images,setImages]=useState(()=>new Map());
   const [pickingImage,setPickingImage]=useState(false);
   const [textureAssets,setTextureAssets]=useState(null);
@@ -151,16 +173,16 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   function pickTexture(asset) {
     const name=asset.name, record={name,bytes:asset.bytes};
     setImages(previous=>new Map(previous).set(gamePathKey(name),record));
-    setRecipe(previous=>withTexture(previous,part,{path:name,size:pickedTexture(previous,part)?.size || 48}));
+    setRecipe(previous=>withTexture(previous,part,{path:name,repeat:pickedTexture(previous,part)?.repeat || 1}));
     setPickingImage(false);
   }
   const createWithTextures=(r,b,extras)=>{
     const paths=new Set(Object.values(r.textures).map(t=>gamePathKey(t.path)));
     if(bodyFeatures(r.params).mouth) paths.add(gamePathKey(MOUTH_TEXTURE));
     const assets=[...images].filter(([key])=>paths.has(key)).map(([,record])=>record);
-    onCreate(r,b,{...extras,assets});
+    onCreate(r,b,{...extras,assets,pieces:createPieces});
   };
-  const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,createWithTextures);
+  const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,createWithTextures,createPieces);
   const [picker,setPicker] = useState(false);
   // No chosen animation is Still: the body in the pose it is shaped in, with its handles. A chosen
   // one shows on the body, moving while Play is on and held on its frame while it is paused.
@@ -199,7 +221,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.value === change.value;
     let next;
     if (same) next = last.next;
-    else if(change.key==='texture-size') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),size:change.value});
+    else if(change.key==='texture-repeat') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),repeat:change.value});
     else if (change.key === 'polygons') next = setPolygonStep(change.recipe,change.part,change.value);
     else next = setBodyParam(change.recipe,change.key,change.value,change.height);
     lastPreview.current = { ...change, next };
@@ -232,6 +254,18 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
   const texture=useMemo(()=>pickedTexture(recipe,part),[recipe,part]);
+  // Edit UV: the picked part's piece on its picture, in place of the mold list while it is open.
+  const [editingUV,setEditingUV]=useState(false);
+  const uvOpen=editingUV && !!part && !!texture && tool==='Parts';
+  const uvPiece=useMemo(()=>uvOpen ? modelPieces(body,active,true).find(piece=>piece.parts.includes(part)) : null,
+    [uvOpen,body.faces,body.base,active.cuts,active.textures,active.uv,part]);
+  const uvPart=texture && part ? bodyPieces(recipe,body).find(piece=>piece.parts.includes(part))?.parts[0] : null;
+  const setUV=values=>setRecipe(previous=>{
+    const uv={...previous.uv};
+    if(values) uv[uvPiece.parts[0]]={key:uvPiece.uvKey,values};
+    else delete uv[uvPiece.parts[0]];
+    return {...previous,uv};
+  });
   const following = handled.current && draft;
   function toggleCut(id) {
     setRecipe(previous=>{
@@ -243,7 +277,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (recipe.scale !== 1 || recipe.sculpt || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
@@ -276,8 +310,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       </>}
       <span className="model-maker-counts">{body.counts.triangles} <span>triangles</span> · {body.counts.vertices} <span>vertices</span></span>
     </div>
-    <div className="model-maker-body">
-      <div className="model-maker-molds">
+    <div className="model-maker-body" data-uv={uvPiece ? '' : undefined}>
+      {uvPiece ? <ModelMakerUV piece={uvPiece} asset={images.get(gamePathKey(texture.path))} edited={uvPiece.uvEdited} preferences={preferences} manual={manual}
+        onChange={next=>setUV(cornerUVs(uvPiece.Faces,next))} onAutomatic={()=>setUV(null)}/> : <div className="model-maker-molds">
         {BODY_MOLDS.map(item => <button key={item.id} {...manual('mold-' + item.id,item.name)}
           aria-pressed={recipe.name === item.name} onClick={() => chooseMold(item)}>{item.name}</button>)}
         <span>Animations</span>
@@ -288,8 +323,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           title="Use the skeleton and animations of a Warcraft III unit.">Library...</button>
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
-      </div>
-      <ModelMakerStage model={stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      </div>}
+      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
@@ -322,16 +357,27 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
           title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
           {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
+          {texture && part && <button {...manual('edit-uv','Edit UV')} title={editUVTip} aria-pressed={uvOpen} onClick={()=>setEditingUV(!uvOpen)}>Edit UV</button>}
         </div>
-        {texture && <BodySlider field={textureSizeField} range={{min:8,max:128,step:1,value:texture.size}}
+        {texture && !recipe.uv[uvPart] && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
           preview={preview} commit={commit}/>}
         </>}
       </div>
     </div>
     <footer className="model-maker-footer">
+      <div className="model-maker-simplify">
+        <BodySlider field={simplifyField} range={{min:0,max:100,step:5,value:recipe.simplify}} output={percent}
+          preview={(_,value)=>setSimplifyDraft(value)} commit={(_,value)=>{
+            // What was worked out while the slider moved is the same body: it stays on the stage.
+            const next={...recipe,simplify:value};
+            setSimple(previous=>previous && previous.recipe===recipe && previous.percent===value ? {...previous,recipe:next} : previous);
+            setSimplifyDraft(null); setRecipe(next);
+          }}/>
+        {simplify>0 && <span className="model-maker-simplified" role="status">{look ? pieceTriangles(look.pieces) : '…'} <span>triangles</span></span>}
+      </div>
       {animations.message && <span role="status">{animations.message}</span>}
       <button disabled={animations.waiting} data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
-      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" disabled={animations.waiting} onClick={animations.create}>Create</button>
+      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={animations.create}>Create</button>
     </footer>
   </ToolWindow>;
 }

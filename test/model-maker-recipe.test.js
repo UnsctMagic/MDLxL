@@ -38,7 +38,7 @@ test('older versions upgrade with empty shaping and keep the fine face they were
   assert.deepEqual(Object.values(recipe.polygons), Array(12).fill(0));
   assert.deepEqual([recipe.cuts, recipe.textures, recipe.sculpt], [[], {}, null]);
   const edited = normalizeRecipe({ ...recipe, polygons: { head: 9, chest: 1.8, hips: -2 },
-    cuts: ['head|neck', 'chest|upper-arm', 'head|neck'], textures: { head: {path: 'Textures\\\\Face.blp', size: 48} } });
+    cuts: ['head|neck', 'chest|upper-arm', 'head|neck'], textures: { head: {path: 'Textures\\\\Face.blp', repeat: 2} } });
   assert.deepEqual([edited.polygons.head, edited.polygons.chest, edited.polygons.hips], [3,2,0]);
   assert.deepEqual(edited.cuts, SEAMS.filter(seam => seam.endsWith('|neck') || seam.endsWith('|upper-arm')).sort());
   assert.deepEqual(recipeFromJSON(recipeToJSON(edited)), edited);

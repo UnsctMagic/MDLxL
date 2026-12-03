@@ -534,15 +534,18 @@ async function verifyTextures(page,maker,action) {
     const sameView=async label=>assert.deepEqual((await settledPreview(page)).camera,camera,label+' moved camera');
     const first=await pickImage(0);
     await sameView('Texture chooser');
-    const before=(await page.evaluate(textureState)).entries.find(e=>e.name==='Torso');
-    const slider=action('slider-texture-size'), oldSize=Number(await slider.inputValue());
+    // The picture goes on the picked part alone, which becomes a piece of its own.
+    const before=(await page.evaluate(textureState)).entries.find(e=>e.name==='Chest');
+    assert.ok(before?.loaded,'The picked part must be its own textured piece');
+    const slider=action('slider-texture-repeat'), oldSize=Number(await slider.inputValue());
+    assert.equal(oldSize,1,'A picture starts laid once over its part');
     await slider.scrollIntoViewIfNeeded();
     const box=await slider.boundingBox();
-    await page.mouse.move(box.x+box.width*.5,box.y+box.height/2);await page.mouse.down();
-    await page.mouse.move(box.x+box.width*.04,box.y+box.height/2,{steps:5});await page.mouse.up();
-    const resized=await result(page,textureState,s=>s.settings.chest?.size!==oldSize &&
-      difference(s.entries.find(e=>e.name==='Torso').uv,before.uv),'Texture size did not change UVs');
-    assert.equal(resized.entries.find(e=>e.name==='Torso').id,before.id,'Texture size rebuilt the stage materials');
+    await page.mouse.move(box.x+box.width*.04,box.y+box.height/2);await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.5,box.y+box.height/2,{steps:5});await page.mouse.up();
+    const resized=await result(page,textureState,s=>s.settings.chest?.repeat!==oldSize &&
+      difference(s.entries.find(e=>e.name==='Chest').uv,before.uv),'Repeat did not change UVs');
+    assert.equal(resized.entries.find(e=>e.name==='Chest').id,before.id,'Repeat rebuilt the stage materials');
     assert.deepEqual((await settledPreview(page)).camera,camera);
     await click(page,action('texture-clear'));await result(page,textureState,s=>s.entries.every(e=>e.clay),'Clear must restore clay');
     assert.equal(await action('texture-choose').textContent(),'Choose...');
@@ -552,7 +555,7 @@ async function verifyTextures(page,maker,action) {
     if(face) {
       await pickVisiblePart(page,'forearm');const second=await pickImage(1);
       assert.notEqual(first,second);
-      await result(page,textureState,s=>s.entries.filter(e=>e.loaded).length===2 && s.entries.filter(e=>e.clay).length===2,'Four pieces with two different textures');
+      await result(page,textureState,s=>s.entries.filter(e=>e.loaded).length===2 && s.entries.filter(e=>e.clay).length===6,'Two textured parts among eight pieces');
       await maker.screenshot({path:path.join(out,'pieces.png')});
       await page.keyboard.press('Control+z');await result(page,textureState,s=>s.entries.filter(e=>e.loaded).length===1,'Undo second picture');
     }
@@ -567,6 +570,81 @@ async function verifyTextures(page,maker,action) {
     await result(page,textureState,s=>s.entries.some(e=>e.loaded),'Stored picture failed to reload');
   }
   console.log('PASS texture library, live maps and UV size, Clear and Undo, two textured pieces, saved recipe reload, textured and clay Create on both head meshes');
+}
+
+function makerState() {
+  const {recipe,body}=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
+  const count=document.querySelector('.model-maker-simplified')?.textContent || '';
+  return {uv:Object.keys(recipe.uv),simplify:recipe.simplify,triangles:body.counts.triangles,shown:parseInt(count,10) || 0};
+}
+// Edit UV and Simplify, on the body verifyTextures leaves: cut pieces and a picture on the chest.
+async function verifyUVAndSimplify(page,maker,action) {
+  await click(page,action('tool-parts')); await selectChest(page);
+  const camera=(await settledPreview(page)).camera;
+  const chest=s=>s.entries.find(e=>e.name==='Chest');
+  const before=chest(await page.evaluate(textureState));
+  assert.ok(before?.loaded,'Edit UV needs the textured chest piece');
+  assert.equal(await action('slider-texture-repeat').count(),1);
+  await click(page,action('edit-uv'));
+  const panel=maker.locator('.model-maker-uv'); await panel.waitFor();
+  assert.equal(await maker.locator('.model-maker-molds').count(),0,'The UV map takes the place of the mold list');
+  assert.equal(await action('edit-uv').getAttribute('aria-pressed'),'true');
+  assert.equal(await action('uv-automatic').isDisabled(),true,'Automatic waits for a map edited by hand');
+  for(const mode of ['select','rotate','scale','move']) {
+    await click(page,action('uv-'+mode));
+    assert.equal(await action('uv-'+mode).getAttribute('aria-pressed'),'true');
+  }
+  const canvas=panel.locator('canvas').first(); await canvas.waitFor();
+  await sleep(600);
+  const box=await canvas.boundingBox();
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2); await page.mouse.down();
+  await page.mouse.move(box.x+box.width/2+46,box.y+box.height/2+28,{steps:6}); await page.mouse.up();
+  const moved=chest(await result(page,textureState,s=>chest(s) && difference(chest(s).uv,before.uv),'A UV drag did not move the picture on the part'));
+  await result(page,makerState,s=>s.uv.join()==='chest','The edited map belongs to the chest');
+  assert.equal(await action('slider-texture-repeat').count(),0,'Repeat has nothing to do on a map edited by hand');
+  assert.equal(await action('uv-automatic').isDisabled(),false);
+  assert.deepEqual((await settledPreview(page)).camera,camera,'Edit UV moved the camera');
+  await sleep(300);
+  await maker.screenshot({path:path.join(out,'uv.png')});
+  await page.keyboard.press('Control+z');
+  await result(page,textureState,s=>chest(s) && !difference(chest(s).uv,before.uv),'Undo of a UV drag');
+  await page.keyboard.press('Control+y');
+  await result(page,textureState,s=>chest(s) && !difference(chest(s).uv,moved.uv),'Redo of a UV drag');
+  await click(page,action('uv-all'));
+  await click(page,action('uv-automatic'));
+  await result(page,textureState,s=>chest(s) && !difference(chest(s).uv,before.uv),'Automatic gives the laid-out map back');
+  await result(page,makerState,s=>!s.uv.length,'Automatic removes the edited map');
+  assert.equal(await action('slider-texture-repeat').count(),1);
+  await click(page,action('edit-uv'));
+  await panel.waitFor({state:'hidden'});
+  assert.equal(await maker.locator('.model-maker-molds').count(),1,'The mold list comes back');
+  assert.deepEqual((await settledPreview(page)).camera,camera,'Closing Edit UV moved the camera');
+  // Simplify: a finer body loses triangles where the shape barely changes; the count is the body Create makes.
+  const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox();
+  await page.mouse.click(stage.x+12,stage.y+12);
+  await page.waitForFunction(()=>document.querySelector('.model-maker-stage').dataset.part==='body');
+  const coarse=await page.evaluate(makerState);
+  await click(page,action('polygons-up'));
+  const fine=await result(page,makerState,s=>s.triangles>coarse.triangles,'Whole-body Polygons before Simplify');
+  assert.equal(await maker.locator('.model-maker-simplified').count(),0,'No count while Simplify is at zero');
+  const whole=await settledPreview(page);
+  const slider=action('slider-simplify'); await slider.scrollIntoViewIfNeeded();
+  const range=await slider.boundingBox();
+  await page.mouse.move(range.x+5,range.y+range.height/2); await page.mouse.down();
+  await page.mouse.move(range.x+range.width*.6,range.y+range.height/2,{steps:5}); await page.mouse.up();
+  for(const step of ['up','up','down']) await click(page,action('simplify-'+step));
+  const percent=await slider.evaluate(input=>input.valueAsNumber);
+  const simple=await result(page,makerState,s=>s.simplify===percent && s.shown>0 && s.shown<s.triangles,'Simplify must show fewer triangles');
+  assert.equal(simple.triangles,fine.triangles,'The body itself stays whole');
+  const look=await result(page,preview,value=>value.positions.length!==whole.positions.length,'The stage must show the simplified body');
+  assert.deepEqual(look.camera,whole.camera,'Simplify moved the camera');
+  await sleep(300);
+  await maker.screenshot({path:path.join(out,'simplify.png')});
+  await page.waitForFunction(button=>!button.disabled,await action('create').elementHandle());
+  await click(page,action('create')); await maker.waitFor({state:'hidden'});
+  const made=await page.evaluate(()=>window.__mdlxl.model().Geosets.reduce((sum,g)=>sum+g.Faces.length/3,0));
+  assert.equal(made,simple.shown,'Create makes the body with the count Simplify showed');
+  console.log('PASS Edit UV (tools, drag, Undo, Automatic) and Simplify '+JSON.stringify({whole:fine.triangles,created:made,percent:simple.simplify}));
 }
 
 async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,wholeTriangles) {
@@ -650,6 +728,11 @@ async function main() {
       assert.deepEqual(errors,[]); console.log('PASS mouth pictures and zero page errors'); return;
     }
     if (process.argv.includes('--textures')) { await verifyTextures(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
+    if (process.argv.includes('--uv')) {
+      await settledPreview(page);
+      await verifyTextures(page,maker,action); await verifyUVAndSimplify(page,maker,action);
+      assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
+    }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--brushes')) {
       await verifyBrushes(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
@@ -828,8 +911,18 @@ async function main() {
           await expectChange(key + ' handle drag');
           await settledPreview(page);
           after = await sliderValue(key);
-          const now = (await page.evaluate(stagePoints, null)).handles.find(handle => handle.id === key);
-          assert.ok(Math.hypot(now.x - from.x, now.y - from.y) > 3, key + ' handle did not move on screen');
+          const place = async () => (await page.evaluate(stagePoints, null)).handles.find(handle => handle.id === key);
+          let now = await place();
+          // A diagonal almost square to the handle's line gives it a pixel or two: one slider step,
+          // too little to see. The same drag then goes on to the other diagonal.
+          if (Math.hypot(now.x - from.x, now.y - from.y) <= 3 && dy < 0) {
+            await page.mouse.move(from.x + dx, from.y - dy, { steps: 6 });
+            await sleep(80);
+            await settledPreview(page);
+            after = await sliderValue(key); now = await place();
+            assert.notEqual(after, before, key + ' handle went back to its start on the second diagonal');
+          }
+          assert.ok(Math.hypot(now.x - from.x, now.y - from.y) > 3, key + ' handle did not move on screen ' + JSON.stringify({ from, now, before, after, dx, dy }));
         } finally {
           await page.mouse.up();
         }
@@ -888,7 +981,8 @@ async function main() {
         if (id === 'body') await wholeBody(); else await pickPart(id);
         let seen = 0;
         for (;;) {
-          const shown = (await ids('slider-')).filter(key => key !== 'slider-polygons');
+          // Polygons and Simplify have their own turns: neither is a slider of a part.
+          const shown = (await ids('slider-')).filter(key => key !== 'slider-polygons' && key !== 'slider-simplify');
           assert.ok(shown.length, id + ' shows no sliders');
           const next = shown.find(key => !exercised.has(key));
           if (!next) break;
@@ -952,6 +1046,10 @@ async function main() {
     const humanHead = await ids('slider-');
     for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
     await exerciseSliders(Object.keys(partNames));
+    // The sliders above left claws, spikes, a mane and fur on the body. It now fills the stage, so
+    // there is no room beside it to click: the picture is taken with the last part still picked.
+    await sleep(300);
+    await maker.screenshot({ path: path.join(out, 'details.png') });
     // Mouth open shows only with a mouth that opens: it is stepped further down, with the Mouth button.
     assert.deepEqual(exercised, new Set(BODY_PARAMS.filter(field => field.needs !== 'mouth').map(field => 'slider-' + field.key)), 'Every slider must be exercised');
     // Face detail: off gives the simple head back and leaves no face to pick; it is one Undo step.
@@ -1096,11 +1194,12 @@ async function main() {
     await click(startup.page, startup.page.locator('button[data-hotkey="modelMaker"]'));
     await settledPreview(startup.page);
     await verifyTextures(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
+    await verifyUVAndSimplify(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
     assert.deepEqual(startup.errors, []);
-    for (const name of ['look', 'polygons', 'sculpt', 'pieces', 'play']) {
+    for (const name of ['look', 'polygons', 'sculpt', 'pieces', 'play', 'details', 'uv', 'simplify']) {
       assert.ok(fs.statSync(path.join(out, name + '.png')).mtimeMs >= started, 'Missing current ' + name + ' capture');
     }
-    console.log('PASS full packaged Model Maker click-through, five captures and zero page errors');
+    console.log('PASS full packaged Model Maker click-through, eight captures and zero page errors');
   } finally {
     await closeApp(startup.app);
   }

@@ -10,9 +10,14 @@ const moldHeights = {
   'Lean human': 94, 'Lean elf': 109.5, 'Lean elf woman': 102.3, 'Lean demon': 133.1,
 };
 // Vertices and triangles each optional piece adds.
-const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20] };
+// An ear's middle ring: three points a side, and six triangles in place of three.
+// Small pieces: a side one is three points, a tip and four triangles, and has a twin; one on the
+// middle of the back is four points, a tip and six triangles. Four claws a hand, three a foot,
+// five back spikes, four mane tufts, three tufts a forearm or a shin.
+const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20], earMid: [6, 12],
+  claws: [32, 32], toeClaws: [24, 24], spikes: [25, 30], mane: [20, 24], armFur: [24, 24], legFur: [24, 24] };
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
-const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl']);
+const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip']);
 // The fine head: six whole rings of 14 points and four face rows of 9, in place of the simple
 // head's four rings. Its triangles: the face, the bands behind it, the top and the join to the neck.
 // The plain head: four whole rings of 10 points and three face rows of 7.
@@ -75,7 +80,9 @@ function checkBody(body, detail, params) {
   // Front and back of every ring (a face row has no back), crown and crotch, and the tail's top and bottom line.
   // An opening mouth adds the middle of the lower lip and the back of the mouth.
   const ringCentres = head ? 2 * 8 + 2 * head.whole + head.rows : 2 * 12;
-  assert.equal(centre, ringCentres + (features.bust ? 2 : 0) + 2 + (features.tail ? 7 : 0) + (features.mouth ? 2 : 0), 'centre-line vertices');
+  // A piece on the middle of the back has its upper and lower point and its tip there.
+  assert.equal(centre, ringCentres + (features.bust ? 2 : 0) + 2 + (features.tail ? 7 : 0) + (features.mouth ? 2 : 0) +
+    (features.spikes ? 5 * 3 : 0) + (features.mane ? 4 * 3 : 0), 'centre-line vertices');
   for (const side of ['L', 'R']) {
     for (const name of ['A1', 'Hd1', 'L1', 'Ft2']) {
       for (const v of rings[name + side]) {
@@ -105,7 +112,8 @@ function checkBody(body, detail, params) {
     volume6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
   }
   assert.ok(volume6 > 0, `signed volume ${volume6 / 6}`);
-  // The body is one closed skin. Thumbs and optional pieces are pushed into it with an open base.
+  // The body is one closed skin. Thumbs, ears, tusks, horns and a tail are pushed into it with an
+  // open base; the small pieces are closed underneath.
   const open = new Set();
   const openRing = ring => ring.forEach((v, i) => open.add(edgeKey(v, ring[(i + 1) % ring.length])));
   for (const side of ['L', 'R']) {
@@ -337,14 +345,17 @@ test('every face of a bust looks forward, on any body, at any detail or size', (
   }
 });
 
-test('ear, tusk, horn and tail sliders shape their own piece and nothing else', () => {
+test('ear, tusk, horn, tail and spike sliders shape their own piece and nothing else', () => {
   const features = Object.keys(bodyFeatures(moldParams('Human')));
   const fields = BODY_PARAMS.filter(field => field.needs && field.needs !== 'mouth');
-  assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earSweep', 'earWidth', 'hornAngle', 'hornCurl', 'hornThickness',
+  assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earTip', 'earWidth',
+    'hornAngle', 'hornBend', 'hornCurl', 'hornPlace', 'hornThickness', 'hornTip', 'hornTwist', 'spikeWidth',
     'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness']);
   for (const field of fields) {
     assert.ok(features.includes(field.needs), `${field.key} needs a piece the body knows`);
-    const params = moldParams(['ears', 'tusks'].includes(field.needs) ? 'Orc' : 'Tauren'), before = build(params);
+    // The ears start with their middle ring and the back with its spikes, so every slider has its piece.
+    const params = { ...moldParams(['ears', 'tusks'].includes(field.needs) ? 'Orc' : 'Tauren'), earTip: .3, earDroop: 20, spikes: 8 };
+    const before = build(params);
     assert.ok(bodyFeatures(params)[field.needs]);
     const moved = movedVertices(before, build({ ...params, [field.key]: other(field, params) }));
     assert.ok(moved.length, `${field.key} moves its piece`);

@@ -51,7 +51,8 @@ export function modelPieces(body, recipe, mouthInside = false) {
   return [...pieces,{ ...mouth, name:'Mouth', texture:{ path:MOUTH_TEXTURE } }];
 }
 
-export function bodyToDocument(body, {version = 800, name = 'Human body',recipe,mouthInside = false} = {}) {
+/** `pieces` gives the pieces as they are to be made, when they are not the body's own (simplified). */
+export function bodyToDocument(body, {version = 800, name = 'Human body',recipe,mouthInside = false,pieces: given} = {}) {
   const doc = createEmptyDocument(version);
   doc.name = name + '.mdx';
   doc.apply('Create body', ['Info','Geosets','Nodes','PivotPoints','Sequences','Materials','Textures'], model => {
@@ -66,7 +67,7 @@ export function bodyToDocument(body, {version = 800, name = 'Human body',recipe,
     }
     const groups = body.groups.map(group => group.map(i => ids[i]));
     const materials=new Map();
-    const pieces = modelPieces(body,recipe,mouthInside);
+    const pieces = given || modelPieces(body,recipe,mouthInside);
     for(const piece of pieces) {
       let material=NO_MATERIAL;
       if(piece.texture) {

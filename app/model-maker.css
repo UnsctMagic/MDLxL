@@ -29,6 +29,12 @@
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }
 .model-maker-stage { min-width: 0; overflow: hidden; position: relative; border: 1px solid var(--ui-border); }
 .model-maker-footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); }
+.model-maker-simplify { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.model-maker-simplify > div { width: 220px; }
+.model-maker-body[data-uv] { grid-template-columns: minmax(300px, 440px) minmax(240px, 1fr) 230px; }
+.model-maker-uv { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.model-maker-uv-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.model-maker-uv-canvas { flex: 1; min-height: 0; border: 1px solid var(--ui-border); }
 .model-maker-confirm { z-index: var(--z-tool-window); }
 @media (max-width: 1000px) {
   .model-maker-body { grid-template-columns: 160px minmax(220px, 1fr) 205px; }

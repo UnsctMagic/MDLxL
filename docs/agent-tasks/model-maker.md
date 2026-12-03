@@ -1069,7 +1069,7 @@ The combined local branch is `codex/model-maker-3`. Build 07 opens the named Foo
 - **Stage and polygons.** Only `app/ModelMakerStage.jsx` enables the faceted clay material and back light in `app/Viewport.jsx`. `src/model-maker-refine.js` owns the curved midpoints, bone-group unions and interpolated frames. The Polygons slider acts on the selected part or all parts. `src/model-maker-make.js` shares the refined, sculpted geometry across the stage, handles and Create.
 - **Recipe and sculpt.** `src/model-maker-recipe.js` upgrades v2, normalizes the v3 cuts and texture settings and validates sculpt offsets against their original mesh. Round trips preserve the float32 offsets. `src/model-maker-sculpt.js` owns picking, brush reach, the four strokes, mirror and transfer across mesh changes. The sculpt mesh follows Detail, part refinement and the active feature flags, including Face and Bust. `app/ModelMaker.jsx` owns the frame-coalesced preview, settings and recipe history.
 - **Cut.** `src/model-maker-pieces.js` reads part boundaries from shared triangle edges and names the connected pieces in body-part order. On a detailed head, either neck seam in a recipe expands to both. The stage highlights, cuts or rejoins the whole ring with one click and one Undo. The simple head uses its single neck seam. The face perimeter has its own cut.
-- **Textures and Create.** The Parts tool applies the library choice, size or Clear to all parts of the picked cut piece. With Body selected, it applies the change to every part. The stage reloads saved paths and retains the selected bytes for Create. `sliceBody` copies whole-body normals and generates mirrored cylindrical charts with flat projection on caps, optional pieces and near-collapsed wraps. `src/model-maker-commit.js` builds the same pieces for the stage and the new document. Each distinct image shares one material. Untextured pieces keep their clay.
+- **Textures and Create.** (Round 5 changed this: a picture goes on the picked part alone and has a Repeat, not a size.) In round 3 the Parts tool applied the library choice, size or Clear to all parts of the picked cut piece. With Body selected, it applies the change to every part. The stage reloads saved paths and retains the selected bytes for Create. `sliceBody` copies whole-body normals and generates mirrored cylindrical charts with flat projection on caps, optional pieces and near-collapsed wraps. `src/model-maker-commit.js` builds the same pieces for the stage and the new document. Each distinct image shares one material. Untextured pieces keep their clay.
 - **Animations.** `app/TransferLibraryPicker.jsx` shares the Warcraft III model picker with Transfer. `app/model-maker-animations.js` stages the current body and the donor through the Transplant builder. `createBody` applies the matching result and loads the chosen textures into the new tab. Play and Pause keep the camera interactive. Still restores the shaping tools.
 - **Packaged checks.** The default `test/model-maker.electron.cjs` exercises the menus and stage with the real mouse, including the Human woman’s Bust handle, both head meshes, sculpt, cuts, textures and Create. Body definitions supply the parts, molds, handle keys, slider list and geometry counts. The five report pictures come from this same run.
 
@@ -1198,3 +1198,72 @@ you to give me a mouth i can see for aniamting - make sure its clear its there".
   `src/model-maker-commit.js`; the "Mouth" piece comes last so the other pieces keep their places.
   The maker loads `MOUTH_TEXTURE` from the game files while the body has a mouth and hands it to
   Create with the chosen textures (a missing picture shows the viewport checker).
+
+## Round 5: textures per part, horn and ear sliders, small pieces, Simplify, Edit UV (3 December 2026, Claude Code)
+
+The owner on build 09: "allow me more control over horn curls, ear shapes", "allow me to add fur, claws,
+scales, some minor details", "keep it WC3 savvy, it stays low poly unless the slider goes up",
+"Whatever comes - i should be able to play with it and mold it fruther", "At the end before i create -
+i should be able to 'simplify' the mesh", "textures - very poor, let me edit uv maps directly in this,
+allow me to quickly cut parts apart and apply single textures to them while i edit the actual part -
+now it applkied to the whole model and used the whole texture as a reapeated teture over evertyhting".
+He approved five items ("Go, all five"). Test build 10. A Both/Left/Right switch for sliders and
+handles was offered and **not** ordered; do not build it unasked.
+
+- **Textures per part.** A picture goes on the picked part alone (`textureParts` in
+  `app/ModelMaker.jsx`), which makes that part a piece of its own; with the whole body picked it goes
+  on every part. A texture is `{ path, repeat }`: `repeat` (1 to 8, slider **Repeat**) is how many
+  times the picture goes around and along the part, and 1 lays the whole picture on it once
+  (`chartUVs` in `src/model-maker-pieces.js`; a chart's `low` and `span` are the part's own height,
+  without horns, ears and other added pieces). Recipes that still hold the old tile `size` get 1.
+- **Horns and ears.** `hornBend`, `hornTwist`, `hornTip`, `hornPlace`, `earHeight`, `earTip`,
+  `earDroop`. A drooping or round ear has a ring of three points in its middle: feature `earMid`
+  (on while `earDroop` or `earTip` is above zero). At their starting values every old body is
+  byte-identical (the pinned hashes pass).
+- **Small pieces**, each a slider where zero means none: `claws` (three finger claws and a thumb
+  claw a hand), `toeClaws` (three a foot), `spikes` with `spikeWidth` (five down the back, on trunk
+  rings `SPIKE_ROWS`), `mane` (four tufts: two on the neck, two on the head), `armFur` and `legFur`
+  (three tufts down the back of a forearm or a shin). A piece on a limb is three points and a tip
+  with a twin on the other side; one on the middle of the back is four points and a tip. All are
+  closed underneath, belong to the part they stand on (so its Polygons step and the brushes work on
+  them), and come after the tail and before the mouth points. `spike()` in `buildBody` places them.
+  New features sit at the end of `featureOrder` and of `bodyFeatures`, in the same order.
+- **Simplify** (`recipe.simplify`, 0 to 100, the slider left of Cancel). `src/model-maker-simplify.js`
+  runs `reduceGeosetDensity` on each piece with a limit on how far the shape may change (at 100: 3% of
+  the body's height) instead of a triangle count: a count alone removed whole heads. Kept whatever
+  goes: the edges of a piece, points that share a place (picture seams, shut lips) and every point
+  that follows two bones (the joints' rings). `reduceGeosetDensity` got two options for this,
+  `maxError` and `locks`; without them it does what it did. The body in the maker stays whole. The
+  stage shows the simplified look while the body is at rest (a slider or brush in use shows the whole
+  body), the footer shows its triangle count, and Create and the animation transplant get those
+  pieces (`pieces` of `bodyToDocument`). Create waits until they are worked out.
+- **Edit UV.** With a part picked that has a picture, **Edit UV** puts `app/ModelMakerUV.jsx` in
+  place of the mold list: MDLxL's own `UVEditor` on that piece and its picture, with Select, Move,
+  Rotate, Scale, All and Automatic. Every finished drag is one Undo step. The edited map is kept
+  corner by corner in `recipe.uv[first part of the piece] = { key, values }` (`cornerUVs`), so slider
+  and brush changes keep it; `key` names the piece's parts, the body's point count and the piece's
+  triangle count, and a map whose key no longer fits (Polygons, Detail, a cut, a piece switched on
+  or off, another picture next to it) is ignored and the piece is laid out by itself again. Clearing
+  the picture removes the map. Repeat hides while a map is edited by hand.
+
+### Verified
+
+- Source tests: 537 pass (`test/model-maker-*.test.js`, localization catalogs, hotkey and UI
+  primitive tests, `test/mesh-density.test.js`).
+- 252 bodies (14 molds, three details, three faces, with and without Polygons) with every new slider
+  on: finite, mirrored, no edge used more than twice; 1,554 small pieces face outward.
+- Simplify on bare, x4 and x16 bodies with cuts and pictures: valid models, no new open edges.
+- The hidden click-through passed in full on packaged build 10 (87 slider drags, 45 handle drags,
+  zero page errors). It drags every new slider, takes `details.png`, and runs Edit UV (tools, a
+  drag, Undo, Redo, Automatic) and Simplify (count, stage look, Create with that count): `uv.png`,
+  `simplify.png`.
+- Two changes to the click-through itself, neither an app flaw: a handle drag whose first diagonal
+  lies almost square to the handle's line now goes on to the other diagonal in the same drag (the
+  ear handle moved 2.8 px and was counted as still); the `details.png` step does not click beside
+  the body, because after all sliders the body covers the stage corner.
+
+### Known limits (told to the owner)
+
+- An edited UV map is dropped when the piece's mesh changes (Polygons, Detail, cuts, pieces on/off).
+- Simplify leaves joint rings alone, so a bare body loses few triangles; it works on what Polygons added.
+- At high Simplify small claws and tufts can go.

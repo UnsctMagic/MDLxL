@@ -5,14 +5,15 @@ import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const percent = key => key === 'jaw' || key === 'bulk' || key === 'frame' || key === 'legs' || key === 'crouch' || key === 'hornCurl' || key === 'mouthOpen';
-const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift']);
+const percents = new Set(['jaw','bulk','frame','legs','crouch','hornCurl','mouthOpen','hornBend','hornTwist','hornTip','hornPlace','earHeight','earTip']);
+const percent = key => percents.has(key);
+const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift','earDroop']);
 const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 2], mouth: [0, 1] };
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
 const parts = BODY_PARTS.slice(1).map(part => part.id);
-const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth'];
+const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
@@ -52,6 +53,26 @@ function sculptBlock(block, old) {
   return sculpt;
 }
 
+function uvJSON() {
+  const bytes = Buffer.alloc(this.values.length*4);
+  this.values.forEach((value,i) => bytes.writeFloatLE(value,i*4));
+  return { key: this.key, values: bytes.toString('base64') };
+}
+
+// A piece's UV map edited by hand: the mesh it was made on, and two numbers for each corner.
+function uvBlock(block) {
+  if (typeof block?.key !== 'string') return null;
+  let values = block.values;
+  if (typeof values === 'string') {
+    const bytes = Buffer.from(values,'base64');
+    values = Float32Array.from({ length: Math.floor(bytes.length/4) }, (_,i) => bytes.readFloatLE(i*4));
+  } else if (Array.isArray(values)) values = Float32Array.from(values);
+  if (!(values instanceof Float32Array) || !values.length || values.length%6 || !values.every(Number.isFinite)) return null;
+  const uv = { key: block.key, values };
+  Object.defineProperty(uv,'toJSON',{ value: uvJSON });
+  return uv;
+}
+
 export function normalizedCuts(input, face) {
   const cuts=new Set(input || []);
   if(face && (cuts.has('head|neck') || cuts.has('face|neck'))) {
@@ -88,12 +109,22 @@ export function normalizeRecipe(input = {}) {
   const textures = {};
   for (const id of parts) {
     const texture = input.textures?.[id];
+    // `repeat`: how many times the picture goes around and along its part. Once is the start;
+    // recipes from before had a tile size instead and get the picture once.
     if (texture?.path) textures[id] = { path: texture.path,
-      size: Number.isFinite(texture.size) ? clamp(Math.round(texture.size),8,128) : 48 };
+      repeat: Number.isFinite(texture.repeat) ? clamp(Math.round(texture.repeat),1,8) : 1 };
   }
+  // Only a part with a picture has a map to edit.
+  const uv = {};
+  for (const id of parts) {
+    const block = textures[id] && uvBlock(input.uv?.[id]);
+    if (block) uv[id] = block;
+  }
+  // Simplify: how much the shape may change, 0 to 100, for the triangles the body loses when it is created.
+  const simplify = Number.isFinite(input.simplify) ? clamp(Math.round(input.simplify),0,100) : 0;
   return { schema: 'mdlxl-body', version: 4, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
-    cuts, textures, sculpt: sculptBlock(input.sculpt,old) };
+    cuts, textures, uv, simplify, sculpt: sculptBlock(input.sculpt,old) };
 }
 
 /** The Polygons step a part shows. The face has one step more than it has finer meshes: its

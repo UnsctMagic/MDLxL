@@ -5,16 +5,17 @@ import { transplantOptions, transplantRepairOptions } from '../src/transfer-wind
 import { createTransplantBuilder } from './transplant-builder.js';
 import { modelFileTextures, previewModel } from './transfer-files.js';
 
-export function useBodyAnimations(recipe, body, version, onCreate) {
+/** `pieces`: the body's pieces as Create makes them, when they are not its own (simplified). */
+export function useBodyAnimations(recipe, body, version, onCreate, pieces) {
   const [donor,setDonor] = useState(null), [result,setResult] = useState(null);
   const [waiting,setWaiting] = useState(false), [error,setError] = useState('');
   const serial = useRef(0), pickSerial = useRef(0);
   const request = useMemo(() => {
     if (!donor) return null;
     const key = ++serial.current;
-    return { key, modelKey:key, model:bodyToModel(body,{version,name:recipe.name+' body',recipe,mouthInside:true}),
+    return { key, modelKey:key, model:bodyToModel(body,{version,name:recipe.name+' body',recipe,mouthInside:true,pieces}),
       donor:donor.model, donorKey:donor.name, options:transplantOptions(), suggest:false, automaticMirror:true };
-  },[recipe, donor, version, body]);
+  },[recipe, donor, version, body, pieces]);
   const builder = useRef(null);
   if (!builder.current) builder.current = createTransplantBuilder({
     spawn: () => new Worker(new URL('./transplant.worker.js',import.meta.url),{type:'module'}),

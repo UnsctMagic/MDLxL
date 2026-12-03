@@ -31,7 +31,7 @@ function adjacency(body) {
   }
   return seams;
 }
-function chartScales(body,size) {
+function chartScales(body,repeat) {
   const sets=new Map();
   for(const [f,id] of body.facePart.entries()) {
     const t=tri(body.faces,f);
@@ -43,7 +43,7 @@ function chartScales(body,size) {
     const vertices=[...set], mean=read=>[0,1,2].map(k=>vertices.reduce((s,v)=>s+read(v,k),0)/set.size);
     const O=mean((v,k)=>body.base[3*v+k]), a=mean((v,k)=>body.frames[9*v+k]), A=a.map(n=>n/Math.hypot(...a));
     const radius=vertices.reduce((s,v)=>s+Math.hypot(...cross(minus(xyz(body.base,v),O),A)),0)/set.size;
-    return [id,Math.max(1,Math.round(2*Math.PI*radius/size))/(2*Math.PI*radius)];
+    return [id,repeat/(2*Math.PI*radius)];
   }));
 }
 for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for(const face of [0,1,2]) {
@@ -82,20 +82,20 @@ for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for
       const edgeOnly=normalizeRecipe({...recipe,cuts:[faceEdge]});
       assert.deepEqual(edgeOnly.cuts,[faceEdge]);
     }
-    for(const size of [8,48,128]) {
-      const paint={path:'Textures\\Footman.blp',size};
+    for(const repeat of [1,3,8]) {
+      const paint={path:'Textures\\Footman.blp',repeat};
       const textured={...recipe,textures:Object.fromEntries([...ids].map(id=>[id,paint]))};
       const [piece]=sliceBody(body,textured), model=bodyToModel(body,{recipe:textured});
       assert.equal(model.Materials.length,1); assert.equal(model.Textures.length,1);
       assert.deepEqual(validateModel(model).filter(x=>x.severity==='error'),[]);
-      const scales=chartScales(body,size), mirrorFaces=new Map();
+      const scales=chartScales(body,repeat), mirrorFaces=new Map();
       for(const [f,id] of body.facePart.entries()){
         const source=tri(body.faces,f), corners=tri(piece.Faces,f);
         assert.deepEqual(corners.map(i=>piece.vertices[i]),source);
         const [a,b,c]=source.map(i=>xyz(body.base,i));
         const uv=corners.map(i=>Array.from(piece.TVertices[0].subarray(2*i,2*i+2)));
         const uvArea=Math.abs((uv[1][0]-uv[0][0])*(uv[2][1]-uv[0][1])-(uv[1][1]-uv[0][1])*(uv[2][0]-uv[0][0]));
-        const d=source.some(v=>v>=body.bodyVertices)?1/size:scales.get(id);
+        const d=scales.get(id);
         const bound=.02*Math.hypot(...cross(minus(b,a),minus(c,a)))*d*d;
         assert.ok(uvArea>=bound,id+' triangle '+f+' UV area '+uvArea+' < '+bound);
         if(walkLimb(id)) mirrorFaces.set([...source].sort((a,b)=>a-b).join(','),new Map(source.map((v,k)=>[v,uv[k]])));
@@ -112,7 +112,7 @@ for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for
 test('texture boundaries, shared materials, cut face and stable sculpt UVs',()=>{
   for(const face of [0,1,2]) {
     const recipe=normalizeRecipe({params:{face},polygons:{chest:1}}), body=makeBody(recipe);
-    const paint={path:'Textures\\Footman.blp',size:48}, textures={head:paint,chest:{...paint,size:8}};
+    const paint={path:'Textures\\Footman.blp',repeat:1}, textures={head:paint,chest:{...paint,repeat:2}};
     const colorful={...recipe,textures};
     const slices=sliceBody(body,colorful), model=bodyToModel(body,{recipe:colorful});
     const painted=slices.flatMap((p,i)=>p.texture?[model.Geosets[i].MaterialID]:[]);
@@ -125,7 +125,7 @@ test('texture boundaries, shared materials, cut face and stable sculpt UVs',()=>
     for(const [i,p] of slices.entries()) assert.deepEqual(changed[i].TVertices,p.TVertices);
     const paintedNeck=bodyPieces({...recipe,textures:{...textures,neck:paint,...(face&&{face:paint})}});
     assert.ok(paintedNeck.find(p=>p.parts.includes('neck')).parts.includes('head'));
-    const differentSize=bodyPieces({...recipe,textures:{head:paint,neck:{...paint,size:8}}});
+    const differentSize=bodyPieces({...recipe,textures:{head:paint,neck:{...paint,repeat:2}}});
     assert.ok(!differentSize.find(p=>p.parts.includes('head')).parts.includes('neck'));
     if(face) {
       const isolated=bodyPieces({...recipe,cuts:[faceEdge,faceNeck]});
