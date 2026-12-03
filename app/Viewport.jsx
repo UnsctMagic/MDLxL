@@ -672,6 +672,11 @@ export default function Viewport({ children, ...inputProps }) {
         hoverFrame.schedule(); return;
       }
       if (down.action === 'sketch') { for (const sample of event.getCoalescedEvents?.() || [event]) sketch.move(point(sample)); return; }
+      // A sculpt dab follows the complete pointer path. The stage coalesces its redraw.
+      if (down.action === 'parts' && down.parts?.sample) {
+        for (const sample of event.getCoalescedEvents?.() || []) down.parts.sample(point(sample));
+        down.parts.sample(point(event)); return;
+      }
       const rawEnd = point(event), end = down.action === 'select' ? rawEnd : pointerDragPoint(down, rawEnd, down.pointerSensitivity), dx = end.x - down.x, dy = end.y - down.y;
       if ((latest.current.onDoubleClickParts || down.action === 'parts') && Math.hypot(rawEnd.x - down.x, rawEnd.y - down.y) > 5) down.traveled = true;
       if (down.action === 'parts') { end.shift=partSnap(event); down.partsEnd=end; if (down.traveled && down.parts) { partsMove = { parts: down.parts, end }; partsFrame.schedule(); } return; }

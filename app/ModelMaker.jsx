@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures } from '../src/model-maker-body.js';
+import { recalculateNormals } from '../src/editor-document.js';
+import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, normalizeRecipe, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, normalizeRecipe, sculptMesh, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
@@ -23,6 +25,14 @@ const initialRecipe = readStored(recipeKey,null) == null
   ? readStored('mdlxl-model-maker-recipe-2', normalizeRecipe(), normalizeRecipe) : normalizeRecipe();
 const polygonTip = 'Adds points to this part so it can hold more shape. Each step turns one triangle into four.';
 const polygonField = { key:'polygons', part:'body', label:'Polygons', tooltip:polygonTip };
+const tools = {
+  Parts:'Click a body part, then drag its handles or sliders.',
+  Pull:'Drag the surface to move it.', Bulge:'Rub the surface to raise it.',
+  Dent:'Rub the surface to press it in.', Smooth:'Rub the surface to even it out.',
+};
+const sizeField={key:'size',label:'Size',tooltip:'How wide the brush reaches.'};
+const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub changes.'};
+const percent=value=>value+'%';
 const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
 const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
@@ -31,8 +41,8 @@ const playTip = 'Shows the body moving with the chosen animations. Shaping on th
 const showNumber = n => Number(n.toFixed(2));
 
 function BodySlider({ field, recipe, height, preview, commit, range, output = showNumber }) {
-  const part = BODY_PARTS.find(item => item.id === field.part).name;
-  const label = field.key === 'polygons' ? field.label : part + ' ' + field.label;
+  const part = BODY_PARTS.find(item => item.id === field.part)?.name;
+  const label = !part || field.key === 'polygons' ? field.label : part + ' ' + field.label;
   // RangeField owns its step buttons. Give those same buttons bindable IDs
   // once at mount, keeping their step, repeat and keyboard behaviour shared.
   const steps = React.useCallback(row => {
@@ -70,10 +80,16 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   const step = name => { frame.current.cancel(); pending.current = null; setDraft(null); storeRecipe(history.current[name]()); };
   useWindowHotkeys('model-maker',windowCommandActions('model-maker','Model Maker',{ undo: () => step('undo'), redo: () => step('redo') }));
   const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
+  const [tool,setTool]=useState('Parts');
+  const [size,setSize]=useStoredState('mdlxl-model-maker-brush-size',12);
+  const [strength,setStrength]=useStoredState('mdlxl-model-maker-brush-strength',50);
+  const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
+  const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
-  const body = useMemo(() => makeBody(active),[active]);
+  const built = useMemo(() => makeBody(active),[active]);
+  const body = strokeBody || built;
   const committedBody = useRef(body);
-  if (!draft) committedBody.current = body;
+  if (!draft) committedBody.current = built;
   const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,onCreate);
   const [picker,setPicker] = useState(false);
   // No chosen animation is Still: the body in the pose it is shaped in, with its handles. A chosen
@@ -104,6 +120,11 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   if (!frame.current) frame.current = createFrameCoalescer(() => {
     const change = pending.current;
     if (!change) { setDraft(null); return; }
+    if (change.stroke) {
+      const positions=change.stroke.positions().slice();
+      setStrokeBody({...change.body,positions,brushHit:change.hit,normals:recalculateNormals({Vertices:positions,Faces:change.body.faces})});
+      return;
+    }
     const last = lastPreview.current;
     const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.value === change.value;
     let next;
@@ -128,6 +149,14 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
     pending.current = { recipe, key, value, height, part, commit: true };
     frame.current.schedule();
     frame.current.flush();
+  }
+  function previewStroke(body,stroke,hit) {
+    pending.current={body,stroke,hit}; frame.current.schedule();
+  }
+  function endStroke(stroke) {
+    frame.current.cancel(); pending.current=null; setStrokeBody(null);
+    if (!stroke || stroke.positions().every((n,i)=>n===built.positions[i])) return;
+    setRecipe(normalizeRecipe({...recipe,sculpt:{...sculptMesh(recipe),deltas:stroke.deltas()}}));
   }
   // A handle on the body is a second view of a slider: while one is dragged its slider follows it.
   const handle = {
@@ -156,6 +185,9 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
       {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
           onClick={() => setRecipe(previous => previous.detail === id ? previous : {...previous,detail:id})}>{name}</button>)}
+      <span>Tool</span>
+      {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
+        aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}
       {animations.donor && <>
         <button {...manual('play','Play')} aria-pressed={wanted} onClick={togglePlay}
           title={playTip}>{wanted ? 'Pause' : 'Play'}</button>
@@ -180,9 +212,20 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      <ModelMakerStage tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
+        {tool!=='Parts' ? <>
+          <h3>{tool}</h3>
+          <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
+            preview={()=>{}} commit={(_,value)=>setSize(value)}/>
+          {tool!=='Pull' && <BodySlider field={strengthField} range={{min:5,max:100,step:5,value:strength}} output={percent}
+            preview={()=>{}} commit={(_,value)=>setStrength(value)}/>}
+          <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror','Mirror')}
+            checked={mirror} onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
+          {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
+            onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
+        </> : <>
         <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
         {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
           title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
@@ -192,6 +235,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <BodySlider field={polygonField}
           range={{min:0,max:3,step:1,value:part ? recipe.polygons[part] : Math.max(...Object.values(recipe.polygons))}}
           output={level => '×' + 4**level} preview={preview} commit={commit}/>
+        </>}
       </div>
     </div>
     <footer className="model-maker-footer">

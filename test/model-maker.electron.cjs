@@ -294,6 +294,93 @@ async function verifyDonor(page, app, maker, action) {
   console.log('PASS Create with library Footman: '+animations.length+' animations');
 }
 
+async function verifyBrushes(page,maker,action) {
+  const button=name=>maker.getByRole('button',{name,exact:true});
+  assert.equal(await button('Pull').count(),1,'Pull must be available in the Tool row');
+  const stage=await maker.locator('.model-maker-stage canvas').first().boundingBox();
+  const camera=async()=> (await settledPreview(page)).camera;
+  async function unchanged(label,fn) {
+    const before=await camera(); await fn(); assert.deepEqual(await camera(),before,label+' moved the camera');
+  }
+  async function visiblePart(id) {
+    for(const [x,y] of (await page.evaluate(stagePoints,id)).points) {
+      await page.mouse.move(x,y);
+      if(await until(page,picked,s=>s.hover===id,200)) return [x,y];
+    }
+    assert.fail('No visible '+id+' face under the real mouse');
+  }
+  const overlay=()=>findFiberProps('.model-maker-stage .viewport',p=>p?.editHandles)?.editHandles;
+  const readShape=()=>{
+    const {body}=findFiberProps('.model-maker-stage',p=>p?.body && p.onPart);
+    let error=0, chest=0;
+    for(const [v,m] of body.mirror.entries()) for(let k=0;k<3;k++){
+      error=Math.max(error,Math.abs(body.positions[3*v+k]-(k===1?-1:1)*body.positions[3*m+k]));
+      if(body.vertexPart[v]==='chest') chest=Math.max(chest,Math.abs(body.positions[3*v+k]-body.base[3*v+k]));
+    }
+    return {error,chest};
+  };
+  const drag=async id=>{
+    const slider=action(id); await slider.scrollIntoViewIfNeeded();
+    const box=await slider.boundingBox(), y=box.y+box.height/2;
+    await page.mouse.move(box.x+box.width*.50,y); await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.70,y,{steps:5}); await page.mouse.up();
+  };
+  assert.equal(await button('Parts').getAttribute('aria-pressed'),'true');
+  for(const faceOn of [true,false]) {
+    if(!faceOn) {
+      const [x,y]=await visiblePart('face'); await page.mouse.click(x,y);
+      await unchanged('Face detail',()=>click(page,action('face-detail')));
+    }
+    for(const tool of ['Pull','Bulge','Dent','Smooth']) {
+      await unchanged(tool,()=>click(page,button(tool)));
+      assert.equal(await button(tool).getAttribute('aria-pressed'),'true');
+      assert.equal(await action('slider-strength').count(),tool==='Pull'?0:1);
+      const mirror=maker.getByRole('checkbox',{name:'Mirror',exact:true});
+      assert.ok(await mirror.isChecked());
+      if(tool==='Bulge' && faceOn) {
+        for(const id of ['slider-size','slider-strength']) await unchanged(id,()=>drag(id));
+        await unchanged('Mirror off',()=>click(page,mirror)); assert.equal(await mirror.isChecked(),false);
+        await unchanged('Mirror on',()=>click(page,mirror));
+      }
+      const [x,y]=await visiblePart('chest');
+      const drawing=await page.evaluate(overlay);
+      assert.equal(drawing.points.length,0);
+      assert.ok(drawing.lines.some(l=>l.color==='#ffd166' && l.points.length===33),'closed gold brush circle on hover');
+      const before=await settledPreview(page);
+      await page.mouse.down(); await page.mouse.move(x+18,y+6,{steps:6}); await page.mouse.up();
+      const change=await result(page,preview,s=>difference(s.positions,before.positions),tool+' stroke');
+      const end=await settledPreview(page); assert.deepEqual(end.camera,before.camera,tool+' stroke moved camera');
+      assert.ok((await page.evaluate(readShape)).error<1e-4,tool+' mirror symmetry');
+      await page.keyboard.press('Control+z');
+      await result(page,preview,s=>!difference(s.positions,before.positions),'Undo '+tool);
+      await page.keyboard.press('Control+y');
+      await result(page,preview,s=>!difference(s.positions,end.positions),'Redo '+tool);
+      assert.deepEqual(await camera(),before.camera);
+      if(tool==='Bulge' && faceOn) {
+        await maker.screenshot({path:path.join(out,'sculpt.png')});
+        await unchanged('Parts',()=>click(page,button('Parts'))); await selectChest(page);
+        await unchanged('chest width',()=>drag('slider-chestWidth'));
+        assert.ok((await page.evaluate(readShape)).chest>0,'Chest slider lost the sculpted bump');
+        await page.keyboard.press('Control+z'); await result(page,preview,s=>!difference(s.positions,end.positions),'Undo chest slider');
+        await click(page,button(tool));
+      }
+      await unchanged('Clear shaping',()=>click(page,button('Clear shaping')));
+      await result(page,preview,s=>!difference(s.positions,before.positions),'Clear shaping restores the unsculpted body');
+      await page.keyboard.press('Control+z'); await result(page,preview,s=>!difference(s.positions,end.positions),'Undo Clear shaping');
+      await page.keyboard.press('Control+y'); await result(page,preview,s=>!difference(s.positions,before.positions),'Redo Clear shaping');
+      await page.mouse.move(stage.x+12,stage.y+12); await page.mouse.down();
+      await page.mouse.move(stage.x+30,stage.y+15,{steps:4}); await page.mouse.up();
+      const rotated=await result(page,preview,s=>difference(s.camera.slice(0,4),before.camera.slice(0,4)),'Missed stroke must rotate');
+      assert.deepEqual(rotated.positions,before.positions,'Camera drag sculpted the body');
+      void change;
+    }
+    await click(page,button('Parts'));
+  }
+  await unchanged('Restore Face detail',()=>click(page,action('face-detail')));
+  await page.mouse.click(stage.x+12,stage.y+12);
+  console.log('PASS brushes on both head meshes, circle, mirror, chest slider, history and real camera rotation');
+}
+
 async function main() {
   const target = appTarget();
   assert.ok(target.packaged, 'Set MDLXL_TEST_EXE or MDLXL_SUITE_PKG to the packaged build.');
@@ -312,6 +399,9 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--brushes')) {
+      await verifyBrushes(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
+    }
     if (process.argv.includes('--play')) {
       await verifyPlay(page,app,maker,action);
       assert.deepEqual(errors,[]);

@@ -1,21 +1,64 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { bodyToModel } from '../src/model-maker-commit.js';
-import { bodyHandles, handleDragValue, partOutline, pickBodyPart, startHandleDrag } from '../src/model-maker-handles.js';
+import { bodyHandles, handleDragValue, partOutline, startHandleDrag } from '../src/model-maker-handles.js';
+import { pickBodyPoint, startStroke } from '../src/model-maker-sculpt.js';
 import { pickEditHandle } from './viewport-edit-handles.js';
-import { normalDragTranslation } from './viewport-math.js';
+import { normalDragTranslation, screenPlaneTranslation } from './viewport-math.js';
 import Viewport from './Viewport.jsx';
 
 const GOLD = '#ffd166', PALE = '#f6f1e9';
 
-/** The body part under a point of the stage, through the stage's own camera. */
-function partAt(body, { x, y, width, height }, camera) {
+function hitAt(body, { x, y, width, height }, camera) {
   const near = new Vector3(2*x/width - 1, 1 - 2*y/height, -1).unproject(camera);
   const direction = new Vector3(2*x/width - 1, 1 - 2*y/height, 1).unproject(camera).sub(near).normalize();
-  return pickBodyPart(body, near.toArray(), direction.toArray());
+  return pickBodyPoint(body, near.toArray(), direction.toArray());
 }
 
-export default function ModelMakerStage({ play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
+function circle(hit,radius) {
+  if (!hit) return [];
+  const n=new Vector3(...hit.normal), u=new Vector3(Math.abs(n.x)<.8 ? 1:0,Math.abs(n.x)<.8 ? 0:1,0).cross(n).normalize();
+  const v=n.clone().cross(u), center=new Vector3(...hit.point);
+  const points=Array.from({length:32},(_,i)=>{
+    const angle=i*Math.PI/16;
+    return center.clone().addScaledVector(u,radius*Math.cos(angle)).addScaledVector(v,radius*Math.sin(angle)).toArray();
+  });
+  return [{color:GOLD,points:[...points,points[0]]}];
+}
+
+function brushDrag(state,start,camera,hit) {
+  const {body,tool,brush}=state, origin=new Vector3(...hit.point);
+  const stroke=startStroke(body,null,hit,tool,brush), surface={...body,positions:stroke.positions()};
+  let currentHit=hit, previous=start, remaining=0;
+  const radius=brush.size*body.height/100;
+  const spacing=()=>Math.max(4,.25*radius/screenPlaneTranslation(camera,new Vector3(...(currentHit || hit).point),start.width,start.height,1,0).length());
+  const preview=()=>state.previewStroke(body,stroke,currentHit);
+  if(tool!=='Pull') {stroke.dab(hit); remaining=spacing(); preview();}
+  return {
+    sample(end) {
+      if(tool==='Pull') {
+        stroke.pull(screenPlaneTranslation(camera,origin,start.width,start.height,end.x-start.x,end.y-start.y).toArray());
+      } else {
+        // Keep arc length across raw samples. Only the scheduled preview copies and draws the mesh.
+        const dx=end.x-previous.x, dy=end.y-previous.y, distance=Math.hypot(dx,dy);
+        let travelled=remaining;
+        while(travelled<=distance && distance>0) {
+          const at={...end,x:previous.x+dx*travelled/distance,y:previous.y+dy*travelled/distance};
+          currentHit=hitAt(surface,at,camera);
+          if(currentHit) stroke.dab(currentHit);
+          travelled+=spacing();
+        }
+        remaining=travelled-distance; previous=end;
+      }
+      currentHit=hitAt(surface,end,camera);
+      preview();
+    },
+    finish:()=>state.endStroke(stroke),
+    cancel:()=>state.endStroke(null),
+  };
+}
+
+export default function ModelMakerStage({ tool, brush, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
   // The model, materials and rig belong to this stage for its entire lifetime.
   // Subsequent renders give the existing Viewport a new geoset buffer view.
   const [base] = useState(() => bodyToModel(body, {version: preferences.newModelVersion}));
@@ -36,11 +79,13 @@ export default function ModelMakerStage({ play, playing: moving, animatedModel, 
   const onTimeChange = useCallback(time => { clock.current.time = time; },[]);
   const [hover, setHover] = useState(null), [dragging, setDragging] = useState(null);
   // The arrow at rest, a hand on a handle; the turning cursor shows only while the view turns.
-  const cursor = dragging ? 'grabbing' : hover?.handle ? 'grab' : 'default';
+  const brushing=tool!=='Parts';
+  const cursor = brushing && still ? 'crosshair' : dragging ? 'grabbing' : hover?.handle ? 'grab' : 'default';
   const live = useRef(null), press = useRef(null);
-  live.current = { body, recipe, height, part, onPart, preview, commit };
-  const handles = useMemo(() => bodyHandles(body, part || 'body'), [body, part]);
+  live.current = { body, recipe, height, part, onPart, preview, commit, brush, tool, previewStroke, endStroke };
+  const handles = useMemo(() => brushing ? [] : bodyHandles(body, part || 'body'), [body, part, brushing]);
   const editHandles = useMemo(() => {
+    if (brushing) return {points:[],lines:circle(Object.hasOwn(body,'brushHit') ? body.brushHit : hover?.hit, brush.size*body.height/100)};
     const outline = (name, color, dashed) => partOutline(body, name).map(points => ({ points, color, dashed }));
     return {
       points: handles.map(({ key, label, position }) => ({ id: key, position, color: GOLD,
@@ -48,7 +93,7 @@ export default function ModelMakerStage({ play, playing: moving, animatedModel, 
       lines: [...(part ? outline(part, GOLD, false) : []),
         ...(hover?.part && hover.part !== part && !dragging ? outline(hover.part, PALE, true) : [])],
     };
-  }, [body, handles, part, hover, dragging]);
+  }, [body, handles, part, hover, dragging, brushing, brush.size]);
   const pickHandle = (at, camera) => {
     const { body, part } = live.current;
     return pickEditHandle({ points: bodyHandles(body, part || 'body') }, { end: at, camera });
@@ -56,6 +101,10 @@ export default function ModelMakerStage({ play, playing: moving, animatedModel, 
   // A press on a handle drags it. A press anywhere else stays the camera's; if it ends where it
   // began it was a click, which picks the part under it (or none).
   const startDrag = useCallback(({ start, camera }) => {
+    if (live.current.tool!=='Parts') {
+      const hit=hitAt(live.current.body,start,camera);
+      return hit ? brushDrag(live.current,start,camera,hit) : null;
+    }
     const picked = pickHandle(start, camera);
     press.current = picked ? null : { at: start, camera };
     if (!picked) return null;
@@ -79,8 +128,12 @@ export default function ModelMakerStage({ play, playing: moving, animatedModel, 
     };
   }, []);
   const hoverStage = useCallback(event => {
+    if(live.current.tool!=='Parts') {
+      const hit=event && hitAt(live.current.body,event.end,event.camera);
+      setHover(hit ? {hit,part:hit.part} : null); return;
+    }
     const handle = event ? pickHandle(event.end, event.camera)?.key ?? null : null;
-    const over = event && !handle ? partAt(live.current.body, event.end, event.camera) : null;
+    const over = event && !handle ? hitAt(live.current.body, event.end, event.camera)?.part : null;
     setHover(previous => previous?.handle === handle && previous?.part === over ? previous : handle || over ? { handle, part: over } : null);
   }, []);
   const down = useRef(null);
@@ -90,15 +143,15 @@ export default function ModelMakerStage({ play, playing: moving, animatedModel, 
     onPointerUp={event => {
       const from = down.current, pressed = press.current;
       down.current = press.current = null;
-      if (play || !from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
-      live.current.onPart(partAt(live.current.body, pressed.at, pressed.camera));
+      if (!still || brushing || !from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
+      live.current.onPart(hitAt(live.current.body, pressed.at, pressed.camera)?.part ?? null);
     }}>
     <Viewport model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
       restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}
       time={clock.current.time} onTimeChange={onTimeChange}
       view="perspective" cameraMode="rotate" forgeGeometryPreview preferences={preferences}
       showGrid={false} showVertices={false} showSkeleton={false}
-      grabFirst={!play} frameRequest={frameRequest} editHandles={play ? undefined : editHandles}
-      onStartPartDrag={play ? undefined : startDrag} onHoverParts={play ? undefined : hoverStage}/>
+      grabFirst={still} frameRequest={frameRequest} editHandles={still ? editHandles : undefined}
+      onStartPartDrag={still ? startDrag : undefined} onHoverParts={still ? hoverStage : undefined}/>
   </div>;
 }
