@@ -25,6 +25,20 @@ export function previewMeshDomain(model) {
   return result;
 }
 
+/** The UV work's geosets that Hide extras takes off the map and preview. A UV
+ * entry made only of extras keeps them, so the work area never empties. */
+export function uvWorkExtras(eligibleSelection, extraGeosets) {
+  if (!extraGeosets?.size) return null;
+  const working = Object.keys(eligibleSelection || {}).filter(index => eligibleSelection[index]?.length).map(Number);
+  const hidden = working.filter(index => extraGeosets.has(index));
+  return hidden.length && hidden.length < working.length ? new Set(hidden) : null;
+}
+
+/** Copy of a per-geoset map without the given geosets. */
+export function withoutUVGeosets(byGeoset, geosets) {
+  return geosets?.size ? Object.fromEntries(Object.entries(byGeoset || {}).filter(([index]) => !geosets.has(Number(index)))) : byGeoset;
+}
+
 /** Keep the geosets that supplied the UV work visible in either filter. */
 export function hiddenUVPreviewGeosets(model, eligibleSelection, onlySelected, extraGeosets) {
   if (!onlySelected && !extraGeosets?.size) return undefined;
