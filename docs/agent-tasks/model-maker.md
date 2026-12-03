@@ -1064,5 +1064,12 @@ Not run: Warcraft III itself; the full packaged suite (release only).
 
 ## Round 3 — what the code is now
 
-Local work in `D:\Codex\model-maker-3` on `codex/model-maker-3`, from `26620cca`. Per-item measurements and package evidence are in the worktree’s `report.md`.
+Local work in `D:\Codex\model-maker-3` on `codex/model-maker-3`, from `26620cca`. The item-by-item test evidence, suite failure lists and packaged captures are in the worktree’s `report.md`.
+
+- The Model Maker stage opts into the faceted clay material, hemisphere colors and back light in `app/Viewport.jsx`. The shader and lighting changes require the `clayLook` prop.
+- `src/model-maker-refine.js` owns the cached topology, curved edge midpoints, bone-group unions and interpolated frames. `src/model-maker-make.js` provides the shared body and unsculpted base to the stage, handles and mold sheet. Cage vertex indices remain stable. The Polygons slider acts on the selected part or all eleven parts.
+- `src/model-maker-recipe.js` reads v2 and v3, validates each sculpt array against its own mesh, and encodes little-endian float32 offsets in JSON. `ModelMaker.jsx` upgrades the old saved recipe when the v3 slot is empty.
+- `app/TransferLibraryPicker.jsx` is the shared Warcraft III model picker. `app/model-maker-animations.js` submits the current committed body and donor to the existing Transplant builder. `createBody` applies the matching result through `applyBodyAnimations` on the new document. The donor stays in the window and is independent of Undo.
+- `app/ModelMakerStage.jsx` plays the chosen animation from the staged result, keeps the camera interactive and restores editing when playback is off. Changes made with the sliders cause a new worker request.
+- Items 4–8 stopped. At the same hit on the Medium Human sole, the specified Bulge and Dent weights leave a residual above the reversal limit. The specified foot UV chart maps each sole cap to a line. The dependent brush, Cut and Texture workflows need those decisions. Item 11’s full-control sweep and item 12’s five-capture handoff therefore remain incomplete. See the report for the exact measurements and partial package checks.
 

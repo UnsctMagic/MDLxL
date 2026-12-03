@@ -9039,5 +9039,6 @@
   "A still body with its own bones.": "静态模型，使用自身的骨骼。",
   "Use the skeleton and animations of a Warcraft III unit.": "使用《魔兽争霸III》中一个单位的骨骼和动画。",
   "Use the skeleton and animations of a model file.": "使用模型文件中的骨骼和动画。",
-  "Adding animations…": "正在添加动画…"
+  "Adding animations…": "正在添加动画…",
+  "Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.": "显示模型播放所选动画时的动作。关闭播放后可继续直接塑形。"
 }

@@ -72,6 +72,12 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   if (!draft) committedBody.current = body;
   const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,onCreate);
   const [picker,setPicker] = useState(false);
+  const [play,setPlay] = useState(false), [clip,setClip] = useState(null);
+  const sequences = animations.ready?.model?.Sequences || [];
+  const selectedClip = sequences.findIndex(seq => seq.Name === clip);
+  const stand = sequences.findIndex(seq => seq.Name.toLowerCase() === 'stand');
+  const sequenceIndex = selectedClip >= 0 ? selectedClip : Math.max(0,stand);
+  const clearAnimations = () => { animations.clear(); setPlay(false); setClip(null); };
   const measured = useRef(body.height), lastPreview = useRef(null);
   if (!draft) measured.current = body.height;
   const height = measured.current;
@@ -117,7 +123,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   }
   function acceptMold(next) {
     frame.current.cancel(); setDraft(null); setRecipe(normalizeRecipe(next));
-    setPart(null); setReplace(null); setFit(count => count + 1);
+    setPart(null); setReplace(null); setPlay(false); setFit(count => count + 1);
   }
 
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
@@ -130,6 +136,14 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
       {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
           onClick={() => setRecipe(previous => previous.detail === id ? previous : {...previous,detail:id})}>{name}</button>)}
+      {animations.donor && <>
+        <button {...manual('play','Play')} aria-pressed={play} onClick={() => setPlay(value=>!value)}
+          title="Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.">Play</button>
+        <select {...manual('animation','Animation')} aria-label="Animation" value={sequences[sequenceIndex]?.Name || ''}
+          onChange={event => setClip(event.target.value)}>
+          {sequences.map((seq,i) => <option key={i} value={seq.Name}>{seq.Name}</option>)}
+        </select>
+      </>}
       <span className="model-maker-counts">{body.counts.triangles} <span>triangles</span> · {body.counts.vertices} <span>vertices</span></span>
     </div>
     <div className="model-maker-body">
@@ -138,14 +152,14 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
           aria-pressed={recipe.name === item.name} onClick={() => chooseMold(item)}>{item.name}</button>)}
         <span>Animations</span>
         {animations.donor && <button {...manual('animations-chosen','Animations')} aria-pressed="true">{animations.donor.name.replace(/\.(mdx|mdl)$/i,'')}</button>}
-        <button {...manual('animations-none','None')} aria-pressed={!animations.donor} onClick={animations.clear}
+        <button {...manual('animations-none','None')} aria-pressed={!animations.donor} onClick={clearAnimations}
           title="A still body with its own bones.">None</button>
         <button {...manual('animations-library','Library...')} aria-pressed="false" onClick={() => setPicker(true)}
           title="Use the skeleton and animations of a Warcraft III unit.">Library...</button>
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      <ModelMakerStage play={play} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>

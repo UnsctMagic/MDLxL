@@ -1,7 +1,6 @@
 # Model Maker round 3: Codex work order
 
-Status: **ready for Codex** (owner's yes, 3 Dec 2026: "yeah ill send it"). The task row in
-[README](README.md) says the same.
+Status: **partial local handoff** on `codex/model-maker-3`. Items 1, 2, 3, 9 and 10 are built. Items 4 and 6 have measured conflicts between their formulas and tests. Items 5, 7 and 8 depend on those outcomes. The full item 11 sweep and item 12 five-picture handoff remain incomplete. See [Round 3 in the task note](model-maker.md) and `D:\Codex\model-maker-3\report.md`.
 
 Design: Claude. Build: Codex ("astra ultra"). Review: Claude. Everything below is decided; build
 it as written, not an alternative. If something cannot be built as written, stop **that item**,

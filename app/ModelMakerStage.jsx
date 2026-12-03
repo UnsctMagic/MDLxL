@@ -15,7 +15,7 @@ function partAt(body, { x, y, width, height }, camera) {
   return pickBodyPart(body, near.toArray(), direction.toArray());
 }
 
-export default function ModelMakerStage({ body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ play, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
   // The model, materials and rig belong to this stage for its entire lifetime.
   // Subsequent renders give the existing Viewport a new geoset buffer view.
   const [base] = useState(() => bodyToModel(body, {version: preferences.newModelVersion}));
@@ -25,6 +25,13 @@ export default function ModelMakerStage({ body, recipe, height, part, onPart, fi
       Faces: body.faces, VertexGroup: body.vertexGroup, TVertices: [body.uvs] }],
   }), [base, body]);
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
+  const playing = !!(play && animatedModel);
+  const clock = useRef({});
+  if (clock.current.model !== animatedModel || clock.current.sequence !== sequenceIndex || clock.current.playing !== playing) {
+    clock.current = {model:animatedModel, sequence:sequenceIndex, playing,
+      time:playing ? animatedModel.Sequences[sequenceIndex]?.Interval?.[0] || 0 : 0};
+  }
+  const onTimeChange = useCallback(time => { clock.current.time = time; },[]);
   const [hover, setHover] = useState(null), [dragging, setDragging] = useState(null);
   const live = useRef(null), press = useRef(null);
   live.current = { body, recipe, height, part, onPart, preview, commit };
@@ -79,12 +86,15 @@ export default function ModelMakerStage({ body, recipe, height, part, onPart, fi
     onPointerUp={event => {
       const from = down.current, pressed = press.current;
       down.current = press.current = null;
-      if (!from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
+      if (play || !from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
       live.current.onPart(partAt(live.current.body, pressed.at, pressed.camera));
     }}>
-    <Viewport model={model} presentation="preview" previewMode="textured" clayLook restPose
+    <Viewport model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
+      restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing}
+      time={clock.current.time} onTimeChange={onTimeChange}
       view="perspective" cameraMode="rotate" forgeGeometryPreview preferences={preferences}
       showGrid={false} showVertices={false} showSkeleton={false}
-      grabFirst frameRequest={frameRequest} editHandles={editHandles} onStartPartDrag={startDrag} onHoverParts={hoverStage}/>
+      grabFirst={!play} frameRequest={frameRequest} editHandles={play ? undefined : editHandles}
+      onStartPartDrag={play ? undefined : startDrag} onHoverParts={play ? undefined : hoverStage}/>
   </div>;
 }

@@ -149,6 +149,89 @@ function activeDocument() {
 
 const difference = (a, b) => a.length !== b.length || a.some((value, index) => value !== b[index]);
 
+async function selectChest(page) {
+  const { points } = await page.evaluate(stagePoints,'chest');
+  for (const [x,y] of points) {
+    await page.mouse.move(x,y);
+    if (!await until(page,picked,read => read.hover === 'chest',300)) continue;
+    await page.mouse.click(x,y);
+    if (await until(page,picked,read => read.part === 'chest',500)) return;
+  }
+  assert.fail('A visible chest face must be selectable');
+}
+
+function playSample() {
+  const selector = '.model-maker-stage .viewport';
+  const props = findFiberProps(selector, value => value?.presentation === 'preview' && value?.model);
+  const rt = findFiberState(selector, value => value?.camera?.quaternion && value?.entries,{current:true});
+  const maker = findFiberProps('.model-maker-stage',value=>value?.body && value.onPart);
+  if (!rt?.entries[0] || !props || !maker) return null;
+  const index = maker.body.rings.handTipL[0];
+  const point = rt.camera.position.clone().fromBufferAttribute(rt.entries[0].geometry.attributes.position,index).project(rt.camera);
+  return {playing:!!props.playing,frame:rt.frame,hand:[point.x,point.y],handles:props.editHandles?.points?.length || 0,
+    camera:[...rt.camera.quaternion.toArray(), rt.camera.position.distanceTo(rt.controls.target)]};
+}
+
+async function verifyPlay(page,app,maker,action) {
+  await selectChest(page);
+  await stubDialogs(app,{open:fixturePath('transfer-footman')});
+  await click(page,action('animations-open'));
+  await action('animations-chosen').waitFor();
+  assert.equal(await action('play').count(),1,'Play is available after choosing a donor');
+  const original = await page.evaluate(playSample);
+  await click(page,action('play'));
+  const moving = await result(page,playSample,x=>x.playing && !x.handles,'Play did not start');
+  const select = maker.getByRole('combobox',{name:'Animation'});
+  await click(page,select);
+  await page.keyboard.press('w'); await page.keyboard.press('Enter');
+  const selected = await select.locator('option:checked').innerText();
+  assert.match(selected,/^Walk/i);
+  const a = await page.evaluate(playSample);
+  const b = await result(page,playSample,x=>x.frame!==a.frame && difference(a.hand,x.hand),'Animated hand did not move on screen');
+  assert.deepEqual(b.camera,original.camera,'Play or Animation moved camera');
+  await maker.screenshot({path:path.join(out,'play.png')});
+
+  // Observe the actual still stage between the committed slider change and the worker result.
+  await page.evaluate(() => {
+    window.__makerFrames = [];
+    function record() {
+      const props = findFiberProps('.model-maker-stage .viewport', value=>value?.presentation==='preview' && value?.model);
+      const playing = !!props?.playing;
+      if (window.__makerFrames.at(-1)!==playing) window.__makerFrames.push(playing);
+      if (window.__makerFrames.join(',')!=='true,false,true' && document.querySelector('.model-maker-stage')) requestAnimationFrame(record);
+    }
+    record();
+  });
+  const slider = action('slider-chestWidth');
+  const old = await slider.inputValue();
+  const box = await slider.boundingBox();
+  await page.mouse.move(box.x+box.width*.5,box.y+box.height/2);
+  await page.mouse.down(); await page.mouse.move(box.x+box.width*.7,box.y+box.height/2,{steps:6}); await page.mouse.up();
+  assert.notEqual(await slider.inputValue(),old);
+  await page.waitForFunction(()=>window.__makerFrames.join(',')==='true,false,true');
+  assert.deepEqual((await page.evaluate(playSample)).camera,moving.camera,'Animated slider moved camera');
+  await click(page,action('play'));
+  await result(page,playSample,x=>!x.playing && x.handles>0,'Part handles did not return');
+  const handle = (await page.evaluate(stagePoints,null)).handles.find(h=>h.inside && h.id==='chestWidth');
+  assert.ok(handle);
+  const width = await slider.inputValue();
+  await page.mouse.move(handle.x,handle.y); await page.mouse.down();
+  await page.mouse.move(handle.x+35,handle.y+14,{steps:6}); await page.mouse.up();
+  await page.waitForFunction(old => document.querySelector('[data-hotkey="model-maker:slider-chestWidth"]').value!==old,width);
+  assert.deepEqual((await page.evaluate(playSample)).camera,original.camera);
+  await click(page,action('play'));
+  const replay = await result(page,playSample,x=>x.playing,'Play did not restart');
+  const stage = await maker.locator('.model-maker-stage canvas').first().boundingBox();
+  await page.mouse.move(stage.x+19,stage.y+30); await page.mouse.down();
+  await page.mouse.move(stage.x+95,stage.y+63,{steps:9}); await page.mouse.up();
+  const turned = await result(page,playSample,x=>x.playing && difference(x.camera.slice(0,4),replay.camera.slice(0,4)),
+    'Real camera drag while playing did not rotate');
+  await click(page,action('animations-none'));
+  await action('play').waitFor({state:'hidden'});
+  assert.deepEqual((await page.evaluate(playSample)).camera,turned.camera,'None moved the camera');
+  console.log('PASS Play: moving hand, still/rebuild/play, selection, camera and handle drag.');
+}
+
 async function verifyDonor(page, app, maker, action) {
   const before = (await settledPreview(page)).camera;
   const sameView = async label => assert.deepEqual((await settledPreview(page)).camera,before,label+' moved the camera');
@@ -199,6 +282,11 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--play')) {
+      await verifyPlay(page,app,maker,action);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     if (process.argv.includes('--donor')) {
       await verifyDonor(page,app,maker,action);
       assert.deepEqual(errors,[]);
@@ -481,6 +569,8 @@ async function main() {
     assert.deepEqual(await earlierBytes(), earlier, 'Earlier model tab bytes changed');
     assert.deepEqual(fs.readFileSync(fixture), diskBytes, 'Earlier file bytes changed');
     await click(page,dock);
+    await verifyPlay(page,app,maker,action);
+    await click(page,action('animations-none'));
     await verifyDonor(page,app,maker,action);
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({ pass: 1, fail: 0, skip: 0, molds: molds.length, details: 3, parts: Object.keys(partNames).length, handleDrags: handles, sliderDrags: sliders, releasesWithoutReupload: sliders, sliderSteps: sliders * 2, beforeQuaternion: initial.camera.slice(0, 4), afterQuaternion: rotated.camera.slice(0, 4) }));

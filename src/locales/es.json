@@ -9143,5 +9143,6 @@
   "A still body with its own bones.": "Un cuerpo inmóvil con sus propios huesos.",
   "Use the skeleton and animations of a Warcraft III unit.": "Usa el esqueleto y las animaciones de una unidad de Warcraft III.",
   "Use the skeleton and animations of a model file.": "Usa el esqueleto y las animaciones de un archivo de modelo.",
-  "Adding animations…": "Añadiendo animaciones…"
+  "Adding animations…": "Añadiendo animaciones…",
+  "Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.": "Muestra el cuerpo en movimiento con las animaciones elegidas. Desactiva la reproducción para volver a modelarlo directamente."
 }

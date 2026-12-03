@@ -9136,6 +9136,7 @@
   "Use the skeleton and animations of a Warcraft III unit.": "Skelett und Animationen einer Warcraft-III-Einheit verwenden.",
   "Use the skeleton and animations of a model file.": "Skelett und Animationen aus einer Modelldatei verwenden.",
   "Adding animations…": "Animationen werden hinzugefügt…",
+  "Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.": "Zeigt den Körper mit den gewählten Animationen in Bewegung. Zum direkten Formen am Körper die Wiedergabe ausschalten.",
   "Paste special...": "Inhalte einfügen...",
   "Indo cache...": "Undo-Verlauf...",
   "Undo cache...": "Undo-Verlauf...",

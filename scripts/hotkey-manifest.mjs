@@ -57,6 +57,7 @@ export function buildManifest(root = repoRoot) {
     const source = fs.readFileSync(path.join(dir, file), 'utf8');
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
     if (file === 'ModelMaker.jsx') {
+      add('model-maker:play','Play'); add('model-maker:animation','Animation');
       for (const [id,label] of Object.entries({chosen:'Animations',none:'None',library:'Library...',open:'Open file...'}))
         add('model-maker:animations-'+id,label);
       for (const [id,{name}] of Object.entries(BODY_DETAILS)) add('model-maker:detail-' + id,name);

@@ -9136,6 +9136,7 @@
   "Use the skeleton and animations of a Warcraft III unit.": "Utiliser le squelette et les animations d’une unité de Warcraft III.",
   "Use the skeleton and animations of a model file.": "Utiliser le squelette et les animations d’un fichier de modèle.",
   "Adding animations…": "Ajout des animations…",
+  "Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.": "Anime le corps avec les animations choisies. Arrêtez la lecture pour reprendre le façonnage directement sur le corps.",
   "Paste special...": "Collage spécial...",
   "Indo cache...": "Cache d’annulation...",
   "Undo cache...": "Cache d’annulation...",

@@ -9133,5 +9133,6 @@
   "A still body with its own bones.": "Неподвижное тело с собственными костями.",
   "Use the skeleton and animations of a Warcraft III unit.": "Использовать скелет и анимации юнита Warcraft III.",
   "Use the skeleton and animations of a model file.": "Использовать скелет и анимации из файла модели.",
-  "Adding animations…": "Добавление анимаций…"
+  "Adding animations…": "Добавление анимаций…",
+  "Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.": "Показывает тело в движении с выбранными анимациями. Остановите воспроизведение, чтобы снова менять форму прямо на теле."
 }
