@@ -1,6 +1,6 @@
 # Performance and plumbing review (Dec 2026)
 
-Status: batches 1 (quick wins + ANIM removal), 2 (playback and drags), 3 (startup) and 4 (edits and saves) tested by the owner (3 Dec: "its good"), waiting for "merge"; 5 not started
+Status: batches 1-4 merged (PR #711, 794d4d53, owner 3 Dec: "merge and 5"); batch 5 (3D view kept after key edits) on local `claude/perf-batch-5`, ready to test
 Owner / consolidator: Claude Code
 Updated: 2026-12-03
 
@@ -15,9 +15,13 @@ Updated: 2026-12-03
 
 ## Revision and local state
 
-- Branch: `claude/quick-wins-perf` (worktree `.claude/worktrees/quick-wins-perf`), from main 030ab736. Local only.
-- Test build: `TestBuilds\quick-wins-04` (batches 1-4; earlier builds removed), model
-  `TestBuilds\test-models\TEST QUICK WINS 04.mdx` (dragon copy).
+- Batches 1-4: merged in PR #711 (794d4d53). Batch 5: branch `claude/perf-batch-5` in the same worktree
+  (`.claude/worktrees/quick-wins-perf`), from 794d4d53. Local only.
+- Test build: `TestBuilds\quick-wins-05` (batch 5), model `TestBuilds\test-models\TEST QUICK WINS 05.mdx`
+  (dragon copy). `quick-wins-04` and its model removed after the before/after comparison.
+- Main CI was already red before #711: 9 `fx-emitter-defaults` looks without baseline entries and
+  `surface-effects` "FX sliders rebuild the preview on release only", from the FX experimental skins merges
+  (#709/#710). #711 added no failures.
 - Batch 2 scripts also in `out/perf/`: `play-cpu-bench.cjs` (CPU per drawn frame, Animations and Movement),
   `move-profile.cjs` (CPU profile of Movement playback), `click-check-b2.cjs`.
 - Measuring scripts (untracked, in the worktree's `out/perf/`): `edit-bench.mjs` (rename-bone edit + undo,
@@ -127,8 +131,35 @@ Updated: 2026-12-03
   fx-layer-editing, forge-face-editing, ai-editor, uv-preview-edit-constraints pass; the click check passes on
   both builds (unsaved mark, save clears it, undo marks it again, redo clears it, the saved file reopens).
 
+## Batch 5: 3D view kept after key edits (owner, 3 Dec: "merge and 5")
+
+- `EditorDocument.lastEdit` = `{ revision, paths }` for each edit, undo, redo and save (save: no paths).
+  `GamePreview` (main window only, `lastEdit` prop from `App.jsx`) skips the WebGL rebuild when the very next
+  revision changed only animation keys the renderer samples every frame: Translation/Rotation/Scaling/Visibility
+  of any object kind (`NODE_COLLECTION_KEYS`) and GeosetAnims Alpha/Color, or nothing (save). It copies those
+  tracks into its own renderer copy (`updateKeys`: node tracks by ObjectId, geoset anims by index), clears the
+  posed-points cache and the selected emitter's sweep (`forgetParticleSweep`) and replays the paused emitter
+  scrub at the same frame (`rescrub`). Not in place: global-sequence preview, FX particle authoring, UV rest
+  pose, skipped revisions, any other path. Change paths carry index keys as text ('3').
+- Event tables (SLK) are parsed once per text and shared between rebuilds (`event-preview-runtime.js`;
+  `resolveEventDefinition` only reads them).
+- Measured packaged on the dragon (`out/perf/click-check-b5.cjs`, Movement, Ctrl+A, menu ids; longest window
+  stall, 04 -> 05): Set keys 376-405 -> 203-234 ms, undo 248-288 -> 100-111, redo 237-266 -> 98-100, save
+  252-278 -> 96-102, type a new X for all objects 360 -> 133, its undo 235 -> 85. Preview kept in every step and
+  its keys equal the document's. Pictures after each step: the 3D area is byte-identical between 04 and 05 (only
+  faint toolbar icon pixels differ), and the move visibly changes it.
+- Overlay drawing (`out/perf/overlay-bench.cjs`, Movement playback, dragon): Vertices on 12.2 ms CPU per frame,
+  off 10.1 ms (81 vs 85 fps). The Animations tab has no vertex/wire switches in the MDLxL look. Not rewritten for
+  the GPU: ~2 ms gain for a large rewrite with look risk; offered to the owner instead.
+- Seen while measuring: `preserveGLState` (event effects such as footprints) reads ~25 GL values back every
+  frame while an event effect shows (~8% of playback CPU samples). Not changed yet.
+- Checks: source suite identical to batch 4 (same 30 known failures); packaged animation-heavy-editing,
+  emitter-keyframes, emtr-undo-camera, event-animation-frame, event-focus, footprint-travel, global-animations,
+  keyframe-delete, motion-path, movement-gizmo, pose-ik, timeline-scrub, animation-effects, particle-motion-tab,
+  motion-inspector pass. transfer: every check ok, then cut off at ~10 minutes, the same as on the batch 2 build.
+
 ## Next batch (from the review)
 
-5. Bigger: wire/vertex overlays in GamePreview on the GPU; in-place scene updates after edits; split
+5. Bigger (left): wire/vertex overlays in GamePreview on the GPU (measured small, see batch 5); split
    `transplantRun` (2,441 lines); shared small helpers (clamp ×13, subtree ×9, node lists ×11); PDFs out of
    the repo (77 MB).

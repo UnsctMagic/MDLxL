@@ -3,7 +3,7 @@ import { usePreferencesContext } from './PreferencesContext.jsx';
 import { createNativeModelSmoothing } from './model-smoothing.js';
 import { collisionStageSnapshot } from './collision-stage.js';
 import { loadPortraitLights, portraitLightFromRig } from './portrait-lighting.js';
-import { particlePreviewBounds, particleTravelDistance, installParticleNativeCompatibility, particleSurfaceAnchor, ParticleAuthoringPreview, updateParticlePreview, particleStageSnapshot, rememberParticlePicture, pickPreviewParticles, seededParticleRandom, withParticleRandom, replayParticlePreview, createEmitterScrub } from './particle-preview-adapter.js';
+import { particlePreviewBounds, particleTravelDistance, installParticleNativeCompatibility, particleSurfaceAnchor, ParticleAuthoringPreview, updateParticlePreview, particleStageSnapshot, rememberParticlePicture, pickPreviewParticles, seededParticleRandom, withParticleRandom, replayParticlePreview, createEmitterScrub, forgetParticleSweep } from './particle-preview-adapter.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { createEditorCameras, applyCameraButtons, editorCameraAngles, setEditorCameraAngles, zoomEditorCamera } from './editor-camera-controls.js';
@@ -26,7 +26,7 @@ import { drawGeosetHighlight } from './geoset-highlight.js';
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
 import { motionPathInputs, motionPathMarker, motionPaths, sameInputs } from '../src/motion-path.js';
-import { allNodes, localSequenceAtFrame, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack, skinGeoset, skinGeosetNormals } from '../src/animation.js';
+import { allNodes, NODE_COLLECTION_KEYS, localSequenceAtFrame, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack, skinGeoset, skinGeosetNormals } from '../src/animation.js';
 import { isolateGlobalSequence } from '../src/global-sequence-preview.js';
 import { motionPose } from '../src/motion-inspector.js';
 import { applyMovementPose, applyMovementTransform, movementRestricted, prepareMovementPose } from '../src/movement.js';
@@ -75,6 +75,10 @@ let humanFramePromise;
 const editPause = props => props.onEditPause ? props.onEditPause() : props.onPlayingChange?.(false);
 const portraitComposition = props => !!props.portraitMode && !props.showcase && !!props.portraitSettings?.composition;
 const portraitHasFrame = props => props.portraitMode && props.showcasePortraitFrame !== false;
+// Animation keys the renderer samples every frame: an object's movement/visibility track or a geoset's fade/colour.
+// Edits that change only these update the built preview in place.
+const LIVE_TRACKS = Object.freeze({ GeosetAnims: new Set(['Alpha', 'Color']), ...Object.fromEntries(NODE_COLLECTION_KEYS.filter(key => key !== 'Nodes').map(key => [key, new Set(['Translation', 'Rotation', 'Scaling', 'Visibility'])])) });
+const liveTrackPath = path => path.length >= 3 && /^\d+$/.test(path[1]) && !!LIVE_TRACKS[path[0]]?.has(path[2]);
 
 function textureCanvas(texture) {
   const image = texture?.image, canvas = document.createElement('canvas');
@@ -164,12 +168,18 @@ export default function GamePreview(inputProps) {
   }
   const rendererModel = rendererSource.current.build;
   const uvRestPose = props.previewEligibleByGeoset !== undefined;
-  const rendererRevisionState = useRef({ seen: revision, stable: revision });
+  const rendererRevisionState = useRef({ seen: revision, stable: revision, tracks: null });
   if (rendererRevisionState.current.seen !== revision) {
+    const previous = rendererRevisionState.current.seen, edit = props.lastEdit, built = runtime.current;
     rendererRevisionState.current.seen = revision;
+    // The very next revision changed only skeleton animation keys (key edits, their undo/redo) or nothing
+    // (a save): the renderer samples keys every frame, so the built preview takes the new keys in place.
+    const inPlace = edit?.revision === revision && Number.isInteger(previous) && revision === previous + 1 && built?.particleSourceModel === rendererModel && !built.globalPreview && !built.particleAuthor && !uvRestPose && edit.paths.every(liveTrackPath);
     // A completed viewport bone drag already changed the owned renderer model.
     // Do not destroy/recreate WebGL (black flash) just to install the same keys.
-    if (props.liveMovementRevision !== revision) rendererRevisionState.current.stable = revision;
+    if (props.liveMovementRevision === revision) {}
+    else if (inPlace) { if (edit.paths.length) rendererRevisionState.current.tracks = [...(rendererRevisionState.current.tracks || []), ...edit.paths]; }
+    else rendererRevisionState.current.stable = revision;
   }
   const rendererRevision = rendererRevisionState.current.stable;
   const graphics = { ...graphicsOptions(props.preferences), ...(props.portraitMode ? { lighting: true, textures: true } : {}) };
@@ -396,6 +406,8 @@ export default function GamePreview(inputProps) {
     const particleAuthor=latest.current.particleAuthoring?new ParticleAuthoringPreview(native):null;
     // Paused timeline seeks replay emitters and ribbons up to that frame, as playing would show them.
     const emitterScrub=!particleAuthor&&(ownedModel.ParticleEmitters2?.length||ownedModel.RibbonEmitters?.length)?createEmitterScrub(native):null,scrubQuaternion=new THREE.Quaternion();
+    // Set when animation keys change in place: a paused preview replays its effects at the same frame.
+    let rescrub=false;
     const nativeBackground = createGLPreviewBackground(gl);
     const presentation = createPreviewSceneGL(gl, invalidate);
     const modelSmoothing = createNativeModelSmoothing(gl);
@@ -1396,7 +1408,7 @@ export default function GamePreview(inputProps) {
       reportProjectionView(); invalidate();
     };
     controls.addEventListener('start', cameraStarted); controls.addEventListener('end', cameraEnded);
-    const state = { native, controls, particleAuthor, particleSourceModel:rendererModel, updateParticles: (source,field,id)=>{if(particleAuthor)particleAuthor.updateSource(source,field,id);else updateParticlePreview(native,source);invalidate();}, redraw: () => invalidate(), updateNodeTracks: list => { for (const item of list) { const node = ownedModel.Nodes[item.id]; if (node) node[item.property] = item.track; } invalidate(); }, setView, setCameraPreset, fit, resize, updateUV, drawBackground, enterPortrait, exitPortrait, portraitActive: false, cameraEditing: false, cameraDetached: false, cameraView, refreshCursor: () => { canvas.style.cursor = cursorFor(latest.current); }, setCameraAngles: values => { if (state.portraitActive || latest.current.suspended) return; if (setEditorCameraAngles(camera, controls.target, values)) { controls.update(); cameraChanged(); } } }; runtime.current = state;
+    const state = { native, controls, particleAuthor, particleSourceModel:rendererModel, globalPreview:globalPreviewId !== null, updateParticles: (source,field,id)=>{if(particleAuthor)particleAuthor.updateSource(source,field,id);else updateParticlePreview(native,source);invalidate();}, redraw: () => invalidate(), updateNodeTracks: list => { for (const item of list) { const node = ownedModel.Nodes[item.id]; if (node) node[item.property] = item.track; } invalidate(); }, updateKeys: list => { for (const item of list) if (item.geosetAnim !== undefined) { const animation = ownedModel.GeosetAnims?.[item.geosetAnim]; if (animation) animation[item.property] = item.track; } state.updateNodeTracks(list.filter(item => item.geosetAnim === undefined)); posedGeometryCache = null; forgetParticleSweep(native); if (emitterScrub) { emitterScrub.clear(); rescrub = true; } }, setView, setCameraPreset, fit, resize, updateUV, drawBackground, enterPortrait, exitPortrait, portraitActive: false, cameraEditing: false, cameraDetached: false, cameraView, refreshCursor: () => { canvas.style.cursor = cursorFor(latest.current); }, setCameraAngles: values => { if (state.portraitActive || latest.current.suspended) return; if (setEditorCameraAngles(camera, controls.target, values)) { controls.update(); cameraChanged(); } } }; runtime.current = state;
     observer = new ownerWindow.ResizeObserver(resize); observer.observe(host.current);
     const saved = cameraMemory.current || latest.current.cameraHandoff?.current;
     // UV edits may rebuild geometry/materials, but never own the user's view.
@@ -1600,7 +1612,8 @@ export default function GamePreview(inputProps) {
       externalSeek = p.seekId; externalPlaySeek = p.playSeek;
       if (sequenceChanged || userSeek || p.playing && !lastPlaying) playbackStopped = false;
       const scrubEffects = !!emitterScrub && !p.showcase && !p.syncPlayback && !p.restPose && globalPreviewId === null && effectSwitches().particles;
-      if (!p.showcase && (sequenceChanged || userSeek)) {
+      const replay = rescrub && !p.playing; if (!p.playing) rescrub = false;
+      if (!p.showcase && (sequenceChanged || userSeek || replay)) {
         // On the All line the replay starts where the animation under the playhead starts.
         const scrubFrame = Math.min(end, Math.max(start, p.time ?? start)), scrubSequence = selected === timelineSequenceIndex ? localSequenceAtFrame(ownedModel, scrubFrame, timelineSequenceIndex) : selected;
         if (scrubEffects && !p.playing && scrubSequence >= 0) emitterScrub.seek(scrubSequence, scrubFrame);
@@ -2203,6 +2216,18 @@ export default function GamePreview(inputProps) {
   useLayoutEffect(() => { runtime.current?.redraw?.(); }, [props.overlayPaths,props.motionPathIds,props.particleStageMarks]);
   // Transfer swaps node tracks in the renderer's own copy; no WebGL rebuild per change.
   useLayoutEffect(() => { const current = runtime.current; if (props.liveNodeTracks && current?.particleSourceModel === rendererModel) current.updateNodeTracks(props.liveNodeTracks); }, [props.liveNodeTracks, rendererModel]);
+  useLayoutEffect(() => {
+    const paths = rendererRevisionState.current.tracks; if (!paths) return;
+    rendererRevisionState.current.tracks = null;
+    const current = runtime.current, seen = new Set(), list = [];
+    for (const [key, index, property] of paths) {
+      const id = key + '/' + index + '/' + property; if (seen.has(id)) continue; seen.add(id);
+      const item = rendererModel[key]?.[index]; if (!item) continue; // index is the path's text key ('3')
+      const track = item[property] === undefined ? undefined : structuredClone(item[property]);
+      list.push(key === 'GeosetAnims' ? { geosetAnim: Number(index), property, track } : { id: item.ObjectId, property, track });
+    }
+    if (current?.particleSourceModel === rendererModel) current.updateKeys(list);
+  }, [revision]);
   useEffect(() => { if(runtime.current && runtime.current.appliedView !== view) runtime.current.setView(view); }, [view]);
   useEffect(() => { runtime.current?.refreshCursor(); }, [props.cameraMode, props.transformMode, props.showcaseCrop]);
   useEffect(() => { const state=runtime.current;state?.nodeEffects.cancelTests();state?.eventPreview.cancelTests();state?.soundPreview.stop();state?.scheduler.sync(); }, [props.vanilla]);

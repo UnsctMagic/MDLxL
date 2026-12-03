@@ -123,6 +123,8 @@ export function updateParticlePreview(native, source) {
   sweepCache.delete(native);
 }
 const sweepCache=new WeakMap();
+/** Animation keys changed in place: the selected emitter's sweep path is drawn again. */
+export function forgetParticleSweep(native){sweepCache.delete(native);}
 export function particleStageSnapshot(native,camera,width,height,selectedId,all=false,options={}) {
   const project=value=>{const world=new Vector3().fromArray(value),depth=camera.isPerspectiveCamera?-world.clone().applyMatrix4(camera.matrixWorldInverse).z:1,p=world.project(camera);return [(p.x+1)*width/2,(1-p.y)*height/2,p.z,1/depth];};
   const samples=[];let count=0;

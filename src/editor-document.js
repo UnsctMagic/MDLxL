@@ -481,6 +481,8 @@ export class EditorDocument {
     for (const change of changes) this._dirtyCandidates.add(change.path[0]);
     this.version = this.model.Version;
     this.revision++;
+    // What this revision changed, for views that can update in place (GamePreview: animation keys only).
+    this.lastEdit = { revision: this.revision, paths: changes.map(change => change.path) };
     this._recordHistory({ label, sections: changed, requestedSections: [...(sections || [])], revision: this.revision });
     // app/button-done.js lights the button whose click made this edit.
     globalThis.dispatchEvent?.(new Event('mdlxl-model-edited'));
@@ -490,7 +492,7 @@ export class EditorDocument {
     if (this._applying) throw new Error('Cannot undo inside a document edit.');
     const state = this._historyStore.undo((changes, direction) => this._applyHistory(changes, direction));
     if (!state) return false;
-    if (state.changes.length) this.revision++;
+    if (state.changes.length) { this.revision++; this.lastEdit = { revision: this.revision, paths: state.changes.map(change => change.path) }; }
     this._recordHistory({ label: `Undo: ${state.label}`, sections: state.sections, revision: this.revision });
     return true;
   }
@@ -498,7 +500,7 @@ export class EditorDocument {
     if (this._applying) throw new Error('Cannot redo inside a document edit.');
     const state = this._historyStore.redo((changes, direction) => this._applyHistory(changes, direction));
     if (!state) return false;
-    if (state.changes.length) this.revision++;
+    if (state.changes.length) { this.revision++; this.lastEdit = { revision: this.revision, paths: state.changes.map(change => change.path) }; }
     this._recordHistory({ label: `Redo: ${state.label}`, sections: state.sections, revision: this.revision });
     return true;
   }
@@ -730,6 +732,8 @@ export class EditorDocument {
     this._dirtyCandidates = new Set([...Object.keys(this._savedModel), ...Object.keys(this.model)]);
     this._trackedModel = this.model;
     this.revision++;
+    // Saving changes the file, not the model.
+    this.lastEdit = { revision: this.revision, paths: [] };
   }
 }
 export function openDocument(bytes, name, options) { return new EditorDocument(bytes, name, options); }
