@@ -84,6 +84,20 @@ async function main() {
 
     const twitch = fx.getByRole('combobox', { name: 'Twitch', exact: true });
     const twitchCount = () => twitch.locator('option:not([value=""])').count();
+    const initialCount = await twitchCount();
+    assert.ok(initialCount >= 3);
+    await twitch.selectOption(String(initialCount - 1));
+    const vanish = fx.getByRole('slider', { name: 'Vanish mark', exact: true });
+    const solid = fx.getByRole('slider', { name: 'Solid mark', exact: true });
+    const gap = Number(await solid.getAttribute('aria-valuenow')) - Number(await vanish.getAttribute('aria-valuenow'));
+    const track = await fx.getByLabel('Attack frame').boundingBox();
+    await drag(page, vanish, (gap - 75) * (track.width - 12) / duration(source));
+    assert.equal(await twitchCount(), initialCount - 1);
+    assert.equal(await twitch.inputValue(), String(initialCount - 2));
+    report.push('Dragging the vanish mark retained a valid recovery twitch selection');
+    const chosenSource = await sourceField.inputValue();
+    await sourceField.selectOption(String((Number(chosenSource) + 1) % original.length));
+    await sourceField.selectOption(chosenSource);
     const beforeCount = await twitchCount();
     await button(fx, 'Add twitch').click();
     assert.equal(await twitchCount(), beforeCount + 1);
