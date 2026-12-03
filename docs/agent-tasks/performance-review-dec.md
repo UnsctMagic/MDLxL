@@ -1,6 +1,6 @@
 # Performance and plumbing review (Dec 2026)
 
-Status: batches 1 (quick wins + ANIM removal), 2 (playback and drags), 3 (startup) and 4 (edits and saves) ready to test; 5 not started
+Status: batches 1 (quick wins + ANIM removal), 2 (playback and drags), 3 (startup) and 4 (edits and saves) tested by the owner (3 Dec: "its good"), waiting for "merge"; 5 not started
 Owner / consolidator: Claude Code
 Updated: 2026-12-03
 
