@@ -44,6 +44,11 @@ const SWEEPS={
 /** [id, name] for the Add ribbon choice. Plain is the ribbon alone, exactly as before. */
 export const RIBBON_SWEEPS=[['plain','Plain'],...Object.entries(SWEEPS).map(([id,sweep])=>[id,sweep.label])];
 export const SWEEP_TEXTURES=[...new Set(Object.values(SWEEPS).flatMap(sweep=>sweep.emitters.map(emitter=>emitter.texture)))];
+export function sweepRibbonStyle(kind){
+ const style=SWEEPS[kind]?.ribbon;
+ if(!style)throw Error('Unknown sweep.');
+ return {...style,Color:new Float32Array(style.Color)};
+}
 const REACH=60,clamp=(value,low,high)=>Math.min(high,Math.max(low,value));
 
 /**
@@ -56,7 +61,7 @@ export function sweepRibbonFit(fit,kind='plain'){
  if(kind==='plain')return {...fit,plain,sweep:'plain',recipe:plain};
  const sweep=SWEEPS[kind];if(!sweep)throw Error('Unknown sweep.');
  const model=structuredClone(plain.native),ribbon=model.RibbonEmitters[0];
- Object.assign(ribbon,{...sweep.ribbon,Name:sweep.label+' sweep',Color:new Float32Array(sweep.ribbon.Color)});
+ Object.assign(ribbon,{...sweepRibbonStyle(kind),Name:sweep.label+' sweep'});
  const size=clamp((fit.length/REACH)**.6,.8,1.6),amount=clamp(fit.length/REACH,.85,1.6),ids=[ribbon.ObjectId];
  for(const {texture,scale,colors,Alpha,...look} of sweep.emitters){
   let TextureID=model.Textures.findIndex(item=>item.Image===texture);
