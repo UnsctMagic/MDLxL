@@ -160,10 +160,10 @@ test('every slider wrapper draws the one shared slider look', () => {
   const bare = renderToStaticMarkup(React.createElement(RangeField, { 'aria-label': 'Speed', min: 1, max: 300, value: 100, onCommit() {} }));
   assert.doesNotMatch(bare, /range-field-head/, 'a slider without label or value has no top row');
   const source = name => readFileSync(new URL('../app/' + name, import.meta.url), 'utf8');
-  for (const file of ['AnimXL.jsx', 'AutoCorpse.jsx', 'ShowcaseWorkspace.jsx', 'PaintStudioLayout.jsx', 'ParticleRibbonFields.jsx', 'AnimationController.jsx']) assert.match(source(file), /<RangeField /, file + ' uses the shared slider');
+  for (const file of ['AutoCorpse.jsx', 'ShowcaseWorkspace.jsx', 'PaintStudioLayout.jsx', 'ParticleRibbonFields.jsx', 'AnimationController.jsx']) assert.match(source(file), /<RangeField /, file + ' uses the shared slider');
   for (const file of ['ParticleCluelessControls.jsx', 'MeshDensitySlider.jsx']) assert.match(source(file), /<RangeInput className="range-input" /, file + ' adopts the shared look');
   // The wrappers no longer style their own slider.
-  assert.doesNotMatch(source('anim-xl.css') + source('auto-corpse.css'), /\.ax-slider|\.ax-ends/);
+  assert.doesNotMatch(source('auto-corpse.css'), /\.ax-slider|\.ax-ends/);
   assert.doesNotMatch(source('showcase.css'), /\.showcase-slider (input|output)|\.showcase-dialog input\[type=range\]/);
   assert.doesNotMatch(source('paint-studio.css'), /\.studio-slider\{|\.studio-slider input\[type=range\]/);
   assert.doesNotMatch(source('mesh-density.css') + source('particle-editor.css') + source('AnimationController.css'), /accent-color:#dfa94c|ribbon-box-row input\[type=range\]|ac-actual-speed input\[type=range\]/);
@@ -207,10 +207,8 @@ test('Section takes a note and a starting state; Check takes a description and i
   const setting = renderToStaticMarkup(React.createElement(Check, { className: 'settings-toggle', id: 'graphics:antialias', label: 'Smooth edges', description: 'Turn off to reduce rendering cost.', value: false, onChange() {} }));
   assert.equal(setting, '<label class="settings-toggle"><input data-hotkey="graphics:antialias" data-hotkey-label="Smooth edges" type="checkbox"/><span>Smooth edges<small>Turn off to reduce rendering cost.</small></span></label>');
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(Check, { className: 'settings-toggle', id: null, label: 'Symbols', value: false, onChange() {} })), /data-hotkey=/, 'a Settings toggle without an id has no key');
-  const settings = readFileSync(new URL('../app/Settings.jsx', import.meta.url), 'utf8'), animxl = readFileSync(new URL('../app/AnimXL.jsx', import.meta.url), 'utf8');
+  const settings = readFileSync(new URL('../app/Settings.jsx', import.meta.url), 'utf8');
   assert.match(settings, /function Toggle\(\{ id = null, checked, \.\.\.props \}\) \{\r?\n  return <Check className="settings-toggle"/);
-  assert.doesNotMatch(animxl, /function Section\(/);
-  assert.match(animxl, /<Section className="ax-section" defaultOpen=\{false\}/);
 });
 test('tool windows share one shell: backdrop, movable window, close key and Tab trap', async () => {
   const ToolWindow = load(await bundle('ToolWindow.jsx')).default;
@@ -218,7 +216,7 @@ test('tool windows share one shell: backdrop, movable window, close key and Tab 
   assert.match(html, /^<div class="mdlxl-overlay smm-overlay"><section tabindex="-1" class="mdlxl-window smm-window" data-hotkey-prefix="Sort My Mess" data-hotkey-scope="sort-my-mess" role="dialog" aria-modal="true" aria-label="Sort My Mess">/);
   assert.match(html, /<header style="cursor:move[^"]*"><span>Sort My Mess<\/span><button data-hotkey="close" aria-label="Close Sort My Mess">×<\/button><\/header>body<\/section><\/div><aside>over<\/aside>$/);
   const source = name => readFileSync(new URL('../app/' + name, import.meta.url), 'utf8');
-  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['AnimXL.jsx', 're-window ax-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
+  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
     assert.match(source(file), new RegExp(`<ToolWindow [^\\n]*className=\\{?[\`"]${feature}`), file + ' renders through ToolWindow and keeps its class');
     assert.doesNotMatch(source(file), /useMovableWindow|trapTab/, file + ' leaves moving and Tab to ToolWindow');
   }

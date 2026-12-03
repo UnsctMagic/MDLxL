@@ -1926,7 +1926,7 @@ export default function GamePreview(inputProps) {
         if (motionPathCache) { const marker = motionPathMarker(motionPathCache.frames, frame); motionOverlay = motionPathCache.paths.filter(path => path.points.length > 1).map(path => ({ points: path.points, motion: true, width: 3, alpha: .95, marker })); }
       } else motionPathCache = null;
       const pathOverlays = motionOverlay.length ? [...(p.overlayPaths || []), ...motionOverlay] : p.overlayPaths;
-      // Motion arcs (AnimXL): model-space polylines over the view, through the live camera.
+      // Motion arcs (Transfer): model-space polylines over the view, through the live camera.
       if (pathOverlays?.length) {
         if (!pathCanvas) { pathCanvas = ownerDocument.createElement('canvas'); pathCanvas.dataset.pathOverlay = ''; pathCanvas.style.cssText = 'position:absolute;z-index:41;inset:0;width:100%;height:100%;pointer-events:none'; hostElement.appendChild(pathCanvas); }
         if (pathCanvas.width !== canvas.width) pathCanvas.width = canvas.width;
@@ -2177,7 +2177,7 @@ export default function GamePreview(inputProps) {
   useLayoutEffect(()=>{const current=runtime.current;if(props.particleLiveModel&&current?.particleSourceModel===rendererModel)current.updateParticles(props.particleLiveModel,props.particleLiveField,props.particleSelectedId);},[props.particleLiveModel,props.particleLiveRevision,rendererModel]);
   // Redraw changed motion arcs or stage handles even while paused.
   useLayoutEffect(() => { runtime.current?.redraw?.(); }, [props.overlayPaths,props.motionPathIds,props.particleStageMarks]);
-  // AnimXL swaps node tracks in the renderer's own copy; no WebGL rebuild per slider move.
+  // Transfer swaps node tracks in the renderer's own copy; no WebGL rebuild per change.
   useLayoutEffect(() => { const current = runtime.current; if (props.liveNodeTracks && current?.particleSourceModel === rendererModel) current.updateNodeTracks(props.liveNodeTracks); }, [props.liveNodeTracks, rendererModel]);
   useEffect(() => { if(runtime.current && runtime.current.appliedView !== view) runtime.current.setView(view); }, [view]);
   useEffect(() => { runtime.current?.refreshCursor(); }, [props.cameraMode, props.transformMode, props.showcaseCrop]);

@@ -110,7 +110,6 @@ const runsOffScreen = id => ['undo', 'redo'].includes(id) || MESH_ACTIONS.includ
 const WINDOW_ENGINES = {
   optimizeModel: 'optimizexl-run.optimizeModelStage / planToSize (search capabilities for "optimize")',
   uv: 'uv-actions and the UV modules (search capabilities for "uv")',
-  animXL: 'anim-xl.buildAnimXL / applyAnimXL and the animation modules (search capabilities for "animation")',
   surfaceEffects: 'the FX modules (search capabilities for "fx")',
   autoCorpse: 'auto-corpse.autoCorpse (search capabilities for "corpse")',
   forge: 'forge-vertex-run and the forge modules (search capabilities for "forge")',
