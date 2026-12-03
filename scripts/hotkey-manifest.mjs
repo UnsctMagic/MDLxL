@@ -1,6 +1,8 @@
 // Builds src/hotkey-manifest.json: every data-hotkey-manual control (a control with no default key that
 // the user can bind), so Settings lists windows never opened on this PC.
 // Usage: node scripts/hotkey-manifest.mjs   (test/hotkey-default-overlaps.test.js fails when it is stale)
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
+import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +31,7 @@ export const MANUAL_WINDOWS = Object.freeze({
   'geoset-tabs': { group: 'editor', category: 'Geoset tabs' },
   'auto-corpse': { group: 'Auto Corpse', category: 'Auto Corpse' },
   'sort-my-mess': { group: 'Sort My Mess', category: 'Sort My Mess' },
+  'model-maker': { group: 'Model Maker', category: 'Model Maker' },
   'surface-effects': { group: 'Surface Effects', category: 'Surface Effects' },
 });
 
@@ -53,6 +56,17 @@ export function buildManifest(root = repoRoot) {
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.jsx')).sort()) {
     const source = fs.readFileSync(path.join(dir, file), 'utf8');
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
+    if (file === 'ModelMaker.jsx') {
+      for (const [id,{name}] of Object.entries(BODY_DETAILS)) add('model-maker:detail-' + id,name);
+      for (const {id,name} of BODY_MOLDS) add('model-maker:mold-' + id,name);
+      for (const {id,name} of BODY_PARTS) add('model-maker:part-' + id,name);
+      for (const field of BODY_PARAMS) {
+        const label = BODY_PARTS.find(p => p.id === field.part).name + ' ' + field.label;
+        add('model-maker:slider-' + field.key,label);
+        add('model-maker:' + field.key + '-up','Increase ' + label);
+        add('model-maker:' + field.key + '-down','Decrease ' + label);
+      }
+    }
     if (file === 'AnimXL.jsx') for (const [id, label] of animXlEffects(source)) add(id, label);
   }
   return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id));

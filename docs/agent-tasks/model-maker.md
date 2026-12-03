@@ -1,6 +1,6 @@
 # Model Maker: humanoid base bodies with sliders and sculpting
 
-Status: plan ready for the builder; nothing built
+Status: Phase 1 implemented and verified in the Windows test build. Claude review and owner visual grading pending.
 Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
 Updated: 3 December 2026
 
@@ -42,8 +42,7 @@ Approval gates: the owner hand-tests each phase's test build. Nothing goes onlin
 ## Revision and local state
 
 - Branch / checkout: `claude/model-maker`, worktree `D:\Claude\MDLxL\.claude\worktrees\model-maker`
-- Base / checked revision: `030ab736` (main, 3 Dec 2026)
-- Uncommitted changes: none (this note and its README row are committed)
+- Implementation base: `21fcb326` on `claude/model-maker` (plan based on main `030ab736`).
 - Required local artifacts (outside the repository, read-only, private):
   - `D:\Codex\model-maker-study\report.html`, `data.json` (SD humanoid body study, 180 humanoids of
     398 native SD units), `pictures\` (reference sheets per model)
@@ -322,6 +321,8 @@ first values worked out on paper, not yet seen on screen. Tune them against the 
 until the Human and Orc molds look right at Medium, then write the final values back into this note.
 Never tune by adding special cases per mold.
 
+Phase 1 final values: the trunk, head, armhole, hand, leg and foot tables below retain their printed decimal values after comparing the Medium Human and Orc front and side views with Villager man, Grunt and Peon. Owner grading of all eleven molds is pending.
+
 ### Axes
 
 +X forward, +Y the body's left, +Z up (the study confirmed this for native units). Ground is z = 0.
@@ -484,7 +485,7 @@ Each triangle carries a part id for clicking: Hips (T0→T1 span), Waist (T1→T
 
 ### Skeleton and binding
 
-Fifteen nodes of type Bone, created in this order with `createNode`, pivots as listed:
+Sixteen nodes of type Bone, created in this order with `createNode`, pivots as listed:
 
 | Name | Parent | Pivot |
 | --- | --- | --- |
@@ -592,9 +593,8 @@ Test: a uniform outward offset on one ring stays uniform after Low→High→Low.
 - Use the existing `Viewport` (Three.js) in one perspective pane, textured mode, clay shading.
   First find out how standalone Forge Shapes shows its stage (`app/Forge.jsx:159`,
   `app/ForgeShapes.jsx`) and embed the stage the same way. Feed it a small in-memory model made by
-  `bodyToModel` (below) and push every later change through `forgeGeometryPreview`
-  (`app/Viewport.jsx:1378`): positions and normals only while the topology is unchanged, so edges and
-  markers are reused. Do not rebuild the model on a slider move.
+  `bodyToModel` (below) and push every later change through the existing `forgeGeometryPreview` path, unchanged
+  (`app/Viewport.jsx:1378`). Do not rebuild the model on a slider move.
 - Vertex markers off; **Wire** toggles the wire overlay (off by default).
 - Camera: created and bound by `editor-camera-controls.js`, using the user's Mouse settings. Frame the
   body once when the window opens. Never frame again on mold, slider, detail, handle or brush changes.
@@ -721,7 +721,7 @@ Forge (`app/App.jsx:1609`). Left click opens the window; it has no right-click m
 `bodyToModel(body, { version, name }) -> EditorDocument-ready model`:
 
 1. `createEmptyDocument(preferences.newModelVersion)` (800 by default).
-2. Create the fifteen bones with `createNode`, set names, parents and pivots.
+2. Create the sixteen bones with `createNode`, set names, parents and pivots.
 3. Append one geoset named `Body`: positions, normals, UV0, 16-bit faces, `Groups` (one entry per
    distinct bone list, ids resolved to the new bones' ObjectIds), `VertexGroup`, and the Forge clay
    marking: `MaterialID = NO_MATERIAL` and `FORGE_ITEM_KEY` set, exactly as `addForgeGeosets`
@@ -768,8 +768,10 @@ existing sculpt data never shift; features carry their own sculpt offsets keyed 
 ## Performance rules
 
 - `buildBody` position pass must stay under 1 ms at High on the owner's PC; topology is cached.
-- Slider, handle and brush updates go through one `createFrameCoalescer`; at most one geometry push
-  per display frame; only position and normal buffers change.
+- Slider, handle and brush updates go through one `createFrameCoalescer`: at most one geometry push
+  per display frame, through the existing `forgeGeometryPreview` path, unchanged. The owner accepts
+  the existing index and UV uploads for bodies up to 606 triangles. In phase 3, if a High-detail brush
+  stroke measures slower than the display rate, report the measured stroke time and display rate.
 - No model rebuild, no recogniser call, no validation during a drag. Those run on Create only.
 
 ## Files
@@ -881,9 +883,64 @@ saved model file.
   numbers, one part's controls at a time, camera never reset, one update per frame.
 - Checks nothing outside the "Touched" list changed and Forge / Vertex / XFER results are untouched.
 
-## Blockers and next action
+## Phase 1 handoff
 
-- No blocker. Next: the builder starts phase 1 in this worktree on `claude/model-maker`.
-- Open for the owner (defaults in "Decisions" are used until he says otherwise): dock icon and its
-  picture, default detail, the mold list, and his eye on every mold in the phase 1 side-by-side.
-- On completion: mark this note completed with the merge revision and remove its README row.
+The owner confirmed the skeleton table has sixteen bones. The body, recipe and Create tests cover all eleven molds, all three detail levels and slider extremes. They check opposing edge winding, the six thumb-base edges, joint lengths, bone pivots and each vertex's binding. MDX800 and MDX1000 both pass the binary round trip. The stage and Create share the generated body. The existing material-and-texture save gate applies to the created tab.
+
+Owner files are in `D:\Claude\MDLxL\TestBuilds\model-maker`. Run `Open Model Maker Test.cmd` to open the test Footman, and open `mold-comparison.html` to see front and side views alongside the study pictures. Both Orc references are included.
+
+1. Click **MAKE**. Choose **Orc**, then **Tauren**, and compare their silhouettes on the page.
+2. Drag empty space to turn the body. Choose **Low**, **Medium**, then **High**.
+3. Choose **Chest** and move **Shoulder width**. Choose **Body** and try **Height** and **Bulk**.
+4. Click **Create**. The clay body opens in a new tab. Click the Footman tab to return to the original.
+
+Claude reviews the local change from `21fcb326`. Owner silhouette grading is pending. Future phases remain in the plan.
+
+### Verification
+
+- Focused source tests: 89 passed, 0 failed, 0 skipped. The three test entry points failed against `21fcb326` before the generator, recipe and commit modules existed. At High detail, 2,500 warmed, alternating body builds measured 0.072 ms median and 0.143 ms at the 95th percentile.
+- Final Windows package: Vite build passed. Packaging verified 1,759 runtime and asset files. The renderer asset hash was `7a05d52cd455e6dd3c5b38389cd345581d2919f2bd6ce3be6b6a7391651e55e5`. The updated dock picture, frame and label passed the hidden browser check.
+- Hidden packaged test: 1 passed, 0 failed, 0 skipped, zero crashes. Real clicks exercised the 11 molds, three detail levels, 12 part choices, all 42 sliders, all 84 step buttons, dirty replacement and dismissal, Cancel, close, reopen and Create. A real mouse drag changed the camera quaternion. The controls preserved the camera. All 42 settled slider releases kept their exact positions and position-buffer version. The original Footman tab's serialized bytes and disk file were identical before and after Create. A separate hidden command-line launch opened `TEST MODEL MAKER 01.mdx`.
+- Layout: 1140 × 740 at normal size, 190 / 682 / 230 columns and a 600-pixel-high stage. A real window resize selected 160 / flexible / 205. The shell's bottom padding measured 3 px at both sizes. All 22 clay views and 12 private reference images loaded in the local comparison page.
+- Source suite: the first pass recorded 4,512 passes, 34 failures, four cancellations at the CI timeout and ten skips. The two Model Maker integration checks passed after registering the dock name and the intentionally unbound command. The unrelated shell timeout check passed on rerun. Rerunning the four timed-out FX files at concurrency two produced 243 passes, zero failures, cancellations or skips. The final affected UI checks passed 71/71.
+- Detailed logs, skip reasons, per-test error comparison and package screenshot: `D:\Codex\model-maker-qa\source-comparison.md`, `packaged-qa-final.log`, `model-maker-stage.png`. Warcraft III gameplay was not exercised.
+
+### Source-suite failure comparison
+
+After affected reruns, Phase 1 had 4,758 passes, 31 failures, zero cancellations and ten skips. The complete `21fcb326` baseline had 4,668 passes, the same 31 failures, zero cancellations and ten skips. A separate export used its own Vite build and the pinned FFmpeg binaries. There were no additional failures on either revision.
+
+The following 31 checks fail at `21fcb326` and with Phase 1. Each row has the same assertion or exception on both revisions. The comparison includes actual and expected values, ignoring timings and stack paths. None is listed in `.github/known-test-failures.txt`. All required files for these 31 checks were present. The owner accepted these inherited failures for the local handoff.
+
+| Test file and exact test name | Listed in `.github/known-test-failures.txt`? | Caused solely by a missing local fixture or built asset? |
+| --- | --- | --- |
+| `ai-reach.test.js` — every module the audits found missing is in an area, and the new areas exist | No | No. The source module exists. Its FX catalog entry is absent on both revisions. |
+| `fx-emitter-defaults.test.js` — Scorch marks starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Shells starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Webbing starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Hanging vines starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Netting starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Cracks starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Terrain patches starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Blood splatter starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `fx-emitter-defaults.test.js` — Chains starts with its intended particle defaults and offers its original emitters first | No | No file is missing. The checked-in expectations fixture lacks this preset’s entry on both revisions. |
+| `skeleton-transplant.test.js` — P9 Footman on the Grunt: the hand mesh stays on the hand, only the weapon pieces ride the Grunt's weapon bone | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — P2 Kurgan on the Tauren: the skin lands on the Tauren's skin bones (neck 1, lower shins 10 each; 21 moved, 2 blended) | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — P4 Kurgan on the Tauren: every limb stretch but the shin points as the Tauren's, every trunk stretch keeps a constant angle, trunk joints turn as the Tauren's | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — T6 Kurgan on the Tauren: the hammer rides the Tauren's weapon bone from where the Kurgan holds it, and leaves the hand with it | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — T12 weapon side: on a donor whose weapon bone is on the other arm the hammer stays in the hand; mirrored, it rides that bone | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — WS4 a model that holds no weapon (the Murloc: its Weapon Ref hangs from its hand mesh, which rides the weapon bone) does not take the Headhunter's spear drop: the spear bone keeps the Headhunter's keys and the hand stays a hand | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — Q3 the donor's keys are the donor's: no rotation key of a donor joint carries a correction (the posture is in the bind pose) | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — H2 LowPolyWorks Ogre on itself: every geoset shows as in its own animations | No | No. The input Ogre loads with Death at sequence 9. The transplanted output lacks Death. |
+| `skeleton-transplant.test.js` — V2 Revenant on the Skink High Priest is made with the weapon on the staff bone (it threw "reading elements of undefined": the hand Wrist1 went, all its skin on the weapon) | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — V3 White Wolf on the Far Seer: every key is on a signed 32-bit frame in time order (the Far Seer's animation "nothing" runs from 4294967129 to 0: KEYFRAME_ORDER) | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — HP1 Murloc on the LowPolyWorks Ogre: in Death the club the Ogre throws from its hand flies as far for the Murloc's size as for the Ogre's (its moves at the leg-travel ratio, 1.2 for a body ratio of 0.68, threw it 3.3 Murloc heights where the Ogre's lands 1.9 Ogre heights out) | No | No. The input Ogre loads with Death at sequence 9. The transplanted output lacks Death. |
+| `skeleton-transplant.test.js` — RR1 Chaos Warlord on the Khorne Knight (a rider on a four-legged mount each): the demon horse's back takes the knight horse's through Walk, Stand and Attack - 1 (within 2 deg; the trunk line from the horse's hip centre to the rider's shoulders tipped both bodies to seat the riders alike: the back 21 deg off, every segment of horse and rider 12) | No | No. The models load and the transplant result fails its assertion. |
+| `skeleton-transplant.test.js` — HG1 a donor read as one creature keeps its trunk moves at one ratio: the Forest Troll Shadow Priest's chest under the Orc Shaman and the Graveguard's under the Mountain King move as the donor's, scaled alike on every axis (the trunk map of K1 is for a rider read with its mount; on these bipeds it stretched the chest's moves by the trunk's length and width ratios and their arms went inside their bodies, ok -> look-bad) | No | No. The models load and the transplant result fails its assertion. |
+| `surface-effects.test.js` — FX sliders rebuild the preview on release only | No | No. The FX source contains 13 slider rows. The assertion expects 12. |
+| `transplant-autofix.test.js` — detached pipe stays rigid in the scaling donor’s hand | No | No. The models load and the transplant result fails its assertion. |
+| `transplant-bow.test.js` — nightelf__archer keeps the entire bow and string together through a donor weapon swing | No | No. The models load and the transplant result fails its assertion. |
+| `transplant-bow.test.js` — creeps__highelfarcher keeps the entire bow and string together through a donor weapon swing | No | No. The models load and the transplant result fails its assertion. |
+| `transplant-support.test.js` — The upper arm stays attached through the Bear slam on orc__tauren | No | No. The models load and the transplant result fails its assertion. |
+| `transplant-support.test.js` — The Tauren keeps the width of its rear shin sections through the Bear walk | No | No. The models load and the transplant result fails its assertion. |
+| `transplant-support.test.js` — Chieftain rear hock sections preserve their standing width and slam reach | No | No. The models load and the transplant result fails its assertion. |
+| `transplant-visible-parts.test.js` — creeps__thunderlizard on nightelf__huntress clears head | No | No. The models load and the transplant result fails its assertion. |

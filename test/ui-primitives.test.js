@@ -218,7 +218,7 @@ test('tool windows share one shell: backdrop, movable window, close key and Tab 
   assert.match(html, /^<div class="mdlxl-overlay smm-overlay"><section tabindex="-1" class="mdlxl-window smm-window" data-hotkey-prefix="Sort My Mess" data-hotkey-scope="sort-my-mess" role="dialog" aria-modal="true" aria-label="Sort My Mess">/);
   assert.match(html, /<header style="cursor:move[^"]*"><span>Sort My Mess<\/span><button data-hotkey="close" aria-label="Close Sort My Mess">×<\/button><\/header>body<\/section><\/div><aside>over<\/aside>$/);
   const source = name => readFileSync(new URL('../app/' + name, import.meta.url), 'utf8');
-  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['AnimXL.jsx', 're-window ax-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
+  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['ModelMaker.jsx', 're-window model-maker-window'], ['AnimXL.jsx', 're-window ax-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
     assert.match(source(file), new RegExp(`<ToolWindow [^\\n]*className=\\{?[\`"]${feature}`), file + ' renders through ToolWindow and keeps its class');
     assert.doesNotMatch(source(file), /useMovableWindow|trapTab/, file + ' leaves moving and Tab to ToolWindow');
   }

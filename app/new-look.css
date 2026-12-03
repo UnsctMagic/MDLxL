@@ -104,6 +104,7 @@
 :root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.library-tool .module-icon-badge{color:#ffbf47!important}
 :root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.forge-tool .module-icon-badge{color:#7cc4ff!important}
 :root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.bits-tool .module-icon-badge{color:#ece8de!important}
+:root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.maker-tool .module-icon-badge{color:#e2b48c!important}
 :root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.optimizer-tool .module-icon-badge{color:#8fe07f!important}
 :root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.emitter-tool .module-icon-badge{color:#5fe0cf!important}
 :root .classic-app.classic-app:not([data-vis-ui])>.classic-toolbar>.toolbar-modules>.surface-effects-tool .module-icon-badge{color:#b6f2ff!important}

@@ -19,6 +19,7 @@ const BitsAndParts = lazy(() => import('./BitsAndParts.jsx'));
 const ParticleEditor = lazy(() => import('./ParticleEditor.jsx'));
 const SurfaceEffects = lazy(() => import('./SurfaceEffects.jsx'));
 const ResourceEditor = lazy(() => import('./ResourceEditors.jsx'));
+const ModelMaker = lazy(() => import('./ModelMaker.jsx'));
 const Forge = lazy(() => import('./Forge.jsx'));
 const OptimizeXL = lazy(() => import('./OptimizeXL.jsx'));
 const ShapingDialog = lazy(() => import('./ShapingDialog.jsx'));
@@ -39,7 +40,7 @@ const MODEL_NAME_TIP = 'The name stored inside the model, separate from the file
 export default function AppDialogs({
   visUI, activeGeoset, anchor, changeGameDataSource, changeOverlay, changePreferences, chooseSets,
   clearGameData, clearRecent, completePortraitSetup, context, convertToSD, dialog, doc, edit, editable,
-  forgeItem, gameData, gameDataPath, gameDataSources, geosetTab, grabThrough, historyMB, historySteps,
+  createBody, forgeItem, gameData, gameDataPath, gameDataSources, geosetTab, grabThrough, historyMB, historySteps,
   importPart, stageBitReplacement, finishBitReplacement, latest, leaveGeosetVisible, hideGeoset, hidePose, hiddenByUser, meshAction, mode, model, normalAngle, notice,
   openLibrary, openOptimizeXL, openParticles, openRecent, paste, preferences, quadView, recentFiles, recoveries, refresh,
   removeSession, resolveGeosetMerge, restoreRecovery, save, saveDataChoice, saveSessionWork, saving, say,
@@ -62,6 +63,7 @@ export default function AppDialogs({
   return <>
     {dialog?.type === 'sanityCheck' && <Suspense fallback={<Dialog title="Sanity Check" onClose={() => setDialog(null)}>Loading checker…</Dialog>}><SanityCheck model={model} doc={doc} revision={doc.revision} onClose={() => setDialog(null)}/></Suspense>}
     {dialog?.type === 'portraitSetup' && <PortraitSetup model={model} missingCamera={dialog.missingCamera} missingSequence={dialog.missingSequence} sourceIndex={sequence >= 0 ? sequence : model.Sequences.length ? 0 : -1} disabled={doc.readOnly || saving} onCreate={completePortraitSetup} onSetCamera={setMissingPortraitCamera} onClose={() => setDialog(null)}/>}
+    {dialog?.type==='modelMaker' && <Suspense fallback={<LoadingWindow title="Model Maker"/>}><ModelMaker preferences={preferences} onCreate={createBody} onClose={()=>setDialog(null)}/></Suspense>}
     {dialog?.type==='forge' && <Suspense fallback={<LoadingWindow title="Loading Forge…"/>}><Forge onSensitivityChange={value=>changePreferences({...preferences,scrollSensitivity:value})} onPointerSensitivityChange={value=>changePreferences({...preferences,pointerSensitivity:value})} editorState={{ view, quadView, workplane, workplaneEnabled, tool, grabThrough }} preferences={preferences} model={model} modelPath={session.path} onClose={()=>setDialog(null)} onCommit={forgeItem}/></Suspense>}
     {dialog?.type==='bitsAndParts' && <Suspense fallback={<LoadingWindow title="Loading BitsAndParts…"/>}><BitsAndParts model={model} selectionByGeoset={mode === 'vertices' ? validSelection : null} textureAssets={session.assets} teamColor={teamColor} onClose={()=>setDialog(null)} onCommit={importPart} onStageReplacement={stageBitReplacement}/></Suspense>}
     {dialog?.type==='animXL' && <Suspense fallback={<LoadingWindow title="Loading AnimXL…"/>}><AnimXL doc={doc} edit={edit} sequenceIndex={sequence} textureAssets={session.assets} teamColor={teamColor} modelPath={session.path} selectedNodeIds={selectedNodeIds} poseRig={session.pose?.initialized ? session.pose : null} onClose={()=>setDialog(null)}/></Suspense>}

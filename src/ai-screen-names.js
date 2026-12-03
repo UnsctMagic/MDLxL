@@ -57,6 +57,7 @@ export const SCREEN_NAMES = [
   // Windows and toolbar icons.
   e(['Material and Texture Library', 'Material & Texture Library', 'Texture Library'], ['material-presets.applyMaterialPreset', 'texture-references.visitTextureReferences'], { command: 'textureLibrary' }),
   e(['Team Color Overlay', 'Team Color', 'Color Tint'], ['material-presets.applyMaterialPreset', 'team-colors.TEAM_COLORS']),
+  e(['Model Maker', 'MAKE'], ['model-maker-body.buildBody'], { command: 'modelMaker' }),
   e(['Forge', 'Forge tools'], ['forge-vertex-run.runForgeVertexTool', 'forge-vertex-run.addForgeVertexShape', 'forge-primitives.buildForgePrimitive', 'forge.commitForge'], { command: 'forge' }),
   e(['BitsAndParts', 'Clockwork'], ['bits-and-parts.collectPart', 'bits-and-parts.commitPart'], { command: 'bitsAndParts' }),
   e(['OptimizeXL', 'Insanity Fixer', 'Irregularities Fixer', 'Sphereomancer', 'Nuclear Polygon Destroyer'], ['optimizexl-run.optimizeModelStage', 'optimizexl-run.planToSize', 'optimizexl.runOptimizeStage'], { command: 'optimizeModel' }),

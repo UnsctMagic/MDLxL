@@ -1,6 +1,6 @@
 # Toolbar dock rules
 
-The module dock is the row of square WC3 icons at the top right (AI, LIBR, FRG,
+The module dock is the row of square WC3 icons at the top right (AI, LIBR, FRG, MAKE,
 BITZ, OPXL, EMTR, ANIM, XFER, KEY, LER, VIS). The owner approved this look on
 2026-10-26. Every icon added later follows the same rules, so the row always
 looks like one set.
@@ -37,6 +37,7 @@ the same labels are plain theme-coloured text, styled at the end of
 | AI | `#c9a2ff` violet |
 | LIBR | `#ffbf47` gold |
 | FRG | `#7cc4ff` sky blue |
+| MAKE | `#e2b48c` clay tan |
 | BITZ | `#ece8de` ivory |
 | OPXL | `#8fe07f` green |
 | EMTR | `#5fe0cf` teal |
