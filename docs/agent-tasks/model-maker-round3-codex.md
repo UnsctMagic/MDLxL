@@ -1,7 +1,7 @@
 # Model Maker round 3: Codex work order
 
-Status: **waiting for the owner's yes** (3 Dec 2026). Do not start before the task row in
-[README](README.md) says `ready for Codex`.
+Status: **ready for Codex** (owner's yes, 3 Dec 2026: "yeah ill send it"). The task row in
+[README](README.md) says the same.
 
 Design: Claude. Build: Codex ("astra ultra"). Review: Claude. Everything below is decided; build
 it as written, not an alternative. If something cannot be built as written, stop **that item**,

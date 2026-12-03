@@ -52,12 +52,12 @@ Approval gates: the owner hand-tests each phase's test build. Nothing goes onlin
   `electron\ffmpeg\*.exe/*.dll` from the main checkout. In a junctioned worktree run tools directly
   (`node --test`, `npx vite build`, `node scripts/...`), not `pnpm <script>`.
 
-## Round 3 (3 December 2026): ordered, not started
+## Round 3 (3 December 2026): ready for Codex, not started
 
 The owner's next order (a better clay look, polygons per part, shaping by hand, cutting into
 geosets with textures, choosing the skeleton and animations in the window) is designed by Claude
 and written as a Codex work order: [model-maker-round3-codex.md](model-maker-round3-codex.md).
-It waits for the owner's yes. It replaces the "Sculpting" chapter and phases 3 and 5 below, which
+The owner approved it on 3 Dec. It replaces the "Sculpting" chapter and phases 3 and 5 below, which
 stay as history.
 
 ## Round 2 (3 December 2026, Claude Code): what the code is now
