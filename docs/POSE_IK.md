@@ -8,14 +8,17 @@ rigs, including joints named through their native attachment references.
 ## Start posing
 
 1. Open **Movement (F3)**, choose an animation and frame, then click **POSE** in
-   **Tools**. POSE starts in Move. Recognized hands, feet, Body, Chest, Pelvis and Head appear in the
-   view where the model provides them.
+   **Tools**. The first enable selects Move. Later enables keep your current
+   tool. Recognized hands, feet, Body, Chest, Pelvis and Head appear in the view
+   where the model provides them. Turn POSE off with a hand, foot, elbow or knee
+   selected to continue editing its real end bone.
 2. Click a handle's symbol or label. Use the existing **Move**, **Rotate** or
    **Scale** tool. Move a hand or foot to bend its limb; Rotate turns its
-   endpoint. Hands and feet pull their connected torso or body slightly as you
-   move them, while other limbs compensate and explicit pins stay fixed.
-   **Restrict**, immediately left of Setup, turns off this body lead. It starts
-   off. It does not disable limb IK, bending, direct body movement or pins.
+   endpoint. **Restrict**, immediately left of Setup, starts on. Moving a hand
+   or foot bends that limb while its torso stays in place. Turn Restrict off
+   to let a hand or foot pull its connected torso or body slightly. Other limbs
+   then compensate and explicit pins stay fixed. Direct body moves, bends and
+   pins work with either setting.
    Selecting a limb also reveals its labeled **Elbow** or **Knee**
    control (**Bend** on custom chains). Drag it with Move to aim the bend
    (a swivel: the hand/foot stays in place and keeps its facing direction).
@@ -116,12 +119,17 @@ or fixed node IDs.
 
 ## Edits, history and saving
 
-With POSE on, **Copy** / **Ctrl+C** captures the whole current pose, including
-interpolated transforms between stored keys. Move to another frame or animation
-and use **Paste** / **Ctrl+V** to restore it in one Undo step. The timeline menu's
-**Copy Pose** does the same. Transform restrictions and global controllers keep
-their existing ownership. **Copy keyframes** still copies stored keys; with
-POSE off, ordinary Copy retains its normal keyframe behavior.
+With POSE on, **Ctrl+C** samples the selected handle's chain at the playhead,
+including interpolated transforms. An elbow and its hand copy the same chain.
+A body or torso grip copies its own bone and driving joints. With no handle
+selected, **Ctrl+C** samples the whole pose. The timeline menu's **Copy Pose**
+always samples the whole pose. Move to another frame or animation and use
+**Ctrl+V** to restore the copied transforms in one Undo step. Paste respects
+transform restrictions and global controllers.
+
+For stored keys, use **Copy** in the timeline menu. With **Highlight KF** on
+and a virtual handle selected, Copy takes the keys on its highlighted tracks.
+Delete still uses the real bone selection.
 
 Each gesture starts from the current sampled pose. Automatic targets retain
 their requested endpoint pose across repeated ancestor drags, even beyond reach:
@@ -129,7 +137,11 @@ raise the body, release, grab it again and lower it to bring the feet back.
 Direct bone/endpoint edits, a different frame or a changed pose rebase targets
 from the native animation. Explicit pins capture the current endpoint pose;
 deliberately moving a pinned endpoint moves it.
-Pins do not maintain contacts between frames or run during playback.
+When an ancestor moves, POSE also keys its edited channel at each compensated
+limb's nearest earlier and later keyed times in this animation, where needed.
+Those keys use the ancestor's original motion and share the gesture's Undo
+step. Between keys, Warcraft III interpolates the native bone animation.
+Small contact drift is still possible.
 
 A drag previews on the renderer's private clone. Release commits one complete
 native edit, including compensating limbs. Escape cancels the preview without

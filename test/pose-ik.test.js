@@ -449,6 +449,63 @@ test('Knight SD arm native solve, atomic Undo/Redo and MDX reopen preserve all o
 });
 
 const nativeFixture = process.env.MDLXL_POSE_FIXTURE || testModel('pose/Footman.mdx');
+test('bracketed body edit keeps both Footman feet on the original Stand - 1 motion', t => {
+  const doc = openDocument(fs.readFileSync(testModel('pose/Footman.mdx')), 'Footman.mdx');
+  const original = structuredClone(doc.model), sequence = 0, time = 500;
+  assert.equal(original.Sequences[sequence].Name, 'Stand - 1');
+  assert.deepEqual(Array.from(original.Sequences[sequence].Interval), [167, 1667]);
+  const legs = [{ root: 27, middle: 28, end: 29 }, { root: 30, middle: 31, end: 32 }];
+  doc.apply('Lower body', ['Nodes'], model => {
+    const result = solvePoseBody(model, 26, legs.map(chain => ({ chain })), time, sequence, [0, 0, -4]);
+    return applyMovementPose(model, result.changes, time, sequence);
+  });
+  const frames = new Set([time, 900]);
+  for (let frame = 167; frame <= 1667; frame += 5) frames.add(frame);
+  const peaks = legs.map(() => ({ distance: 0, frame: 0 })), outside = [0, 0];
+  for (const frame of frames) {
+    const before = sampleNodeMatrices(original, frame, sequence), after = sampleNodeMatrices(doc.model, frame, sequence);
+    legs.forEach(({ end }, i) => {
+      const pivot = new Vector3().fromArray(original.PivotPoints[end]);
+      const distance = pivot.clone().applyMatrix4(before.get(end)).distanceTo(pivot.applyMatrix4(after.get(end)));
+      if (distance > peaks[i].distance) peaks[i] = { distance, frame };
+      if (frame < 467 || frame > 900) outside[i] = Math.max(outside[i], distance);
+    });
+  }
+  t.diagnostic(JSON.stringify({ feet: legs.map(leg => leg.end), peaks, outside }));
+  assert.ok(peaks.every(peak => peak.distance <= .2), JSON.stringify(peaks));
+  assert.deepEqual(outside, [0, 0]);
+  const body = allNodes(doc.model).find(node => node.ObjectId === 26);
+  assert.deepEqual(body.Translation.Keys.filter(key => key.Frame >= 167 && key.Frame <= 1667).map(key => key.Frame), [167, 467, 500, 900, 1667]);
+  assert.ok(doc.undo());
+  assert.deepEqual(doc.model, original);
+  assert.equal(doc.undo(), false);
+});
+
+test('each compensated limb contributes its own local neighbors sampled from the original driver', () => {
+  const model = fixture(), body = model.Bones[0], left = model.Bones[leg1.middle], right = model.Bones[leg2.middle];
+  body.Translation = track([100, [0, 0, -1]], [350, [0, 0, -2]], [1000, [0, 0, -1]], [2200, [0, 0, 5]]);
+  const identity = [0, 0, 0, 1];
+  left.Rotation = track(...[200, 300, 500, 620, 830, 2100].map(frame => [frame, identity]));
+  right.Rotation = track(...[110, 350, 720, 990].map(frame => [frame, identity]));
+  model.GlobalSequences = [1000];
+  right.Scaling = { ...track([499, [1, 1, 1]], [501, [1, 1, 1]]), GlobalSeqId: 0 };
+  const original = structuredClone(model);
+  const result = solvePoseBody(model, 0, [leg1, leg2].map(chain => ({ chain })), 500, 0, [0, 0, -1]);
+  // A guard in an overlapping clip must abort the complete gesture.
+  const overlapping = structuredClone(original);
+  overlapping.Sequences.push({ Name: 'Shared', Interval: [299, 301] });
+  const untouched = structuredClone(overlapping);
+  assert.throws(() => apply(overlapping, result), /shared/);
+  assert.deepEqual(overlapping, untouched);
+  assert.throws(() => applyMovementPose(model, result.changes, 500, 0, { translation: true }), /restricted/);
+  assert.deepEqual(model, original);
+  apply(model, result);
+  assert.deepEqual(right.Scaling, original.Bones[leg2.middle].Scaling);
+  assert.deepEqual(body.Translation.Keys.map(key => key.Frame), [100, 300, 350, 500, 620, 720, 1000, 2200]);
+  for (const key of original.Bones[0].Translation.Keys) assert.deepEqual(body.Translation.Keys.find(k => k.Frame === key.Frame), key);
+  for (const frame of [300, 620, 720]) vectorNear(Array.from(body.Translation.Keys.find(k => k.Frame === frame).Vector), sampleMovement(original, original.Bones[0], 'Translation', frame, 0), 1e-6);
+});
+
 test('native SD Footman limb/body preserves both foot pins and all other data through MDL and MDX', { skip: !fs.existsSync(nativeFixture) }, () => {
   const bytes = fs.readFileSync(nativeFixture), hash = createHash('sha256').update(bytes).digest('hex'), doc = openDocument(bytes, 'Footman.mdx'), original = structuredClone(doc.model);
   const arm = { root: 36, middle: 37, end: 38 }, legs = [{ root: 27, middle: 28, end: 29 }, { root: 30, middle: 31, end: 32 }];

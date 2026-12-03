@@ -14,9 +14,9 @@ async function bundle(file) {
   const result = await build({ entryPoints: [new URL('../app/' + file, import.meta.url).pathname.replace(/^\/(\w:)/, '$1')], bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', loader: { '.css': 'empty', '.js': 'jsx' }, jsx: 'automatic', logLevel: 'silent' });
   return result.outputFiles[0].text;
 }
-function load(text, react = React) {
+function load(text, react = React, view = globalThis.window) {
   const module = { exports: {} }, require = createRequire(import.meta.url);
-  new Function('require', 'module', 'exports', text)(id => id === 'react' ? react : require(id), module, module.exports);
+  new Function('require', 'module', 'exports', 'window', text)(id => id === 'react' ? react : require(id), module, module.exports, view);
   return module.exports;
 }
 function hookRunner() {
@@ -287,4 +287,86 @@ test('Showcase numeric controls defer typing, restore on Escape and keep negativ
   assert.deepEqual(extra, []);
   timing.key('Enter');
   assert.deepEqual(extra, [-2.5], 'Extra Time remains unbounded and accepts negative values');
+});
+
+const [poseControlsSource, reelSource] = await Promise.all([bundle('PoseControls.jsx'), bundle('KeyframeTimeline.jsx')]);
+const poseLimb = { root: 1, middle: 2, end: 3, kind: 'arm', key: 'hand' };
+function posePanel(source, initial) {
+  const runner = hookRunner();
+  runner.react.useMemo = read => read();
+  runner.react.useSyncExternalStore = (_, read) => read();
+  const component = load(source, runner.react, new EventTarget()).default;
+  let props = initial;
+  return (patch = {}) => { props = { ...props, ...patch }; return runner.render(component, props); };
+}
+function hotkeyButton(element, key) {
+  if (!React.isValidElement(element)) return undefined;
+  if (element.props['data-hotkey'] === key) return element.props;
+  return React.Children.toArray(element.props.children).map(child => hotkeyButton(child, key)).find(Boolean);
+}
+function poseToggle(config, callbacks = {}) {
+  const panel = posePanel(poseControlsSource, { model: { Bones: [], Sequences: [] }, selectedNodeIds: [], sequence: 0, frame: 0, ...callbacks });
+  return () => hotkeyButton(panel({ config, onChange: next => { config = next; } }), 'pose:mode').onClick();
+}
+
+test('first POSE enable picks Move and re-entry keeps the animator’s tool', () => {
+  let tool = 'rotate';
+  const toggle = poseToggle({ enabled: false, chains: [], pins: [] }, { onTransformMode: next => { tool = next; } });
+  toggle(); assert.equal(tool, 'move');
+  toggle(); tool = 'scale'; toggle();
+  assert.equal(tool, 'scale');
+});
+
+test('turning POSE off hands an endpoint or bend to its real end bone', () => {
+  for (const kind of ['endpoint', 'bend']) {
+    let selected = [];
+    const toggle = poseToggle({ enabled: true, initialized: true, chains: [poseLimb], pins: [], target: { kind, key: 'hand' } },
+      { onSelectNodes: ids => { selected = ids; } });
+    toggle(); assert.deepEqual(selected, [3], kind);
+  }
+});
+
+function poseReel() {
+  const rotation = { LineType: 1, Keys: [{ Frame: 100, Vector: new Float32Array([0, 0, 0, 1]) }] };
+  const bones = [0, 1, 2, 3].map(ObjectId => ({ ObjectId, Name: 'Bone ' + ObjectId, Rotation: structuredClone(rotation) }));
+  const model = { Bones: bones, Sequences: [{ Name: 'Stand', Interval: [0, 1000] }] };
+  const config = { enabled: true, chains: [poseLimb], pins: [], body: 0, target: { kind: 'endpoint', key: 'hand' } };
+  let commands, status;
+  const render = posePanel(reelSource, { model, sequenceIndex: 0, time: 100, activeController: 'rotate', poseEnabled: true,
+    poseConfig: config, poseScope: [{ id: 3, property: 'Rotation' }], highlightKeyframes: true,
+    onCommands: value => { commands = value; }, onStatus: message => { status = message; }, onEdit: (_, __, apply) => apply(model) });
+  return { render, bones, config, get commands() { return commands; }, get status() { return status; } };
+}
+
+test('timeline Copy uses the virtual highlight while Delete requires a real selection', () => {
+  const reel = poseReel(), view = { innerWidth: 1000, innerHeight: 700 };
+  reel.render().props.onContextMenu({ target: { closest: () => null }, preventDefault() {}, currentTarget: { ownerDocument: { defaultView: view } }, clientX: 20, clientY: 20 });
+  const menu = reel.render(), copy = hotkeyButton(menu, 'keyframe:copy'), remove = hotkeyButton(menu, 'keyframe:delete');
+  assert.equal(copy.disabled, false);
+  assert.equal(remove.disabled, true);
+  copy.onClick(); assert.equal(reel.status, '1 stored keys copied.');
+  reel.commands.delete();
+  assert.ok(reel.bones.every(bone => bone.Rotation.Keys.length === 1));
+  reel.render({ poseConfig: { ...reel.config, target: null }, poseScope: null, selectedNodeIds: [0, 1, 2, 3], time: 200 });
+  reel.commands.paste();
+  assert.deepEqual(reel.bones.filter(bone => bone.Rotation.Keys.some(key => key.Frame === 200)).map(bone => bone.ObjectId), [3]);
+});
+
+test('sampled POSE shortcut copies just the selected chain and the full pose with no handle', () => {
+  const all = [0, 1, 2, 3], limb = [1, 2, 3];
+  for (const [target, selectedHandle, expected] of [
+    [{ kind: 'endpoint', key: 'hand' }, true, limb], [{ kind: 'bend', key: 'hand' }, true, limb],
+    [{ kind: 'body' }, true, [0]], [null, true, all], [{ kind: 'node', id: 2, marker: true }, true, all],
+    [{ kind: 'endpoint', key: 'hand' }, false, all], // Explicit Copy Pose in the timeline menu.
+  ]) {
+    const reel = poseReel();
+    reel.render({ poseConfig: { ...reel.config, target }, time: 150 });
+    reel.commands.copyPose({ selectedHandle });
+    reel.render({ poseConfig: { ...reel.config, target: null }, time: 250 });
+    reel.commands.paste();
+    for (const property of ['Translation', 'Rotation', 'Scaling']) {
+      const written = reel.bones.filter(bone => bone[property]?.Keys?.some(key => key.Frame === 250));
+      assert.deepEqual(written.map(bone => bone.ObjectId), expected, JSON.stringify(target) + ' ' + property);
+    }
+  }
 });

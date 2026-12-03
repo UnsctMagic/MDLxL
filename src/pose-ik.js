@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { allNodes, NODE_COLLECTION_KEYS, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack } from './animation.js';
+import { allNodes, isGlobalTrack, NODE_COLLECTION_KEYS, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack } from './animation.js';
 import { vertexBones } from './part-bones.js';
 import { movementBoneVertexCenter } from './movement-selection.js';
 import { poseRecognitionEvidence, inferPoseBranches, poseLimbOrCloth, poseNameConflicts, posePartGaps, poseExcludedBranchName, poseSkinFlatness } from './pose-recognition.js';
@@ -1082,6 +1082,19 @@ function reachFraction(relative, delta, inner, outer) {
   return Math.min(1, fraction);
 }
 
+function limbBracketFrames(byId, chain, time, [start, end]) {
+  let before = -Infinity, after = Infinity;
+  for (const id of poseChainIds(chain)) for (const property of Object.values(movementProperties)) {
+    const track = byId.get(id)?.[property];
+    if (!track?.Keys || isGlobalTrack(track)) continue;
+    for (const { Frame } of track.Keys) {
+      if (Frame >= start && Frame < time) before = Math.max(before, Frame);
+      if (Frame <= end && Frame > time) after = Math.min(after, Frame);
+    }
+  }
+  return [before, after].filter(Number.isFinite);
+}
+
 /** Ancestor moves solve affected limbs toward their current endpoint poses.
  * Automatic targets yield at reach; only explicit pins limit the body move. */
 export function solvePoseNode(model, id, constraints, frame, sequence, change, globalTime = frame) {
@@ -1174,6 +1187,13 @@ export function solvePoseNode(model, id, constraints, frame, sequence, change, g
   const changes = grip ? control.joints.map(id => ({ id, property: 'Rotation', value: sampleMovement(copy, byId.get(id), 'Rotation', frame, sequence) })) : [{ id, property, value: sampleMovement(copy, target, property, frame, sequence) }], bends = [];
   for (const id of followers) for (const property of ['Translation', 'Rotation']) changes.push({ id, property, value: sampleMovement(copy, byId.get(id), property, frame, sequence) });
   if (change.rotateOnOwnAxis && change.mode === 'rotate') changes.push({ id, property: 'Translation', value: sampleMovement(copy, target, 'Translation', frame, sequence) });
+  // Only native ancestors drive a given foot or hand during MDX playback.
+  // Carried branches have their own driver keys on the follower nodes above.
+  const driverTracks = new Set(changes.map(item => `${item.id}:${item.property}`));
+  const brackets = captured.map(({ chain }) => ({
+    ancestors: new Set(index.ancestors(chain.end)),
+    frames: limbBracketFrames(index.byId, chain, frame, model.Sequences[sequence].Interval),
+  }));
   for (const pin of captured) {
     let result;
     try { result = solveChainOnClone(copy, pin.chain, frame, sequence, pin.position, { orientation: pin.orientation, bendMemory: pin.bendLocal && v3(pin.bendLocal).applyQuaternion(pin.pose.rotations[0]), strict: pin.pinned, globalTime, validatedTracks }); }
@@ -1192,6 +1212,11 @@ export function solvePoseNode(model, id, constraints, frame, sequence, change, g
       points: [pose.root, pose.middle, pose.end].map(point => point.toArray()), rotations: pose.rotations.map(rotation => rotation.toArray()) };
   });
   const unique = [...new Map(changes.map(item => [`${item.id}:${item.property}`, item])).values()];
+  for (const item of unique) {
+    if (!driverTracks.has(`${item.id}:${item.property}`)) continue;
+    const frames = brackets.flatMap(limb => limb.ancestors.has(item.id) ? limb.frames : []);
+    if (frames.length) item.bracketFrames = [...new Set(frames)];
+  }
   // Validate ownership against the original tracks, after all compensations.
   const prepared = prepareMovementPose(model, unique, frame, sequence, change.restrictions);
   return { changes: unique.filter(item => prepared.some(track => track.id === item.id && track.property === item.property)), bends, targets, limited: fraction < 1, fraction, blockingKeys };

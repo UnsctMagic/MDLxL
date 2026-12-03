@@ -21,7 +21,7 @@ const limbParts = new Set(['Hand', 'Foot', 'Hoof', 'Wing', 'Chain']);
 const stillMapped = (config, hidden) => hidden.filter(id => id === 'body' ? config.body != null : id.startsWith('node:') ? (config.nodes || []).includes(Number(id.slice(5))) : config.chains.some(chain => chain.key === id));
 const sameTarget = (a, b) => a?.kind === b?.kind && a?.id === b?.id && a?.key === b?.key;
 
-export default function PoseControls({ model, revision, config, onChange, onSelect, onTransformMode, selectedNodeIds, frame, sequence, disabled, symbolSet, symbolColor }) {
+export default function PoseControls({ model, revision, config, onChange, onSelect, onSelectNodes, onTransformMode, selectedNodeIds, frame, sequence, disabled, symbolSet, symbolColor }) {
   const [open, setOpen] = useState(false), [editor, setEditor] = useState(null), [slot, setSlot] = useState('end'), [error, setError] = useState('');
   const anchor = useRef(null), names = new Map(allNodes(model).map(node => [node.ObjectId, node.Name || 'Bone']));
   const latest = useRef({ config, onChange }); latest.current = { config, onChange };
@@ -81,9 +81,16 @@ export default function PoseControls({ model, revision, config, onChange, onSele
   const showSetup = () => { setOpen('setup'); const item = mappings.find(item => sameTarget(item.target, config.target)); if (item) edit(item); };
   const enable = () => {
     let next = { ...config, enabled: !config.enabled, target: null, picking: null, inspectIds: [] };
-    if (next.enabled && !config.initialized) next = { ...next, ...suggestPoseRig(model, frame, sequence), initialized: true };
-    if (next.enabled) onTransformMode?.('move');
-    onChange(next); setOpen(false); setEditor(null);
+    if (next.enabled && !config.initialized) {
+      next = { ...next, ...suggestPoseRig(model, frame, sequence), initialized: true };
+      onTransformMode?.('move');
+    }
+    onChange(next);
+    if (!next.enabled && ['endpoint', 'bend'].includes(config.target?.kind)) {
+      const chain = config.chains.find(item => item.key === config.target.key);
+      if (chain) onSelectNodes?.([chain.end], { record: false });
+    }
+    setOpen(false); setEditor(null);
   };
   const without = (value, target) => {
     if (!target) return value;
@@ -119,7 +126,7 @@ export default function PoseControls({ model, revision, config, onChange, onSele
   const remove = () => { onChange({ ...without(config, editor.original), picking: null, inspectIds: [] }); setEditor(null); setError(''); };
   const pickSlot = key => { setSlot(key); onChange({ ...config, picking: part }); };
   return <div className="pose-controls" ref={anchor} data-pose-revision={revision}>
-    <button data-hotkey="pose:mode" data-hotkey-manual data-hotkey-label="POSE" type="button" aria-label="POSE" aria-pressed={config.enabled} disabled={disabled} title="Pose with Move, Rotate and Scale" onClick={enable}>POSE</button>
+    <button data-hotkey="pose:mode" data-hotkey-manual data-hotkey-label="POSE" type="button" aria-label="POSE" aria-pressed={config.enabled} disabled={disabled} title={config.enabled ? 'Return to bone editing' : config.initialized ? 'Pose with the current tool' : 'Start posing with Move'} onClick={enable}>POSE</button>
     {config.enabled && <>
       <button data-hotkey="pose:add-pose-handle" data-hotkey-manual data-hotkey-label="Add POSE handle" type="button" aria-label="Add POSE handle" aria-expanded={open === 'add'} disabled={disabled} onClick={() => { back(); setOpen('add'); }}>Add</button>
       <button data-hotkey="pose:restrict-pose" data-hotkey-manual data-hotkey-label="Restrict POSE" type="button" className="pose-restrict" aria-label="Restrict POSE" aria-pressed={config.restrict !== false} disabled={disabled} title="Keep the body still when moving a hand or foot" onClick={() => onChange({ ...config, restrict: config.restrict === false })}>Restrict</button>

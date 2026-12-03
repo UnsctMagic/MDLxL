@@ -285,10 +285,14 @@ export function prepareMovementPose(model, changes, time, sequenceIndex, restric
     if (prior && !prior.Keys && Array.from(prior).some((value, i) => value !== TRANSFORM_DEFAULTS[property][i])) throw new Error('A static transform cannot become a local POSE track without changing other animations.');
     if (prior?.Keys && (![0, 1, 2, 3].includes(prior.LineType) || prior.Keys.some(key => !Number.isInteger(key.Frame) || key.Vector?.length !== values.length || !finitePoseVector(key.Vector) || prior.LineType >= 2 && ['InTan', 'OutTan'].some(tangent => key[tangent]?.length !== values.length || !finitePoseVector(key[tangent] || []))))) throw new Error('The existing transform controller is malformed.');
     const seeded = !prior?.Keys?.some(key => key.Frame >= interval[0] && key.Frame <= interval[1]);
-    const timestamps = seeded ? [...new Set([time, ...interval])] : [time];
+    const bracketFrames = (change.bracketFrames || []).filter(frame => Number.isInteger(frame) && frame >= interval[0] && frame <= interval[1] && frame !== time && !prior?.Keys?.some(key => key.Frame === frame));
+    const timestamps = [time, ...bracketFrames, ...(seeded ? interval : [])];
     if (model.Sequences.some((sequence, index) => index !== sequenceIndex && sequence.Interval && timestamps.some(frame => frame >= sequence.Interval[0] && frame <= sequence.Interval[1]))) throw new Error('POSE would change a timestamp shared by another animation.');
     const staged = { ...node };
     if (prior !== undefined) staged[property] = structuredClone(prior);
+    for (const frame of bracketFrames) {
+      writeKey(model, staged, property, frame, sequenceIndex, sampleMovement(model, node, property, frame, sequenceIndex));
+    }
     const old = prior?.Keys?.find(key => key.Frame === time)?.Vector || sampled;
     const delta = property === 'Rotation' ? new Quaternion().fromArray(values).multiply(new Quaternion().fromArray(old).normalize().invert()) : null;
     writeKey(model, staged, property, time, sequenceIndex, values, (tangent, lineType) => property === 'Rotation'
