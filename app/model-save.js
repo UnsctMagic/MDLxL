@@ -21,10 +21,11 @@ export function prepareModelSaveAsync(doc, format = doc.format, name = doc.name,
         worker.terminate();
         doc.lastSaveTimings = data.timings;
         if (data.error) { reject(new Error(data.error)); return; }
-        doc.rememberSerializedSnapshot(data.bytes, snapshot.model, snapshot.revision);
+        // The snapshot is this save's own copy; nothing else holds or changes it.
+        doc.rememberSerializedSnapshot(data.bytes, snapshot.model, snapshot.revision, { owned: true });
         if (data.withoutEditorData) {
           const cleaned = structuredClone(snapshot.model); clearEditorData(cleaned);
-          doc.rememberSerializedSnapshot(data.withoutEditorData, cleaned, snapshot.revision);
+          doc.rememberSerializedSnapshot(data.withoutEditorData, cleaned, snapshot.revision, { owned: true });
         }
         resolve(data);
       };

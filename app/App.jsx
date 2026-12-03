@@ -1131,7 +1131,7 @@ export default function App() {
       if (staged !== target.doc) {
         const savedModel = structuredClone(staged.model);
         if (removeData) clearEditorData(savedModel);
-        target.doc.rememberSerializedSnapshot(bytes, savedModel);
+        target.doc.rememberSerializedSnapshot(bytes, savedModel, undefined, { owned: true });
       }
       target.uvPreviews = {}; target.doc.markSaved(bytes, savedName);
       try { await rememberMotionSave(target, bytes, target.path, savedName); }

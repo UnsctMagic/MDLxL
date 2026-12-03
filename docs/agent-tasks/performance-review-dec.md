@@ -1,6 +1,6 @@
 # Performance and plumbing review (Dec 2026)
 
-Status: batches 1 (quick wins + ANIM removal), 2 (playback and drags) and 3 (startup) ready to test; 4-5 not started
+Status: batches 1 (quick wins + ANIM removal), 2 (playback and drags), 3 (startup) and 4 (edits and saves) ready to test; 5 not started
 Owner / consolidator: Claude Code
 Updated: 2026-12-03
 
@@ -16,8 +16,8 @@ Updated: 2026-12-03
 ## Revision and local state
 
 - Branch: `claude/quick-wins-perf` (worktree `.claude/worktrees/quick-wins-perf`), from main 030ab736. Local only.
-- Test build: `TestBuilds\quick-wins-03` (batches 1-3; earlier builds removed), model
-  `TestBuilds\test-models\TEST QUICK WINS 03.mdx` (dragon copy).
+- Test build: `TestBuilds\quick-wins-04` (batches 1-4; earlier builds removed), model
+  `TestBuilds\test-models\TEST QUICK WINS 04.mdx` (dragon copy).
 - Batch 2 scripts also in `out/perf/`: `play-cpu-bench.cjs` (CPU per drawn frame, Animations and Movement),
   `move-profile.cjs` (CPU profile of Movement playback), `click-check-b2.cjs`.
 - Measuring scripts (untracked, in the worktree's `out/perf/`): `edit-bench.mjs` (rename-bone edit + undo,
@@ -101,10 +101,34 @@ Updated: 2026-12-03
 - Noticed, not changed: `zh.json` has "Shadow" and "Spirit" twice with different words (the later one wins);
   es/ru/zh repeat a few RGB preview keys with the same words.
 
-## Next batches (from the review; owner picks order)
+## Batch 4: done on the branch (owner, 3 Dec: "Start batch 4")
 
-4. Edits and saves: limit `validateModel`/`createChanges` to changed sections; fewer copies around save
-   (`markSaved` re-parses); autosave diff by dirty sections.
+- Number check per edit (`validateModel` `changedPaths`): when the rechecked sections had no number findings,
+  only the changed items (`Bones[3]`, `Geosets[0]`) are walked; any finding falls back to the whole-section walk,
+  so reports and their owners are unchanged. `out/perf/edit-same-check.mjs` compares it with a full check after
+  renames, vertex, key, pivot, add-bone, NaN, undo/redo and save on four models (44 checks pass).
+- `equalTypedValues` (`src/history-store.js`) compares float arrays of 64+ values as 32-bit words (same verdict:
+  equal values are equal bits, -0 and NaN included). Speeds every model comparison: edits, unsaved check,
+  autosave.
+- Save: `markSaved` keeps the saved snapshot instead of copying it and decodes the saved file once without the
+  document's two working copies (`decodedModel`, constructor `decodeOnly`); `rememberSerializedSnapshot(..., { owned })`
+  keeps the save's own copy (`app/model-save.js`, `App.jsx`). The saved baseline is never changed in place.
+- Not changed: the compact autosave still compares the whole model (it must catch in-place draft changes); it
+  is faster through the comparison above. Whole-model compare per edit stays (it catches edits outside the named
+  sections).
+- Measured in Node on the dragon (`out/perf/edit-save-bench.mjs`, medians): rename bone 68-72 → 25-27 ms; move a
+  vertex 47-49 → 29 ms; unsaved check after an edit ~25 → ~20 ms; autosave snapshot 36-38 → 17-22 ms; the
+  window's part after a save 630 → 170-190 ms (bench still copies once; the window does not). Packaged window
+  (`out/perf/click-check-b4.cjs`, Reverse normals on all vertices, then save; alternating builds): longest stall
+  after Save 224-225 → 62-80 ms, save done 335-352 → 175-218 ms; the big edit's own stall unchanged (~120-160 ms:
+  the 3D scene rebuild, batch 5).
+- Checks: source suite identical to main (30 known failures); packaged geoset-save, save-extents, save-unreadable,
+  visual-effects-save, recovery-paint, animation-heavy-editing, emtr-undo-camera, showcase-manager-undo,
+  fx-layer-editing, forge-face-editing, ai-editor, uv-preview-edit-constraints pass; the click check passes on
+  both builds (unsaved mark, save clears it, undo marks it again, redo clears it, the saved file reopens).
+
+## Next batch (from the review)
+
 5. Bigger: wire/vertex overlays in GamePreview on the GPU; in-place scene updates after edits; split
    `transplantRun` (2,441 lines); shared small helpers (clamp ×13, subtree ×9, node lists ×11); PDFs out of
    the repo (77 MB).
