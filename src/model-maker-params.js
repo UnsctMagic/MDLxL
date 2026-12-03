@@ -2,6 +2,7 @@
 export const BODY_PARTS = [
   { id: 'body', name: 'Body' },
   { id: 'head', name: 'Head' },
+  { id: 'face', name: 'Face' },
   { id: 'neck', name: 'Neck' },
   { id: 'chest', name: 'Chest' },
   { id: 'waist', name: 'Waist' },
@@ -14,7 +15,7 @@ export const BODY_PARTS = [
   { id: 'foot', name: 'Foot' },
 ];
 
-export const SEAMS = ['head|neck', 'neck|chest', 'chest|waist', 'waist|hips', 'chest|upper-arm',
+export const SEAMS = ['head|face', 'head|neck', 'face|neck', 'neck|chest', 'chest|waist', 'waist|hips', 'chest|upper-arm',
   'upper-arm|forearm', 'forearm|hand', 'hips|thigh', 'thigh|shin', 'shin|foot'];
 
 export const BODY_PARAMS = [
@@ -29,10 +30,26 @@ export const BODY_PARAMS = [
   ['head', 'brow', 'Brow', 0, 6, 0.25],
   ['head', 'headTilt', 'Tilt', -10, 45, 1, "Tips the head forward."],
   ['head', 'ears', 'Ears', 0, 25, 0.5, "Length of the ears. At zero the body has none."],
-  ['head', 'earAngle', 'Ear angle', 0, 90, 2, "Turns the ears from sideways to upright."],
+  ['head', 'earAngle', 'Ear angle', 0, 90, 2, "Turns the ears from sideways to upright.", 'ears'],
+  ['head', 'earWidth', 'Ear width', 1, 14, 0.2, "How tall the ear is where it meets the head.", 'ears'],
+  ['head', 'earSweep', 'Ear sweep', 0, 80, 1, "Sweeps the tips of the ears back.", 'ears'],
   ['head', 'tusks', 'Tusks', 0, 15, 0.5, "Length of the tusks. At zero the body has none."],
+  ['head', 'tuskThickness', 'Tusk thickness', 0.4, 5, 0.1, undefined, 'tusks'],
+  ['head', 'tuskSpread', 'Tusk spread', 0, 60, 1, "Leans the tusks outward.", 'tusks'],
   ['head', 'horns', 'Horns', 0, 40, 0.5, "Length of the horns. At zero the body has none."],
-  ['head', 'hornAngle', 'Horn angle', 0, 90, 2, "Turns the horns from sideways to upright."],
+  ['head', 'hornAngle', 'Horn angle', 0, 90, 2, "Turns the horns from sideways to upright.", 'horns'],
+  ['head', 'hornThickness', 'Horn thickness', 0.5, 8, 0.1, undefined, 'horns'],
+  ['head', 'hornCurl', 'Horn curl', -100, 200, 5, "Curls the horns forward, or back below zero.", 'horns'],
+  ['face', 'noseLength', 'Nose', 0, 10, 0.1, "How far the nose stands out."],
+  ['face', 'noseWidth', 'Nose width', 1, 12, 0.1],
+  ['face', 'noseBridge', 'Nose bridge', 0, 5, 0.1, "Brings the top of the nose forward, between the eyes."],
+  ['face', 'noseTip', 'Nose tip', -4, 4, 0.1, "Moves the tip of the nose up or down."],
+  ['face', 'eyeDepth', 'Eye sockets', 0, 5, 0.1, "How deep the eyes sit under the brow."],
+  ['face', 'cheekbones', 'Cheekbones', 0, 5, 0.1],
+  ['face', 'cheeks', 'Cheeks', -3, 4, 0.1, "Hollow or full cheeks."],
+  ['face', 'mouthWidth', 'Mouth width', 2, 16, 0.1],
+  ['face', 'lips', 'Lips', 0, 4, 0.1, "How far the lower lip stands out."],
+  ['face', 'forehead', 'Forehead', -4, 4, 0.1, "Slopes the forehead back or pushes it forward."],
   ['neck', 'neckLength', 'Length', 0, 20, 0.5],
   ['neck', 'neckWidth', 'Thickness', 3, 30, 0.5],
   ['neck', 'headForward', 'Head forward', -5, 30, 0.5, "How far the head sits in front of the shoulders."],
@@ -41,6 +58,7 @@ export const BODY_PARAMS = [
   ['chest', 'chestDepth', 'Chest depth', 6, 60, 0.5],
   ['chest', 'torsoLength', 'Torso length', 12, 70, 0.5],
   ['chest', 'hunch', 'Hunch', -10, 40, 1, "Leans the upper body forward."],
+  ['chest', 'bust', 'Bust', 0, 10, 0.25, "Shapes a bust on the chest."],
   ['waist', 'waistWidth', 'Width', 6, 70, 0.5],
   ['waist', 'waistDepth', 'Depth', 5, 60, 0.5],
   ['waist', 'belly', 'Belly', -4, 20, 0.5],
@@ -48,6 +66,8 @@ export const BODY_PARAMS = [
   ['hips', 'hipsDepth', 'Depth', 6, 60, 0.5],
   ['hips', 'stanceWidth', 'Stance', 4, 60, 0.5, "Distance between the feet."],
   ['hips', 'tail', 'Tail', 0, 70, 1, "Length of the tail. At zero the body has none."],
+  ['hips', 'tailThickness', 'Tail thickness', 0.5, 8, 0.1, undefined, 'tail'],
+  ['hips', 'tailLift', 'Tail lift', -40, 90, 1, "Raises the tail, or lets it hang below zero.", 'tail'],
   ['upper-arm', 'upperArmLength', 'Length', 6, 45, 0.5],
   ['upper-arm', 'shoulderThickness', 'Shoulder', 4, 40, 0.5],
   ['upper-arm', 'upperArmThickness', 'Thickness', 3, 35, 0.5],
@@ -70,7 +90,8 @@ export const BODY_PARAMS = [
   ['foot', 'footLength', 'Length', 8, 55, 0.5],
   ['foot', 'footWidth', 'Width', 4, 35, 0.5],
   ['foot', 'ankleHeight', 'Height', 1, 20, 0.25, "Height of the ankle above the ground."],
-].map(([part, key, label, min, max, step, tooltip]) => ({ part, key, label, min, max, step, tooltip }));
+// The last column names the piece a slider belongs to: it shows only while the body has that piece.
+].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
 // Vertices and triangles of the bare body; ears, tusks, horns and a tail add their own.
 export const BODY_DETAILS = {

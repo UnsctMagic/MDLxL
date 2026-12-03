@@ -15,7 +15,7 @@ function partAt(body, { x, y, width, height }, camera) {
   return pickBodyPart(body, near.toArray(), direction.toArray());
 }
 
-export default function ModelMakerStage({ play, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
   // The model, materials and rig belong to this stage for its entire lifetime.
   // Subsequent renders give the existing Viewport a new geoset buffer view.
   const [base] = useState(() => bodyToModel(body, {version: preferences.newModelVersion}));
@@ -25,6 +25,8 @@ export default function ModelMakerStage({ play, animatedModel, sequenceIndex, bo
       Faces: body.faces, VertexGroup: body.vertexGroup, TVertices: [body.uvs] }],
   }), [base, body]);
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
+  // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
+  // frame it was on: the clock starts over only for another animation or another animated body.
   const playing = !!(play && animatedModel);
   const clock = useRef({});
   if (clock.current.model !== animatedModel || clock.current.sequence !== sequenceIndex || clock.current.playing !== playing) {
@@ -33,6 +35,8 @@ export default function ModelMakerStage({ play, animatedModel, sequenceIndex, bo
   }
   const onTimeChange = useCallback(time => { clock.current.time = time; },[]);
   const [hover, setHover] = useState(null), [dragging, setDragging] = useState(null);
+  // The arrow at rest, a hand on a handle; the turning cursor shows only while the view turns.
+  const cursor = dragging ? 'grabbing' : hover?.handle ? 'grab' : 'default';
   const live = useRef(null), press = useRef(null);
   live.current = { body, recipe, height, part, onPart, preview, commit };
   const handles = useMemo(() => bodyHandles(body, part || 'body'), [body, part]);
@@ -90,7 +94,7 @@ export default function ModelMakerStage({ play, animatedModel, sequenceIndex, bo
       live.current.onPart(partAt(live.current.body, pressed.at, pressed.camera));
     }}>
     <Viewport model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
-      restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing}
+      restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}
       time={clock.current.time} onTimeChange={onTimeChange}
       view="perspective" cameraMode="rotate" forgeGeometryPreview preferences={preferences}
       showGrid={false} showVertices={false} showSkeleton={false}

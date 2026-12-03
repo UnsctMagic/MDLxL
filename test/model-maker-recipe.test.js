@@ -30,7 +30,7 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
 test('version 2 upgrades with empty shaping and version 3 normalizes per-part detail', () => {
   const recipe = recipeFromJSON(JSON.stringify({ schema: 'mdlxl-body', version: 2, ...human }));
   assert.equal(recipe.version, 3);
-  assert.deepEqual(Object.values(recipe.polygons), Array(11).fill(0));
+  assert.deepEqual(Object.values(recipe.polygons), Array(12).fill(0));
   assert.deepEqual([recipe.cuts, recipe.textures, recipe.sculpt], [[], {}, null]);
   const edited = normalizeRecipe({ ...recipe, polygons: { head: 9, chest: 1.8, hips: -2 },
     cuts: ['head|neck', 'chest|upper-arm', 'head|neck'], textures: { head: {path: 'Textures\\\\Face.blp', size: 48} } });

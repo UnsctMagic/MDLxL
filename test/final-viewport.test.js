@@ -59,6 +59,14 @@ test('selection arrow and every rotation pathway share one cursor and restore pr
   assert.equal(viewportCursor('work', 'select', false), 'default');
 });
 
+test("a preview's own cursor shows until the view turns", () => {
+  // The Model Maker stage turns on a plain drag, yet rests on the arrow and shows a hand on a handle.
+  assert.equal(viewportCursor('rotate', 'select', false, 'default'), 'default');
+  assert.equal(viewportCursor('rotate', 'select', false, 'grab'), 'grab');
+  assert.equal(viewportCursor('rotate', 'select', true, 'default'), ROTATION_CURSOR);
+  assert.equal(viewportCursor('rotate', 'select'), ROTATION_CURSOR);
+});
+
 test('bone/helper cubes retain reference size, roots differ, attachments are tetrahedra and links run black to white', () => {
   const model = { Bones: [{ ObjectId: 0, PivotPoint: [0, 0, 0] }, { ObjectId: 1, Parent: 0, PivotPoint: [4, 0, 0] }], Helpers: [{ ObjectId: 2, Parent: 0, PivotPoint: [0, 4, 0] }], Attachments: [{ ObjectId: 3, Parent: 0, PivotPoint: [0, 6, 0] }] };
   const before = structuredClone(model), points = projectMovementNodes(model, 0, -1, camera(), 400, 400);

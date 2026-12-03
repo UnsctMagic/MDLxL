@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
+import { bodyFeatures } from '../src/model-maker-body.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, normalizeRecipe, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
@@ -24,6 +25,9 @@ const polygonTip = 'Adds points to this part so it can hold more shape. Each ste
 const polygonField = { key:'polygons', part:'body', label:'Polygons', tooltip:polygonTip };
 const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
+const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
+const STAND = Symbol('stand');
+const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
 const showNumber = n => Number(n.toFixed(2));
 
 function BodySlider({ field, recipe, height, preview, commit, range, output = showNumber }) {
@@ -72,12 +76,28 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   if (!draft) committedBody.current = body;
   const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,onCreate);
   const [picker,setPicker] = useState(false);
-  const [play,setPlay] = useState(false), [clip,setClip] = useState(null);
+  // No chosen animation is Still: the body in the pose it is shaped in, with its handles. A chosen
+  // one shows on the body, moving while Play is on and held on its frame while it is paused.
+  // Play from Still asks for the Stand animation, by this mark: the animations may still be on
+  // their way (a donor just chosen, a slider just moved), and the body starts moving when they arrive.
+  const [playing,setPlaying] = useState(false), [clip,setClip] = useState(null);
   const sequences = animations.ready?.model?.Sequences || [];
-  const selectedClip = sequences.findIndex(seq => seq.Name === clip);
-  const stand = sequences.findIndex(seq => seq.Name.toLowerCase() === 'stand');
-  const sequenceIndex = selectedClip >= 0 ? selectedClip : Math.max(0,stand);
-  const clearAnimations = () => { animations.clear(); setPlay(false); setClip(null); };
+  const stand = Math.max(0,sequences.findIndex(seq => seq.Name.toLowerCase() === 'stand'));
+  const sequenceIndex = clip == null || !sequences.length ? -1 : clip === STAND ? stand : sequences.findIndex(seq => seq.Name === clip);
+  const shown = sequenceIndex >= 0, wanted = clip != null && playing;
+  const still = () => { setPlaying(false); setClip(null); };
+  const clearAnimations = () => { animations.clear(); still(); };
+  // Another unit's animations start Still: the animation picked before may not exist among them.
+  useEffect(still,[animations.donor]);
+  function togglePlay() {
+    if (clip != null) setPlaying(value => !value);
+    else { setClip(STAND); setPlaying(true); }
+  }
+  const features = bodyFeatures(active.params);
+  const faceDetail = on => {
+    setRecipe(previous => ({ ...previous, params: { ...previous.params, face: on ? 1 : 0 } }));
+    if (!on && part === 'face') setPart('head');
+  };
   const measured = useRef(body.height), lastPreview = useRef(null);
   if (!draft) measured.current = body.height;
   const height = measured.current;
@@ -123,7 +143,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   }
   function acceptMold(next) {
     frame.current.cancel(); setDraft(null); setRecipe(normalizeRecipe(next));
-    setPart(null); setReplace(null); setPlay(false); setFit(count => count + 1);
+    setPart(null); setReplace(null); still(); setFit(count => count + 1);
   }
 
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
@@ -137,10 +157,11 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
           onClick={() => setRecipe(previous => previous.detail === id ? previous : {...previous,detail:id})}>{name}</button>)}
       {animations.donor && <>
-        <button {...manual('play','Play')} aria-pressed={play} onClick={() => setPlay(value=>!value)}
-          title="Shows the body moving with the chosen animations. Shaping on the body waits until Play is off.">Play</button>
-        <select {...manual('animation','Animation')} aria-label="Animation" value={sequences[sequenceIndex]?.Name || ''}
-          onChange={event => setClip(event.target.value)}>
+        <button {...manual('play','Play')} aria-pressed={wanted} onClick={togglePlay}
+          title={playTip}>{wanted ? 'Pause' : 'Play'}</button>
+        <select {...manual('animation','Animation')} aria-label="Animation" title={playTip} value={shown ? sequences[sequenceIndex].Name : ''}
+          onChange={event => { if (event.target.value) { setClip(event.target.value); setPlaying(true); } else still(); }}>
+          <option value="">Still</option>
           {sequences.map((seq,i) => <option key={i} value={seq.Name}>{seq.Name}</option>)}
         </select>
       </>}
@@ -159,12 +180,15 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage play={play} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      <ModelMakerStage play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
-        {BODY_PARAMS.filter(field => field.part === (part || 'body')).map(field => <BodySlider key={field.key} field={field}
-          recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}
+        {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
+          title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
+        {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
+          <BodySlider key={field.key} field={field}
+            recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}
         <BodySlider field={polygonField}
           range={{min:0,max:3,step:1,value:part ? recipe.polygons[part] : Math.max(...Object.values(recipe.polygons))}}
           output={level => '×' + 4**level} preview={preview} commit={commit}/>

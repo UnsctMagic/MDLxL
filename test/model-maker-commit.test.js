@@ -67,6 +67,8 @@ function expectedBindings(body, trunk) {
   };
   const { rings } = body, threeWay = ['Pelvis', 'Leg1_L', 'Leg1_R'];
   ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'H1', 'H2', 'H3', 'H4'].forEach((name, ring) => {
+    // The detailed head is its own set of rings, all on the head bone.
+    if (ring > 7 && rings.F0) return;
     rings[name].forEach((v, column) => {
       const centre = column === 0 || column === trunk / 2;
       const side = column < trunk / 2 ? 'L' : 'R';
@@ -79,6 +81,8 @@ function expectedBindings(body, trunk) {
       else set([v], 'Head');
     });
   });
+  for (const name of Object.keys(rings).filter(name => /^F\d$/.test(name))) set(rings[name], 'Head');
+  if (rings.TB) set(rings.TB, 'Chest');
   set([body.crown], 'Head');
   set([body.crotch], ...threeWay);
   for (const side of ['L', 'R']) {

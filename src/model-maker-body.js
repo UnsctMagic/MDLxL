@@ -5,6 +5,16 @@ import { BODY_DETAILS } from './model-maker-params.js';
 const TRUNK = ['T0','T1','T2','T3','T4','T5','T6','T7','H1','H2','H3','H4'];
 const TRUNK_PARTS = ['hips','hips','waist','chest','chest','chest','neck','neck','head','head','head','head'];
 const HOLE = 4, HEAD_ROW = 8;
+// The detailed head: ten rings from the jaw line to the top of the skull, each with a point at
+// these angles around the head (0 is the middle of the face, 180 the back). The front columns are
+// close together, where the nose, eyes and mouth need points. Every second ring is only a face
+// row (columns 0 to 4): the back of the skull needs half as many rows as the face.
+// Jaw, lower lip, mouth, under the nose, nose tip, under the eye, eye, brow, forehead, top.
+const FACE = ['F0','F1','F2','F3','F4','F5','F6','F7','F8','F9'];
+const FACE_HEIGHTS = [.14,.215,.285,.385,.44,.51,.57,.645,.79,.91];
+const FOREHEAD = FACE.length-2, FACE_ROW = r => r%2 === 1 && r < FOREHEAD;
+const FACE_AZIMUTHS = [0,10,22,38,60,95,140,180];
+// Columns 0-4 of every ring up to the forehead are the face; the rest of the detailed head is the head.
 const ARM = ['A1','A2','A3','A4','A5','Hd1','Hd2'];
 const ARM_PARTS = ['upper-arm','upper-arm','upper-arm','forearm','forearm','hand','hand'];
 const ARM_BONES = [[0],[0],[0,1],[1],[1,2],[2],[2]];
@@ -18,11 +28,11 @@ const cached = new Map();
 
 /** Which optional pieces a recipe switches on: a slider at zero leaves its piece out of the mesh. */
 export function bodyFeatures(params) {
-  return { ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0 };
+  return { ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0 };
 }
 
 export function buildTopology(detail, features = {}) {
-  const flags = ['ears','tusks','horns','tail'].filter(key => features[key]);
+  const flags = ['ears','tusks','horns','tail','face','bust'].filter(key => features[key]);
   const cacheKey = detail + ':' + flags.join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
@@ -45,9 +55,24 @@ export function buildTopology(detail, features = {}) {
     if ((r === HOLE || r === HOLE+1) && !mid) return [CHEST,left ? ARM_L : ARM_R];
     return r < 6 ? [CHEST] : r === 6 ? [CHEST,HEAD] : [HEAD];
   }
-  TRUNK.forEach((name, r) => {
+  const trunkRings = features.face ? TRUNK.slice(0,HEAD_ROW) : TRUNK;
+  trunkRings.forEach((name, r) => {
     const ring = rings[name] = Array.from({ length: N }, (_, k) => vertex(TRUNK_PARTS[r], trunkBinding(r,k)));
     ring.forEach((v,k) => { mirrorOf[v] = ring[(N-k)%N]; });
+  });
+  // A bust needs a line under it: one more ring between the waist and the chest.
+  const trunkNames = [...trunkRings], trunkParts = [...TRUNK_PARTS];
+  if (features.bust) {
+    const ring = rings.TB = Array.from({ length: N }, () => vertex('chest',[CHEST]));
+    ring.forEach((v,k) => { mirrorOf[v] = ring[(N-k)%N]; });
+    trunkNames.splice(3,0,'TB'); trunkParts.splice(3,0,'chest');
+  }
+  const M = 2*(FACE_AZIMUTHS.length-1);
+  // Left column c is entry c of a ring and right column c its entry length - c, on both kinds of ring.
+  if (features.face) FACE.forEach((name, r) => {
+    const size = FACE_ROW(r) ? 9 : M;
+    const ring = rings[name] = Array.from({ length: size }, (_, k) => vertex(Math.min(k,size-k) <= 4 && r <= FOREHEAD ? 'face' : 'head', [HEAD]));
+    ring.forEach((v,k) => { mirrorOf[v] = ring[(size-k)%size]; });
   });
   const crown = vertex('head',[HEAD]), crotch = vertex('hips',[PELVIS,LEG_L,LEG_R]);
 
@@ -98,17 +123,21 @@ export function buildTopology(detail, features = {}) {
   const mirror = Uint16Array.from(mirrorOf);
 
   function face(a,b,c,part) { indices.push(a,b,c); facePart.push(part); }
+  const partAt = (part, k) => typeof part === 'function' ? part(k) : part;
   function pair(a,b,c,part) {
     face(a,b,c,part);
     face(mirror[c],mirror[b],mirror[a],part);
   }
   // Define only the left half, including centre-line edges. Mirroring each
   // triangle reverses both winding and the diagonal on its opposite quad.
+  // `tip` null leaves the last ring open (the neck, when a detailed head is stitched onto it).
   function halfLoft(names, parts, tip) {
     for (let r = 0; r < names.length; r++) {
-      const p = rings[names[r]], q = rings[names[r+1]], part = parts[r], half = p.length/2;
+      const p = rings[names[r]], q = rings[names[r+1]], half = p.length/2;
+      if (!q && tip == null) break;
       for (let k = 0; k < half; k++) {
-        if (names === TRUNK && r === HOLE && k > 0 && k < h) continue;
+        const part = partAt(parts[r],k);
+        if (names[r] === TRUNK[HOLE] && k > 0 && k < h) continue;
         if (!q) pair(p[k],p[k+1],tip,part);
         else {
           pair(p[k],p[k+1],q[k+1],part);
@@ -117,7 +146,35 @@ export function buildTopology(detail, features = {}) {
       }
     }
   }
-  halfLoft(TRUNK,TRUNK_PARTS,crown);
+  halfLoft(trunkNames,trunkParts,features.face ? null : crown);
+  if (features.face) {
+    // The neck ring has the body's number of points, the jaw ring the head's own: walk both from
+    // the front to the back and always step on the ring whose next point comes first. The skin
+    // under the jaw is neck, as it is on the simple head.
+    const lower = rings.T7, upper = rings.F0, neckAngle = k => 180*k/(h+1);
+    for (let i = 0, j = 0; i < h+1 || j < M/2;) {
+      if (j === M/2 || (i < h+1 && neckAngle(i+1) <= FACE_AZIMUTHS[j+1])) { pair(lower[i],lower[i+1],upper[j],'neck'); i++; }
+      else { pair(lower[i],upper[j+1],upper[j],'neck'); j++; }
+    }
+    const quad = (lower, upper, k, part) => { pair(lower[k],lower[k+1],upper[k+1],part); pair(lower[k],upper[k+1],upper[k],part); };
+    for (let r = 0; r < FACE.length-1; r++)
+      for (let k = 0; k < 4; k++) quad(rings[FACE[r]],rings[FACE[r+1]],k,r < FOREHEAD ? 'face' : 'head');
+    // Behind the face each band runs between two whole rings; a face row between them ends in a fan.
+    for (let r = 0; r < FACE.length-1;) {
+      const row = FACE_ROW(r+1) ? rings[FACE[r+1]] : null, lower = rings[FACE[r]];
+      const upper = rings[FACE[r += row ? 2 : 1]];
+      if (row) { pair(lower[4],lower[5],row[4],'head'); pair(row[4],lower[5],upper[5],'head'); pair(row[4],upper[5],upper[4],'head'); }
+      else quad(lower,upper,4,'head');
+      for (let k = 5; k < M/2; k++) quad(lower,upper,k,'head');
+    }
+    for (let k = 0, last = rings[FACE.at(-1)]; k < M/2; k++) pair(last[k],last[k+1],crown,'head');
+    // The simple head's ring names, for everything that asks where the jaw or the brow is.
+    rings.H1 = rings.F0; rings.H2 = rings.F4; rings.H3 = rings.F6; rings.H4 = rings.F9;
+    const side = Array.from({ length: FOREHEAD-1 }, (_, i) => rings[FACE[i+1]]);
+    const top = rings[FACE[FOREHEAD]];
+    rings.faceEdge = [...top.slice(0,5), ...side.map(ring => ring[4]).reverse(), ...rings.F0.slice(0,5).reverse(),
+      ...rings.F0.slice(M-4).reverse(), ...side.map(ring => ring.at(-4)), ...top.slice(M-4)];
+  }
   rings.A0L = [...rings[TRUNK[HOLE+1]].slice(1,h+1), ...rings[TRUNK[HOLE]].slice(1,h+1).reverse()];
   rings.L0L = [crotch,...rings.T0.slice(0,h+2)];
   rings.A0R = rings.A0L.map(v => mirror[v]); rings.L0R = rings.L0L.map(v => mirror[v]);
@@ -268,7 +325,22 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
         const phi=(r===HOLE+1?1:-1)*Math.PI*(k-.5)/h;
         [x,y,z]=move(move(holeCenter,X,holeX*Math.cos(phi)),holeW,holeUp*Math.sin(phi));
       }
+      if (p.bust > 0 && k <= 1 && (r === 3 || r === 4)) {
+        // A bust: the point beside the middle of the chest comes forward to its own place; the
+        // middle follows a little, so the two sides read as two.
+        if (r === 3 && k === 1) { x += p.bust; y += (.27*CW-y)*p.bust/10; }
+        else if (k === 0) x += (r === 3 ? .30 : .12)*p.bust;
+      }
       sample(ring[k],x,y,z,center,Z,X);
+    }
+  }
+  if (rings.TB) {
+    // The line under the bust follows the ribs, halfway between the waist and the chest.
+    const [low,high]=[trunk[2],trunk[3]], center=spine(.53), mid=n => .5*low[n]+.5*high[n];
+    for (let k=0;k<=h+1;k++) {
+      const angle=Math.PI*k/(h+1), c=signedPower(Math.cos(angle),sq);
+      const swell=k===1 ? .25*p.bust : k===0 ? .1*p.bust : 0;
+      sample(rings.TB[k],center[0]+(c>=0?mid(2)-.2*p.pecs:mid(3))*c+swell,mid(1)*signedPower(Math.sin(angle),sq),center[2],center,Z,X);
     }
   }
   cap(topology.crotch,[0,0,crotchZ],Z,X);
@@ -286,7 +358,83 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     [hx, zb+.68*HH, .49*W, .46*D, .50*D],
     [hx-.03*D, zb+.90*HH, .35*W, .33*D, .38*D],
   ];
-  head.forEach(([cx,cz,half,front,back],i) => {
+  let lipCorner=null;
+  if (rings.F0) {
+    // The simple head's outline at any height, so both heads answer to the same head sliders.
+    const stops=[.14,.42,.68,.90];
+    const outline = s => {
+      const i=s<=stops[1]?0:s<=stops[2]?1:2, t=(s-stops[i])/(stops[i+1]-stops[i]);
+      return head[i].map((value,n) => value+(head[i+1][n]-value)*t);
+    };
+    const nose=p.noseLength, noseHalf=p.noseWidth/2, bridge=p.noseBridge, eye=p.eyeDepth, bone=p.cheekbones;
+    const cheek=p.cheeks, mouthHalf=p.mouthWidth/2, lips=p.lips, slope=p.forehead, brow=p.brow;
+    // Per ring: how far each front column comes forward (columns 0 to 4). Read down a column for
+    // a profile line: the middle column is chin, lower lip, mouth, under the nose, nose tip,
+    // nose ridge, bridge, brow, forehead; the next ones run through the nose wing and the eye.
+    // The mouth and the nose stand on a low block of their own, so the cheeks fall back beside it.
+    const block=.03*D;
+    const forward=[
+      [.03*D,.02*D,0,0,0],
+      [block+.9*lips,block+.65*lips,.5*block,.5*cheek,.4*cheek],
+      [block+.15*lips,block+.1*lips,.4*block-.3*lips,.6*cheek,.5*cheek],
+      [block+.25*nose+.4*lips,block+.1*nose+.3*lips,.6*block,.25*cheek,.1*cheek],
+      [nose,.3*nose,.1*bone,.3*bone,.1*bone],
+      [.6*nose+.4*bridge,.1*nose,.2*bone,.6*bone,.3*bone],
+      [bridge,-eye,-.8*eye,-.3*eye,0],
+      [.6*brow+.4*bridge,brow,brow,.7*brow,.2*brow],
+      [slope+.02*D,slope+.02*D,slope+.02*D,.6*slope+.01*D,.2*slope],
+      [0,0,0,0,0],
+    ];
+    // Per ring: how far each front column moves out to the side.
+    const outward=[
+      [0,0,0,0,0],
+      [0,0,0,.55*cheek,.65*cheek],
+      [0,0,0,.55*cheek,.65*cheek],
+      [0,0,0,0,0],
+      [0,0,0,.2*bone,.3*bone],
+      [0,0,0,.5*bone,.8*bone],
+      [0,0,0,.1*bone,.3*bone],
+      [0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],
+    ];
+    // Points that sit at a set distance from the middle: the lips, the mouth corner, the nose wing.
+    const placed=[null,[null,.55*mouthHalf],[null,.5*mouthHalf,mouthHalf],[null,.8*noseHalf],[null,noseHalf],[null,.6*noseHalf]];
+    const chinDrop=[1,.8,.4,.1];
+    // The jaw line climbs from the chin to under the ear, and the skull meets the neck higher
+    // still: the lowest rings rise toward the back, each one less than the one below it.
+    const rise=[0,0,0,.04,.10,.14,.15,.15];
+    // The chin is narrower than the jaw behind it.
+    const taper=[[1,.62,.70,.82,.94],[1,1,.86,.90,.97],[1,1,1,.95,.99]];
+    // The brows dip toward the nose.
+    const dip=[.02,.012];
+    FACE.forEach((name,r) => {
+      let [cx,cz,half,front,back]=outline(FACE_HEIGHTS[r]);
+      // A skull is round on top: the simple head's outline is pinched at this height.
+      if (r===FOREHEAD) { half*=1.08; front*=1.12; back*=1.06; }
+      if (r===FOREHEAD+1) { half*=1.04; front*=1.08; }
+      const center=headPoint(cx,0,cz), ring=rings[name];
+      let inner=0;
+      FACE_AZIMUTHS.forEach((degrees,c) => {
+        if (c>4 && FACE_ROW(r)) return;
+        // The face is flatter across than the back of the skull is round.
+        const angle=radians(degrees), power=c<5?3:2.4, cs=signedPower(Math.cos(angle),power);
+        let x=cx+(cs>=0?front:back)*cs, y=half*signedPower(Math.sin(angle),power), z=cz;
+        if (r<4) z+=rise[c]*HH*(1-r/4);
+        if (c<5) {
+          if (taper[r]) y*=taper[r][c];
+          x+=forward[r][c]; y+=outward[r][c];
+          if (placed[r]?.[c] != null) y=placed[r][c];
+          if (r===0) z-=(chinDrop[c]||0)*p.chin;
+          if (r===4 && c===0) z+=p.noseTip;
+          if (r===7) z-=(dip[c]||0)*HH;
+          // A wide mouth or nose pushes the points beside it outward instead of folding over them.
+          if (c>0) y=Math.max(y,inner+.06*half);
+          inner=y;
+        }
+        if (r===1 && c===2) lipCorner=[x,y,z];
+        sample(ring[c],...headPoint(x,y,z),center,headAxis,headU);
+      });
+    });
+  } else head.forEach(([cx,cz,half,front,back],i) => {
     const ring=rings[TRUNK[HEAD_ROW+i]], center=headPoint(cx,0,cz);
     for (let k=0;k<=h+1;k++) {
       const angle=Math.PI*k/(h+1), c=signedPower(Math.cos(angle),2.4);
@@ -358,31 +506,32 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
 
   // ------------------------------------------------------------ optional pieces
   if (rings.earL) {
-    const lift=radians(p.earAngle), at=[hx-.14*D,.43*W,zb+.52*HH];
-    const tip=move(at,unit([-.55*Math.cos(lift),Math.cos(lift),Math.sin(lift)+.15]),p.ears+.07*W);
+    const lift=radians(p.earAngle), at=[hx-.14*D,.43*W,zb+.52*HH], tall=p.earWidth;
+    const tip=move(at,unit([-Math.tan(radians(p.earSweep))*Math.cos(lift),Math.cos(lift),Math.sin(lift)+.15]),p.ears+.07*W);
     const center=headPoint(...at);
-    [[at[0],at[1],at[2]+.11*HH],[at[0]-.02*D,at[1],at[2]-.10*HH],[at[0]+.11*D,at[1]-.02*W,at[2]-.01*HH],tip]
+    [[at[0],at[1],at[2]+.524*tall],[at[0]-.02*D,at[1],at[2]-.476*tall],[at[0]+.11*D,at[1]-.02*W,at[2]-.048*tall],tip]
       .forEach((pt,i) => sample(rings.earL[i],...headPoint(...pt),center,headAxis,Y,i===3));
   }
   if (rings.tusk0L) {
-    const size=p.tusks, r=.11*size+.5;
+    const size=p.tusks, r=p.tuskThickness, out=Math.tan(radians(p.tuskSpread))*size;
     // On the jaw's front corner, a little outside it, so the whole tusk shows.
-    const at=[head[0][0]+.80*head[0][3],.74*head[0][2],head[0][1]+.02*HH];
+    // A detailed face seats them in the lower lip, beside the corner of the mouth.
+    const at=lipCorner ? [lipCorner[0]-.4*r,lipCorner[1]-.3*r,lipCorner[2]] : [head[0][0]+.80*head[0][3],.74*head[0][2],head[0][1]+.02*HH];
     const local=(name,center,radius) => rings[name].forEach((v,k) => {
       const angle=Math.PI/2+2*Math.PI*k/3;
       sample(v,...headPoint(center[0]+radius*Math.cos(angle),center[1]+radius*Math.sin(angle),center[2]),
         headPoint(...center),headAxis,headU);
     });
     local('tusk0L',at,r);
-    local('tusk1L',[at[0]+.16*size,at[1]+.24*size,at[2]+.50*size],.66*r);
-    cap(rings.tuskTipL[0],headPoint(at[0]+.10*size,at[1]+.30*size,at[2]+size),headAxis,headU);
+    local('tusk1L',[at[0]+.16*size,at[1]+.8*out,at[2]+.50*size],.66*r);
+    cap(rings.tuskTipL[0],headPoint(at[0]+.10*size,at[1]+out,at[2]+size),headAxis,headU);
   }
   if (rings.horn0L) {
-    const size=p.horns, lift=radians(p.hornAngle), r=.09*size+1;
+    const size=p.horns, lift=radians(p.hornAngle), r=p.hornThickness, curl=p.hornCurl;
     const start=[0,Math.cos(lift),Math.sin(lift)];
     const p0=[hx-.04*D,.27*W,zb+.84*HH], p1=move(p0,start,.42*size);
-    const d1=unit(move(move(start,X,.55),Z,.40)), p2=move(p1,d1,.33*size);
-    const d2=unit(move(move(start,X,.9),Z,.75).map((n,i) => i===1 ? .25*n : n));
+    const d1=unit(move(move(start,X,.55*curl),Z,.40*curl)), p2=move(p1,d1,.33*size);
+    const d2=unit(move(move(start,X,.9*curl),Z,.75*curl).map((n,i) => i===1 ? .25*n : n));
     const tip=move(p2,d2,.30*size);
     const section=(name,center,axis,radius) => {
       const u=unit(move(X,axis,-axis[0])), w=cross(axis,u);
@@ -397,9 +546,10 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
   }
   let tailPivots=null;
   if (rings.tail0) {
-    const size=p.tail, r=Math.max(1.2,.13*HD);
+    const size=p.tail, r=p.tailThickness;
     const p0=move(spine(.08),X,-.80*trunk[0][3]);
-    const d0=unit([-.70,0,-.71]), d1=unit([-.88,0,-.47]), d2=unit([-.98,0,-.18]);
+    const hang = degrees => { const a=radians(degrees+p.tailLift); return [-Math.cos(a),0,Math.sin(a)]; };
+    const d0=hang(-45.4), d1=hang(-28.1), d2=hang(-10.4);
     const p1=move(p0,d0,.34*size), p2=move(p1,d1,.33*size), tip=move(p2,d2,.33*size);
     const section=(name,center,axis,radius) => {
       const up=unit(move(Z,axis,-axis[2]));

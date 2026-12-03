@@ -56,12 +56,35 @@ const dimensions = {
   footLength: [25.5, 18, 27, 30, 24, 36, 22, 25, 19, 28],
   footWidth: [15.5, 10, 20, 18, 22, 30, 16, 14.5, 10.5, 22],
   bulk: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  bust: [0, 4.5, 0, 0, 0, 0, 0, 0, 4.5, 0],
+  earSweep: [28.81, 28.81, 28.81, 28.81, 28.81, 28.81, 28.81, 28.81, 28.81, 28.81],
+  tuskSpread: [16.7, 16.7, 16.7, 16.7, 16.7, 16.7, 16.7, 16.7, 16.7, 16.7],
+  hornCurl: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  tailLift: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  // The face, when Face detail is on (set by eye against good hand-made faces).
+  face: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  noseLength: [2.4, 2, 2.2, 5, 2.5, 2.8, 3.4, 2.4, 2, 2.8],
+  noseWidth: [4, 3.2, 6, 4.4, 9, 6.5, 5.6, 3.6, 3, 5],
+  noseBridge: [1.2, 0.8, 0.6, 1.6, 0.5, 0.8, 1.2, 1.3, 0.9, 1.5],
+  noseTip: [0, 0.3, 0.4, -1, 0, 0, -0.3, 0, 0.3, -0.5],
+  eyeDepth: [1.2, 0.9, 1.8, 1.5, 1.6, 1.6, 1.3, 1.1, 0.9, 2.2],
+  cheekbones: [0.8, 1, 1.5, 1.2, 1, 1.2, 1.2, 1.2, 1.3, 2],
+  cheeks: [0, 0.2, 0.5, -0.6, 0.5, 1.5, 0.8, -0.2, 0, -0.5],
+  mouthWidth: [6.5, 5.5, 10, 8, 10, 10, 7.5, 6, 5.2, 9],
+  lips: [0.6, 0.9, 1, 0.6, 0.8, 1.2, 0.7, 0.6, 0.9, 0.6],
+  forehead: [0, 0, -1.5, -1.2, -1, -0.5, 0, 0, 0, -1],
   // Shape of the mold itself; these have no slider.
   trunkSquare: [2.5, 2.2, 2.7, 2.3, 2.8, 2.4, 2.7, 2.4, 2.2, 2.8],
   rear: [1.5, 2.5, 1.5, 1, 2, 3, 2, 1.5, 2.5, 1.5],
   pecs: [1.5, 2.5, 2.5, 1, 3, 2, 1.5, 1.5, 2.5, 3],
   traps: [0.2, 0.1, 0.3, 0.16, 0.34, 0.26, 0.28, 0.18, 0.1, 0.32],
 };
+
+// The pieces' own measures start where the fixed proportions used to put them.
+dimensions.earWidth = dimensions.headHeight.map(height => 0.21 * height);
+dimensions.tuskThickness = dimensions.tusks.map(length => 0.11 * length + 0.5);
+dimensions.hornThickness = dimensions.horns.map(length => 0.09 * length + 1);
+dimensions.tailThickness = dimensions.hipsDepth.map(depth => Math.max(1.2, 0.13 * depth));
 
 export const BODY_MOLDS = names.map((name, column) => ({
   id: name.toLowerCase().replaceAll(' ', '-'), name,

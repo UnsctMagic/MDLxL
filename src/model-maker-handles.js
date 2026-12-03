@@ -22,18 +22,26 @@ const joint = name => body => ({ point: body.joints[name] });
 const HANDLES = [
   ['body', 'height', 'Height', body => ({ point: [body.positions[3*body.crown], 0, 1.06*body.height] })],
   ['head', 'headHeight', 'Height', vertex(body => body.crown)],
-  ['head', 'headWidth', 'Width', far('H2', Y)],
+  // On the detailed head the cheekbones can stand out past the side of the skull: keep to the side point.
+  ['head', 'headWidth', 'Width', body => body.rings.F4 ? body.rings.F4[5] : far('H2', Y)(body)],
   ['head', 'headDepth', 'Depth', far('H3', BACK)],
   ['head', 'snout', 'Snout', far('H1', X)],
   ['head', 'ears', 'Ears', vertex(body => body.rings.earL?.[3])],
   ['head', 'tusks', 'Tusks', vertex(body => body.rings.tuskTipL?.[0])],
   ['head', 'horns', 'Horns', vertex(body => body.rings.hornTipL?.[0])],
+  // The face has its handles only while the head has its detailed face.
+  ['face', 'noseLength', 'Nose', vertex(body => body.rings.F4?.[0])],
+  ['face', 'eyeDepth', 'Eye sockets', vertex(body => body.rings.F6?.[1])],
+  ['face', 'cheekbones', 'Cheekbones', vertex(body => body.rings.F5?.[4])],
+  ['face', 'mouthWidth', 'Mouth width', vertex(body => body.rings.F2?.[2])],
+  ['face', 'forehead', 'Forehead', vertex(body => body.rings.F8?.[0])],
   ['neck', 'neckLength', 'Length', far('T7', BACK)],
   ['neck', 'headForward', 'Head forward', far('T7', X)],
   ['neck', 'neckWidth', 'Thickness', far('T7', Y)],
   ['chest', 'shoulderJointWidth', 'Shoulder width', joint('shoulderL')],
   ['chest', 'chestWidth', 'Width', far('T3', Y)],
-  ['chest', 'chestDepth', 'Depth', far('T3', X)],
+  ['chest', 'chestDepth', 'Depth', vertex(body => body.rings.T3[0])],
+  ['chest', 'bust', 'Bust', vertex(body => body.rings.T3[1])],
   ['chest', 'torsoLength', 'Length', joint('shoulderMid')],
   ['waist', 'waistWidth', 'Width', far('T2', Y)],
   ['waist', 'belly', 'Belly', far('T2', X)],
@@ -101,7 +109,7 @@ export function handleDragValue(drag, distance) {
 }
 
 const OUTLINES = {
-  head: ['H1','H3'], neck: ['T6','T7'], chest: ['T3','T4'], waist: ['T2'], hips: ['T0','T1'],
+  head: ['H1','H3'], face: ['faceEdge'], neck: ['T6','T7'], chest: ['T3','T4'], waist: ['T2'], hips: ['T0','T1'],
   'upper-arm': ['A1','A2','A3'], forearm: ['A3','A4','A5'], hand: ['A5','Hd1','Hd2'],
   thigh: ['L1','L2'], shin: ['L2','L3','L4'], foot: ['L4','Ft1','Ft2'],
 };
@@ -110,7 +118,7 @@ const OUTLINES = {
 export function partOutline(body, part) {
   const loops = [];
   for (const name of OUTLINES[part] || []) {
-    for (const ring of body.rings[name] ? [body.rings[name]] : [body.rings[name+'L'], body.rings[name+'R']]) {
+    for (const ring of body.rings[name] ? [body.rings[name]] : [body.rings[name+'L'], body.rings[name+'R']].filter(Boolean)) {
       const points = ring.map(v => [body.positions[3*v], body.positions[3*v+1], body.positions[3*v+2]]);
       loops.push([...points, points[0]]);
     }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBody, bodyFeatures } from '../src/model-maker-body.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { BODY_DETAILS, BODY_PARAMS } from '../src/model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, SEAMS } from '../src/model-maker-params.js';
 
 const moldHeights = {
   Human: 90.3, 'Human woman': 87.3, Orc: 96.4, Troll: 114, Tauren: 119,
@@ -11,7 +11,10 @@ const moldHeights = {
 // Vertices and triangles each optional piece adds.
 const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20] };
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
-const percent = new Set(['jaw', 'bulk', 'crouch']);
+const percent = new Set(['jaw', 'bulk', 'crouch', 'hornCurl']);
+// The detailed head: six whole rings of 14 points and four face rows of 9, in place of the simple
+// head's four rings. Its triangles: the face, the bands behind it, the top and the join to the neck.
+const faceVertices = 6 * 14 + 4 * 9, faceTriangles = 9 * 16 + 4 * 14 + 12 + 14 + 14;
 
 function point(positions, index) {
   return positions.subarray(3 * index, 3 * index + 3);
@@ -19,10 +22,15 @@ function point(positions, index) {
 
 function checkBody(body, detail, params) {
   const base = BODY_DETAILS[detail], features = bodyFeatures(params);
+  const around = sides[detail].trunk;
   let vertices = base.vertices, triangles = base.triangles;
+  if (features.face) { vertices += faceVertices - 4 * around; triangles += faceTriangles - 8 * around; }
+  // A bust adds the ring under it.
+  if (features.bust) { vertices += around; triangles += 2 * around; }
+  const bodyVertices = vertices;
   for (const [key, [v, t]] of Object.entries(pieces)) if (features[key]) { vertices += v; triangles += t; }
   const { positions, normals, uvs, faces, mirror, rings } = body;
-  assert.equal(body.bodyVertices, base.vertices);
+  assert.equal(body.bodyVertices, bodyVertices);
   assert.equal(body.counts.vertices, vertices);
   assert.equal(body.counts.triangles, triangles);
   assert.equal(positions.length, vertices * 3);
@@ -34,7 +42,7 @@ function checkBody(body, detail, params) {
   assert.ok(mirror instanceof Uint16Array);
   assert.equal(mirror.length, vertices);
   for (const array of [positions, normals, uvs]) assert.ok(array.every(Number.isFinite));
-  for (const [name, count] of [['T0', sides[detail].trunk], ['H4', sides[detail].trunk], ['A1L', sides[detail].arm],
+  for (const [name, count] of [['T0', around], ['H4', features.face ? 14 : around], ['A1L', sides[detail].arm],
     ['Hd2R', sides[detail].arm], ['L1L', sides[detail].leg], ['Ft2R', sides[detail].leg]]) {
     assert.equal(rings[name].length, count, `sides of ring ${name}`);
   }
@@ -50,8 +58,9 @@ function checkBody(body, detail, params) {
     assert.ok(my === -y, `mirrored Y at vertex ${index}: ${y} and ${my}`);
     if (partner === index) { centre++; assert.ok(y === 0, `centre-line vertex ${index} at Y=${y}`); }
   }
-  // Front and back of every trunk ring, crown and crotch, and the tail's top and bottom line.
-  assert.equal(centre, 2 * 12 + 2 + (features.tail ? 7 : 0), 'centre-line vertices');
+  // Front and back of every ring (a face row has no back), crown and crotch, and the tail's top and bottom line.
+  const ringCentres = features.face ? 2 * 8 + 2 * 6 + 4 : 2 * 12;
+  assert.equal(centre, ringCentres + (features.bust ? 2 : 0) + 2 + (features.tail ? 7 : 0), 'centre-line vertices');
   for (const side of ['L', 'R']) {
     for (const name of ['A1', 'Hd1', 'L1', 'Ft2']) {
       for (const v of rings[name + side]) {
@@ -160,6 +169,9 @@ for (const { name, params } of BODY_MOLDS) {
       const body = buildBody(recipe);
       checkBody(body, detail, params);
       checkLengths(body.joints, params, 1);
+      // The same body with the simple head.
+      const simple = { ...params, face: 0 };
+      checkBody(buildBody({ ...recipe, params: simple }), detail, simple);
       assert.ok(Math.abs(body.height - moldHeights[name]) <= 0.2,
         `height ${body.height}, expected ${moldHeights[name]} ± 0.2`);
       const repeat = buildBody(structuredClone(recipe));
@@ -197,3 +209,101 @@ for (const { name, params } of BODY_MOLDS) {
     });
   }
 }
+
+// ---------------------------------------------------------------- face, bust and piece sliders
+const moldParams = name => BODY_MOLDS.find(mold => mold.name === name).params;
+const build = params => buildBody({ params, detail: 'medium', scale: 1 });
+const other = ({ key, min, max }, params) => {
+  const unit = percent.has(key) ? 100 : 1;
+  return (params[key] * unit < (min + max) / 2 ? max : min) / unit;
+};
+function movedVertices(before, after) {
+  assert.equal(after.positions.length, before.positions.length, 'the same points before and after');
+  const moved = [];
+  for (let v = 0; v < before.counts.vertices; v++) {
+    if ([0, 1, 2].some(axis => Math.abs(after.positions[3 * v + axis] - before.positions[3 * v + axis]) > 1e-6)) moved.push(v);
+  }
+  return moved;
+}
+
+test('every face slider shapes the face and leaves the rest of the body alone', () => {
+  const params = moldParams('Human'), before = build(params);
+  const fields = BODY_PARAMS.filter(field => field.part === 'face');
+  assert.equal(fields.length, 10);
+  for (const field of fields) {
+    const moved = movedVertices(before, build({ ...params, [field.key]: other(field, params) }));
+    assert.ok(moved.some(v => before.vertexPart[v] === 'face'), `${field.key} moves the face`);
+    assert.deepEqual(moved.filter(v => !['face', 'head'].includes(before.vertexPart[v])), [], `${field.key} stays on the head`);
+  }
+  // The nose tip is the middle point of its ring: it comes forward by exactly what the slider says.
+  const tip = before.rings.F4[0], longer = build({ ...params, noseLength: params.noseLength + 3 });
+  assert.ok(Math.abs(longer.positions[3 * tip] - before.positions[3 * tip] - 3) < 1e-5);
+  assert.equal(longer.positions[3 * tip + 2], before.positions[3 * tip + 2]);
+});
+
+test('without Face detail the head is the simple head and the face sliders do nothing', () => {
+  const params = { ...moldParams('Human'), face: 0 }, before = build(params);
+  assert.ok(!before.vertexPart.includes('face') && !before.facePart.includes('face') && !before.rings.F0);
+  assert.equal(before.counts.triangles, BODY_DETAILS.medium.triangles);
+  for (const field of BODY_PARAMS.filter(field => field.part === 'face')) {
+    assert.deepEqual(movedVertices(before, build({ ...params, [field.key]: other(field, params) })), [], field.key);
+  }
+  // The detailed face gives the head several times the triangles of the simple one, all on the head and face.
+  const detailed = build(moldParams('Human'));
+  const count = (body, parts) => body.facePart.filter(part => parts.includes(part)).length;
+  assert.ok(count(detailed, ['face']) >= 100, `${count(detailed, ['face'])} face triangles`);
+  assert.ok(count(detailed, ['head', 'face']) >= 3 * count(before, ['head']));
+  assert.equal(count(detailed, ['chest']), count(before, ['chest']));
+});
+
+test('a bust shapes two sides on the chest, with a line under them, and only there', () => {
+  const params = { ...moldParams('Human woman'), bust: 0 }, flat = build(params);
+  assert.ok(!flat.rings.TB, 'no bust, no line under it');
+  const one = build({ ...params, bust: 3 }), two = build({ ...params, bust: 6 });
+  assert.equal(one.rings.TB.length, flat.rings.T3.length);
+  const x = (body, v) => body.positions[3 * v], [middle, side] = flat.rings.T3;
+  // The point beside the middle comes forward by the slider; the middle follows by less.
+  assert.ok(Math.abs(x(two, side) - x(one, side) - 3) < 1e-5);
+  assert.ok(x(two, middle) - x(one, middle) > 0.5 && x(two, middle) - x(one, middle) < 1.5);
+  assert.ok(x(one, side) - x(one, middle) > x(flat, side) - x(flat, middle) + 1.5, 'the sides stand out past the middle');
+  // The line under the bust sits below it and behind its fullest point.
+  const under = one.rings.TB[1];
+  assert.ok(one.positions[3 * under + 2] < one.positions[3 * side + 2] && x(one, under) < x(one, side) - 1);
+  const moved = movedVertices(one, two);
+  assert.ok(moved.length);
+  assert.deepEqual(moved.filter(v => one.vertexPart[v] !== 'chest'), []);
+});
+
+test('ear, tusk, horn and tail sliders shape their own piece and nothing else', () => {
+  const features = Object.keys(bodyFeatures(moldParams('Human')));
+  const fields = BODY_PARAMS.filter(field => field.needs);
+  assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earSweep', 'earWidth', 'hornAngle', 'hornCurl', 'hornThickness',
+    'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness']);
+  for (const field of fields) {
+    assert.ok(features.includes(field.needs), `${field.key} needs a piece the body knows`);
+    const params = moldParams(['ears', 'tusks'].includes(field.needs) ? 'Orc' : 'Tauren'), before = build(params);
+    assert.ok(bodyFeatures(params)[field.needs]);
+    const moved = movedVertices(before, build({ ...params, [field.key]: other(field, params) }));
+    assert.ok(moved.length, `${field.key} moves its piece`);
+    assert.deepEqual(moved.filter(v => v < before.bodyVertices), [], `${field.key} leaves the body alone`);
+    const own = new Set(Object.entries(before.rings).filter(([name]) => name.startsWith(field.needs.replace(/s$/, ''))).flatMap(([, ring]) => ring));
+    assert.deepEqual(moved.filter(v => !own.has(v)), [], `${field.key} moves only the ${field.needs}`);
+  }
+});
+
+test('parts touch only along the listed seams, with either head', () => {
+  const touching = body => {
+    const owner = new Map(), seams = new Set(), { faces, facePart, counts } = body;
+    for (let face = 0; face < facePart.length; face++) for (let corner = 0; corner < 3; corner++) {
+      const a = faces[3 * face + corner], b = faces[3 * face + (corner + 1) % 3];
+      const key = Math.min(a, b) * counts.vertices + Math.max(a, b), other = owner.get(key);
+      if (other === undefined) owner.set(key, facePart[face]);
+      else if (other !== facePart[face]) seams.add(SEAMS.find(seam => seam === other + '|' + facePart[face] || seam === facePart[face] + '|' + other) ?? other + ' and ' + facePart[face]);
+    }
+    return [...seams].sort();
+  };
+  for (const { name, params } of BODY_MOLDS) {
+    assert.deepEqual(touching(build(params)), [...SEAMS].sort(), name);
+    assert.deepEqual(touching(build({ ...params, face: 0 })), SEAMS.filter(seam => !seam.includes('face')).sort(), name + ' with the simple head');
+  }
+});

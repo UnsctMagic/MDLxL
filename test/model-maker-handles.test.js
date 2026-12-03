@@ -68,8 +68,9 @@ for (const mold of BODY_MOLDS) for (const level of [0,1]) {
       const size = Math.hypot(...normal);
       if (size < 1e-6) continue;
       const out = normal.map(n => n / size), centre = a.map((value, axis) => (value + b[axis] + c[axis]) / 3);
-      // A short ray from a hair outside the face straight into it.
-      const origin = centre.map((value, axis) => value + 0.005 * out[axis]);
+      // A short ray from a hair outside the face straight into it. The hair is thin: tusks and
+      // horns are pushed into the body, so a thicker one can start above the skin that covers them.
+      const origin = centre.map((value, axis) => value + 0.0002 * out[axis]);
       assert.equal(pickBodyPart(body, origin, out.map(n => -n)), body.facePart[face], `face ${face}`);
       seen.add(body.facePart[face]);
     }
@@ -82,7 +83,14 @@ for (const mold of BODY_MOLDS) for (const level of [0,1]) {
     assert.equal(pickBodyPart(body, hipMid.map((value, axis) => (value + shoulderMid[axis]) / 2), [1, 0, 0]), null);
     // From far in front at head height the head is hit before anything behind it.
     const head = body.joints.headPivot;
-    assert.equal(pickBodyPart(body, [500, 0, head[2] + 0.25 * mold.params.headHeight], [-1, 0, 0]), 'head');
+    const front = [[500, 0, head[2] + 0.25 * mold.params.headHeight], [-1, 0, 0]];
+    assert.equal(pickBodyPart(body, ...front), 'face');
+    // Without its detailed face the head is one part again, with no face to pick, outline or drag.
+    const simple = buildBody(normalizeRecipe({ ...recipeOf(mold), params: { ...mold.params, face: 0 } }));
+    assert.equal(pickBodyPart(simple, ...front), 'head');
+    assert.ok(!simple.facePart.includes('face'));
+    assert.deepEqual(partOutline(simple, 'face'), []);
+    assert.deepEqual(bodyHandles(simple, 'face'), []);
   });
 
   test(`${mold.name} ×${4**level}: every part has a closed outline on the body's surface`, () => {

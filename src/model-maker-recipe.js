@@ -5,14 +5,14 @@ import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const percent = key => key === 'jaw' || key === 'bulk' || key === 'crouch';
-const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow']);
-const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6] };
+const percent = key => key === 'jaw' || key === 'bulk' || key === 'crouch' || key === 'hornCurl';
+const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift']);
+const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 1] };
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
 const parts = BODY_PARTS.slice(1).map(part => part.id);
-const featureOrder = ['ears','tusks','horns','tail'];
+const featureOrder = ['ears','tusks','horns','tail','face','bust'];
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 

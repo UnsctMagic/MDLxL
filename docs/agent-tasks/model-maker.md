@@ -1,6 +1,6 @@
 # Model Maker: humanoid base bodies with sliders and sculpting
 
-Status: Round 2 built by Claude Code (bodies rebuilt as real, different races; parts and gold handles on the body; Undo/Redo; ears, tusks, horns, tail; Transplant works). Owner hand-test pending. Brushes, own bodies and the user guide are not built.
+Status: Round 3 in two halves. Codex (astra) built the clay look, Polygons, Animations choice and Play, and has the corrected order for brushes, Cut and textures (second run). Claude Code built the detailed face, bust, ear/tusk/horn/tail shape sliders, Play/Pause with Still and the stage cursor on `claude/model-maker` (test build `TestBuilds\model-maker-05`). Owner hand-test pending; the two halves still have to be merged.
 Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
 Updated: 3 December 2026
 
@@ -1073,3 +1073,48 @@ Local work in `D:\Codex\model-maker-3` on `codex/model-maker-3`, from `26620cca`
 - `app/ModelMakerStage.jsx` plays the chosen animation from the staged result, keeps the camera interactive and restores editing when playback is off. Changes made with the sliders cause a new worker request.
 - Items 4–8 stopped. At the same hit on the Medium Human sole, the specified Bulge and Dent weights leave a residual above the reversal limit. The specified foot UV chart maps each sole cap to a line. The dependent brush, Cut and Texture workflows need those decisions. Item 11’s full-control sweep and item 12’s five-capture handoff therefore remain incomplete. See the report for the exact measurements and partial package checks.
 
+## Round 3 — Claude Code's half (3 December 2026)
+
+The owner on the first round 3 build: ears and tusks "i can barely control the shape"; women have "the
+same male chest"; "Play stays play when i press it, never pause"; "mouse shows rotation all the time
+even when not rotating"; "i cant really sculpt the face with the shape controls"; and, for the face:
+"there is a lack of detail - i cant work with this shape only, needs to have fine tuning - like an
+RPG!! so that later i can actually animate it. not always - e.g i can add detail but i can also keep
+the simple shape."
+
+What was built, in `src/model-maker-body.js`, `-params.js`, `-molds.js`, `-recipe.js`, `-handles.js`,
+`app/ModelMaker.jsx`, `app/ModelMakerStage.jsx`, `app/Viewport.jsx` and `app/viewport-cursors.js`:
+
+- **Face detail** (hidden param `face`, 1 or 0, on in every mold; the Face detail button shows in the
+  Head and Face columns and is one Undo step). On, the head's four rings are replaced by ten: jaw,
+  lower lip, mouth, under the nose, nose tip, under the eye, eye, brow, forehead, top. Six are whole
+  rings of 14 points; four are face rows of 9 (columns 0 to 4 only), so the back of the skull keeps
+  half the rows. The face is a mesh part of its own (`face`, seams `head|face` and `face|neck`; the skin under the
+  jaw is neck, as on the simple head) with ten sliders and five handles. The simple head's ring names `H1`-`H4` stay as aliases (`F0`, `F4`, `F6`, `F9`), and
+  `rings.faceEdge` is the closed edge of the face. Off, the body is the round 2 body to within 0.004.
+  The head has about 250 triangles instead of 72 (Medium).
+- **Bust** (`bust`, 0 for men, 4.5 in the two woman molds): the point beside the middle of chest ring
+  `T3` comes forward, and one more ring `TB` under it exists only while the slider is above zero.
+- **Piece shapes**: Ear width, Ear sweep, Tusk thickness, Tusk spread, Horn thickness, Horn curl, Tail
+  thickness, Tail lift. A slider row can carry `needs`; it shows only while the body has that piece.
+  With Face detail on, tusks sit in the lower lip beside the corner of the mouth.
+- **Play / Pause / Still**: the Animation list starts with Still (the shaping pose, with handles). Play
+  from Still starts Stand; the button reads Pause while the body moves; Pause holds the frame; the
+  stage clock starts over only for another animation or another animated body.
+- **Stage cursor**: `Viewport` takes `idleCursor`; the stage shows the arrow, a hand on a handle, and
+  the turning cursor only during the drag that turns the view. No other viewport passes it.
+
+What the next agent must know:
+
+- Topology now depends on six flags (`ears`, `tusks`, `horns`, `tail`, `face`, `bust`), in that order
+  in `bodyFeatures`, the topology cache key and `featureOrder` (recipe). `BODY_PARTS` has 12 entries
+  besides Body, `SEAMS` has 12 (`head|face` and `face|neck` occur only with Face detail on). Code that walks parts or seams must read those
+  lists; nothing may assume four head rings, a vertex count, or that `H3` is the brow.
+- A handle that reads "the farthest point of a ring" can jump to another point when a slider changes
+  which point is farthest (cheekbones against head width did). Face and bust handles name their point.
+- Merging `codex/model-maker-3` (second run): expect conflicts in `ModelMaker.jsx` (Play state is now
+  `playing` + `clip`, where a null clip is Still), `ModelMakerStage.jsx`, the recipe and params. Brush,
+  Cut and texture tests that list parts or seams need `face` and `head|face`.
+- The faces were shaped against measured reference heads on the owner's PC (170 to 450 triangles per
+  head, the same plan in all: brow ledge, sockets, nose wedge, cheekbones, mouth line, chin). The
+  nine non-Human faces are by eye and wait for the owner's grading, like the molds themselves.

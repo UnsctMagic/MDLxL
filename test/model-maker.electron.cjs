@@ -40,7 +40,7 @@ async function settledPreview(page) {
   }, 'Position buffer did not settle');
 }
 
-const partNames = { body: 'Body', head: 'Head', neck: 'Neck', chest: 'Chest', waist: 'Waist', hips: 'Hips',
+const partNames = { body: 'Body', head: 'Head', face: 'Face', neck: 'Neck', chest: 'Chest', waist: 'Waist', hips: 'Hips',
   'upper-arm': 'Upper arm', forearm: 'Forearm', hand: 'Hand', thigh: 'Thigh', shin: 'Shin', foot: 'Foot' };
 
 const sleep = wait => new Promise(resolve => setTimeout(resolve, wait));
@@ -168,7 +168,8 @@ function playSample() {
   if (!rt?.entries[0] || !props || !maker) return null;
   const index = maker.body.rings.handTipL[0];
   const point = rt.camera.position.clone().fromBufferAttribute(rt.entries[0].geometry.attributes.position,index).project(rt.camera);
-  return {playing:!!props.playing,frame:rt.frame,hand:[point.x,point.y],handles:props.editHandles?.points?.length || 0,
+  return {playing:!!props.playing,frame:rt.frame,span:Array.from(props.model.Sequences[props.sequenceIndex]?.Interval || []),
+    hand:[point.x,point.y],handles:props.editHandles?.points?.length || 0,
     camera:[...rt.camera.quaternion.toArray(), rt.camera.position.distanceTo(rt.controls.target)]};
 }
 
@@ -179,17 +180,43 @@ async function verifyPlay(page,app,maker,action) {
   await action('animations-chosen').waitFor();
   assert.equal(await action('play').count(),1,'Play is available after choosing a donor');
   const original = await page.evaluate(playSample);
+  const select = maker.getByRole('combobox',{name:'Animation'});
+  const chosen = () => select.locator('option:checked').innerText();
+  const word = () => action('play').textContent();
+  // With animations chosen the body starts Still: its shaping pose, with its handles.
+  assert.deepEqual([await word(),await chosen()],['Play','Still']);
+  assert.ok(original.handles>0);
   await click(page,action('play'));
   const moving = await result(page,playSample,x=>x.playing && !x.handles,'Play did not start');
-  const select = maker.getByRole('combobox',{name:'Animation'});
+  // The owner's report: "Play stays play when i press it, never pause."
+  assert.equal(await word(),'Pause','The Play button must read Pause while the body moves');
+  assert.match(await chosen(),/^Stand/i,'Play from Still starts the Stand animation');
   await click(page,select);
   await page.keyboard.press('w'); await page.keyboard.press('Enter');
-  const selected = await select.locator('option:checked').innerText();
-  assert.match(selected,/^Walk/i);
+  assert.match(await chosen(),/^Walk/i);
   const a = await page.evaluate(playSample);
   const b = await result(page,playSample,x=>x.frame!==a.frame && difference(a.hand,x.hand),'Animated hand did not move on screen');
   assert.deepEqual(b.camera,original.camera,'Play or Animation moved camera');
   await maker.screenshot({path:path.join(out,'play.png')});
+  // Pause holds the body on the frame it was on, still without handles; Play goes on from there.
+  await result(page,playSample,x=>x.frame-x.span[0]>200 && x.span[1]-x.frame>300,'Walk never reached its middle');
+  await click(page,action('play'));
+  await result(page,playSample,x=>!x.playing,'Pause did not stop the animation');
+  // The stage settles on the last frame it reported (at most two display frames back), then holds.
+  await sleep(150);
+  const held = await page.evaluate(playSample);
+  assert.equal(await word(),'Play');
+  assert.match(await chosen(),/^Walk/i,'Pause keeps the chosen animation');
+  await sleep(300);
+  const later = await page.evaluate(playSample);
+  assert.ok(later.frame===held.frame && !difference(later.hand,held.hand) && !later.handles,
+    'A paused body must hold its pose: '+JSON.stringify([held.frame,later.frame,later.handles]));
+  assert.ok(held.frame-held.span[0]>150,'Pause sent the animation back to its start: '+JSON.stringify(held));
+  await click(page,action('play'));
+  const resumed = await result(page,playSample,x=>x.playing && x.frame!==held.frame,'Play did not go on after Pause');
+  assert.ok(resumed.frame>held.frame || resumed.frame-resumed.span[0]<held.frame-held.span[0],
+    'Play after Pause must go on from the held frame: '+JSON.stringify([held.frame,resumed.frame]));
+  assert.equal(await word(),'Pause');
 
   // Observe the actual still stage between the committed slider change and the worker result.
   await page.evaluate(() => {
@@ -210,8 +237,11 @@ async function verifyPlay(page,app,maker,action) {
   assert.notEqual(await slider.inputValue(),old);
   await page.waitForFunction(()=>window.__makerFrames.join(',')==='true,false,true');
   assert.deepEqual((await page.evaluate(playSample)).camera,moving.camera,'Animated slider moved camera');
-  await click(page,action('play'));
+  // Still is the first Animation choice: back to the shaping pose, with the handles.
+  await click(page,select);
+  await page.keyboard.press('Home'); await page.keyboard.press('Enter');
   await result(page,playSample,x=>!x.playing && x.handles>0,'Part handles did not return');
+  assert.deepEqual([await word(),await chosen()],['Play','Still']);
   const handle = (await page.evaluate(stagePoints,null)).handles.find(h=>h.inside && h.id==='chestWidth');
   assert.ok(handle);
   const width = await slider.inputValue();
@@ -229,7 +259,7 @@ async function verifyPlay(page,app,maker,action) {
   await click(page,action('animations-none'));
   await action('play').waitFor({state:'hidden'});
   assert.deepEqual((await page.evaluate(playSample)).camera,turned.camera,'None moved the camera');
-  console.log('PASS Play: moving hand, still/rebuild/play, selection, camera and handle drag.');
+  console.log('PASS Play: moving hand, Pause holds and resumes, Still, still/rebuild/play, selection, camera and handle drag.');
 }
 
 async function verifyDonor(page, app, maker, action) {
@@ -306,10 +336,19 @@ async function main() {
     await click(page, dock);
     const initial = await result(page, preview, () => true, 'Clay preview did not start');
     const stage = await page.locator(stageSelector + ' canvas').first().boundingBox();
+    // The owner's report: "mouse shows rotation all the time even when not rotating". What the
+    // pointer really shows: the arrow at rest, the turning cursor only during the drag that turns.
+    const cursorAt = (x, y) => page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]);
     await page.mouse.move(stage.x + 22, stage.y + 35);
+    await sleep(80);
+    assert.equal(await cursorAt(stage.x + 22, stage.y + 35), 'default', 'The resting stage must show the arrow');
     await page.mouse.down();
     await page.mouse.move(stage.x + 104, stage.y + 91, { steps: 9 });
+    await sleep(80);
+    assert.match(await cursorAt(stage.x + 104, stage.y + 91), /^url\(/, 'Turning the view shows the turning cursor');
     await page.mouse.up();
+    await sleep(80);
+    assert.equal(await cursorAt(stage.x + 104, stage.y + 91), 'default', 'The arrow must come back when the turn ends');
     const rotated = await result(page, preview, value => difference(value.camera.slice(0, 4), initial.camera.slice(0, 4)), 'Real camera drag did not rotate');
     let current = rotated, view = rotated.camera;
     const expectChange = async (label, condition = () => true) => {
@@ -344,7 +383,7 @@ async function main() {
         await maker.screenshot({path: path.join(out, 'look.png')});
       }
     };
-    for (const [detail, vertices] of [['low', 208], ['high', 336], ['medium', 272]]) {
+    for (const [detail, vertices] of [['low', 304], ['high', 416], ['medium', 360]]) {
       await click(page, action('detail-' + detail));
       await expectChange(detail, value => value.positions.length === vertices * 3);
     }
@@ -372,7 +411,9 @@ async function main() {
     };
     const pickPart = async part => {
       const seen = [];
-      for (const turn of [null, [0, -60], [150, 0], [-300, 0]]) {
+      // Three sides at three tilts. The turns add up to nothing, so the view does not creep toward
+      // straight above or below over many picks (from there the neck hides under the head).
+      for (const turn of [null, [0, -60], [150, 0], [-300, 0], [150, 60], [0, 60], [150, 0], [-300, 0], [150, -60]]) {
         if (turn) await turnCamera(...turn);
         // A body made taller than the view: wheel out until the part is on the stage.
         for (let wheel = 0; wheel < 6 && !(await page.evaluate(stagePoints, part)).points.length; wheel++) {
@@ -391,7 +432,7 @@ async function main() {
           return;
         }
       }
-      assert.fail('No point of the ' + part + ' could be hovered; the pointer met: ' + seen.join(' '));
+      assert.fail('No point of the ' + part + ' could be hovered; the pointer met: ' + [...new Set(seen)].join(' ') + '; camera ' + JSON.stringify(view));
     };
     const wholeBody = async () => {
       await page.mouse.click(stage.x + 12, stage.y + 12);
@@ -403,6 +444,7 @@ async function main() {
       const from = (await page.evaluate(stagePoints, null)).handles.find(handle => handle.id === key);
       assert.ok(from?.inside, key + ' handle is not on the stage');
       assert.ok(await hovering(from.x, from.y, key), key + ' handle did not answer the pointer');
+      assert.equal(await cursorAt(from.x, from.y), 'grab', key + ' handle must show the hand');
       const before = await sliderValue(key);
       let after;
       // A handle moves along one line; try two diagonals until the pointer has a share of it.
@@ -452,53 +494,100 @@ async function main() {
         await wholeBody();
       }
     }
-    assert.equal(handles, 39, 'Every handle must be dragged: ' + [...dragged].join(' '));
-    await chooseMold(molds[0]);
+    assert.equal(handles, 45, 'Every handle must be dragged: ' + [...dragged].join(' '));
+    await chooseMold('mold-orc');
     assert.equal(await page.getByRole('dialog', { name: 'Replace the current body?', exact: true }).count(), 0, 'Undone handle drags left the body edited');
     let sliders = 0;
-    for (const id of Object.keys(partNames)) {
-      if (id === 'body') await wholeBody(); else await pickPart(id);
-      const ranges = maker.locator('input[type="range"]:not([data-hotkey="model-maker:slider-polygons"])');
-      const count = await ranges.count();
-      assert.ok(count, id + ' shows no sliders');
-      for (let index = 0; index < count; index++) {
-        const range = ranges.nth(index);
-        const label = id + ' / ' + await range.getAttribute('aria-label');
-        const read = () => range.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max, step: +input.step }));
-        const previous = await read();
-        await range.scrollIntoViewIfNeeded();
-        const box = await range.boundingBox();
-        const drag = box.width * ((previous.value - previous.min) / (previous.max - previous.min));
-        await page.mouse.move(box.x + Math.max(5, Math.min(box.width - 5, drag)), box.y + box.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width * (drag < box.width / 2 ? 0.7 : 0.3), box.y + box.height / 2, { steps: 5 });
-        let held;
-        try {
-          const dragged = await read();
-          assert.notEqual(dragged.value, previous.value, label + ' drag did not move value');
-          await expectChange(label + ' live drag');
-          held = await settledPreview(page);
-        } finally {
-          await page.mouse.up();
+    const exercised = new Set();
+    // Drags every slider of these parts that has not had its turn, and clicks its two step buttons.
+    // A slider can bring more sliders with it (ears bring ear width), so the list is read again each time.
+    const exerciseSliders = async parts => {
+      for (const id of parts) {
+        if (id === 'body') await wholeBody(); else await pickPart(id);
+        let seen = 0;
+        for (;;) {
+          const shown = (await ids('slider-')).filter(key => key !== 'slider-polygons');
+          assert.ok(shown.length, id + ' shows no sliders');
+          const next = shown.find(key => !exercised.has(key));
+          if (!next) break;
+          exercised.add(next); seen++;
+          const range = action(next);
+          const label = id + ' / ' + await range.getAttribute('aria-label');
+          const read = () => range.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max, step: +input.step }));
+          const previous = await read();
+          await range.scrollIntoViewIfNeeded();
+          const box = await range.boundingBox();
+          const drag = box.width * ((previous.value - previous.min) / (previous.max - previous.min));
+          await page.mouse.move(box.x + Math.max(5, Math.min(box.width - 5, drag)), box.y + box.height / 2);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width * (drag < box.width / 2 ? 0.7 : 0.3), box.y + box.height / 2, { steps: 5 });
+          let held;
+          try {
+            const dragged = await read();
+            assert.notEqual(dragged.value, previous.value, label + ' drag did not move value');
+            await expectChange(label + ' live drag');
+            held = await settledPreview(page);
+          } finally {
+            await page.mouse.up();
+          }
+          const released = await settledPreview(page);
+          assert.equal(released.positionVersion, held.positionVersion, label + ' uploaded unchanged positions on release');
+          assert.ok(!difference(released.positions, held.positions), label + ' changed the settled positions on release');
+          assert.deepEqual(released.camera, view, label + ' release moved the camera');
+          const field = range.locator('..');
+          for (const [direction, sign] of [['up', 1], ['down', -1]]) {
+            const value = (await read()).value;
+            await click(page, field.locator('.range-step-' + direction));
+            assert.ok(Math.abs((await read()).value - value - sign * previous.step) < 1e-6,
+              label + ' ' + direction + ' did not advance one step');
+            await expectChange(label + ' ' + direction);
+          }
+          sliders++;
         }
-        const released = await settledPreview(page);
-        assert.equal(released.positionVersion, held.positionVersion, label + ' uploaded unchanged positions on release');
-        assert.ok(!difference(released.positions, held.positions), label + ' changed the settled positions on release');
-        assert.deepEqual(released.camera, view, label + ' release moved the camera');
-        const field = range.locator('..');
-        for (const [direction, sign] of [['up', 1], ['down', -1]]) {
-          const value = (await read()).value;
-          await click(page, field.locator('.range-step-' + direction));
-          assert.ok(Math.abs((await read()).value - value - sign * previous.step) < 1e-6,
-            label + ' ' + direction + ' did not advance one step');
-          await expectChange(label + ' ' + direction);
-        }
-        sliders++;
+        void seen;
       }
-    }
-    assert.equal(sliders, 52, 'Every slider must be exercised');
-    await wholeBody();
+    };
     const replace = page.getByRole('dialog', { name: 'Replace the current body?', exact: true });
+    // The handle drags were all undone: the Orc above was chosen without a question. From here the
+    // bodies are edited, so a new mold asks first.
+    const replaceWith = async id => {
+      await wholeBody();
+      await click(page, action(id));
+      await replace.waitFor();
+      await click(page, replace.getByRole('button', { name: 'OK', exact: true }));
+      await replace.waitFor({ state: 'hidden' });
+      await moldChosen(id);
+    };
+    // Ear and tusk sliders show on a body with ears and tusks, horn and tail sliders on one with those.
+    await exerciseSliders(['head']);
+    for (const key of ['earWidth', 'earSweep', 'earAngle', 'tuskThickness', 'tuskSpread']) assert.ok(exercised.has('slider-' + key), key);
+    await replaceWith('mold-tauren');
+    await exerciseSliders(['head', 'hips']);
+    for (const key of ['hornAngle', 'hornThickness', 'hornCurl', 'tailThickness', 'tailLift']) assert.ok(exercised.has('slider-' + key), key);
+    await replaceWith(molds[0]);
+    // A Human has no ears, tusks, horns or tail: their shape sliders stay out of the way.
+    await pickPart('head');
+    const humanHead = await ids('slider-');
+    for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
+    await exerciseSliders(Object.keys(partNames));
+    assert.equal(sliders, 71, 'Every slider must be exercised');
+    // Face detail: off gives the simple head back and leaves no face to pick; it is one Undo step.
+    await pickPart('face');
+    const faceDetail = action('face-detail'), withFace = current.positions.length;
+    assert.equal(await faceDetail.getAttribute('aria-pressed'), 'true');
+    await click(page, faceDetail);
+    await expectChange('Face detail off', value => value.positions.length < withFace);
+    await result(page, picked, value => value.part === 'head' && value.heading === 'Head', 'Face detail off must go back to the Head');
+    assert.equal(await faceDetail.getAttribute('aria-pressed'), 'false');
+    assert.equal((await page.evaluate(stagePoints, 'face')).points.length, 0, 'A simple head has no face to pick');
+    await page.keyboard.press('Control+z');
+    await expectChange('Undo Face detail', value => value.positions.length === withFace);
+    await page.keyboard.press('Control+y');
+    await expectChange('Redo Face detail', value => value.positions.length < withFace);
+    await click(page, faceDetail);
+    await expectChange('Face detail on', value => value.positions.length === withFace);
+    assert.equal(await faceDetail.getAttribute('aria-pressed'), 'true');
+    await wholeBody();
     await click(page, action(molds[1]));
     await replace.waitFor();
     await click(page, replace.getByRole('button', { name: 'Cancel', exact: true }));

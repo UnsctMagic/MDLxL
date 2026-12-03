@@ -413,11 +413,12 @@ export function sliceBody(body, recipe)     // → [{ name, parts, texture: { pa
 
 - With no cut and no texture the one geoset keeps the body's vertex order (that is what makes it
   byte-identical to today's).
-- Pieces: start with all eleven parts joined along the ten `SEAMS`. Two parts stay joined across a
+- Pieces: start with all the body's parts (every entry of `BODY_PARTS` that owns a face of this
+  body; the Face only while Face detail is on) joined along the `SEAMS` that occur on it. Two parts stay joined across a
   seam only when the seam is not in `recipe.cuts` **and** both parts have the same texture (same
   `path` and `size`, or both none). The connected groups are the pieces, listed in the order of
   their first part in `BODY_PARTS`.
-- Name, first rule that fits: all eleven parts → `Body`; a single part → that part's name
+- Name, first rule that fits: all the body's parts → `Body`; a single part → that part's name
   (`BODY_PARTS`); a group that holds the chest → `Torso`; that holds the thigh → `Legs`; that holds
   the upper arm → `Arms`; any other group → the name of its first part. (Names cannot repeat:
   each of those three parts is in one group only.)
@@ -464,7 +465,7 @@ projection), and `n` is a whole number for every chart; left and right UVs mirro
 ### Item 7: the `Cut` tool
 
 - Add the sixth Tool button (wording in item 5).
-- While it is the tool, the stage draws the ten seams (both sides) through `editHandles.lines`:
+- While it is the tool, the stage draws every seam that occurs on the body (both sides) through `editHandles.lines`:
   the mesh edges whose two faces belong to the seam's two parts. A cut seam is gold and solid; a
   joined seam is pale and dashed; the seam under the pointer (nearest within 8 px of its drawn
   lines) is drawn white (`#ffffff`).
@@ -485,7 +486,7 @@ Hidden click test: click the neck, shoulder and hip rings with the real mouse �
   picture is on the body.`
 - The button opens `TextureLibrary` as a picker (`selectLabel="Use texture"`, `model` = the stage's
   model). The chosen texture and size are written to **every part of the picked part's piece**
-  (pieces by cuts only, before textures split them); with no part picked, to all eleven parts. One
+  (pieces by cuts only, before textures split them); with no part picked, to all the body's parts. One
   Undo step each.
 - The stage shows the picture at once: keep the picked assets for the window's life and pass them
   to the Viewport as `textureAssets`, built the way `previewModel` does it (`previewAssets` in
@@ -599,16 +600,26 @@ Changed since the first run, and binding for the second:
 
 - The Undead mold is gone (owner). There are **ten** molds. Read "eleven molds" above as "every
   mold"; tests take the list from `BODY_MOLDS` and never count it.
-- Claude is working at the same time, on the same base, on: the body's shapes and head
-  (`src/model-maker-body.js`, `src/model-maker-params.js`, `src/model-maker-molds.js`,
-  `src/model-maker-handles.js`), the Play button's wording and the stage's mouse cursor. The head
-  will get more rings and sliders. So in the second run:
-  - do not edit those four `src` files except for what an item names (`pickBodyPart` becoming a
-    wrapper, `SEAMS`), and do not touch the Play button or cursor code;
-  - no test may hard-code a vertex number, a vertex or triangle count, a ring name of the head, a
-    height or the number of sliders or handles: find vertices through `body.rings`, `facePart`,
-    `vertexPart` and positions, and take counts from the body. (The hand tip `rings.handTipL[0]`,
-    the sole `rings.soleL[0]` and the limb rings `A1..A5`, `L1..L4` with `L`/`R` stay.)
+- Claude's half is finished and is on that tip (read the last section of
+  [the task note](model-maker.md), "Round 3 — Claude Code's half"). What it changes for the items:
+  - The head has an optional detailed face. `face` is a mesh part of its own: `BODY_PARTS` has twelve
+    parts besides Body, and `SEAMS` (already in `src/model-maker-params.js`; item 6 uses it as it
+    is) has twelve seams, with `head|face` and `face|neck`. With Face detail off (`params.face` 0)
+    no face exists and those two seams do not occur. A bust adds one trunk ring, `TB`.
+  - Topology depends on six flags, in the order of `featureOrder` in `src/model-maker-recipe.js`
+    (`ears, tusks, horns, tail, face, bust`). A sculpt block's mesh is found through that list.
+  - Play is now Play / Pause with `Still` as the first Animation choice: `clip` null is Still (the
+    shaping pose, with handles), `playing` says whether a shown animation moves. Brushes work only
+    in Still, exactly where the handles show. The stage passes `idleCursor` to the viewport; a
+    brush or the Cut tool sets its own cursor through that same prop.
+  - Do not edit `src/model-maker-body.js`, `-params.js`, `-molds.js` or `-handles.js` except for
+    what an item names (`pickBodyPart` becoming a wrapper).
+  - No test may hard-code a vertex number, a vertex or triangle count, a ring name of the head, a
+    height or the number of parts, seams, sliders or handles: find vertices through `body.rings`,
+    `facePart`, `vertexPart` and positions, and take counts and lists from the body and from
+    `BODY_PARTS` / `SEAMS`. (The hand tip `rings.handTipL[0]`, the sole `rings.soleL[0]` and the
+    limb rings `A1..A5`, `L1..L4` with `L`/`R` stay.) Run every item's tests on bodies with and
+    without Face detail.
 - Work in the same worktree and branch (`D:\Codex\model-maker-3`, `codex/model-maker-3`):
   fast-forward the branch to the new tip of `claude/model-maker` first.
 - The report continues in the same `report.md` under a heading "Second run".
@@ -635,9 +646,9 @@ Build items 4, 5, 6, 7, 8, then 11 and 12, in that order, one commit each, exact
 The design is decided; do not substitute your own. If an item cannot be built as written, stop
 that item, write why in the report with the measured numbers, and continue with the next.
 
-Claude is editing the body shapes, head, sliders, molds, handles, the Play button and the stage
-cursor at the same time: keep out of those as "Second run" says, and hard-code no vertex numbers,
-counts or heights in tests.
+Claude's half (detailed face as its own part, bust, Play/Pause with Still, stage cursor) is already
+on that tip: read "Second run" for what it changes, keep out of the body, params, molds and handles
+files as it says, and hard-code no vertex numbers, counts, part or seam lists or heights in tests.
 
 Same rules as before: everything on D:, every Electron run hidden through
 scripts/hidden-run.ps1, never a window on screen, no paid AI or API calls, never modify
