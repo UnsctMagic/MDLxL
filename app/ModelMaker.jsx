@@ -6,7 +6,7 @@ import { recalculateNormals } from '../src/editor-document.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, normalizeRecipe, sculptMesh, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, normalizeRecipe, normalizedCuts, sculptMesh, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
@@ -111,7 +111,7 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   }
   const features = bodyFeatures(active.params);
   const faceDetail = on => {
-    setRecipe(previous => ({ ...previous, params: { ...previous.params, face: on ? 1 : 0 } }));
+    setRecipe(previous => ({ ...previous, cuts:normalizedCuts(previous.cuts,on), params: { ...previous.params, face: on ? 1 : 0 } }));
     if (!on && part === 'face') setPart('head');
   };
   const measured = useRef(body.height), lastPreview = useRef(null);

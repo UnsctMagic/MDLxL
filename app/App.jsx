@@ -1406,7 +1406,7 @@ export default function App() {
     if (extras.staged) applyBodyAnimations(document, extras.staged);
     const created = newSession(document);
     created.viewState.renderMode = 'textured';
-    created.viewState.selection = {0: Array.from({length: body.counts.vertices}, (_,i) => i)};
+    created.viewState.selection = Object.fromEntries(document.model.Geosets.map((g,i) => [i,Array.from({length:g.Vertices.length/3},(_,v)=>v)]));
     install(created);
     requestAnimationFrame(() => frame(false));
   }

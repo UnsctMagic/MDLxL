@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
+import { bodyPieces, sliceBody } from '../src/model-maker-pieces.js';
 import { bodyToModel } from '../src/model-maker-commit.js';
 import { bodyHandles, handleDragValue, partOutline, startHandleDrag } from '../src/model-maker-handles.js';
 import { pickBodyPoint, startStroke } from '../src/model-maker-sculpt.js';
@@ -59,14 +60,19 @@ function brushDrag(state,start,camera,hit) {
 }
 
 export default function ModelMakerStage({ tool, brush, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
-  // The model, materials and rig belong to this stage for its entire lifetime.
-  // Subsequent renders give the existing Viewport a new geoset buffer view.
-  const [base] = useState(() => bodyToModel(body, {version: preferences.newModelVersion}));
-  const model = useMemo(() => ({
-    ...base,
-    Geosets: [{ ...base.Geosets[0], Vertices: body.positions, Normals: body.normals,
-      Faces: body.faces, VertexGroup: body.vertexGroup, TVertices: [body.uvs] }],
-  }), [base, body]);
+  // Keep the material array alive while the stage swaps geometry during a drag.
+  const cached=useRef(null);
+  const model=useMemo(()=>{
+    const pieces=bodyPieces(recipe,body);
+    const key=JSON.stringify(pieces.map(p=>[p.name,recipe.textures[p.parts[0]]?.path || null]));
+    if(cached.current?.key!==key) {
+      cached.current={key,model:bodyToModel(body,{version:preferences.newModelVersion,recipe})};
+      return cached.current.model;
+    }
+    const base=cached.current.model, slices=sliceBody(body,recipe);
+    return {...base,Geosets:slices.map((p,i)=>({...base.Geosets[i], Vertices:p.Vertices, Normals:p.Normals,
+      Faces:p.Faces,VertexGroup:p.VertexGroup,TVertices:p.TVertices,Groups:body.groups}))};
+  },[body,recipe,preferences.newModelVersion]);
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
   // frame it was on: the clock starts over only for another animation or another animated body.

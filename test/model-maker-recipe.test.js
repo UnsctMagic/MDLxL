@@ -1,3 +1,4 @@
+import { SEAMS } from '../src/model-maker-params.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
@@ -35,7 +36,7 @@ test('version 2 upgrades with empty shaping and version 3 normalizes per-part de
   const edited = normalizeRecipe({ ...recipe, polygons: { head: 9, chest: 1.8, hips: -2 },
     cuts: ['head|neck', 'chest|upper-arm', 'head|neck'], textures: { head: {path: 'Textures\\\\Face.blp', size: 48} } });
   assert.deepEqual([edited.polygons.head, edited.polygons.chest, edited.polygons.hips], [3,2,0]);
-  assert.deepEqual(edited.cuts, ['chest|upper-arm', 'head|neck']);
+  assert.deepEqual(edited.cuts, SEAMS.filter(seam => seam.endsWith('|neck') || seam.endsWith('|upper-arm')).sort());
   assert.deepEqual(recipeFromJSON(recipeToJSON(edited)), edited);
 });
 

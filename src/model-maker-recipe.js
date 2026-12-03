@@ -50,6 +50,15 @@ function sculptBlock(block) {
   return sculpt;
 }
 
+export function normalizedCuts(input, face) {
+  const cuts=new Set(input || []);
+  if(face && (cuts.has('head|neck') || cuts.has('face|neck'))) {
+    cuts.add('head|neck'); cuts.add('face|neck');
+  }
+  if(!face) cuts.delete('face|neck');
+  return SEAMS.filter(seam=>cuts.has(seam)).sort();
+}
+
 export function normalizeRecipe(input = {}) {
   const mold = BODY_MOLDS.find(item => item.name === input.name) || BODY_MOLDS[0];
   const params = { ...mold.params };
@@ -65,7 +74,7 @@ export function normalizeRecipe(input = {}) {
   }
   const detail = Object.hasOwn(BODY_DETAILS, input.detail) ? input.detail : 'medium';
   const scale = Number.isFinite(input.scale) && input.scale > 0 ? input.scale : 1;
-  const cuts = SEAMS.filter(seam => input.cuts?.includes(seam)).sort();
+  const cuts = normalizedCuts(input.cuts,params.face>0);
   const textures = {};
   for (const id of parts) {
     const texture = input.textures?.[id];
