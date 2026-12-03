@@ -605,7 +605,8 @@ Changed since the first run, and binding for the second:
   - The head has an optional detailed face. `face` is a mesh part of its own: `BODY_PARTS` has twelve
     parts besides Body, and `SEAMS` (already in `src/model-maker-params.js`; item 6 uses it as it
     is) has twelve seams, with `head|face` and `face|neck`. With Face detail off (`params.face` 0)
-    no face exists and those two seams do not occur. A bust adds one trunk ring, `TB`.
+    no face exists and those two seams do not occur. A bust adds one trunk ring, `TB`, and a mound on each side
+    (`bustL`/`bustR` rings and `bustTipL`/`bustTipR`).
   - Topology depends on six flags, in the order of `featureOrder` in `src/model-maker-recipe.js`
     (`ears, tusks, horns, tail, face, bust`). A sculpt block's mesh is found through that list.
   - Play is now Play / Pause with `Still` as the first Animation choice: `clip` null is Still (the

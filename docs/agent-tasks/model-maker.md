@@ -1093,8 +1093,18 @@ What was built, in `src/model-maker-body.js`, `-params.js`, `-molds.js`, `-recip
   jaw is neck, as on the simple head) with ten sliders and five handles. The simple head's ring names `H1`-`H4` stay as aliases (`F0`, `F4`, `F6`, `F9`), and
   `rings.faceEdge` is the closed edge of the face. Off, the body is the round 2 body to within 0.004.
   The head has about 250 triangles instead of 72 (Medium).
-- **Bust** (`bust`, 0 for men, 4.5 in the two woman molds): the point beside the middle of chest ring
-  `T3` comes forward, and one more ring `TB` under it exists only while the slider is above zero.
+- **Bust** (`bust`, 0 for men, 5 in the two woman molds): each side of the chest gets a mound of its
+  own, about 24 triangles: a ring of eight points (`bustL`/`bustR`) around a tip (`bustTipL`/`bustTipR`),
+  set into the chest in place of its own skin between the armhole row and one more trunk ring `TB`
+  (the line under the bust). The shape: a long slope
+  from the collar to the tip, the mound fullest under its middle, a short turn straight back to the
+  ribs under it, and a valley between the two sides. All of it exists only while the slider is
+  above zero, and then the chest muscle's own shelf (`pecs`) is not under it. The numbers are the
+  `BUST` table at the top of `src/model-maker-body.js`. The mound stays under the line from the
+  collar to the armhole: on broad shoulders the armhole hangs low, and a mound that rose past it
+  folded the skin (test: every face of a bust looks forward, on every mold, detail and size). The
+  Bust handle is the tip, and like ears and tusks it is there only while the piece is, and a drag
+  stops one step above zero.
 - **Piece shapes**: Ear width, Ear sweep, Tusk thickness, Tusk spread, Horn thickness, Horn curl, Tail
   thickness, Tail lift. A slider row can carry `needs`; it shows only while the body has that piece.
   With Face detail on, tusks sit in the lower lip beside the corner of the mouth.

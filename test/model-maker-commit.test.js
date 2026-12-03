@@ -82,7 +82,7 @@ function expectedBindings(body, trunk) {
     });
   });
   for (const name of Object.keys(rings).filter(name => /^F\d$/.test(name))) set(rings[name], 'Head');
-  if (rings.TB) set(rings.TB, 'Chest');
+  for (const name of ['TB', 'bustL', 'bustR', 'bustTipL', 'bustTipR']) if (rings[name]) set(rings[name], 'Chest');
   set([body.crown], 'Head');
   set([body.crotch], ...threeWay);
   for (const side of ['L', 'R']) {
