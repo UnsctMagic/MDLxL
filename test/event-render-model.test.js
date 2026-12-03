@@ -5,6 +5,8 @@ import { createDemoDocument, createNode, openDocument } from '../src/editor-docu
 import { parseEventRenderModel } from '../app/event-render-model.js';
 import { createStarterDocument } from '../src/starter-model.js';
 import { translate } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 
 function particleModel(version = 1200) {
   const model = createDemoDocument().model;

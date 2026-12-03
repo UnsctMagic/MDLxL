@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { writeFileAtomic } = require('./atomic-file.cjs');
 
 const MAX_FILES = 32, MAX_FILE = 512 * 1024, MAX_TOTAL = 4 * 1024 * 1024;
 function checkName(name) {
@@ -35,9 +36,7 @@ function createWorkspace(parent, scope, call, { folder } = {}) {
       throw Error(folder ? 'A workspace file holds up to 512 KiB; write bigger files with the shell.' : 'Workspace file limit exceeded (32 files, 512 KiB each, 4 MiB total).');
     if (folder) await fs.mkdir(folder, { recursive: true });
     directory ||= await fs.mkdtemp(path.join(parent, 'workspace-'));
-    const temp = path.join(directory, 'pending');
-    await fs.writeFile(temp, text);
-    await fs.rename(temp, path.join(directory, name));
+    await writeFileAtomic(path.join(directory, name), text);
     sizes.set(name, bytes);
     return { file: name, bytes };
   }

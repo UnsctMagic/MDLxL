@@ -123,6 +123,8 @@ export function updateParticlePreview(native, source) {
   sweepCache.delete(native);
 }
 const sweepCache=new WeakMap();
+/** Animation keys changed in place: the selected emitter's sweep path is drawn again. */
+export function forgetParticleSweep(native){sweepCache.delete(native);}
 export function particleStageSnapshot(native,camera,width,height,selectedId,all=false,options={}) {
   const project=value=>{const world=new Vector3().fromArray(value),depth=camera.isPerspectiveCamera?-world.clone().applyMatrix4(camera.matrixWorldInverse).z:1,p=world.project(camera);return [(p.x+1)*width/2,(1-p.y)*height/2,p.z,1/depth];};
   const samples=[];let count=0;
@@ -298,16 +300,42 @@ function restoreNativeEffectState(native,state) {
     e.emission=item.emission;e.creationTimes=item.creationTimes.slice();if(item.vertices)e.vertices.set(item.vertices);
   }
 }
+/** Emitters and their parent chain only: a timeline replay never needs meshes or materials. */
+function emitterSimulationModel(model) {
+  const particles=model.ParticleEmitters2||[],ribbons=model.RibbonEmitters||[],nodes=[];
+  for(const emitter of [...particles,...ribbons]){
+    let node=model.Nodes[emitter.ObjectId];
+    while(node&&!nodes[node.ObjectId]){nodes[node.ObjectId]=node;node=model.Nodes[node.Parent];}
+  }
+  return structuredClone({Nodes:nodes,ParticleEmitters2:particles,RibbonEmitters:ribbons,Sequences:model.Sequences,GlobalSequences:model.GlobalSequences||[],Geosets:[],GeosetAnims:[],Materials:[],Textures:[]});
+}
+function emitterChainTracks(model) {
+  const result=[],seen=new Set();
+  const walk=value=>{
+    if(!value||typeof value!=='object'||ArrayBuffer.isView(value)||seen.has(value))return;seen.add(value);
+    if(value.Keys)result.push(value);
+    for(const child of Object.values(value))walk(child);
+  };
+  for(const node of [...model.Nodes,...model.ParticleEmitters2,...model.RibbonEmitters])walk(node);
+  return result;
+}
 export class ParticlePreviewBudgetError extends Error {constructor(limit){super('Preview paused at the '+limit.toLocaleString('en-US')+' live-particle budget. Authored values are unchanged.');this.name='ParticlePreviewBudgetError';this.limit=limit;}}
 export class NativeParticleSimulation {
-  constructor(model,sequence=0,{seed=0x4d444c58,timeline,maxLive=12000}={}) {
-    this.maxLive=maxLive;this.native=new ModelRenderer(structuredClone(model));this.poseToFxRate=1;
+  // emittersOnly + seekable: the main preview's timeline replay (emitter chain only, and
+  // checkpoints kept across the clip so dragging back is quick). EMTR uses neither.
+  constructor(model,sequence=0,{seed=0x4d444c58,timeline,maxLive=12000,emittersOnly=false,seekable=false}={}) {
+    this.maxLive=maxLive;this.native=new ModelRenderer(emittersOnly?emitterSimulationModel(model):structuredClone(model));this.poseToFxRate=1;
     installParticleNativeCompatibility(this.native,{getTravelDistance:delta=>particleTravelDistance(this.native.model,this.sequence,delta*this.poseToFxRate)});this.sequence=sequence;this.native.setSequence(sequence);
     const start=model.Sequences[sequence].Interval[0];
     this.timeline=structuredClone(timeline||[{at:0,frame:start,global:start,fx:0,poseRate:1,fxRate:1}]);
-    this.time=0;this.random=seededParticleRandom(seed);this.seed=seed;this.tracks=simulationTracks(this.native.model);this.burstStamps=new Map();this.checkpoints=[];
+    this.time=0;this.random=seededParticleRandom(seed);this.seed=seed;this.tracks=emittersOnly?emitterChainTracks(this.native.model):simulationTracks(this.native.model);this.burstStamps=new Map();this.checkpoints=[];
     for(const controller of [this.native.particlesController,this.native.ribbonsController])for(const emitter of controller.emitters)emitter.baseCapacity=Math.min(emitter.baseCapacity,256);
     this.step(0,0,true);
+    if(seekable){
+      const duration=model.Sequences[sequence].Interval[1]-start;
+      this.checkpointInterval=Math.max(250,Math.ceil(duration/320)*10);
+      this.clipCheckpoints=new Map([[0,this.snapshot()]]);
+    }
   }
   setCamera(position,quaternion){this.native.setCamera(position,quaternion);}
   nextEvent(target) {
@@ -383,6 +411,7 @@ export class NativeParticleSimulation {
     this.time=to;
   }
   advance(target,{budgetMs=Infinity,now=()=>performance.now()}={}) {
+    if(this.clipCheckpoints)return this.seek(target,{budgetMs,now});
     if(target<this.time-1e-7)throw Error('Backward particle time requires restoring a checkpoint.');
     const began=now();
     if(this.partialBase&&target>this.time+1e-7){const base=this.partialBase;this.partialBase=null;this.restore(base);}
@@ -393,6 +422,25 @@ export class NativeParticleSimulation {
       if(this.time-this.lastCheckpoint>=500||this.lastCheckpoint===undefined){
         this.lastCheckpoint=this.time;this.checkpoints.push(this.snapshot());if(this.checkpoints.length>12)this.checkpoints.shift();
       }
+      if(now()-began>=budgetMs)return {complete:this.time>=target-1e-7,time:this.time};
+    }
+    return {complete:true,time:this.time};
+  }
+  seek(target,{budgetMs=Infinity,now=()=>performance.now()}={}) {
+    const began=now(),interval=this.checkpointInterval;
+    // Start from the latest saved point at or before the target when going back or far ahead.
+    for(let time=Math.floor(target/interval)*interval;time>=0;time-=interval){
+      const checkpoint=this.clipCheckpoints.get(time);
+      if(!checkpoint)continue;
+      if(this.time>target+1e-7||time>this.time)this.restore(checkpoint);
+      break;
+    }
+    if(this.partialBase&&target>this.time+1e-7){const base=this.partialBase;this.partialBase=null;this.restore(base);}
+    while(this.time<target-1e-7){
+      const boundary=this.nextEvent(Infinity),next=Math.min(target,boundary);
+      if(next<boundary-1e-7)this.partialBase=this.snapshot();
+      this.step(this.time,next,true);
+      if(next%interval===0&&!this.clipCheckpoints.has(next))this.clipCheckpoints.set(next,this.snapshot());
       if(now()-began>=budgetMs)return {complete:this.time>=target-1e-7,time:this.time};
     }
     return {complete:true,time:this.time};
@@ -438,6 +486,51 @@ function copyParticleSimulationToPreview(simulation,native,phase,hiddenIds) {
     if(from.vertices)to.vertices.set(from.vertices.subarray(0,from.creationTimes.length*6));
     if(from.texCoords)to.texCoords.set(from.texCoords.subarray(0,from.creationTimes.length*4));
   }
+}
+/**
+ * Timeline scrubbing in the main preview: EMTR's replay, run up to the paused frame
+ * and copied into the live renderer. Playback carries on from the copied effects.
+ * Until a replay finishes, the previous picture stays (no blank flash while dragging).
+ */
+export function createEmitterScrub(native) {
+  let sequence=-1,target=0,pending=false,simulation=null,failed=false;
+  const model=native.model;
+  return {
+    get active(){return pending||!!simulation;},
+    get busy(){return pending;},
+    seek(index,frame){
+      if(index!==sequence){simulation=null;failed=false;}
+      const start=model.Sequences[index].Interval[0];
+      sequence=index;target=Math.max(0,frame-start);pending=!failed;
+    },
+    clear(){pending=false;simulation=null;sequence=-1;failed=false;},
+    /** Returns true once the effects at the target frame are shown. */
+    show({cameraPosition,cameraQuaternion,hiddenIds,budgetMs=5}={}){
+      if(failed)return true;
+      try{
+        simulation||=new NativeParticleSimulation(model,sequence,{emittersOnly:true,seekable:true});
+        if(cameraPosition&&cameraQuaternion)simulation.setCamera(cameraPosition,cameraQuaternion);
+        pending=!simulation.advance(target,{budgetMs}).complete;
+      }catch(error){
+        if(!(error instanceof ParticlePreviewBudgetError))console.warn('Emitter scrub replay failed',error);
+        failed=true;pending=false;simulation=null;resetPreviewEffects(native);return true;
+      }
+      if(pending)return false;
+      simulation.refresh();
+      // Ribbons age against the wall clock: synchronize before copying the replayed state.
+      native.ribbonsController?.update(0);
+      const phase=particleTimelineAt(simulation.timeline,target);
+      copyParticleSimulationToPreview(simulation,native,phase,hiddenIds);
+      // The replay fired exact bursts itself; mark the native left key as already fired.
+      for(const emitter of native.particlesController?.emitters||[])
+        if(emitter.props.Squirt&&emitter.props.EmissionRate?.Keys)
+          emitter.squirtFrame=native.particlesController.interp.findKeyframes(emitter.props.EmissionRate)?.left?.Frame??-1;
+      const offset=Date.now()-phase.fx;
+      for(const emitter of native.ribbonsController?.emitters||[])
+        for(let i=0;i<emitter.creationTimes.length;i++)emitter.creationTimes[i]+=offset;
+      return true;
+    },
+  };
 }
 // Updated in place: sparks already flying stay, new ones follow. Rotation too, so a
 // Rotate drag turns the emitter live instead of replaying the effect every step.

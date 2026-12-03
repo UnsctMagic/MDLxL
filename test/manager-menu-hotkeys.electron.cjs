@@ -96,7 +96,8 @@ const menuItem = (menus, group, label) => menus.find(menu => menu.label === grou
     await viewGrid.click();
     assert.equal(await quickGrid.isChecked(), !wasChecked, 'the mouse route toggles the same View setting');
 
-    const { translate } = await import('../src/localization.js');
+    const { translate, LANGUAGES, loadLanguage } = await import('../src/localization.js');
+    await Promise.all(LANGUAGES.map(({ id }) => loadLanguage(id)));
     await openMenu('Settings');
     await popupMenu('Settings').getByRole('menuitem', { name: 'Language', exact: true }).hover();
     await popupMenu('Language').getByRole('menuitemradio', { name: 'Français', exact: true }).click();

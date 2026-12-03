@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { russian, translate, setLanguage } from '../src/localization.js';
+import { translate, setLanguage } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
+const russian = loadedCatalog('ru');
 import spanish from '../src/locales/es.json' with { type: 'json' };
 import zh from '../src/locales/zh.json' with { type: 'json' };
 import sources from './fixtures/locale-feature-sources.json' with { type: 'json' };
@@ -44,7 +47,7 @@ test('Spanish covers the full Russian catalog and both packs preserve data place
 });
 
 test('all paint messages, commands, view controls, and particle controls have reviewed translations', () => {
-  const brands = new Set(['BitsAndParts', 'Citadel Paint', 'OptimizeXL', 'AnimXL', 'RGB']);
+  const brands = new Set(['BitsAndParts', 'Citadel Paint', 'OptimizeXL', 'RGB']);
   for (const [locale, pack] of Object.entries(packs)) {
     for (const [id, source] of Object.entries(PAINT_MESSAGES)) {
       let index = 0;

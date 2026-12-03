@@ -12,8 +12,8 @@ const {buildSync}=require(path.resolve('node_modules/esbuild'));
   assert.equal(await app.evaluate(({app})=>app.getVersion()),JSON.parse(fs.readFileSync(path.join(root,'package.json'))).version);
 
   await page.locator('.classic-app').waitFor();await page.getByLabel('Select geoset 0',{exact:true}).waitFor();
-  const bundle=buildSync({stdin:{contents:"export {translate} from './src/localization.js'; export {applyApplicationTheme} from './app/theme.js'; export {default as themes} from './src/application-themes.json';",resolveDir:root},bundle:true,format:'iife',globalName:'uiAudit',write:false}).outputFiles[0].text;
-  await page.evaluate(bundle);
+  const bundle=buildSync({stdin:{contents:"export {translate,loadLanguage,LANGUAGES} from './src/localization.js'; export {applyApplicationTheme} from './app/theme.js'; export {default as themes} from './src/application-themes.json';",resolveDir:root},bundle:true,format:'iife',globalName:'uiAudit',write:false}).outputFiles[0].text;
+  await page.evaluate(bundle);await page.evaluate(()=>Promise.all(uiAudit.LANGUAGES.map(({id})=>uiAudit.loadLanguage(id))));
   await page.evaluate(()=>{
    window.auditText=new Set();
    window.scanUI=()=>{

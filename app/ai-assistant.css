@@ -150,7 +150,6 @@ body>.ai-assistant{position:fixed;top:0;left:0;bottom:0}
 .ai-assistant button.ai-stop{background:var(--ui-text)!important;color:var(--ui-panel)!important}
 .ai-assistant button.ai-stop svg{fill:currentColor}
 .ai-tool-hint{padding:0 13px 8px;font-size:11px;color:var(--ui-muted)}
-.ai-open{min-width:28px}
 
 .ai-paused{color:var(--ui-text)}
 .ai-offscreen-render>.game-preview-root{width:100%;height:100%}

@@ -516,3 +516,31 @@ test('Claude API asks the API to clear old tool results and reasoning, and works
   assert.match(notices[1].text, /clearing of old tool results/);
   assert.match(notices[0].detail, /does not support context editing/);
 });
+
+// A busy or overloaded reply comes before any answer text: the request is asked again
+// instead of ending the job. A real refusal (400) is not repeated.
+test('API requests try again after a busy or overloaded reply, and stop on a real error', async t => {
+  const event = (res, value) => res.write(`event: ${value.type}\ndata: ${JSON.stringify(value)}\n\n`);
+  let busy = 2, seen = 0;
+  const server = http.createServer(async (req, res) => {
+    for await (const part of req) void part;
+    seen++;
+    if (req.url.includes('refuse')) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'bad request' } })); return; }
+    if (busy-- > 0) { res.writeHead(seen === 1 ? 529 : 429, { 'content-type': 'application/json', 'retry-after': '0' }); res.end(JSON.stringify({ error: { message: 'Overloaded' } })); return; }
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    event(res, { type: 'message_start', message: { usage: { input_tokens: 10 } } });
+    event(res, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: 'Done.' } });
+    event(res, { type: 'message_delta', delta: { stop_reason: 'end_turn' } });
+    res.end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const options = url => ({ settings: { provider: 'anthropic', baseUrl: url, model: 'claude-3-haiku-20240307' }, key: 'k', tools: AI_TOOLS,
+    call: () => ({ content: [] }), prompt: 'Look', system: 'editor', conversation: { messages: [] }, signal: new AbortController().signal, event: () => {} });
+  await runApi(options(base + '/v1'));
+  assert.equal(seen, 3, 'two busy replies, then the answer');
+  seen = 0;
+  await assert.rejects(runApi(options(base + '/refuse/v1')), /HTTP 400: bad request/);
+  assert.equal(seen, 1, 'a real refusal is not asked again');
+});

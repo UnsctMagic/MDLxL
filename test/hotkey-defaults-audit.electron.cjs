@@ -120,7 +120,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.doesNotMatch(await page.locator('[data-hotkey="fit"]').first().getAttribute('title'), fitKeyPattern);
     checks.push('A hotkeys preset reaches the tooltip at once and forgets the rebound key in Learn');
 
-    // The Esc-twice check on unapplied work ran in AnimXL, which is switched off (owner, 26 Nov 2026).
+    // The Esc-twice check on unapplied work ran in AnimXL, which was removed (owner, 3 Dec 2026).
     assert.deepEqual(errors, []);
     console.log(`PASS hotkey defaults audit\n- ${checks.join('\n- ')}${skipped.length ? `\nCould not open with this model: ${skipped.join(' | ')}` : ''}`);
   } finally { await closeApp(app); }

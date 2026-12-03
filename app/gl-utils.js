@@ -29,13 +29,17 @@ export function uploadTexture(gl, texture, image, { filter = 'linear', flipY = f
   if (premultiply !== undefined) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
 }
 
+// The texture unit count never changes for a context; reading it waits for the GPU process.
+const textureUnits = new WeakMap();
+
 /** Capture the GL state a preview draw may disturb; call the returned function to put it back. */
 export function preserveGLState(gl) {
   const names = ['CURRENT_PROGRAM','VERTEX_ARRAY_BINDING','ARRAY_BUFFER_BINDING','ACTIVE_TEXTURE','DEPTH_WRITEMASK','DEPTH_FUNC','BLEND_SRC_RGB','BLEND_DST_RGB','BLEND_SRC_ALPHA','BLEND_DST_ALPHA','BLEND_EQUATION_RGB','BLEND_EQUATION_ALPHA','POLYGON_OFFSET_FACTOR','POLYGON_OFFSET_UNITS','CULL_FACE_MODE','FRONT_FACE'];
   const state = Object.fromEntries(names.map(name => [name,gl.getParameter(gl[name])]));
   const enabled = [gl.BLEND,gl.DEPTH_TEST,gl.CULL_FACE,gl.POLYGON_OFFSET_FILL].map(name => [name,gl.isEnabled(name)]);
   const textures = [];
-  for (let i = 0; i < Math.min(8,gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)); i++) { gl.activeTexture(gl.TEXTURE0+i); textures.push(gl.getParameter(gl.TEXTURE_BINDING_2D)); }
+  if (!textureUnits.has(gl)) textureUnits.set(gl, Math.min(8,gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS)));
+  for (let i = 0; i < textureUnits.get(gl); i++) { gl.activeTexture(gl.TEXTURE0+i); textures.push(gl.getParameter(gl.TEXTURE_BINDING_2D)); }
   gl.activeTexture(state.ACTIVE_TEXTURE);
   return () => {
     textures.forEach((texture,i) => { gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,texture); }); gl.activeTexture(state.ACTIVE_TEXTURE);

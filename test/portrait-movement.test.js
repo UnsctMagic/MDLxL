@@ -90,7 +90,7 @@ test('Animations can enter and leave portrait framing without exposing Movement 
   const app=readFileSync(new URL('../app/App.jsx',import.meta.url),'utf8');
   const toolbar=readFileSync(new URL('../app/PortraitToolbar.jsx',import.meta.url),'utf8');
   assert.match(app,/portraitEnabled && mode === 'animation'/);
-  assert.match(app,/mode === 'animation' && <PortraitToolbar/);
+  assert.match(app,/mode === 'animation' && (<Live store=\{clock\}>\{time => )?<PortraitToolbar/);
   assert.match(app,/allowControlModel=\{animationPanel === 'movement' && portraitSequenceIndices\(model\)\.includes\(sequence\)\}/);
   assert.match(toolbar,/active \? 'Full Model View' : 'Portrait Frame View'/);
   assert.match(toolbar,/active && allowControlModel && <button[^>]*>Control Model<\/button>/);

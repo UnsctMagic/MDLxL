@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { PerspectiveCamera } from 'three';
 import { setLanguage, translate } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 import { drawEditHandles } from '../app/viewport-edit-handles.js';
 import { forgeMoldHandles } from '../app/forge-mold-handles.js';
 

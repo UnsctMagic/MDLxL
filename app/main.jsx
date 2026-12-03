@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import { loadLanguage } from '../src/localization.js';
 import './styles.css';
 import { installAlertPing } from './alert-ping.js';
 import { installButtonDone } from './button-done.js';
@@ -13,4 +14,8 @@ class EditorBoundary extends React.Component{
 installMacKeys();
 installAlertPing();
 installButtonDone();
-createRoot(document.getElementById('root')).render(<EditorBoundary><App/></EditorBoundary>);
+// Only the saved language's catalog loads, before the first paint (the same first-paint cache usePreferences reads).
+let firstLanguage = 'en';
+try { firstLanguage = JSON.parse(localStorage.getItem('mdlvis-preferences') || '{}').language || 'en'; } catch {}
+loadLanguage(firstLanguage).catch(error => console.warn('Language: ' + error.message))
+  .finally(() => createRoot(document.getElementById('root')).render(<EditorBoundary><App/></EditorBoundary>));

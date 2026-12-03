@@ -57,7 +57,7 @@ test('module menu remains available with the custom module row hidden',()=>{
   for(const label of ['Movement','Animations: visibility and RGB'])menu.submenu.find(item=>item.label===label).click();
   assert.deepEqual(dispatched,['animation','animations']);
   assert.match(bar,/\['Modules', \[\['Vertices', 'vertices'\]/);
-  assert.match(app,/mode === 'animation' && <PortraitToolbar/);
+  assert.match(app,/mode === 'animation' && (<Live store=\{clock\}>\{time => )?<PortraitToolbar/);
 });
 
 // The owner's top-bar contract replaces the former status controls and model row.

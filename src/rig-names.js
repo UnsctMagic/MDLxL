@@ -6,7 +6,7 @@ export function nameTokens(name) {
     .replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z]+/g) || [];
 }
 
-// Union of the weapon words used by Glow Up, Attachemator, AnimXL, corpse
+// Union of the weapon words used by Glow Up, Attachemator, corpse
 // geometry and POSE recognition. Machine actions and nonweapon exclusions stay
 // with their feature; a substring such as Elbow, Balance or Begun is not a word.
 export const WEAPON_WORDS = Object.freeze([
@@ -57,7 +57,7 @@ export function nameSide(name) {
 }
 
 /** POSE owns joint roles; list ordering also recognizes broader region words.
- * AnimXL requests detailed roles for its existing spine/neck/foot reactions. */
+ * Motion checks (motion-rig.js) request detailed spine/neck/foot roles. */
 export function nameRegion(name, { detailed = false } = {}) {
   const tokens = nameTokens(name), has = (...words) => words.some(word => tokens.some(token =>
     [word, 'left' + word, 'right' + word, word + 'l', word + 'r', 'l' + word, 'r' + word].includes(token)));

@@ -97,6 +97,13 @@ export function createChanges(before, after, { ignore = () => false } = {}) {
 // falls through to byte comparison so distinct payload bits remain lossless.
 function equalTypedValues(left, right) {
   if (left.length === undefined || left.length !== right.length) return false;
+  // Long float arrays (vertices, normals, UVs): equal values are equal bits, -0 and NaN included, so
+  // compare 32-bit words. Short ones (keyframe vectors) keep the loop: a view would cost more.
+  if (left.length >= 64 && left.byteLength % 4 === 0 && left.byteOffset % 4 === 0 && right.byteOffset % 4 === 0 && (left instanceof Float32Array || left instanceof Float64Array) && left.constructor === right.constructor) {
+    const a = new Int32Array(left.buffer, left.byteOffset, left.byteLength / 4), b = new Int32Array(right.buffer, right.byteOffset, right.byteLength / 4);
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
   for (let i = 0; i < left.length; i++) if (!Object.is(left[i], right[i]) || left[i] !== left[i]) return false;
   return true;
 }

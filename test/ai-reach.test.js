@@ -17,7 +17,6 @@ import { flipUVs, unwrapUVs, fitUVsToRegion, packUVIslands, uvRegionOfPixels } f
 import { runForgeVertexTool, addForgeVertexShape } from '../src/forge-vertex-run.js';
 import { vertexForgeDraft, vertexForgeFaces, vertexForgeResult } from '../src/forge-vertex.js';
 import { forgeSelectionNormal, extrudeForgeFaces } from '../src/forge-shape-editing.js';
-import { ANIMXL_PRESETS, ANIMXL_PRESET_KEYS } from '../src/anim-xl.js';
 
 const require = createRequire(import.meta.url);
 const { fixturePath } = require('./helpers/fixtures.cjs');
@@ -77,7 +76,7 @@ test('every window, icon, menu entry and button label of the walked UI maps to a
   const unmapped = labels.filter(([, label]) => !screenEntryFor(label)).map(([where, label]) => where + ': ' + label);
   assert.deepEqual(unmapped, [], 'add these names to SCREEN_NAMES in src/ai-screen-names.js');
   // The names the owner uses for what he sees.
-  for (const name of ['Sanity Check', 'NormalsXL', 'OptimizeXL', 'Cut', 'Separate', 'Merge Similar', 'Nuclear Weld', 'Delete free vertices', 'AnimXL', 'Auto Corpse', 'Attachemator', 'Bone Namer', 'FX', 'Forge', 'Citadel Paint', 'Team Color Overlay', 'New base coat'])
+  for (const name of ['Sanity Check', 'NormalsXL', 'OptimizeXL', 'Cut', 'Separate', 'Merge Similar', 'Nuclear Weld', 'Delete free vertices', 'Auto Corpse', 'Attachemator', 'Bone Namer', 'FX', 'Forge', 'Citadel Paint', 'Team Color Overlay', 'New base coat'])
     assert.ok(screenEntryFor(name), name);
 });
 test('every engine named in the table is a real export and every command id is one the editor runs', () => {
@@ -229,10 +228,4 @@ test('Cut splits a triangle through the shared function', { skip: missing }, () 
   const shown = applyCut(model, { geosetIndex: 0, start: a, a: b, b: c, t: .5 });
   assert.equal(shown.geosetIndex, 0);
   assert.ok(model.Geosets[0].Vertices.length / 3 > before && shown.selection.length >= 1);
-});
-
-test('AnimXL presets live in src and keep the window\'s quick-start buttons', () => {
-  assert.deepEqual(ANIMXL_PRESETS.map(([name]) => name), ['Default', 'Heavy', 'Agile', 'Relaxed', 'Fall']);
-  assert.ok(ANIMXL_PRESET_KEYS.includes('collapseStyle'));
-  assert.match(read('app/AnimXL.jsx'), /const PRESETS = ANIMXL_PRESETS;/);
 });

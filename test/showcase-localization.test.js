@@ -5,6 +5,8 @@ import es from '../src/locales/es.json' with { type: 'json' };
 import zh from '../src/locales/zh.json' with { type: 'json' };
 import sources from './fixtures/locale-feature-sources.json' with { type: 'json' };
 import { translate, setLanguage } from '../src/localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests, catalog as loadedCatalog } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 import { localizedCreateElement } from '../app/localized-element.js';
 
 test('every Showcase label has complete language packs with intact data slots', () => {

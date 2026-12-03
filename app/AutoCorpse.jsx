@@ -177,8 +177,8 @@ export default function AutoCorpse({ doc, modelPath, textureAssets, teamColor, o
     try { if (onCommit(options)) onClose(); else setError('This exact corpse is already in the model.'); }
     catch (cause) { setError(cause.message); }
   };
-  // Undo, Redo and Delete go through the shared window keys like AnimXL and
-  // EMTR, so they work wherever focus is in this window, also after the
+  // Undo, Redo and Delete go through the shared window keys like EMTR,
+  // so they work wherever focus is in this window, also after the
   // focused handle or × button disappears with the deleted piece.
   useWindowHotkeys('autoCorpse', windowCommandActions('autoCorpse', 'Auto Corpse', { undo: () => step(past, future), redo: () => step(future, past) }));
   useWindowKeyClaim(({ event, localWindow }) => {

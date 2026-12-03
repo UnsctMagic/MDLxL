@@ -7,7 +7,7 @@ import {
   allNodes, isGlobalTrack, nodePivot, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack, skinGeoset,
   TRANSFORM_DEFAULTS, visitTracks,
 } from './animation.js';
-import { animXLFootfalls, animXLRig } from './anim-xl.js';
+import { motionFootfalls, motionRig } from './motion-rig.js';
 import { scanMotion } from './motion-inspector.js';
 import { isTeamGlowLayer } from './texture-references.js';
 import { vertexBoneWeights } from './part-bones.js';
@@ -491,7 +491,7 @@ export function motionChecks(model, { sequences, reference = referenceSequence(m
     } else if (refJoints && sequence !== reference && ['attack', 'spell', 'other', 'stand'].includes(c.kind))
       row.ends = { reference: ref.name, start: round(maxAxisDifference(a, refJoints).max, 2), end: round(maxAxisDifference(b, refJoints).max, 2) };
     let rig = { feet: [], legLength: 0 };
-    try { rig = animXLRig(model, sequence); } catch { /* unusual rigs have no feet */ }
+    try { rig = motionRig(model, sequence); } catch { /* unusual rigs have no feet */ }
     row.feet = feetCheck(model, c, rig);
     Object.assign(row, jumpCheck(model, c, nodes));
     if (groups.length) {
@@ -504,7 +504,7 @@ export function motionChecks(model, { sequences, reference = referenceSequence(m
       }).sort((x, y) => x.score - y.score).slice(0, 4).map(({ score, ...rest }) => rest);
     }
     let footfalls = [];
-    try { footfalls = rig.feet.length ? animXLFootfalls(model, sequence, rig) : []; } catch { /* no footfalls */ }
+    try { footfalls = rig.feet.length ? motionFootfalls(model, sequence, rig) : []; } catch { /* no footfalls */ }
     const strike = timing(poseSamples(model, c, Math.max(10, c.duration / 300)), c)?.strike;
     row.events = eventCheck(model, c, footfalls, strike);
     if (warnings) {

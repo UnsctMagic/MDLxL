@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { writeFileAtomic } = require('./atomic-file.cjs');
 
 const PROVIDERS = require('../src/ai-providers.json');
 // Messages the user sends while a task runs. Providers deliver them at their next
@@ -190,7 +191,7 @@ function settleConversation(conversation) {
   return conversation;
 }
 
-// Saves JSON (as it is now) through a temporary file, so a crash or a full disk
+// Saves JSON (as it is now) through the shared safe writer, so a crash or a full disk
 // never leaves half a file. Writes to one file happen in the order asked.
 const writing = new Map();
 function writeJsonAtomic(file, value, space) {
@@ -198,8 +199,7 @@ function writeJsonAtomic(file, value, space) {
   const write = (writing.get(file) || Promise.resolve())
     .catch(() => {})
     .then(async () => {
-      await fs.writeFile(file + '.tmp', text, { mode: 0o600 });
-      await fs.rename(file + '.tmp', file);
+      await writeFileAtomic(file, text, { mode: 0o600 });
     });
   writing.set(file, write);
   write.then(

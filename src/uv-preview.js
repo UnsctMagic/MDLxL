@@ -1,7 +1,7 @@
 import { TEXTURE_SLOTS } from './mdx-compatibility.js';
 import { sampleTrack } from './animation.js';
 import { materialPreset } from './material-presets.js';
-import { partMaterialKey } from './bits-and-parts.js';
+import { partMaterialKey } from './model-import.js';
 import { gamePathKey } from './game-path.js';
 import { FORGE_ITEM_KEY } from './forge-clay.js';
 
