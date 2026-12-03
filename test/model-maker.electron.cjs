@@ -351,7 +351,7 @@ async function main() {
     const ids = prefix => maker.locator(`[data-hotkey^="model-maker:${prefix}"]`)
       .evaluateAll(elements => elements.map(element => element.dataset.hotkey.split(':')[1]));
     const molds = await ids('mold-');
-    assert.equal(molds.length, 11);
+    assert.equal(molds.length, 10);
     for (const id of [...molds.slice(1), molds[0]]) await chooseMold(id);
     assert.equal(await maker.locator('[data-hotkey^="model-maker:part-"]').count(), 0, 'Parts are picked on the body, not from a button row');
     const hovering = async (x, y, name) => {

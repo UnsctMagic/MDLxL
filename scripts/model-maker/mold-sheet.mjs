@@ -13,7 +13,7 @@ const referenceIds = [
   [['Villager man', 'critters__villagerman']], [['Villager woman', 'critters__villagerwoman']],
   [['Grunt', 'orc__grunt'], ['Peon', 'orc__peon']], [['Dark Troll', 'creeps__darktroll']],
   [['Tauren', 'orc__tauren']], [['One-headed Ogre', 'creeps__ogreoneheaded']], [['Rifleman', 'human__rifleman']],
-  [['Furion', 'nightelf__furion']], [['Shandris', 'nightelf__shandris']], [['Ghoul', 'undead__ghoul']],
+  [['Furion', 'nightelf__furion']], [['Shandris', 'nightelf__shandris']],
   [['Fel Guard', 'demon__felgaurd']],
 ];
 assert.equal(BODY_MOLDS.length, referenceIds.length);
