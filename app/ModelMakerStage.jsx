@@ -82,7 +82,7 @@ export default function ModelMakerStage({ body, recipe, height, part, onPart, fi
       if (!from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
       live.current.onPart(partAt(live.current.body, pressed.at, pressed.camera));
     }}>
-    <Viewport model={model} presentation="preview" previewMode="textured" restPose
+    <Viewport model={model} presentation="preview" previewMode="textured" clayLook restPose
       view="perspective" cameraMode="rotate" forgeGeometryPreview preferences={preferences}
       showGrid={false} showVertices={false} showSkeleton={false}
       grabFirst frameRequest={frameRequest} editHandles={editHandles} onStartPartDrag={startDrag} onHoverParts={hoverStage}/>

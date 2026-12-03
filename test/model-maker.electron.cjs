@@ -203,7 +203,22 @@ async function main() {
       const fitted = (await page.evaluate(stagePoints, null)).handles;
       assert.deepEqual(fitted.filter(handle => !handle.inside).map(handle => handle.id), [], id + ' is not fitted into the stage');
     };
-    const chooseMold = async id => { await click(page, action(id)); await moldChosen(id); };
+    const chooseMold = async id => {
+      await click(page, action(id));
+      await moldChosen(id);
+      if (id === 'mold-orc') {
+        const look = await page.evaluate(() => {
+          const rt = findFiberState('.model-maker-stage .viewport', state => state?.scene && state.entries, { current: true });
+          const lights = rt.scene.children.filter(node => node.isLight && node.visible);
+          const back = lights.find(light => light.isDirectionalLight && light.color.getHex() === 0x9db8ff);
+          return { flat: rt.entries.every(entry => entry.meshes.every(mesh => mesh.material.flatShading)),
+            ground: lights.find(light => light.isHemisphereLight)?.groundColor.getHex(),
+            back: back && [back.intensity, ...back.position.toArray()] };
+        });
+        assert.deepEqual(look, { flat: true, ground: 0x5a4a42, back: [0.9, -260, 240, 180] }, 'Orc stage clay material and lighting');
+        await maker.screenshot({path: path.join(out, 'look.png')});
+      }
+    };
     for (const [detail, vertices] of [['low', 208], ['high', 336], ['medium', 272]]) {
       await click(page, action('detail-' + detail));
       await expectChange(detail, value => value.positions.length === vertices * 3);

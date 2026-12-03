@@ -52,6 +52,13 @@ import { gamePathKey as normalizedPath } from '../src/game-path.js';
 import { clayColors } from '../src/forge-clay.js';
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
+function extendClayShader(shader) {
+  // Basic (unlit) layers have no view-space normal.
+  if (!shader.fragmentShader.includes('#define PHONG')) return;
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight += vec3(0.07, 0.08, 0.10) * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);\n#include <opaque_fragment>');
+}
+
 const selectionArray = selection => Array.from(selection || []);
 const sameCompassAxes = (left, right) => left?.length === right?.length && left.every((axis, index) => axis.id === right[index].id && Math.abs(axis.x - right[index].x) < .001 && Math.abs(axis.y - right[index].y) < .001 && Math.abs(axis.depth - right[index].depth) < .001);
 const identityMatrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
@@ -90,6 +97,11 @@ export default function Viewport({ children, ...inputProps }) {
     perspective.position.set(180, -260, 170); controls.update();
     let camera = perspective;
     const { ambient, key } = createEditorLights(scene); ambient.layers.enable(MODEL_LAYER); key.layers.enable(MODEL_LAYER);
+    const back = new THREE.DirectionalLight(0x9db8ff, 0.9);
+    back.position.set(-260, 240, 180);
+    back.layers.set(MODEL_LAYER);
+    back.visible = false;
+    scene.add(back, back.target);
     let cameraCanvas, normalCanvas, nodeCanvas, previewCanvas, anchorCanvas, editCanvas, gizmoCanvas, magnetButton, rotating = false, altHover = false;
     let grid = createViewportGrid(); scene.add(grid);
     const rigMarkers = createRigMarkersGL(renderer.getContext()); renderer.resetState();
@@ -1043,6 +1055,13 @@ export default function Viewport({ children, ...inputProps }) {
       if (state.disposed) return;
       const p = latest.current, renderGraphics = graphicsOptions(p.preferences), visual = visualOptions(p.preferences), appearance = viewportAppearanceOptions(p.preferences);
       const lighting = previewLighting(p.preferences); configurePreviewLights(ambient, key, lighting);
+      if (p.clayLook) {
+        ambient.color.set(0xe6ecf5);
+        ambient.groundColor.set(0x5a4a42);
+        ambient.intensity = Math.PI * 0.6;
+        key.intensity = Math.PI;
+      }
+      back.visible = !!p.clayLook && renderGraphics.lighting;
       surface.style.cursor = sketch.tool && !rotating && !altHover && p.cameraMode === 'work' ? SKETCH_CURSORS[sketch.tool] : viewportCursor(p.cameraMode, p.rotationNormals ? 'rotateNormals' : p.transformMode, rotating || sketch.tool && altHover);
       sketch.resolution(surface.clientWidth, surface.clientHeight);
       const overlayHost = quad ? surface : viewportHost;
@@ -1361,11 +1380,11 @@ export default function Viewport({ children, ...inputProps }) {
   useEffect(() => {
     const state = runtime.current; if (!state) return;
     const before = state.geometrySource;
-    state.geometrySource = { model, revision, shaded, lighting: graphics.lighting, modelingOverlay: !!props.modelingOverlay };
+    state.geometrySource = { model, revision, shaded, lighting: graphics.lighting, modelingOverlay: !!props.modelingOverlay, clayLook: !!props.clayLook };
     // The main viewport stays mounted behind UV Wrapper. Live UV previews must
     // update its existing buffers, just as GamePreview does, without rebuilding
     // every geoset, material and selection overlay on each drag frame.
-    if (model && before && before.revision === revision && before.shaded === shaded && before.lighting === graphics.lighting &&
+    if (model && before && before.revision === revision && before.shaded === shaded && before.lighting === graphics.lighting && before.clayLook === !!props.clayLook &&
         before.modelingOverlay === !!props.modelingOverlay && isUVOnlyPreviewChange(before.model, model)) {
       for (const [index, entry] of state.entries.entries()) {
         const geoset = model.Geosets[index], previous = entry.geoset;
@@ -1385,7 +1404,7 @@ export default function Viewport({ children, ...inputProps }) {
     // Forge operates inside this viewport. Its preview keeps the model's
     // materials and rig, so replace only the edited geoset buffers, including
     // topology changes. Other geosets, their materials and camera stay alive.
-    if (props.forgeGeometryPreview && before && before.shaded === shaded && before.lighting === graphics.lighting &&
+    if (props.forgeGeometryPreview && before && before.shaded === shaded && before.lighting === graphics.lighting && before.clayLook === !!props.clayLook &&
         !props.modelingOverlay && !before.modelingOverlay && before.model.Materials === model.Materials &&
         state.entries.length === model.Geosets.length && state.entries.every((entry, i) => entry.geoset.MaterialID === model.Geosets[i].MaterialID)) {
       for (const [i,entry] of state.entries.entries()) {
@@ -1433,8 +1452,11 @@ export default function Viewport({ children, ...inputProps }) {
         if (layerIndex) { layerGeometry.setAttribute('position', geometry.attributes.position); layerGeometry.setAttribute('normal', geometry.attributes.normal); layerGeometry.setIndex(geometry.index); }
         const uv = geoset.TVertices?.[layer.CoordId || 0] || geoset.TVertices?.[0];
         layerGeometry.setAttribute('uv', new THREE.BufferAttribute(uv?.length ? new Float32Array(uv) : new Float32Array(geoset.Vertices.length / 3 * 2), 2));
-        const material = layerMaterial(layer, shaded && graphics.lighting, { encodedOutput: true }); material.polygonOffset = false;
-        material.flatShading = !!props.modelingOverlay;
+        const material = layerMaterial(layer, shaded && graphics.lighting, props.clayLook
+          ? { encodedOutput: true, cacheKey: 'mdlxl-clay-look', extendShader: extendClayShader }
+          : { encodedOutput: true });
+        material.polygonOffset = false;
+        material.flatShading = !!props.modelingOverlay || !!props.clayLook;
         // Coverage is enabled only while rendering into the multisampled model target.
         material.alphaToCoverage = layer.FilterMode === 1 && graphics.antialias;
         const mesh = new THREE.Mesh(layerGeometry, material); mesh.layers.set(MODEL_LAYER); mesh.userData.geosetIndex = index; mesh.userData.baseUV = new Float32Array(layerGeometry.attributes.uv.array); mesh.renderOrder = index * 16 + layerIndex; mesh.frustumCulled = false; group.add(mesh); meshes.push(mesh);
@@ -1472,7 +1494,7 @@ export default function Viewport({ children, ...inputProps }) {
       const saved = cameraMemory.current || latest.current.cameraHandoff?.current;
       if (saved && (latest.current.quadView || saved.view === latest.current.view || latest.current.cameraHandoff?.current === saved)) { if (latest.current.quadView) state.setView(saved.view); state.restoreCamera(saved); if (saved.center) state.center.copy(saved.center); if (saved.radius) state.radius=saved.radius; state.resize(); state.controls.update(); }
     }
-  }, [model, revision, shaded, graphics.lighting, !!props.modelingOverlay]);
+  }, [model, revision, shaded, graphics.lighting, !!props.modelingOverlay, !!props.clayLook]);
 
   useEffect(() => {
     const state = runtime.current; if (!state) return;

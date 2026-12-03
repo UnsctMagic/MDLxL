@@ -1062,3 +1062,7 @@ Checks run on this revision:
 
 Not run: Warcraft III itself; the full packaged suite (release only).
 
+## Round 3 — what the code is now
+
+Local work in `D:\Codex\model-maker-3` on `codex/model-maker-3`, from `26620cca`. Per-item measurements and package evidence are in the worktree’s `report.md`.
+
