@@ -4,9 +4,9 @@ import test from 'node:test';
 import {Vector3} from 'three';
 import {testModel} from '../helpers/fixtures.cjs';
 import {openDocument} from '../../src/editor-document.js';
-import {isGlobalTrack,sampleGeosetAnimation,sampleNodeMatrices,sampleNodeProperty} from '../../src/animation.js';
+import {isGlobalTrack,keysInInterval,sampleGeosetAnimation,sampleNodeMatrices} from '../../src/animation.js';
 import {applyWraithStrike,fitWraithWeapon,WRAITH_SECTIONS} from '../../src/wraith-strike.js';
-import {detectWraithMarks,fittedTiming} from '../../src/wraith-strike-timing.js';
+import {detectWraithMarks,wraithTiming} from '../../src/wraith-strike-timing.js';
 
 const fixtures=['human__footman','orc__grunt','human__knight','orc__tauren',
  'creeps__archnathidgreen','nightelf__herodemonhunter','creeps__lobstrokkgreen'];
@@ -16,7 +16,7 @@ for(const unit of fixtures)test('stock Wraith Strike copies on '+unit,()=>{
  for(const [index,seq] of source.Sequences.entries()){
   if(!/attack|slam/i.test(seq.Name))continue;
   const fit=fitWraithWeapon(doc.model,null,null,index),marks=detectWraithMarks(doc.model,index,fit);
-  const start=seq.Interval[0],{timing}=fittedTiming(seq.Interval,marks);
+  const start=seq.Interval[0],timing=wraithTiming(seq.Interval,marks);
   if(unit==='orc__tauren'&&seq.Name==='Attack - 1')assert.ok(marks.H-start>=450&&marks.H-start<=550,'club landing');
   if(seq.Name==='Attack Alternate')assert.ok(marks.H-start>=200&&marks.H-start<=333,'hand fire burst');
   if(unit==='creeps__archnathidgreen'&&seq.Name!=='Attack'){
@@ -42,12 +42,18 @@ for(const unit of fixtures)test('stock Wraith Strike copies on '+unit,()=>{
   const error=points=>Math.max(...points.map((p,i)=>p.distanceTo(expected[i])));
   assert.ok(Math.min(error(actual),error(actual.reverse()))<Math.max(3,fit.length*.07),'ribbon follows strike at hit');
   const sourceIndex=source.Sequences.indexOf(seq);
-  for(const [i,bone] of source.Bones.entries())for(const field of ['Translation','Rotation','Scaling']){
-   if(!bone[field]?.Keys||isGlobalTrack(bone[field]))continue;
-   const end=sampleNodeProperty(source,bone,field,seq.Interval[1],sourceIndex);
-   const rest=sampleNodeProperty(saved,saved.Bones[i],field,timing.B+offset,result.sequence);
-   const sign=field==='Rotation'&&end.reduce((sum,v,j)=>sum+v*rest[j],0)<0?-1:1;
-   assert.ok(end.every((v,j)=>Math.abs(v-sign*rest[j])<.00005),bone.Name+' '+field+' at materialization');
+  for(const family of ['Bones','Helpers'])for(const [i,node] of source[family].entries()){
+   for(const field of ['Translation','Rotation','Scaling']){
+    const before=node[field],after=saved[family][i][field],label=node.Name+' '+field;
+    if(!before?.Keys||isGlobalTrack(before)){
+     assert.deepEqual(after,before,label);continue;
+    }
+    assert.equal(after.LineType,before.LineType,label);
+    assert.equal(after.GlobalSeqId,before.GlobalSeqId,label);
+    const authored=keysInInterval(before,seq.Interval);
+    assert.deepEqual(keysInInterval(after,seq.Interval),authored,label+' original');
+    assert.deepEqual(keysInInterval(after,copy.Interval).map(k=>({...k,Frame:k.Frame-offset})),authored,label+' copy');
+   }
   }
   assert.equal(sampleGeosetAnimation(saved,result.shell,seq.Interval[0],sourceIndex).alpha,0);
  }

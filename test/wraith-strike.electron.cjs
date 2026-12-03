@@ -125,27 +125,13 @@ async function main() {
     await twitch.selectOption(remove);
     await button(fx, 'Remove twitch').click();
     assert.equal(await twitchCount(), beforeCount);
-    const slower = scope => scope.getByRole('checkbox', { name: 'Slow copy by 5%', exact: true });
-    assert.equal(await slower(fx).isChecked(), false);
-    await slower(fx).check();
     await button(fx, 'Fit to attack').click();
     assert.equal(await twitchCount(), beforeCount);
-    assert.equal(await slower(fx).isChecked(), false);
     report.push('Add, both endpoint drags, direct duration change, selection/removal and Fit to attack passed');
 
     const normalName = 'Attack - Wraith Strike QA';
     await apply(fx, normalName, original, speed(source), duration(source));
     await undo(normalName, originalBytes);
-
-    const slowerFx = await open();
-    await slowerFx.getByLabel('Source attack', { exact: true }).selectOption(String(original.indexOf(source)));
-    assert.equal(await slower(slowerFx).isChecked(), false);
-    await slower(slowerFx).check();
-    const slowName = 'Attack - Wraith Strike Slow QA';
-    const reducedSpeed = Math.round(speed(source) * .95);
-    await apply(slowerFx, slowName, original, reducedSpeed, duration(source) * speed(source) / reducedSpeed);
-    assert.ok(reducedSpeed >= speed(source) * .9);
-    await undo(slowName, originalBytes);
 
     assert.deepEqual(errors, []);
   } catch (error) {

@@ -31,7 +31,7 @@ function phases([start,end],{V,S,H,E}){
  return {V,S,H,E,OUT,B,R};
 }
 
-// Spans live in source time, even while the artist previews a slightly slower copy.
+// Twitch spans use the selected animation’s frame times.
 export function twitchBands(interval,marks){
  const {V,S,OUT,R}=phases(interval,marks);
  return [[V+1,S-1],[OUT+1,R-1]];
@@ -135,15 +135,6 @@ export function wraithTiming(interval,marks,spans=defaultTwitches(interval,marks
  alpha.set(start,0);alpha.set(end,0);
  const cues=makeCues(t,spans,start,end);
  return {...t,twitches:spans,shell:[...alpha].sort(([a],[b])=>a-b),body,cues,windows:cues.map(c=>c.window),missing:0};
-}
-
-export function fittedTiming(interval,marks,options={},currentSpeed=100){
- const [a,b]=interval,slow=options?.slow===true;
- const speed=slow?Math.max(1,Math.round(currentSpeed*.95)):currentSpeed;
- const length=Math.round((b-a)*currentSpeed/speed),map=f=>a+Math.round((f-a)*length/(b-a));
- const spans=options?.twitches??defaultTwitches(interval,marks);
- const mapped=Object.fromEntries(Object.entries(marks).map(([id,f])=>[id,map(f)]));
- return {timing:wraithTiming([a,a+length],mapped,spans.map(pair=>pair.map(map))),length,speed};
 }
 
 export function detectWraithMarks(model,index,fit){

@@ -23,7 +23,7 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
  const model=doc.model;
  const [index,setIndex]=useState(()=>isAttack(model.Sequences[sequenceIndex])?sequenceIndex:Math.max(0,model.Sequences.findIndex(isAttack)));
  const seq=model.Sequences[index],range=seq?.Interval||[0,1];
- const [part,setPart]=useState('auto'),[custom,setCustom]=useState(null),[manualName,setName]=useState(null),[slow,setSlow]=useState(false);
+ const [part,setPart]=useState('auto'),[custom,setCustom]=useState(null),[manualName,setName]=useState(null);
  const [sourceTime,setTime]=useState(null),[playing,setPlaying]=useState(true),[camera,setCamera]=useState('work');
  const [loaded,setLoaded]=useState(null),[assetError,setAssetError]=useState(''),[loadAssets]=useState(()=>createGlobalLibrary());
  const [edited,setEdited]=useState(null),[active,setActive]=useState(0),[markError,setMarkError]=useState('');
@@ -37,10 +37,10 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
  const preview=useMemo(()=>{
   if(!fit.value||!marks)return {};
   return attempt(()=>{const draft=structuredClone(model);
-   const result=applyWraithStrike(draft,{sequence:index,marks,fit:fit.value,name:copyName(model,seq),twitches,slow});
+   const result=applyWraithStrike(draft,{sequence:index,marks,fit:fit.value,name:copyName(model,seq),twitches});
    return {model:draft,index:result.sequence};
   });
- },[model,index,fit,seq,marks,twitches,slow]);
+ },[model,index,fit,seq,marks,twitches]);
  useEffect(()=>{let active=true;
   loadAssets(JSON.stringify(WRAITH_TEXTURES),textureAssets).then(v=>{if(active){setLoaded(v.assets);setAssetError('');}},e=>{if(active)setAssetError(e.message);});
   return ()=>{active=false;};
@@ -48,9 +48,9 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
  const assets=useMemo(()=>new Map([...textureAssets,...(loaded||[])]),[textureAssets,loaded]);
  const displayed=preview.value?.model||model,clip=preview.value?.index??index;
  const interval=displayed.Sequences[clip]?.Interval||range;
- const ratio=(interval[1]-interval[0])/Math.max(1,range[1]-range[0]);
+ const previewOffset=interval[0]-range[0];
  const seek=value=>{setPlaying(false);setTime(value);};
- const clear=()=>{setCustom(null);setEdited(null);setActive(0);setSlow(false);setMarkError('');setTime(null);};
+ const clear=()=>{setCustom(null);setEdited(null);setActive(0);setMarkError('');setTime(null);};
  const changeMarks=groups=>{
   const next=Object.fromEntries(markIds.map((id,i)=>[id,groups[i][0]]));
   const result=attempt(()=>edited?fitTwitches(range,marks,twitches,next):defaultTwitches(range,next));
@@ -71,17 +71,17 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
   const a=Math.max(bounds[0],Math.min(selected[0],bounds[1]-n));
   setEdited(twitches.map((span,i)=>i===active?[a,a+n]:span));seek(a);
  };
- const fitToAttack=()=>{setEdited(fitTwitches(range,marks,twitches));setSlow(false);setMarkError('');};
+ const fitToAttack=()=>{setEdited(fitTwitches(range,marks,twitches));setMarkError('');};
  const invalidName=!name.trim()?'Name the attack copy.':model.Sequences.some(s=>s.Name.toLowerCase()===name.trim().toLowerCase())?'Choose a unique copy name.':'';
  const error=fit.error||detected.error||preview.error||assetError||invalidName||(!seq?'Choose an animation.':'');
  const apply=()=>{
-  const result=edit('Apply Wraith Strike',WRAITH_SECTIONS,m=>applyWraithStrike(m,{sequence:index,marks,name,fit:fit.value,twitches,slow}));
+  const result=edit('Apply Wraith Strike',WRAITH_SECTIONS,m=>applyWraithStrike(m,{sequence:index,marks,name,fit:fit.value,twitches}));
   if(result && result!==false){onPlaced(loaded,result.shell,result.sequence);onClose();}
  };
  return <><main className="sfx-center"><div className="sfx-stage">
   <Suspense fallback={null}><Preview model={displayed} revision={doc.revision} textureAssets={assets} modelPath={modelPath} preferences={preferences} teamColor={teamColor}
    presentation="preview" preserveCameraView emptyDragRotates mode="textured" view="perspective" playing={playing} onPlayingChange={setPlaying} sequenceIndex={clip}
-   time={interval[0]+((sourceTime??range[0])-range[0])*ratio} onTimeChange={v=>setTime(range[0]+(v-interval[0])/ratio)} cameraMode={camera}
+   time={(sourceTime??range[0])+previewOffset} onTimeChange={v=>setTime(v-previewOffset)} cameraMode={camera}
    playbackSpeed={100} loop showParticles showGrid={false} showAxes={false} interactivePreview overlays={overlays}/></Suspense>
   </div><div className="sfx-transport"><CameraTools value={camera} onChange={setCamera}/><button onClick={()=>setPlaying(v=>!v)}>{playing?'Pause':'Play'}</button>
    <div ref={trackBox} className="pe-key-track wraith-track"><input data-time-scrub type="range" aria-label="Attack frame" min={range[0]} max={range[1]} value={Math.round(sourceTime??range[0])} onChange={e=>seek(Number(e.target.value))}/>
@@ -106,7 +106,6 @@ export default function WraithStrike({doc,edit,sequenceIndex,selection,textureAs
     <div className="sfx-modes"><button onClick={add} disabled={!makeTwitch()}>Add twitch</button><button onClick={remove} disabled={!selected}>Remove twitch</button></div>
     <button onClick={fitToAttack}>Fit to attack</button>
    </fieldset>}
-   <label className="wraith-slow"><input type="checkbox" checked={slow} onChange={e=>setSlow(e.target.checked)}/>Slow copy by 5%</label>
    <label>Copy name<input aria-label="Copy name" value={name} onChange={e=>setName(e.target.value)}/></label>
    {(error||markError)&&<p role="alert">{error||markError}</p>}
    <div className="sfx-footer"><button onClick={onClose}>Cancel</button><button className="sfx-apply" disabled={!preview.value||!!error||!loaded} onClick={apply}>Apply</button></div>

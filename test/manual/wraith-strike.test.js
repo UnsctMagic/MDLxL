@@ -19,9 +19,9 @@ test('Khamul attack copy writes the approved keys and fixed clouds, saves, reuse
  const bytes=d.serialize('mdx'),m=openDocument(bytes,'wraith.mdx').model;
  const [a,b]=m.Sequences[result.sequence].Interval;
  assert.deepEqual(m.Sequences.slice(0,-1),before.Sequences);
- for(const [i,bone] of m.Bones.entries())for(const prop of ['Translation','Rotation','Scaling']){
-  assert.deepEqual(keys(bone[prop],0,end),keys(before.Bones[i][prop],0,end),'unchanged original '+bone.Name);
-  assert.deepEqual(keys(bone[prop],a,b),keys(expected.Bones[i][prop],start,end),'copied '+bone.Name+' '+prop);
+ for(const family of ['Bones','Helpers'])for(const [i,bone] of m[family].entries())for(const prop of ['Translation','Rotation','Scaling']){
+  assert.deepEqual(keys(bone[prop],0,end),keys(before[family][i][prop],0,end),'unchanged original '+bone.Name);
+  assert.deepEqual(keys(bone[prop],a,b),keys(before[family][i][prop],start,end),'copied '+bone.Name+' '+prop);
  }
  assert.deepEqual(m.Textures.slice(0,before.Textures.length),before.Textures);
  const shell=m.Geosets.at(-1),refShell=expected.Geosets.at(-1);
