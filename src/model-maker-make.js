@@ -1,3 +1,5 @@
+import { recalculateNormals } from './editor-document.js';
+import { applySculpt, transferSculpt } from './model-maker-sculpt.js';
 import { buildBody } from './model-maker-body.js';
 import { refineBody, refineTopology } from './model-maker-refine.js';
 
@@ -11,5 +13,8 @@ export function baseBody(recipe, mesh) {
 }
 
 export function makeBody(recipe) {
-  return baseBody(recipe);
+  const body=baseBody(recipe), deltas=transferSculpt(recipe,body);
+  if (!deltas) return body;
+  const positions=applySculpt(body,deltas);
+  return {...body,positions,normals:recalculateNormals({Vertices:positions,Faces:body.faces})};
 }

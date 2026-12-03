@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
-import { buildTopology } from './model-maker-body.js';
+import { buildTopology, bodyFeatures } from './model-maker-body.js';
 import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
@@ -15,6 +15,11 @@ const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust'];
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
+
+export function sculptMesh(recipe) {
+  const flags=bodyFeatures(recipe.params);
+  return {detail:recipe.detail,features:featureOrder.filter(key=>flags[key]).join(','),polygons:recipe.polygons};
+}
 
 function sculptJSON() {
   const { detail, features, polygons, deltas } = this;

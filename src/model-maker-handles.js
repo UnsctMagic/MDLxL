@@ -1,3 +1,4 @@
+import { pickBodyPoint } from './model-maker-sculpt.js';
 // Picking a body part by clicking it, the outline that shows the picked part, and the gold handles
 // that are a second view of the part's sliders. Everything here reads a finished body (buildBody).
 import { makeBody } from './model-maker-make.js';
@@ -128,23 +129,5 @@ export function partOutline(body, part) {
 
 /** The part under a ray, or null: the nearest triangle the ray enters from outside. */
 export function pickBodyPart(body, origin, direction) {
-  const { positions: P, faces: F } = body;
-  let nearest = Infinity, part = null;
-  for (let i = 0; i < F.length; i += 3) {
-    const a = 3*F[i], b = 3*F[i+1], c = 3*F[i+2];
-    const e1x = P[b]-P[a], e1y = P[b+1]-P[a+1], e1z = P[b+2]-P[a+2];
-    const e2x = P[c]-P[a], e2y = P[c+1]-P[a+1], e2z = P[c+2]-P[a+2];
-    const px = direction[1]*e2z - direction[2]*e2y, py = direction[2]*e2x - direction[0]*e2z, pz = direction[0]*e2y - direction[1]*e2x;
-    const det = e1x*px + e1y*py + e1z*pz;
-    if (det < 1e-9) continue;
-    const tx = origin[0]-P[a], ty = origin[1]-P[a+1], tz = origin[2]-P[a+2];
-    const u = (tx*px + ty*py + tz*pz) / det;
-    if (u < 0 || u > 1) continue;
-    const qx = ty*e1z - tz*e1y, qy = tz*e1x - tx*e1z, qz = tx*e1y - ty*e1x;
-    const v = (direction[0]*qx + direction[1]*qy + direction[2]*qz) / det;
-    if (v < 0 || u + v > 1) continue;
-    const t = (e2x*qx + e2y*qy + e2z*qz) / det;
-    if (t > 1e-6 && t < nearest) { nearest = t; part = body.facePart[i/3]; }
-  }
-  return part;
+  return pickBodyPoint(body,origin,direction)?.part ?? null;
 }
