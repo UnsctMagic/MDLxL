@@ -16,8 +16,8 @@ Updated: 2026-12-03
 ## Revision and local state
 
 - Branch: `claude/quick-wins-perf` (worktree `.claude/worktrees/quick-wins-perf`), from main 030ab736. Local only.
-- Test builds: `TestBuilds\quick-wins-01` (batch 1) and `TestBuilds\quick-wins-02` (batches 1-2), models
-  `TEST QUICK WINS 01.mdx` / `02.mdx` in `TestBuilds\test-models` (dragon copies).
+- Test build: `TestBuilds\quick-wins-02` (batches 1-2; `quick-wins-01` removed), model
+  `TestBuilds\test-models\TEST QUICK WINS 02.mdx` (dragon copy).
 - Batch 2 scripts also in `out/perf/`: `play-cpu-bench.cjs` (CPU per drawn frame, Animations and Movement),
   `move-profile.cjs` (CPU profile of Movement playback), `click-check-b2.cjs`.
 - Measuring scripts (untracked, in the worktree's `out/perf/`): `edit-bench.mjs` (rename-bone edit + undo,
