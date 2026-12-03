@@ -18,9 +18,21 @@ const HOLE = 4, HEAD_ROW = 8;
 // size or place keeps the chest points around it at least `room` times its own size from its middle.
 // A bust fuller than `full` (the fullest mold) has its mound grow with it, so it stays a dome, and a
 // mound's inner half is at most `inside` of its distance from the middle of the chest.
-const BUST = { middle: .62, aside: .5, wide: .34, up: .8, down: .8, under: .8, side: .72, inner: .55, over: .35,
-  drop: .15, turn: .05, grown: [.8,1.25], grows: .7, round: 1.4, room: 1.3, full: 5, inside: .85, around: [225,270,315,0,45,90,135,180],
+const BUST = { middle: .64, aside: .5, wide: .58, up: .9, down: .8, under: .8, side: .72, inner: .55, over: .1,
+  drop: .15, turn: .05, grown: [.8,1.25], grows: .7, round: 2, room: 1.3, full: 5, inside: .85, reach: .9, most: 4, top: 40, around: [225,270,315,0,45,90,135,180],
   edge: { 1: [225,313,347,20,100,191], 2: [225,290,315,350,15,35,100,190] } };
+// The Bust slider is how far the bust stands out, up to `full` (the fullest mold). Past it the
+// bust grows slowly at first and fastest at the end of the slider, to `most` times the fullest
+// mold's at `top`, the slider's end.
+export function bustSize(value) {
+  if (!(value > BUST.full)) return value;
+  return BUST.full*(1+(BUST.most-1)*Math.min(1,(value-BUST.full)/(BUST.top-BUST.full))**1.5);
+}
+/** The Bust slider value of a bust that stands out `size` (bustSize the other way round). */
+export function bustValue(size) {
+  if (!(size > BUST.full)) return size;
+  return BUST.full+(BUST.top-BUST.full)*Math.min(1,(size/BUST.full-1)/(BUST.most-1))**(2/3);
+}
 // The detailed head: ten rings from the jaw line to the top of the skull, each with a point at
 // these angles around the head (0 is the middle of the face, 180 the back). The front columns are
 // close together, where the nose, eyes and mouth need points. Every second ring is only a face
@@ -496,7 +508,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
         [x,y,z]=move(move(holeCenter,X,holeX*Math.cos(phi)),holeW,holeUp*Math.sin(phi));
       }
       // Between the two sides of a bust the middle of the chest follows them a little.
-      if (r === HOLE-1 && k === 0) x += .15*p.bust;
+      if (r === HOLE-1 && k === 0) x += .15*bustSize(p.bust);
       sample(ring[k],x,y,z,center,Z,X);
     }
   }
@@ -530,18 +542,19 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
     // short turn back to the ribs under it, and it stands apart from the other side.
     // A fuller bust is a bigger mound too, and a mound stays about as wide as it is high.
     const yRest=BUST.aside*CW/2, zRest=zLow+BUST.middle*(roof(yRest)-zLow);
-    const grown=Math.min(BUST.grown[1],BUST.grown[0]+BUST.grows*p.bust/CD);
+    const bust=bustSize(p.bust), grown=Math.min(BUST.grown[1],BUST.grown[0]+BUST.grows*bust/CD);
     // Past `full` the mound keeps growing with the bust: wider, and lower under its middle. Above
     // it, it never rises past the line from the collar to the armhole, where the skin would fold.
-    const beyond=Math.max(1,p.bust/BUST.full);
+    const beyond=Math.max(1,bust/BUST.full);
     const up=Math.min(.95,BUST.up*grown*beyond), down=Math.min(.95,BUST.down*grown)*(zRest-zLow)*beyond;
     const autoWide=Math.min(BUST.wide*grown*CW/2*beyond,BUST.round*(up*(roof(yRest)-zRest)+down)/2);
     // Bust width and height start by following the chest (zero); once set they are the mound's own,
     // whatever the chest does. Lift and gap move the mound on the chest.
     const autoHigh=down+up*Math.max(0,roof(yRest)-zRest), share=autoHigh>0 ? down/autoHigh : .5;
     bustMeasure={bustWidth:2*autoWide,bustHeight:autoHigh};
-    const own=p.bustWidth>0 || p.bustHeight>0 || !!p.bustLift || !!p.bustGap || beyond>1;
     const wide=p.bustWidth>0 ? p.bustWidth/2 : autoWide, tall=p.bustHeight>0 ? p.bustHeight : 0;
+    // A mound that reaches the side of the chest needs room there too.
+    const own=p.bustWidth>0 || p.bustHeight>0 || !!p.bustLift || !!p.bustGap || beyond>1 || yRest+wide>BUST.reach*CW/2;
     // A wide mound grows toward the side of the chest, not past the middle: the two sides never meet.
     const yMid=yRest+.5*(p.bustGap ?? 0), zMid=zRest+(p.bustLift ?? 0), inner=Math.min(wide,BUST.inside*Math.max(0,yMid));
     const below=tall ? tall*share : down, above=y => tall ? tall*(1-share) : up*Math.max(0,roof(y)-zMid), aboveMid=above;
@@ -549,10 +562,10 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params)) {
       const angle=radians(BUST.around[i]), cos=Math.cos(angle), sin=Math.sin(angle);
       const y=yMid+(cos<0 ? inner : wide)*cos, z=zMid+(sin<0?below:above(y))*sin;
       const full=sin<0 ? BUST.under+(BUST.side-BUST.under)*(1+sin) : BUST.side+(BUST.over-BUST.side)*sin;
-      sample(v,wall(y,z)+p.bust*(cos<0 ? full+(BUST.inner-BUST.side)*-cos : full),y,z,high[0],Z,X);
+      sample(v,wall(y,z)+bust*(cos<0 ? full+(BUST.inner-BUST.side)*-cos : full),y,z,high[0],Z,X);
     });
-    const tipY=yMid+BUST.turn*p.bust, tipZ=zMid-BUST.drop*(zRest-zLow)*(tall && down>0 ? below/down : 1);
-    sample(rings.bustTipL[0],wall(tipY,tipZ)+p.bust,tipY,tipZ,high[0],Z,X);
+    const tipY=yMid+BUST.turn*bust, tipZ=zMid-BUST.drop*(zRest-zLow)*(tall && down>0 ? below/down : 1);
+    sample(rings.bustTipL[0],wall(tipY,tipZ)+bust,tipY,tipZ,high[0],Z,X);
     // A mound of its own size or place, or one grown past `full`, can reach past the chest points
     // around it. They move out to frame it with `room` to spare: the line under it below, the
     // armhole line above (the middle of the chest only up or down) and the side of the chest beside

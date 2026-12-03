@@ -5,7 +5,7 @@ import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { BODY_DETAILS, BODY_PARAMS, SEAMS } from '../src/model-maker-params.js';
 
 const moldHeights = {
-  Human: 90.3, 'Human woman': 87.3, Orc: 96.4, Troll: 114, Tauren: 119,
+  Human: 90.3, 'Human woman': 86.6, Orc: 96.4, Troll: 114, Tauren: 119,
   Ogre: 121, Dwarf: 70.6, 'Night elf': 110.7, 'Night elf woman': 103.1, Demon: 137.1,
   'Lean human': 94, 'Lean elf': 109.5, 'Lean elf woman': 102.3, 'Lean demon': 133.1,
 };

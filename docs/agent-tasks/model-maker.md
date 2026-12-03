@@ -1312,4 +1312,31 @@ other parts, he chose "Every part, all ways".
 
 ### Known limits
 
-- Bust 20 and above is enormous and blocky on purpose (no limits asked); Polygons smooths it.
+- Bust 20 and above is big and blocky at low detail (no limits asked); Polygons smooths it.
+
+## Round 7: woman bodies start like the Lahmian vampire (4 December 2026, Claude Code)
+
+The owner on build 11 (a saved Bust 10 body, huge): "give people the options to make what size they
+want but dont start like that - use my laahmiah vampire as a refernce for corect sizer and shpae". Of
+three changes offered he said "Yes, all three".
+
+- **Start shape.** The Human woman column in `src/model-maker-molds.js` is measured from the Lahmian
+  vampire (outline front and side). Night elf woman and Lean elf woman got the same chest shape and keep
+  their own build. Men and other molds are byte-identical; only the woman fingerprints in
+  `test/fixtures/model-maker-uncut-hashes.json` changed. Every slider keeps its full range.
+- **Gentle growth.** `bustSize(value)` / `bustValue(size)` in `src/model-maker-body.js`: up to
+  `BUST.full` (5) the slider is the size; above it the size grows on a curve to `BUST.most` (4x) at
+  `BUST.top` (40). 10 is a little fuller, 20 big, 40 huge. The mound sits higher (`middle` .64, `up` .9);
+  `bustLift` squashed the mound and stays 0. A bust wider than `BUST.reach` of the chest moves the chest
+  points around it too (`own`), so nothing folds.
+- **Handles.** The Bust handle drags on the curve (`CURVES` in `src/model-maker-handles.js`), so it stays
+  under the pointer at the flat start. The chest Width handle skips the points around the bust
+  (`bustEdgeL`). Head, cheekbone and neck limits keep every handle at least 4 units apart.
+- **Build 12** starts from the owner's build 11 profile with only the saved Model Maker body removed.
+
+### Verified (round 7)
+
+- Source: Model Maker, UI primitives, localization and hotkey tests pass; 0 folded faces for bust 1-40,
+  every mold and detail.
+- Packaged click-through on build 12 (hidden, 4 Dec): every mold, 45 handle drags, 99 slider drags, Finish shaping, Edit UV, zero page errors.
+- Comparison pictures: `D:\Claude\research\model-maker-parts\compare12\`.

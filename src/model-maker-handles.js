@@ -1,6 +1,7 @@
 import { pickBodyPoint } from './model-maker-sculpt.js';
 // Picking a body part by clicking it, the outline that shows the picked part, and the gold handles
 // that are a second view of the part's sliders. Everything here reads a finished body (buildBody).
+import { bustSize, bustValue } from './model-maker-body.js';
 import { makeBody } from './model-maker-make.js';
 import { BODY_PARAMS } from './model-maker-params.js';
 import { setBodyParam, sliderValues } from './model-maker-recipe.js';
@@ -8,15 +9,19 @@ import { setBodyParam, sliderValues } from './model-maker-recipe.js';
 const X = [1,0,0], Y = [0,1,0], BACK = [-1,0,0];
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 /** The ring's vertex farthest along `direction`: a point on the surface that exists at every detail. */
-const far = (ring, direction) => body => {
+const far = (ring, direction, skip = () => []) => body => {
   let best = -Infinity, at = null;
+  const skipped = new Set(skip(body));
   for (const v of body.rings[ring] || []) {
+    if (skipped.has(v)) continue;
     const d = body.positions[3*v]*direction[0] + body.positions[3*v+1]*direction[1] + body.positions[3*v+2]*direction[2];
     if (d > best) { best = d; at = v; }
   }
   return at;
 };
 const vertex = pick => body => pick(body) ?? null;
+// Sliders whose piece grows unevenly with them: `size` gives how far the piece reaches for a value.
+const CURVES = { bust: { size: bustSize, value: bustValue } };
 const joint = name => body => ({ point: body.joints[name] });
 
 // [part, slider, word, where]. `where` gives a vertex index, a point, or null when the piece is absent.
@@ -40,7 +45,8 @@ const HANDLES = [
   ['neck', 'headForward', 'Head forward', far('T7', X)],
   ['neck', 'neckWidth', 'Thickness', far('T7', Y)],
   ['chest', 'shoulderJointWidth', 'Shoulder width', joint('shoulderL')],
-  ['chest', 'chestWidth', 'Width', far('T3', Y)],
+  // A bust moves the chest points around it out of its way: the width stays on the side the chest itself sets.
+  ['chest', 'chestWidth', 'Width', far('T3', Y, body => body.rings.bustEdgeL || [])],
   ['chest', 'chestDepth', 'Depth', vertex(body => body.rings.T3[0])],
   ['chest', 'bust', 'Bust', vertex(body => body.rings.bustTipL?.[0])],
   ['chest', 'torsoLength', 'Length', joint('shoulderMid')],
@@ -92,21 +98,27 @@ export function startHandleDrag(recipe, body, key, height) {
   const anchor = handle.where(body), origin = place(body, anchor);
   if (!origin) return null;
   const slider = sliderValues(recipe, field, height, body);
+  // A slider whose piece does not grow evenly with it is measured by how far the piece grows.
+  const curve = CURVES[key], unit = slider.max / field.max;
+  const grow = curve ? value => curve.size(value / unit) * unit : value => value;
+  const value = curve ? size => curve.value(size / unit) * unit : size => size;
   // Measure toward the roomier side of the range, so a slider at its limit still gives a direction.
   const sign = slider.max - slider.value >= slider.value - slider.min ? 1 : -1, step = sign * slider.step;
-  const probe = makeBody(setBodyParam(recipe, key, slider.value + step, height));
+  const probe = makeBody(setBodyParam(recipe, key, value(grow(slider.value) + step), height));
   const moved = place(probe, anchor?.point ? handle.where(probe) : anchor);
   if (!moved) return null;
   const delta = [0,1,2].map(i => (moved[i] - origin[i]) / step), rate = Math.hypot(...delta);
   if (rate < 1e-4) return null;
   // Feature pieces vanish at zero; a drag stops one step above it so the handle never loses its piece.
   const min = ['ears','tusks','horns','tail','bust'].includes(key) ? slider.min + slider.step : slider.min;
-  return { key, origin, axis: delta.map(n => n / rate), rate, start: slider.value, min, max: slider.max };
+  // `travel`: how far the handle goes for a slider value; `value`: the slider value for a travel.
+  return { key, origin, axis: delta.map(n => n / rate), rate, start: slider.value, min, max: slider.max,
+    travel: v => (grow(v) - grow(slider.value)) * rate, value: distance => value(grow(slider.value) + distance / rate) };
 }
 
 /** The slider value after the handle has been dragged `distance` model units along the drag's axis. */
 export function handleDragValue(drag, distance) {
-  return Math.min(drag.max, Math.max(drag.min, drag.start + distance / drag.rate));
+  return Math.min(drag.max, Math.max(drag.min, drag.value(distance)));
 }
 
 const OUTLINES = {

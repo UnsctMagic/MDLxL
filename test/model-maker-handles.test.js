@@ -36,7 +36,7 @@ for (const mold of BODY_MOLDS) for (const level of [0,1]) {
         assert.ok(after, `${handle.key} keeps its handle after the drag`);
         const moved = minus(after.position, handle.position), along = dot(moved, drag.axis);
         // The pointer asked for `distance`; a slider limit may stop the handle short, never past it.
-        const asked = (value - drag.start) * drag.rate;
+        const asked = drag.travel(value);
         assert.ok(Math.abs(asked) <= Math.abs(distance) + 1e-6, `${handle.key} never outruns the pointer`);
         if (value > drag.min && value < drag.max) assert.ok(Math.abs(asked - distance) < 1e-6, `${handle.key} follows the pointer`);
         assert.ok(Math.abs(along - asked) < 0.25, `${handle.key} ${distance}: moved ${along}, pointer ${asked}`);
