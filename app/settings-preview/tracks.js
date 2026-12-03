@@ -192,6 +192,7 @@ export function gizmoScript(focus, how, preferences) {
     case 'handleSpeed': return { mode: 'handle', reference: { handleSensitivity: 1 } };
     case 'sensitivity': case 'apply': case 'inherit': return { mode: 'workplane', reference: { sensitivity: 1 } };
     case 'linePick': return { mode: 'handle', style: 'lines' };
+    case 'fixedLeftRight': return { mode: 'handle', changes: { handleDrag: 'leftRight' } };
     case 'leverPick': return { mode: 'handle', style: 'lines', changes: { linePick: 'lever' } };
     case 'offHandle': return { mode: 'off', path: orbit(76, -160, 140) };
     case 'faceOn': return { mode: 'workplane', view: 'top', changes: { workplaneDrag: 'arrow' } };

@@ -64,7 +64,7 @@ const AUDIT_CONTROLS = [
   // Grid
   'grid:preset:classic', 'grid:preset:fine', 'grid:preset:world', 'grid:preset:xyz', 'grid:spacing', 'grid:major-every', 'grid:extent', 'grid:opacity', 'grid:major-opacity', 'grid:small', ...['xz', 'yz', 'xy'].map(p => `grid:plane:${p}`), ...['x', 'y', 'z'].map(a => `grid:axis:${a}`), ...['gridMinor', 'gridMajor', 'axisX', 'axisY', 'axisZ'].map(c => `grid:color:${c}`),
 ];
-const NEW_CONTROLS = ['mouse:rotation-workplane-drag', 'mouse:rotation-handle-drag', 'mouse:rotation-line-pick', 'mouse:rotation-lever-pick', 'mouse:rotation-off-handle', 'mouse:rotation-face-on', 'mouse:rotation-reverse', 'mouse:rotation-handle-speed', 'mouse:rotation-dpi', 'mouse:rotation-zone', 'mouse:rotation-big-selections', 'mouse:rotation-shift', 'mouse:rotation-snap', 'preset:uv:select', 'preset:rotate:select', 'appearance:toolbar-mode'];
+const NEW_CONTROLS = ['mouse:rotation-workplane-drag', 'mouse:rotation-handle-drag', 'mouse:rotation-line-pick', 'mouse:rotation-lever-pick', 'mouse:rotation-off-handle', 'mouse:rotation-face-on', 'mouse:rotation-reverse', 'mouse:rotation-fixed-left-right', 'mouse:rotation-handle-speed', 'mouse:rotation-dpi', 'mouse:rotation-zone', 'mouse:rotation-big-selections', 'mouse:rotation-shift', 'mouse:rotation-snap', 'preset:uv:select', 'preset:rotate:select', 'appearance:toolbar-mode'];
 const NOTHING_TO_SHOW = ['mouse:reset', 'mouse:uv-reset', 'appearance:reset', 'updates:check', 'hotkeys:search', 'game-data:choose', 'close', 'done', 'tab:mouse', 'file-icon:mdl:page'];
 
 test('the registry covers every audited control and every new one, and only those with something to show', () => {

@@ -2,7 +2,7 @@
 export const ROTATION_EDITORS = Object.freeze({ vertices: 'Vertices', bones: 'Bones', movement: 'Movement / POSE', forge: 'Forge', emtr: 'EMTR', glow: 'Glow Up', showcase: 'Showcase' });
 export const DEFAULT_ROTATION = Object.freeze({ sensitivity: 1, precision: .1, editors: Object.freeze({}) });
 /** How a drag reads the mouse. Preferences hold a key only when it differs from these. */
-export const DEFAULT_ROTATION_BEHAVIOR = Object.freeze({ workplaneDrag: 'arrow', handleDrag: 'swing', linePick: 'lever', leverPick: 6, offHandle: 'wheel', faceOn: 'circle', reverse: false, handleSensitivity: null, useDPI: true, centerZone: 8, bigSelections: false, shift: 'slow', snap: 0 });
+export const DEFAULT_ROTATION_BEHAVIOR = Object.freeze({ workplaneDrag: 'arrow', handleDrag: 'swing', linePick: 'lever', leverPick: 6, offHandle: 'wheel', faceOn: 'circle', reverse: false, fixedLeftRight: false, handleSensitivity: null, useDPI: true, centerZone: 8, bigSelections: false, shift: 'slow', snap: 0 });
 export const ROTATION_SNAPS = Object.freeze([0, 1, 5, 15, 45, 90]);
 export const ROTATION_CHOICES = Object.freeze({
   workplaneDrag: Object.freeze(['arrow', 'leftRight', 'circle', 'ring']), handleDrag: Object.freeze(['swing', 'ring', 'leftRight']), linePick: Object.freeze(['lever', 'axis']),
@@ -21,6 +21,8 @@ export const AXES = ['X', 'Y', 'Z'];
 export const NORMAL = { xy: 'Z', xz: 'Y', zx: 'Y', yz: 'X' };
 /** MDLVis 1.40 FindAngles: degrees for one pixel to the right, per plane. */
 export const MDLVIS_SIGN = Object.freeze({ xy: 1, xz: -1, zx: -1, yz: 1 });
+/** The same turn per axis, for left/right handle drags that ignore the camera: an axis turns as its workplane does. */
+export const AXIS_SIGN = Object.freeze({ Z: MDLVIS_SIGN.xy, Y: MDLVIS_SIGN.xz, X: MDLVIS_SIGN.yz });
 /** Shift-snap's one step; Ctrl uses the `snap` setting. */
 const SHIFT_SNAP = 15;
 /** The mouse this close to the pivot has no usable direction, whatever the deadzone says. */
@@ -36,7 +38,7 @@ const oneOf = key => value => ROTATION_CHOICES[key].includes(value) ? value : un
 const whole = key => value => numeric(value) ? Math.round(Math.min(ROTATION_LIMITS[key].max, Math.max(ROTATION_LIMITS[key].min, Number(value)))) : undefined;
 const READERS = {
   workplaneDrag: oneOf('workplaneDrag'), handleDrag: oneOf('handleDrag'), linePick: oneOf('linePick'), offHandle: oneOf('offHandle'), faceOn: oneOf('faceOn'), shift: oneOf('shift'),
-  leverPick: whole('leverPick'), centerZone: whole('centerZone'), reverse: flag, useDPI: flag, bigSelections: flag,
+  leverPick: whole('leverPick'), centerZone: whole('centerZone'), reverse: flag, fixedLeftRight: flag, useDPI: flag, bigSelections: flag,
   handleSensitivity: value => typeof value === 'boolean' ? undefined : speed(value),
   snap: value => numeric(value) && ROTATION_SNAPS.includes(Number(value)) ? Number(value) : undefined,
 };
@@ -81,7 +83,7 @@ const ROTATE = ['vertices', 'forge', 'movement'], HANDLES = [...ROTATE, 'emtr', 
 const APPLIES = {
   sensitivity: ALL, handleSensitivity: ALL, centerZone: ALL, snap: ALL,
   // Showcase's text handle has never read Shift, and turns only by circling.
-  precision: HANDLES, shift: HANDLES, reverse: HANDLES, useDPI: HANDLES,
+  precision: HANDLES, shift: HANDLES, reverse: HANDLES, fixedLeftRight: HANDLES, useDPI: HANDLES,
   handleDrag: HANDLES, linePick: HANDLES, leverPick: HANDLES,
   workplaneDrag: ROTATE, faceOn: ROTATE, offHandle: ROTATE,
   bigSelections: [...ROTATE, 'showcase'], eachPiece: ['vertices', 'forge'],
@@ -99,6 +101,7 @@ export function rotationSettingApplies(key, editor, how) {
   if (key === 'precision') return how.shift !== 'snap';
   if (key === 'leverPick') return how.linePick === 'lever';
   if (key === 'reverse') return straight;
+  if (key === 'fixedLeftRight') return how.handleDrag === 'leftRight';
   if (key === 'centerZone' || key === 'bigSelections') return swept;
   return true;
 }
@@ -126,9 +129,9 @@ export function rotationRingTangent(grab, axis = [0, 0, -1]) {
   if (length >= FACING_AXIS) return { x: ay / length, y: ax / length };
   return { x: 1, y: 0 };
 }
-export function beginRotationDrag({ x = 0, y = 0, pivot = { x: 0, y: 0 }, sensitivity = 1, precision = .1, axis, constrained = false, straight = constrained, plane = 'xy', axisName, lever, leverDrag, tangents, facings, tangent, circle = false, centerZone = 8, reverse = false, useDPI = true, shift = 'slow', snap = 0, leverPick = 6, bigSelections = false, reach = 0, ctrl = false } = {}) {
+export function beginRotationDrag({ x = 0, y = 0, pivot = { x: 0, y: 0 }, sensitivity = 1, precision = .1, axis, constrained = false, straight = constrained, plane = 'xy', axisName, lever, leverDrag, tangents, facings, tangent, circle = false, centerZone = 8, reverse = false, fixedLeftRight = false, useDPI = true, shift = 'slow', snap = 0, leverPick = 6, bigSelections = false, reach = 0, ctrl = false } = {}) {
   const px = x - pivot.x, py = y - pivot.y, radius = Math.hypot(px, py), hold = Math.max(centerZone, CENTRE);
-  return { sensitivity, precision, constrained, straight, plane, axisName, lever, leverDrag, tangents, facings, tangent, circle, px, py, hold, reverse, useDPI, shiftMode: shift, snap, leverPick,
+  return { sensitivity, precision, constrained, straight, plane, axisName, lever, leverDrag, tangents, facings, tangent, circle, px, py, hold, reverse, fixedLeftRight, useDPI, shiftMode: shift, snap, leverPick,
     steady: bigSelections && reach > 0 ? Math.max(centerZone, reach) : 0, ctrlAtPress: ctrl, lastRadius: radius,
     sign: axis?.[2] > 0 ? -1 : 1, previous: radius >= hold ? Math.atan2(py, px) : null, swept: 0, degrees: 0, pointer: { x, y } };
 }
@@ -158,7 +161,7 @@ function gizmoSweep(drag, x, y) {
 /** Lines handle dragged straight: which way to pull is known only once the lever has picked its axis. */
 function aimLever(drag) {
   const [tx, ty] = drag.tangents[drag.axisName], length = Math.hypot(tx, ty);
-  drag.tangent = drag.leverDrag === 'leftRight' ? { x: drag.sign, y: 0 } : length > 1e-6 ? { x: tx / length, y: ty / length } : { x: 1, y: 0 };
+  drag.tangent = drag.leverDrag === 'leftRight' ? { x: drag.fixedLeftRight ? AXIS_SIGN[drag.axisName] : drag.sign, y: 0 } : length > 1e-6 ? { x: tx / length, y: ty / length } : { x: 1, y: 0 };
   drag.straight = true;
 }
 /** Samples accumulate the wrapped path; geometry and drawing run once per frame. */

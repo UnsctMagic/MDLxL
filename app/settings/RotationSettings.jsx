@@ -19,6 +19,7 @@ const rotationGroups = (fine, snap, usesPointer) => [
     { key: 'offHandle', id: 'mouse:rotation-off-handle', label: 'Dragging away from handles', tip: 'What a drag does when it starts away from the Rotate handles.', options: choices('offHandle') },
     { key: 'faceOn', id: 'mouse:rotation-face-on', label: 'Facing views', tip: 'When the workplane faces you: circle around the centre, or drag along a straight arrow.', options: choices('faceOn') },
     { key: 'reverse', id: 'mouse:rotation-reverse', label: 'Reverse direction', tip: 'Swaps which way a straight drag turns.', toggle: true },
+    { key: 'fixedLeftRight', id: 'mouse:rotation-fixed-left-right', label: 'Left and right ignores the camera', tip: 'On: dragging a handle right always turns its axis the same way, as Workplane Left and right does, even when you look from the other side. Off: the turn follows what you see on screen.', toggle: true },
   ]],
   ['Speed', [
     { key: 'sensitivity', id: 'mouse:rotation-sensitivity', label: 'Rotation sensitivity', useDefault: 'Use default rotation sensitivity', tip: `${usesPointer ? "Rotation speed multiplies the editor's pointer sensitivity. " : ''}A smaller value turns more slowly. The UV map has its own Rotate settings on the UV page.`, number: SPEED },

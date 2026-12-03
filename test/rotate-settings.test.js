@@ -61,7 +61,7 @@ test('rotationBehavior: the editor over the global over the default', () => {
 test('built-in presets write every key, with the agreed values', () => {
   const table = {
     sensitivity: [1, 1, 1, 1], precision: [.1, 1, .03, .1], workplaneDrag: ['arrow', 'leftRight', 'circle', 'arrow'], handleDrag: ['swing', 'ring', 'swing', 'swing'], linePick: ['lever', 'axis', 'axis', 'axis'], leverPick: [6, 6, 6, 6], offHandle: ['wheel', 'wheel', 'wheel', 'wheel'], faceOn: ['circle', 'arrow', 'circle', 'circle'],
-    reverse: [false, false, false, false], handleSensitivity: [null, null, null, null], useDPI: [true, false, false, false], centerZone: [8, 0, 0, 8], bigSelections: [false, false, false, false], shift: ['slow', 'slow', 'slow', 'slow'], snap: [0, 0, 5, 15],
+    reverse: [false, false, false, false], fixedLeftRight: [false, false, false, false], handleSensitivity: [null, null, null, null], useDPI: [true, false, false, false], centerZone: [8, 0, 0, 8], bigSelections: [false, false, false, false], shift: ['slow', 'slow', 'slow', 'slow'], snap: [0, 0, 5, 15],
   };
   assert.deepEqual(Object.keys(ROTATION_PRESETS), ['mdlxl', 'mdlvis', 'freeform', 'manipulator']);
   for (const [key, values] of Object.entries(table)) assert.deepEqual(Object.values(ROTATION_PRESETS).map(preset => preset[key]), values, key);
