@@ -43,7 +43,10 @@ Updated: 2026-12-03
   Animations playback CPU and startup time (1.4 s) unchanged. Those are batches 2-3.
 - Also fixed on main's behalf: `fx-experimental-looks` listed in AI capability areas (ai-reach failed since #709).
 - Known, not from this branch: `transplant-autofix.test.js` "detached pipe stays rigid in the scaling donor's
-  hand" fails on main too.
+  hand" fails on main too. Packaged `transfer` fails its freeze check on main too (second donor Play click
+  384 ms on main 030ab736, 350/360 ms on this branch; limit 200 ms); its 151-control sweep passes.
+- Packaged checks run hidden on `quick-wins-01`: update-shredder, window-hotkeys, animations-sidebar,
+  bit-collection, appearance-contrast, startup pass; `out/perf/click-check.cjs` (Russian) passes.
 
 ## Next batches (from the review; owner picks order)
 
