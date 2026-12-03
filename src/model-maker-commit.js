@@ -1,11 +1,12 @@
 import { createEmptyDocument } from './starter-model.js';
 import { createNode, recalculateExtents, validateModel } from './editor-document.js';
 import { FORGE_ITEM_KEY, NO_MATERIAL } from './forge-clay.js';
+import { createSequence } from './sequence-editor.js';
 
 export function bodyToDocument(body, {version = 800, name = 'Human body'} = {}) {
   const doc = createEmptyDocument(version);
   doc.name = name + '.mdx';
-  doc.apply('Create body', ['Info','Geosets','Nodes','PivotPoints'], model => {
+  doc.apply('Create body', ['Info','Geosets','Nodes','PivotPoints','Sequences'], model => {
     model.Info.Name = name;
     const ids = [];
     for (const spec of body.nodes) {
@@ -25,6 +26,9 @@ export function bodyToDocument(body, {version = 800, name = 'Human body'} = {}) 
     });
     model.Info.NumGeosets = 1;
     recalculateExtents(model);
+    // Transplant (XFER) pairs two bodies through their Stand animations: a body without one would stand
+    // still under every donor. This one holds the pose the body was made in.
+    createSequence(model, 1000, { name: 'Stand' });
     const error = validateModel(model).find(diagnostic => diagnostic.severity === 'error');
     if (error) throw new Error(error.message);
   });

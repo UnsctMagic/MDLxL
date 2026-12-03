@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { buildBody } from '../src/model-maker-body.js';
-import { normalizeRecipe, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, normalizeRecipe, setBodyParam, sliderValues } from '../src/model-maker-recipe.js';
+import { windowCommandActions } from '../src/commands.js';
+import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
 import useStoredState from './useStoredState.js';
@@ -38,9 +40,25 @@ function BodySlider({ field, recipe, height, preview, commit }) {
 }
 
 export default function ModelMaker({preferences, onClose, onCreate}) {
-  const [recipe,setRecipe] = useStoredState('mdlxl-model-maker-recipe',initialRecipe,normalizeRecipe);
-  const [draft,setDraft] = useState(null), [part,setPart] = useState('body'), [replace,setReplace] = useState(null);
-  const opened = useRef(recipe), pending = useRef(null), frame = useRef(null);
+  // The key carries the recipe version: a body saved by the first build has other proportions.
+  const [recipe,storeRecipe] = useStoredState('mdlxl-model-maker-recipe-2',initialRecipe,normalizeRecipe);
+  // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
+  const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
+  // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
+  const [fit,setFit] = useState(0);
+  const history = useRef(null);
+  if (!history.current) history.current = createRecipeHistory(recipe);
+  // Every finished change is one Undo step; Undo and Redo never touch the open model.
+  const current = useRef(recipe);
+  current.current = recipe;
+  const setRecipe = next => {
+    const value = typeof next === 'function' ? next(current.current) : next;
+    if (value === current.current) return;
+    history.current.push(value); current.current = value; storeRecipe(value);
+  };
+  const step = name => { frame.current.cancel(); pending.current = null; setDraft(null); storeRecipe(history.current[name]()); };
+  useWindowHotkeys('model-maker',windowCommandActions('model-maker','Model Maker',{ undo: () => step('undo'), redo: () => step('redo') }));
+  const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
   const active = draft || recipe;
   const body = useMemo(() => buildBody(active),[active]);
   const measured = useRef(body.height), lastPreview = useRef(null);
@@ -68,6 +86,12 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
     frame.current.schedule();
     frame.current.flush();
   }
+  // A handle on the body is a second view of a slider: while one is dragged its slider follows it.
+  const handle = {
+    preview: (key,value) => { handled.current = value != null; preview(key,value); },
+    commit: (key,value) => { handled.current = false; commit(key,value); },
+  };
+  const following = handled.current && draft;
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
     if (recipe.scale !== 1 || recipe.sculpt || !mold || BODY_PARAMS.some(({key}) => recipe.params[key] !== mold.params[key]))
@@ -76,11 +100,11 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
   }
   function acceptMold(next) {
     frame.current.cancel(); setDraft(null); setRecipe(normalizeRecipe(next));
-    setPart('body'); setReplace(null);
+    setPart(null); setReplace(null); setFit(count => count + 1);
   }
 
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
-    overlayClass="resource-editor model-maker" onClose={onClose}
+    overlayClass="resource-editor model-maker" onClose={onClose} sectionProps={{ 'data-hotkey-scope': 'model-maker' }}
     unapplied={JSON.stringify(recipe) !== JSON.stringify(opened.current)}
     after={replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
       onClose={() => setReplace(null)} onSubmit={() => acceptMold(replace)}/>}>
@@ -96,15 +120,12 @@ export default function ModelMaker({preferences, onClose, onCreate}) {
         {BODY_MOLDS.map(item => <button key={item.id} {...manual('mold-' + item.id,item.name)}
           aria-pressed={recipe.name === item.name} onClick={() => chooseMold(item)}>{item.name}</button>)}
       </div>
-      <ModelMakerStage body={body} preferences={preferences}/>
-      <div className="model-maker-controls">
-        <div className="model-maker-parts">
-          {BODY_PARTS.map(({id,name}) => <button key={id} {...manual('part-' + id,name)} aria-pressed={part === id}
-            onClick={() => setPart(id)}>{name}</button>)}
-        </div>
-        <h3>{BODY_PARTS.find(item => item.id === part).name}</h3>
-        {BODY_PARAMS.filter(field => field.part === part).map(field => <BodySlider key={field.key} field={field}
-          recipe={recipe} height={height} preview={preview} commit={commit}/>)}
+      <ModelMakerStage body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+        preview={handle.preview} commit={handle.commit} preferences={preferences}/>
+      <div className="model-maker-controls" data-part={part || 'body'}>
+        <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        {BODY_PARAMS.filter(field => field.part === (part || 'body')).map(field => <BodySlider key={field.key} field={field}
+          recipe={following || recipe} height={following ? body.height : height} preview={preview} commit={commit}/>)}
       </div>
     </div>
     <footer className="model-maker-footer">

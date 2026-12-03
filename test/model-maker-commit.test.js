@@ -8,6 +8,9 @@ import { FORGE_ITEM_KEY, NO_MATERIAL, forgeSaveBlock } from '../src/forge-clay.j
 import { generateCompatibleMdx, parseCompatibleMdx } from '../src/mdx-compatibility.js';
 import { suggestPoseRig } from '../src/pose-ik.js';
 import { transferRig } from '../src/anim-transfer.js';
+import { transplantSkeleton } from '../src/skeleton-transplant.js';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
 
 const boneNames = [
   'Root', 'Pelvis', 'Chest', 'Head',
@@ -37,47 +40,58 @@ function verifySkeleton(model, joints) {
         `${bone.Name} axis ${axis}: actual ${bone.PivotPoint[axis]}, expected ${pivot[axis]}`);
     }
   }
-  for (const collection of ['Helpers', 'Attachments', 'CollisionShapes', 'Sequences']) {
+  for (const collection of ['Helpers', 'Attachments', 'CollisionShapes']) {
     assert.equal(model[collection]?.length ?? 0, 0, collection);
   }
+  // One still Stand animation: Transplant pairs two bodies through their Stand animations.
+  assert.deepEqual(model.Sequences.map(sequence => [sequence.Name, ...sequence.Interval]), [['Stand', 0, 1000]]);
 }
 
-function expectedBindings(trunk, arm, leg) {
+// Which bones carry each ring, stated here on its own: the trunk rings by column, the limbs by ring.
+function expectedBindings(body, trunk) {
   const bindings = [];
-  const append = (count, ...bones) => {
-    for (let i = 0; i < count; i++) bindings.push(bones.map(name => `Bone_${name}`).sort());
+  const set = (vertices, ...bones) => {
+    for (const v of vertices) bindings[v] = bones.map(name => `Bone_${name}`).sort();
   };
-  const threeWay = ['Pelvis', 'Leg1_L', 'Leg1_R'];
-  for (let ring = 0; ring < 11; ring++) {
-    for (let column = 0; column < trunk; column++) {
+  const { rings } = body, threeWay = ['Pelvis', 'Leg1_L', 'Leg1_R'];
+  ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'H1', 'H2', 'H3', 'H4'].forEach((name, ring) => {
+    rings[name].forEach((v, column) => {
       const centre = column === 0 || column === trunk / 2;
       const side = column < trunk / 2 ? 'L' : 'R';
-      if (ring === 0) append(1, ...(centre ? threeWay : ['Pelvis', `Leg1_${side}`]));
-      else if (ring === 1) append(1, 'Pelvis', 'Chest');
-      else if (ring === 2 || (ring < 5 && centre)) append(1, 'Chest');
-      else if (ring < 5) append(1, 'Chest', `Arm1_${side}`);
-      else if (ring === 5) append(1, 'Chest', 'Head');
-      else append(1, 'Head');
+      if (ring === 0) set([v], ...(centre ? threeWay : ['Pelvis', `Leg1_${side}`]));
+      else if (ring === 1) set([v], 'Pelvis');
+      else if (ring === 2) set([v], 'Pelvis', 'Chest');
+      else if (ring === 3 || (ring < 6 && centre)) set([v], 'Chest');
+      else if (ring < 6) set([v], 'Chest', `Arm1_${side}`);
+      else if (ring === 6) set([v], 'Chest', 'Head');
+      else set([v], 'Head');
+    });
+  });
+  set([body.crown], 'Head');
+  set([body.crotch], ...threeWay);
+  for (const side of ['L', 'R']) {
+    const upper = `Arm1_${side}`, lower = `Arm2_${side}`, hand = `Hand_${side}`;
+    set([...rings['A1' + side], ...rings['A2' + side]], upper);
+    set(rings['A3' + side], upper, lower);
+    set(rings['A4' + side], lower);
+    set(rings['A5' + side], lower, hand);
+    for (const name of ['Hd1', 'Hd2', 'handTip', 'thumbBase', 'thumbMiddle', 'thumbTip']) set(rings[name + side], hand);
+    const thigh = `Leg1_${side}`, shin = `Leg2_${side}`, foot = `Foot_${side}`;
+    set(rings['L1' + side], thigh);
+    set(rings['L2' + side], thigh, shin);
+    set(rings['L3' + side], shin);
+    set(rings['L4' + side], shin, foot);
+    for (const name of ['Ft1', 'Ft2', 'sole']) set(rings[name + side], foot);
+    for (const name of ['ear', 'tusk0', 'tusk1', 'tuskTip', 'horn0', 'horn1', 'horn2', 'hornTip']) {
+      if (rings[name + side]) set(rings[name + side], 'Head');
     }
   }
-  append(1, 'Head');
-  append(1, ...threeWay);
-  for (const side of ['L', 'R']) {
-    const first = `Arm1_${side}`, second = `Arm2_${side}`, hand = `Hand_${side}`;
-    append(arm, first);
-    append(arm, first, second);
-    append(arm, second);
-    append(arm, second, hand);
-    append(2 * arm + 8, hand);
+  if (rings.tail0) {
+    set(rings.tail0, 'Pelvis');
+    set(rings.tail1, 'Tail1');
+    set([...rings.tail2, ...rings.tailTip], 'Tail2');
   }
-  for (const side of ['L', 'R']) {
-    const first = `Leg1_${side}`, second = `Leg2_${side}`, foot = `Foot_${side}`;
-    append(leg, first);
-    append(leg, first, second);
-    append(leg, second);
-    append(leg, second, foot);
-    append(2 * leg + 1, foot);
-  }
+  assert.equal(bindings.filter(Boolean).length, body.counts.vertices, 'every vertex has a stated binding');
   return bindings;
 }
 
@@ -95,12 +109,12 @@ function readBindings(geoset, bones, expected) {
   }
 }
 
-for (const [detail, trunk, arm, leg] of [['low', 6, 4, 5], ['medium', 8, 6, 6], ['high', 10, 8, 7]]) {
+for (const [detail, trunk] of [['low', 6], ['medium', 8], ['high', 10]]) {
   for (const version of [800, 1000]) {
-    const expected = expectedBindings(trunk, arm, leg);
     test(`${detail} MDX${version}: bone pivots, each vertex binding, clay save block and raw MDX reopen`, () => {
       const { name, params } = BODY_MOLDS[0];
       const body = buildBody({ name, params, detail, scale: 1 });
+      const expected = expectedBindings(body, trunk);
       const model = bodyToModel(body, { version, name: 'Human body' });
       assert.equal(model.Version, version);
       assert.equal(model.Info.Name, 'Human body');
@@ -148,4 +162,38 @@ for (const { name, params } of BODY_MOLDS) {
     const transfer = transferRig(model);
     assert.equal(transfer.ok, true, JSON.stringify(transfer));
   });
+}
+
+test('Tauren: ears, horns and tail ride the head and two tail bones under the pelvis', () => {
+  const { name, params } = BODY_MOLDS.find(mold => mold.name === 'Tauren');
+  const body = buildBody({ name, params, detail: 'medium', scale: 1 });
+  const model = bodyToModel(body, { version: 800, name });
+  assert.deepEqual(validateModel(model).filter(entry => entry.severity === 'error'), []);
+  assert.deepEqual(model.Bones.map(bone => bone.Name), [...boneNames, 'Tail1', 'Tail2'].map(bone => `Bone_${bone}`));
+  const id = bone => model.Bones.find(node => node.Name === `Bone_${bone}`).ObjectId;
+  assert.equal(model.Bones.at(-2).Parent, id('Pelvis'));
+  assert.equal(model.Bones.at(-1).Parent, id('Tail1'));
+  readBindings(model.Geosets[0], model.Bones, expectedBindings(body, 8));
+});
+
+// The owner's report on the first build: "anims dont transplant". A made body had no animation, so
+// Transplant could not pair it with the donor and every part stood still ("0% of the body follows").
+{
+  const { fixturePath } = createRequire(import.meta.url)('./helpers/fixtures.cjs');
+  const donorPath = fixturePath('transfer-footman');
+  const skip = donorPath && fs.existsSync(donorPath) ? false : 'private test model not on this machine: transfer-footman';
+  for (const { name, params } of BODY_MOLDS) {
+    test(`${name}: Transplant gives the made body the Footman's animations, every part following`, { skip }, () => {
+      const bytes = fs.readFileSync(donorPath);
+      const donor = parseCompatibleMdx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      const own = bodyToModel(buildBody({ name, params, detail: 'medium', scale: 1 }), { version: 800, name });
+      const { model, report } = transplantSkeleton(own, donor, {});
+      // The Footman has no tail: a tail rides the hips, which is the right answer for it.
+      assert.deepEqual(report.still.filter(part => part !== 'tail'), [], report.reasons.join(' '));
+      assert.ok(report.follows >= 0.95, report.reasons.join(' '));
+      assert.equal(report.fit, 'good', report.reasons.join(' '));
+      assert.equal(model.Sequences.length, donor.Sequences.length);
+      assert.deepEqual(validateModel(model).filter(entry => entry.severity === 'error'), []);
+    });
+  }
 }

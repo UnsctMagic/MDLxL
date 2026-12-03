@@ -3,7 +3,9 @@ import { BODY_MOLDS } from './model-maker-molds.js';
 import { BODY_DETAILS, BODY_PARAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const percent = key => key === 'jaw' || key === 'bulk';
+const percent = key => key === 'jaw' || key === 'bulk' || key === 'crouch';
+const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow']);
+const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6] };
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
@@ -26,12 +28,12 @@ export function normalizeRecipe(input = {}) {
     if (field) {
       const unit = percent(key) ? 100 : 1;
       params[key] = clamp(value, field.min / unit, field.max / unit);
-    } else if (key === 'trunkSquare') params[key] = clamp(value, 2, 3.5);
+    } else if (hidden[key]) params[key] = clamp(value, ...hidden[key]);
     else if (value > 0) params[key] = value;
   }
   const detail = Object.hasOwn(BODY_DETAILS, input.detail) ? input.detail : 'medium';
   const scale = Number.isFinite(input.scale) && input.scale > 0 ? input.scale : 1;
-  return { schema: 'mdlxl-body', version: 1, name: String(input.name || mold.name),
+  return { schema: 'mdlxl-body', version: 2, name: String(input.name || mold.name),
     detail, scale, params, features: {}, sculpt: sculptBlock(input.sculpt) };
 }
 
@@ -39,7 +41,7 @@ export function sliderValues(recipe, field, height) {
   const { key, min, max, step } = field;
   if (key === 'height') return { min, max, step, value: height };
   if (percent(key)) return { min, max, step, value: recipe.params[key] * 100 };
-  const unit = key === 'hunch' ? 1 : recipe.scale;
+  const unit = angles.has(key) ? 1 : recipe.scale;
   return { min: min * unit, max: max * unit, step: step * unit, value: recipe.params[key] * unit };
 }
 
@@ -47,7 +49,7 @@ export function setBodyParam(recipe, key, displayValue, height) {
   const { min, max } = sliderValues(recipe, fields.get(key), height);
   const value = clamp(displayValue, min, max);
   if (key === 'height') return { ...recipe, scale: recipe.scale * value / height };
-  const unit = percent(key) ? 100 : key === 'hunch' ? 1 : recipe.scale;
+  const unit = percent(key) ? 100 : angles.has(key) ? 1 : recipe.scale;
   const params = { ...recipe.params, [key]: value / unit };
   if (partner[key]) params[partner[key]] *= params[key] / recipe.params[key];
   return { ...recipe, params };
@@ -65,7 +67,7 @@ export function recipeToJSON(recipe) {
 
 export function recipeFromJSON(text) {
   const data = JSON.parse(text);
-  if (data?.schema !== 'mdlxl-body' || data.version !== 1) throw new Error('This file is not a body.');
+  if (data?.schema !== 'mdlxl-body' || data.version !== 2) throw new Error('This file is not a body.');
   if (data.sculpt != null) {
     const { detail, deltas } = data.sculpt;
     const length = BODY_DETAILS[detail]?.vertices * 3;

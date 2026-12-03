@@ -1,6 +1,6 @@
 # Model Maker: humanoid base bodies with sliders and sculpting
 
-Status: Phase 1 implemented and verified in the Windows test build. Claude review and owner visual grading pending.
+Status: Round 2 built by Claude Code (bodies rebuilt as real, different races; parts and gold handles on the body; Undo/Redo; ears, tusks, horns, tail; Transplant works). Owner hand-test pending. Brushes, own bodies and the user guide are not built.
 Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
 Updated: 3 December 2026
 
@@ -52,6 +52,80 @@ Approval gates: the owner hand-tests each phase's test build. Nothing goes onlin
   `electron\ffmpeg\*.exe/*.dll` from the main checkout. In a junctioned worktree run tools directly
   (`node --test`, `npx vite build`, `node scripts/...`), not `pnpm <script>`.
 
+## Round 2 (3 December 2026, Claude Code): what the code is now
+
+The owner on phase 1: "First review of it is pretty ok but the shapes are shit and controls are meh",
+then "Do one round yourself, not astra - get everything polished to your standard. Bodies are indeed
+just the same body in different shaeps and controls are poor, anims dont transplant."
+
+This round changed the shape, the controls and Create. **Where this section and a later chapter
+disagree, this section and the code win**; the chapters it replaces carry a note. Phases 2 and 4
+of the old plan are built here; phase 3 (brushes) and phase 5 (own bodies, user guide) are not.
+
+Why phase 1 failed, so it is not repeated:
+
+- Shapes: evenly spaced oval rings with numbers worked out on paper give one tube mannequin at
+  eleven sizes. A race is a posture and a silhouette, not a scale. The builder now has posture
+  (hunch, head forward and tilt, knee bend, bow legs, arm angle), flat-sided rings, and separate
+  front, back and side depths, and the Human and Orc numbers were re-measured bone by bone from the
+  native Villager and Peon (chunky forearms, fist blocks, boot-top ankles, big feet, deltoids as
+  deep plates, shoulders behind the chest centre, heads sunk into the trapezius).
+- Transplant: the plan said a body with no animation transplants. It does not.
+  `transplantSkeleton` pairs two bodies through their Stand animations; with none, nothing pairs
+  ("0% of the body follows the donor"). Create now adds one still `Stand` (0 to 1000).
+- Controls: a row of part buttons and sliders only. Now the body itself is the control.
+
+Body (`src/model-maker-body.js`, rewritten):
+
+- `buildTopology(detail, features)` and `buildBody(recipe)`; `bodyFeatures(params)` says which
+  optional pieces exist (their slider above 0).
+- Rings: trunk `T0`..`T7`, head `H1`..`H4` (N = 2h+2 sides, h = 2/3/4 for Low/Medium/High); arm
+  `A1`..`A5`, `Hd1`, `Hd2` (2h sides, sharing the armhole with the side points of `T4`/`T5`); leg
+  `L1`..`L4`, `Ft1`, `Ft2` (h+3 sides, sharing `L0` = crotch + half of `T0`); thumb; hand tip; sole.
+- Bare body: Low 208 vertices / 402 triangles, Medium 272 / 530, High 336 / 658. Pieces add: ears
+  +8 / +6, tusks +14 / +18, horns +26 / +40, tail +13 / +20. A piece's vertices come after the
+  body's, so the body's vertex order is the same with and without pieces.
+- Sixteen bones as before, plus `Bone_Tail1`, `Bone_Tail2` under the pelvis when the tail is on.
+  Ears, tusks and horns ride the head.
+- `rings`, `facePart`, `vertexPart`, `joints` and `counts` are part of the result; handles,
+  outlines, picking and the tests read them instead of counting indices.
+
+Sliders (`src/model-maker-params.js`): 52. New: Head Tilt, Ears, Ear angle, Tusks, Horns, Horn
+angle; Hips Tail; Upper arm Arm angle; Thigh Knee bend, Bow legs. Hidden mold-only shape values
+(`trunkSquare`, `rear`, `pecs`, `traps`) live in the recipe and have no slider. Recipe schema is
+version 2 and the stored key is `mdlxl-model-maker-recipe-2`: a phase 1 body would load with wrong
+proportions.
+
+Molds (`src/model-maker-molds.js`): the same eleven names, written as one table. Human follows the
+measured Villager, Orc the Peon; the other nine are by eye from the study pictures and are the
+owner's to grade. Heights: Human 90.3, Human woman 87.3, Orc 96.4, Troll 114.0, Tauren 119.0, Ogre
+121.0, Dwarf 70.6, Night elf 110.7, Night elf woman 103.1, Undead 89.5, Demon 137.1.
+
+Controls (`app/ModelMakerStage.jsx`, `src/model-maker-handles.js`, `app/ModelMaker.jsx`):
+
+- The part-button row is gone. Hovering the body outlines the part under the pointer (pale,
+  dashed); a click picks it (gold outline) and the right column shows its sliders; a click beside
+  the body goes back to the whole body. A press that travels is the camera's, as everywhere.
+- A picked part shows gold handles (`bodyHandles`, 39 in all). A handle's word shows only while it
+  is hovered or dragged. A drag moves the handle along the line it really travels as its slider
+  changes, measured on the body itself (`startHandleDrag` builds the body one slider step away), so
+  the handle stays under the pointer; the slider follows live; release is one Undo step.
+- `Viewport` got one opt-in prop, `grabFirst`: in a preview stage a left press is offered to
+  `onStartPartDrag` first (a handle), and stays the camera's when that returns nothing. Hover is
+  reported the same way. No other caller sets it.
+- Undo/Redo (the user's own keys) through `useWindowHotkeys('model-maker', ...)`; the window's
+  section carries `data-hotkey-scope="model-maker"`, as Auto Corpse does. One step per finished
+  change (slider release, handle release, mold, detail). They never touch the open model.
+- Choosing a mold fits the new body into the stage from the angle the user left (`frameRequest`),
+  because a Demon does not fit a view framed on a Dwarf. Nothing else moves the camera.
+
+Still open:
+
+- Brushes (old phase 3), Save as / Load from own bodies and `docs/MODEL-MAKER.md` (old phase 5).
+- Nine molds are by eye. Faces are plain (brow, nose bump, chin, snout); no eyes or mouth.
+- Small folds remain where rings meet at sharp hunches (for example the Orc's side at the chest and
+  waist); they are under a tenth of a unit and not visible.
+
 ## Decisions
 
 Settled by the owner:
@@ -67,7 +141,7 @@ change later:
 
 - D4. Entry point: its own dock icon, badge `MAKE`, window title `Model Maker`. Alternative: a third
   entry in the Forge icon's right-click menu (no new icon, harder to find).
-- D5. Default detail **Medium** (490 triangles). Low (374) matches Blizzard's own bodies.
+- D5. Default detail **Medium** (530 triangles bare; 490 in phase 1). Low (402; 374 in phase 1) matches Blizzard's own bodies.
 - D6. First molds: Human, Human woman, Orc, Troll, Tauren, Ogre, Dwarf, Night elf, Night elf woman,
   Undead, Demon.
 - D7. Create always opens a **new model tab**; it never changes the model that is open.
@@ -180,6 +254,8 @@ Everything visible is a pure function of the recipe: `buildBody(recipe) -> body`
 
 ## Parameters
 
+> Round 2: the slider table in `src/model-maker-params.js` is current (52 sliders); the list below is the phase 1 plan.
+
 Units are game units at `scale` 1. The sliders show and edit `value * scale` (so numbers match what
 the Vertex editor will show); slider min and max are also multiplied by `scale`. Left and right are
 always the same number. "T" = thickness (a diameter).
@@ -246,6 +322,8 @@ Rules:
 
 ## Molds
 
+> Round 2: the mold table in `src/model-maker-molds.js` is current; the numbers below are the phase 1 plan.
+
 `src/model-maker-molds.js` exports `BODY_MOLDS`: an ordered list of `{ id, name, params }`. A mold is
 only a set of starting numbers; every mold can be slid into every other. Starting values (game units):
 
@@ -306,6 +384,8 @@ units: Villager man/woman, Peon and Grunt, Dark Troll, Tauren, one-headed Ogre, 
 Shandris, Ghoul, Fel Guard. If one is missing on the PC, use a similar unit and say which.
 
 ## The body generator (`src/model-maker-body.js`)
+
+> Round 2: this whole chapter describes the phase 1 builder and is kept as history. The builder was rewritten; see "Round 2" above and the code.
 
 `buildBody(recipe) -> { positions, normals, uvs, faces, groups, vertexGroup, vertexPart, facePart,
 mirror, frames, rings, joints, nodes, height, counts }`, all typed arrays or plain data, no model
@@ -597,7 +677,8 @@ Test: a uniform outward offset on one ring stays uniform after Low→High→Low.
   (`app/Viewport.jsx:1378`). Do not rebuild the model on a slider move.
 - Vertex markers off; **Wire** toggles the wire overlay (off by default).
 - Camera: created and bound by `editor-camera-controls.js`, using the user's Mouse settings. Frame the
-  body once when the window opens. Never frame again on mold, slider, detail, handle or brush changes.
+  body once when the window opens and again when a mold is chosen (round 2: a new body to look at,
+  fitted from the angle the user left). Never frame on slider, detail, handle or brush changes.
   A drag that starts on empty space rotates the camera (as `emptyDragRotates` does in FX).
 - Hit testing: `raycastBody(origin, direction, positions, faces)` in `src/model-maker-sculpt.js`, a
   plain loop over the triangles (at most 606), returning the nearest front-facing hit
@@ -617,6 +698,8 @@ Test: a uniform outward offset on one ring stays uniform after Low→High→Low.
 - Every new drag handler is added to `test/live-drag-frames.test.js`.
 
 ### Handles (`app/model-maker-handles.js`)
+
+> Round 2: built, in `src/model-maker-handles.js`; the handle table there is current.
 
 Gold handles through the Viewport's `editHandles` and `drawEditHandles`, picked with `pickEditHandle`,
 moved with `normalDragTranslation`, exactly as Forge's Bevel and Inset handles: they move in model
@@ -793,6 +876,8 @@ Do not touch: Forge, the Vertex editor's tools, XFER, the recogniser, Paint, UV,
 
 ## Phases
 
+> Round 2: phases 2 and 4 are built (see "Round 2"). Phase 3 and phase 5 remain as written, except that Create's Stand animation and the Transplant proof are done.
+
 Each phase ends with: source tests for the phase passing; `npx vite build`; a packaged test build in
 `D:\Claude\MDLxL\TestBuilds\model-maker`; every new or changed control clicked once in the packaged
 build, hidden (`scripts\hidden-run.ps1`), zero crashes; the build opened for the owner with
@@ -944,3 +1029,28 @@ The following 31 checks fail at `21fcb326` and with Phase 1. Each row has the sa
 | `transplant-support.test.js` — The Tauren keeps the width of its rear shin sections through the Bear walk | No | No. The models load and the transplant result fails its assertion. |
 | `transplant-support.test.js` — Chieftain rear hock sections preserve their standing width and slam reach | No | No. The models load and the transplant result fails its assertion. |
 | `transplant-visible-parts.test.js` — creeps__thunderlizard on nightelf__huntress clears head | No | No. The models load and the transplant result fails its assertion. |
+
+## Round 2 handoff (3 December 2026)
+
+Test build: `D:\Claude\MDLxL\TestBuilds\model-maker-02` (`Open Model Maker Test.cmd`, test model
+`TestBuilds\test-models\TEST MODEL MAKER 02.mdx`). `mold-comparison.html` beside it is the side-by-side page from
+`scripts/model-maker/mold-sheet.mjs`, rerun on the new bodies.
+
+Checks run on this revision:
+
+- `node --test test/model-maker-*.test.js`: body (closed skin, mirror, counts, joints, every slider
+  limit, molds are different bodies), handles (every handle on every mold follows a 5-unit drag
+  within a quarter unit and moves only its own slider; a click picks the part it lands on; both
+  were seen to fail on a deliberately broken drag and picker), Create (bindings, one Stand, MDX
+  reopen), and Transplant from the Footman onto all eleven molds (every part follows, fit good).
+- Hidden packaged run, `test/model-maker.electron.cjs`, real mouse: 11 molds (each fitted into the
+  stage, angle kept), 3 details, 12 parts picked by clicking the body, 39 handles dragged with
+  Undo, Redo, Undo each, 52 sliders dragged and stepped, replace dialog, close and reopen, Create,
+  then Transfer > Transplant from the Footman onto the made body (13 animations, no Poor fit).
+  Zero page errors. Needs `MDLXL_TEST_EXE` and `MDLXL_PLAYWRIGHT_MODULE`
+  (`D:\Claude\tools\node_modules\playwright-core` on the owner's PC).
+- Source suite (`node --test test/*.test.js`): 4,857 tests, 4,817 pass, 9 skipped, 31 fail. The 31
+  are name for name the 31 that fail on main (table under "Source-suite failure comparison").
+
+Not run: Warcraft III itself; the full packaged suite (release only).
+

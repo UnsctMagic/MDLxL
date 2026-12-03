@@ -24,7 +24,6 @@
 }
 .model-maker-molds, .model-maker-controls { display: flex; flex-direction: column; overflow: auto; min-height: 0; }
 .model-maker-molds button { text-align: left; }
-.model-maker-parts { display: flex; flex-wrap: wrap; gap: 3px; }
 .model-maker-controls { gap: 8px; padding: 0 3px; }
 .model-maker-controls h3 { margin: 4px 0; font-size: 14px; }
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }

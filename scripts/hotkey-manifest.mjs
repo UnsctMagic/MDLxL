@@ -59,7 +59,6 @@ export function buildManifest(root = repoRoot) {
     if (file === 'ModelMaker.jsx') {
       for (const [id,{name}] of Object.entries(BODY_DETAILS)) add('model-maker:detail-' + id,name);
       for (const {id,name} of BODY_MOLDS) add('model-maker:mold-' + id,name);
-      for (const {id,name} of BODY_PARTS) add('model-maker:part-' + id,name);
       for (const field of BODY_PARAMS) {
         const label = BODY_PARTS.find(p => p.id === field.part).name + ' ' + field.label;
         add('model-maker:slider-' + field.key,label);

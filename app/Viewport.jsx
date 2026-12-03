@@ -500,6 +500,16 @@ export default function Viewport({ children, ...inputProps }) {
         sketch.begin(start, camera, controls.target, state.radius);
         event.preventDefault(); event.stopImmediatePropagation(); return;
       }
+      // A stage that hands out its own handles in a preview (Model Maker): a left press on a handle
+      // drags it; a press anywhere else keeps the camera action it would have had.
+      if (latest.current.grabFirst && event.button === 0 && latest.current.onStartPartDrag && cameraAction(event) === latest.current.cameraMode) {
+        const start = point(event), parts = latest.current.onStartPartDrag({ start, end: start, camera, grabThrough: false });
+        if (parts) {
+          down = { ...start, pointerId: event.pointerId, pointerSensitivity: pointerSensitivityValue(latest.current.preferences?.pointerSensitivity), action: 'parts', parts, partsEnd: start };
+          controls.enabled = false; surface.setPointerCapture(event.pointerId);
+          event.preventDefault(); event.stopImmediatePropagation(); return;
+        }
+      }
       const action = cameraAction(event);
       rotating = action === 'rotate'; latest.current.onCameraGestureChange?.(rotating);
       surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode, rotating);
@@ -638,7 +648,7 @@ export default function Viewport({ children, ...inputProps }) {
     function showBox(value) { setBox({ ...value, left: value.left + (boundPane.rect?.left || 0), top: value.top + (boundPane.rect?.top || 0) }); }
     function hoverParts(event) {
       const p = latest.current;
-      partHover = !event.buttons && !event.altKey && p.cameraMode === 'work' ? { end: point(event), camera } : null;
+      partHover = !event.buttons && !event.altKey && (p.cameraMode === 'work' || p.grabFirst) ? { end: point(event), camera } : null;
       p.onHoverParts?.(partHover);
     }
     function pointerMove(event) {

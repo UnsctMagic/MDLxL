@@ -15,9 +15,9 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   };
   const actual = normalizeRecipe(input);
   assert.equal(actual.schema, 'mdlxl-body');
-  assert.equal(actual.version, 1);
+  assert.equal(actual.version, 2);
   assert.equal(actual.params.headHeight, 45);
-  assert.equal(actual.params.handThickness, 1.5);
+  assert.equal(actual.params.handThickness, 2);
   assert.equal(actual.params.hunch, -10);
   assert.equal(actual.params.bulk, 1.6);
   assert.equal(actual.params.jaw, 0.5);
@@ -41,7 +41,7 @@ test('slider values account for scale and keep hidden neck and hip partners in r
 });
 
 test('JSON stores sculpt as little-endian Float32 bytes and restores the entire recipe', () => {
-  const deltas = new Float32Array(194 * 3);
+  const deltas = new Float32Array(208 * 3);
   deltas[0] = 1.5;
   deltas[1] = -0.75;
   deltas[deltas.length - 1] = 0.125;
