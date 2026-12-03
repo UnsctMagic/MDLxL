@@ -12,6 +12,14 @@ import { particleTravelDistance } from './particle-preview-adapter.js';
 import { gamePathKey } from '../src/game-path.js';
 
 const readText = bytes => new TextDecoder().decode(bytes);
+// Event tables are large game files that every preview rebuild reads again; parsing one takes tens of
+// milliseconds. The parsed tables are only read (resolveEventDefinition), so the same text shares one parse.
+const parsedTables = new Map();
+function parsedTable(text) {
+  let table = parsedTables.get(text);
+  if (!table) { table = parseSlk(text); parsedTables.set(text, table); if (parsedTables.size > 8) parsedTables.delete(parsedTables.keys().next().value); }
+  return table;
+}
 
 function destroyRenderer(native) {
   guardRendererDestroy(native);
@@ -84,7 +92,7 @@ export function createEventPreview({ gl, model, modelPath, textureAssets, textur
     if (!desktop?.resolveEventResources) { warn('Event effects need access to their Warcraft game resources.'); loaded = true; return; }
     try {
       const tableRecords = await resolve([...new Set(recognized.map(name => EVENT_TABLE_PATHS[parseEventName(name).type]))]);
-      const tables = new Map([...tableRecords].map(([path, record]) => [path, parseSlk(readText(record.bytes))]));
+      const tables = new Map([...tableRecords].map(([path, record]) => [path, parsedTable(readText(record.bytes))]));
       for (const name of recognized) {
         const definition = resolveEventDefinition(name, tables);
         if (definition) definitions.set(name, definition); else warn(`Event ${name}: its Warcraft event table entry is unavailable.`);

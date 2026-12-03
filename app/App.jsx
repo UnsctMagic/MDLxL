@@ -2164,7 +2164,7 @@ export default function App() {
         onCaptureReady={setCaptureAPI} timelineInterval={[animationDomain.start,animationDomain.end]}
         overlays={cameraPortraitActive ? portraitOverlays : panelOverlays} loop={previewLoop} hoveredGeoset={aiFlash ?? highlightedFromSelection} aiFollow aiDocument={session.id}
         onSensitivityChange={changeSensitivity} onPointerSensitivityChange={changePointerSensitivity} onCameraModeToggle={toggleMiddleCamera}
-        suspended={previewSuspended} key={session.id} model={previewModel} revision={doc.revision}
+        suspended={previewSuspended} key={session.id} model={previewModel} revision={doc.revision} lastEdit={doc.lastEdit}
         sequenceIndex={sequence} time={time} playbackSpeed={playbackSpeed} playing={playing} onTimeChange={playTick} playSeek={playSeek} onPlayingChange={setPlaying} onEditPause={holdForEdit}
         teamColor={teamColor} textureAssets={session.assets} view={cameraPortraitActive ? portraitView : view} cameraMode={cameraMode}
         poseConfig={rigWorkspace && !restPose && !activePortrait ? poseConfig : null} poseDocumentModel={model} onPoseSelect={selectPose} onPosePin={pinPose} onPoseCommit={commitPose} onPoseMenu={(id, x, y) => setContext({ pose: id, x, y })} onPoseReveal={revealPose}
