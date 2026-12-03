@@ -1,6 +1,8 @@
 # Model Maker round 3: Codex work order
 
-Status: **partial local handoff** on `codex/model-maker-3`. Items 1, 2, 3, 9 and 10 are built. Items 4 and 6 have measured conflicts between their formulas and tests. Items 5, 7 and 8 depend on those outcomes. The full item 11 sweep and item 12 five-picture handoff remain incomplete. See [Round 3 in the task note](model-maker.md) and `D:\Codex\model-maker-3\report.md`.
+Status: **ready for Codex, second run** (3 Dec 2026). The first run built items 1, 2, 3, 9 and 10.
+Items 4 and 6 are corrected below; the second run builds items 4 to 8, then 11 and 12. Read
+"Second run" near the end first.
 
 Design: Claude. Build: Codex ("astra ultra"). Review: Claude. Everything below is decided; build
 it as written, not an alternative. If something cannot be built as written, stop **that item**,
@@ -302,9 +304,11 @@ export function clearSculpt(recipe)
 
 - `pickBodyPoint`: the same ray test as `pickBodyPart` (keep `pickBodyPart` as a thin wrapper).
 - Radius `R = size / 100 × body.height`.
-- `brushReach`: start from the three corners of the hit face; walk mesh edges; a vertex is in reach
-  when its straight distance `d` to the hit point is below `R` **and** it was reached through
-  vertices in reach. Weight `w = (1 − (d/R)²)²`.
+- `brushReach` measures **along the surface**, not through the air (corrected 3 Dec: the first
+  rule let a big brush on the hand reach the leg). The three corners of the hit face start with
+  their straight distance to the hit point; every other vertex's distance `d` is the shortest path
+  over mesh edges from those corners (Dijkstra, edge length = straight length between its ends). A
+  vertex is in reach when `d < R`. Weight `w = (1 − (d/R)²)²`.
 - Mirror (when on): the master side is the side of the hit point (`y ≥ 0` is left). Only master-side
   vertices and centre vertices are moved directly. Each master vertex's move is copied to
   `mirror[v]` with y negated. A centre vertex (`mirror[v] === v`) drops the y part of its move.
@@ -332,18 +336,25 @@ export function clearSculpt(recipe)
 
 Tests (`test/model-maker-sculpt.test.js`):
 - offsets all zero: `makeBody` equals the unsculpted body;
-- a Pull by `D` moves the hit's nearest vertex by `w·D` and leaves every vertex outside reach
-  untouched; reach never jumps to another limb (hit on the left hand of the Orc: no hips or thigh
-  vertex in reach at Size 40);
+- a Pull by `D` moves every vertex in reach by exactly its `w·D` and leaves every vertex outside
+  reach untouched; reach never jumps to another limb: from the left hand tip at Size 40 no waist,
+  hips, thigh, shin or foot vertex is in reach, and from the left sole no hand, forearm or chest
+  vertex (Claude ran this on every mold, every Detail, Polygons 0 and 1: 180 cases, none reached);
 - Mirror on: result is symmetric when the body was; Mirror off: the far side is untouched;
-- Bulge then the same Dent at the same hit returns within 1e-4;
-- Smooth lowers the summed squared distance of reach vertices to their neighbour means;
+- a Bulge dab moves each vertex in reach by exactly `(strength / 100) × 0.05 × R × w` along its
+  normal and nothing else; a Dent dab the same amount the other way. (The first version of this
+  note asked that Bulge then Dent "returns within 1e-4". That was wrong and is withdrawn: the second
+  dab picks a new point on the moved surface, so it cannot undo the first. Do not test it.)
+- a Smooth dab puts each vertex in reach exactly at `p + (strength / 100) × w × (mean − p)` with
+  the means taken before the dab, and moves nothing else. (The earlier "lowers the summed squared
+  distance" mark is withdrawn too.)
 - offsets follow sliders: sculpt a bump on the forearm, change `armAngle`; the bump's offset from
   the unsculpted surface keeps its length (1e-3);
 - raise `polygons` on the sculpted part, then lower it: cage offsets are exactly the starting
   ones; raising alone moves no cage vertex;
-- change Detail on a sculpted body: no vertex ends farther than 0.6 × the largest starting offset
-  from where the transfer rule predicts (the bump survives, on the same part and side);
+- change Detail on a body with a bump on the left forearm: afterwards the largest offset is above
+  zero, not larger than the largest before, and sits on a vertex that touches the forearm on the
+  left side;
 - an ears slider going 0 → 5 → 0 on a sculpted head returns the head's offsets exactly;
 - storage round trip through `JSON.stringify` / `normalizeRecipe` keeps `deltas` bit-exact.
 
@@ -400,6 +411,8 @@ export function bodyPieces(recipe)          // → [{ name, parts: [...] }]
 export function sliceBody(body, recipe)     // → [{ name, parts, texture: { path, size } | null, vertices: Uint16Array (source vertex per geoset vertex), Faces, ...buffers }]
 ```
 
+- With no cut and no texture the one geoset keeps the body's vertex order (that is what makes it
+  byte-identical to today's).
 - Pieces: start with all eleven parts joined along the ten `SEAMS`. Two parts stay joined across a
   seam only when the seam is not in `recipe.cuts` **and** both parts have the same texture (same
   `path` and `size`, or both none). The connected groups are the pieces, listed in the order of
@@ -425,6 +438,14 @@ export function sliceBody(body, recipe)     // → [{ name, parts, texture: { pa
     corner on the axis (`|q| < 1e-6 R̄`) takes the mean `θ` of the triangle's other corners.
   - Right-side charts use the left chart's `O`, `A`, `e1`, `e2`, `R̄`, `n` on the mirrored point
     `(x, −y, z)`: the right side shows the mirrored picture.
+  - **Flat projection for triangles the wrap cannot map** (corrected 3 Dec: the wrap alone gives
+    the sole, and every other cap, zero area). With `d = n / (2π R̄)`, the triangle's unit normal
+    `N` (of the mirrored points on the right side) and its corners taken relative to `O`: the axis
+    with the largest `|N|` component is dropped (ties: x before y before z) and the other two give
+    `u` and `−v`, times `d`: x dropped → `(y d, −z d)`; y dropped → `(x d, −z d)`; z dropped →
+    `(x d, −y d)`. A triangle uses this flat projection instead of the wrap when any of these holds:
+    one of its corners belongs to an optional piece (ears, tusks, horns, tail; for these
+    `d = 1 / size`); `|N·A| > 0.8`; or its wrap area is below 5% of its flat-projection area.
   - Write the corner list with the existing `splitUVCorners(geoset, 0, corners)`; it makes the
     point copies at the seam. Do not write another splitter.
 - `bodyToDocument(body, { version, name, recipe })` builds one geoset per piece from `sliceBody`
@@ -435,9 +456,10 @@ exactly the ten `SEAMS` (checked by Claude on all molds and Details at `fa6addf9
 created model is byte-identical to today's single geoset when `polygons`, `textures` and `sculpt`
 are empty; cuts `head|neck`, `chest|upper-arm`, `hips|thigh` → `Head`, `Torso`, `Arms`, `Legs`
 (neck with Torso); every face lands in exactly one geoset; triangle totals match the body; seam
-vertices of two pieces have equal positions and normals; a textured piece has UVs where each
-triangle's UV area is non-zero and `u` spans a whole number of repeats around each limb chart;
-left and right UVs mirror; `validateModel` reports no error.
+vertices of two pieces have equal positions and normals; in a textured piece every triangle's UV
+area is at least 2% of its true area times `d²` (Claude ran the rule above on every mold and
+Detail at sizes 8, 48 and 128: 49,590 triangles, smallest 4.5%, 19% of triangles on the flat
+projection), and `n` is a whole number for every chart; left and right UVs mirror; `validateModel` reports no error.
 
 ### Item 7: the `Cut` tool
 
@@ -555,9 +577,9 @@ compared before and after each new control (only a mold choice may change them).
 - `pnpm run test:source`: its failures must be name-for-name the failures of the same command on
   the starting commit (run it there once and keep both lists in the report folder). `pnpm test`
   passes.
-- Package to `D:\Claude\MDLxL\TestBuilds\model-maker-03` (TEMP/TMP inside the worktree's `out`),
+- Package to `D:\Claude\MDLxL\TestBuilds\model-maker-04` (the second run's build; `-03` is the first run's) (TEMP/TMP inside the worktree's `out`),
   with `Open Model Maker Test.cmd` like the one in `TestBuilds\model-maker-02`, opening
-  `D:\Claude\MDLxL\TestBuilds\test-models\TEST MODEL MAKER 03.mdx` (a Footman copy with its
+  `D:\Claude\MDLxL\TestBuilds\test-models\TEST MODEL MAKER 04.mdx` (a Footman copy with its
   textures). Run item 11 hidden against that build. Do not open it on screen.
 - Update `docs/agent-tasks/model-maker.md` with a section "Round 3 ... what the code is now"
   (files, data, where each rule above lives) and mark this note's items done.
@@ -565,6 +587,31 @@ compared before and after each new control (only a mold choice may change them).
   was seen to fail first, anything stopped and why; then the suite numbers and the pictures
   `qa\look.png`, `qa\polygons.png` (Orc, chest at ×16), `qa\sculpt.png`, `qa\pieces.png` (four
   pieces, two textured), `qa\play.png`.
+
+## Second run (3 December 2026, after the first hand-back)
+
+The first run built items 1, 2, 3, 9 and 10 and correctly stopped items 4 to 8, 11 and 12 on two
+pass marks that could not be met. Both were Claude's mistakes and are corrected above (search for
+"corrected 3 Dec" and "withdrawn"). The second run builds **items 4, 5, 6, 7, 8, then 11 and 12**
+from the new tip of `claude/model-maker`, which holds the first run's five commits.
+
+Changed since the first run, and binding for the second:
+
+- The Undead mold is gone (owner). There are **ten** molds. Read "eleven molds" above as "every
+  mold"; tests take the list from `BODY_MOLDS` and never count it.
+- Claude is working at the same time, on the same base, on: the body's shapes and head
+  (`src/model-maker-body.js`, `src/model-maker-params.js`, `src/model-maker-molds.js`,
+  `src/model-maker-handles.js`), the Play button's wording and the stage's mouse cursor. The head
+  will get more rings and sliders. So in the second run:
+  - do not edit those four `src` files except for what an item names (`pickBodyPart` becoming a
+    wrapper, `SEAMS`), and do not touch the Play button or cursor code;
+  - no test may hard-code a vertex number, a vertex or triangle count, a ring name of the head, a
+    height or the number of sliders or handles: find vertices through `body.rings`, `facePart`,
+    `vertexPart` and positions, and take counts from the body. (The hand tip `rings.handTipL[0]`,
+    the sole `rings.soleL[0]` and the limb rings `A1..A5`, `L1..L4` with `L`/`R` stay.)
+- Work in the same worktree and branch (`D:\Codex\model-maker-3`, `codex/model-maker-3`):
+  fast-forward the branch to the new tip of `claude/model-maker` first.
+- The report continues in the same `report.md` under a heading "Second run".
 
 ## Commits
 
@@ -576,30 +623,32 @@ An item that had to stop gets no commit, only its report entry.
 To Claude, with the branch name, the last commit and the report path. No merge, no release,
 nothing online.
 
-## Paste-ready prompt
+## Paste-ready prompt (second run)
 
 ```text
-Codex: Model Maker round 3 on codex/model-maker-3, cut from the tip of claude/model-maker
-(D:\Claude\MDLxL, local branch; the tip contains docs/agent-tasks/model-maker-round3-codex.md).
+Codex: Model Maker round 3, second run, on codex/model-maker-3 in D:/Codex/model-maker-3.
+First fast-forward that branch to the tip of the local branch claude/model-maker (D:/Claude/MDLxL).
 
-Read AGENTS.md, docs/TESTING-RULES.md, docs/ARCHITECTURE.md, then
-docs/agent-tasks/model-maker-round3-codex.md in full. That note is the work order: build its
-twelve items in order, one commit each, exactly as written. The design is decided; do not
-substitute your own. If an item cannot be built as written, stop that item, write why in the
-report, and continue with the next.
+Read docs/agent-tasks/model-maker-round3-codex.md again in full: items 4 and 6 are corrected
+(search "corrected 3 Dec" and "withdrawn") and the section "Second run" near the end is binding.
+Build items 4, 5, 6, 7, 8, then 11 and 12, in that order, one commit each, exactly as written.
+The design is decided; do not substitute your own. If an item cannot be built as written, stop
+that item, write why in the report with the measured numbers, and continue with the next.
 
-Work in D:\Codex\model-maker-3 (own worktree, pnpm install --frozen-lockfile --prefer-offline, no
-node_modules junction, FFmpeg binaries copied from D:\Claude\MDLxL\electron\ffmpeg). Everything
-on D:. Every Electron run hidden through scripts\hidden-run.ps1; never open a window on screen.
-No paid AI or API calls. Never modify D:\Claude\MDLxL-TestModels.
+Claude is editing the body shapes, head, sliders, molds, handles, the Play button and the stage
+cursor at the same time: keep out of those as "Second run" says, and hard-code no vertex numbers,
+counts or heights in tests.
 
-Done means: all twelve items committed (or reported as stopped), every item's tests seen to fail
-before and pass after, pnpm test green, pnpm run test:source with the same failing names as the
-starting commit, the hidden click-through of item 11 passing on the packaged build in
-D:\Claude\MDLxL\TestBuilds\model-maker-03 with zero page errors, and
-D:\Codex\model-maker-3\report.md written with the five pictures.
+Same rules as before: everything on D:, every Electron run hidden through
+scripts/hidden-run.ps1, never a window on screen, no paid AI or API calls, never modify
+D:/Claude/MDLxL-TestModels, nothing online.
 
-Record progress in docs/agent-tasks/model-maker.md (section "Round 3") and the report.
+Done means: items 4 to 8, 11 and 12 committed (or reported as stopped), every item's tests seen to
+fail before and pass after, pnpm test green, pnpm run test:source with no failing name that does
+not also fail on the starting commit, the hidden click-through of item 11 passing on the packaged
+build in D:/Claude/MDLxL/TestBuilds/model-maker-04 (test model TEST MODEL MAKER 04.mdx) with zero
+page errors, and report.md continued under "Second run" with qa/sculpt.png and qa/pieces.png.
+
 Hand back to Claude with the branch, the last commit and the report path.
 No merge, no release, nothing online.
 ```
