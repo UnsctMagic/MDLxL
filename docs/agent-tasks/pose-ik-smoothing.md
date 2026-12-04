@@ -1,6 +1,6 @@
 # POSE IK smoothing and bone-editing handoff
 
-Ready for Claude’s packaged click check on local branch `codex/pose-ik-smoothing` in `D:\Codex\mdlxl-pose-ik-smoothing`.
+Continued by Claude on local branch `claude/pose-ik-smoothing` (from Astra's `codex/pose-ik-smoothing` at `b8e27b38`), worktree `D:\Claude\MDLxL\.claude\worktrees\pose-check`. Test build `D:\Claude\MDLxL\TestBuilds\pose-ik-smoothing-01` with `TEST POSE 01.mdx`, handed to the owner; not online.
 
 | Revision | Git object |
 | --- | --- |
@@ -49,3 +49,11 @@ In Movement, start with Rotate, enable POSE, and confirm the first tool is Move.
 On a frame with a stored key, select a virtual limb handle with Highlight KF on. Open the reel menu and check Copy and Delete. With only the virtual limb selected, Copy should take its visible keyed tracks and Delete should be unavailable. At an in-between frame, use the actual Ctrl+C and Ctrl+V shortcuts, then inspect the pasted bones. Repeat with no handle selected and with the explicit Copy Pose command to check whole-pose behavior.
 
 The packaged click check belongs to Claude. This handoff contains source and unit-test evidence only.
+
+## Claude’s follow-up (4 December 2026)
+
+- **Paste for a virtual handle.** Copy from a selected hand or foot worked, but stored-key Paste only used the real selected bones, which a POSE handle leaves empty. Paste now uses the same highlighted tracks as Copy. Copy’s track list is de-duplicated again. Test: `stored keys copied from a virtual handle paste back while it stays selected` in `test/ui-primitives.test.js` (fails without the fix).
+- **Shared bracket replaces the per-limb union.** In the app every recognised limb compensates, including the arms. The union put a key on the driver at an arm’s key time (Footman Stand - 1: 833 ms) before the legs’ next key (900 ms), so the feet slid more than on main (0.807 against 0.573). The bracket is now the nearest earlier and later stored key among all channels the gesture writes, and every written channel is keyed there with its original motion. Sweep over 107 body edits on the nine `MDLxL-TestModels/pose` models (three directions, up to four Stand/Walk/Attack clips each): total foot drift main 250.5, Astra 291.1, now 108.9; hands 313.5 / 319.5 / 122.1. Worse than main on 6 foot and 8 hand cases (largest: CentaurKhan Stand - 2 sideways, 1.15 → 2.08). Where a changed bone is keyed densely, the edit now lasts only to its neighbouring keys (Knight Stand -3 and CentaurKhan Stand - 3: 160 ms instead of the whole clip on main, where an unkeyed body moved across the clip). Probe scripts: `out/pose-click/drift-sweep.mjs`, `drift-probe.mjs` in the worktree.
+- **Tests.** The union test became `a body edit keys the driver and every compensating limb at one shared bracket from the original motion`. Added `Footman body drag with arms and legs compensating, as in the app, keeps the feet no worse than before the bracket`. Both fail on Astra’s version. `test/pose-copy-body.electron.cjs` now clears the picked handle before Ctrl+C.
+- **Checks run.** `node --test test/pose-ik.test.js test/classic-keyframes.test.js test/ui-primitives.test.js`: 89 pass. Packaged build, hidden: a one-off click check (`out/pose-click/check.cjs`) of first enable, POSE off/on, menu Copy/Delete/Paste on a virtual foot, Ctrl+C/V with and without a handle, a real body drag (bracket keys 500 and 833 ms, peak foot drift 0.75 against 1.13 with the union), Alt+mouse orbit, no errors, window hidden. `pose-copy-body.electron.cjs` and `pose-ik.electron.cjs` pass.
+- **Not done.** The sampled-paste curve-handle change and “Hold foot over range” wait for the owner.
