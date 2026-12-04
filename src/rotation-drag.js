@@ -21,11 +21,11 @@ export const AXES = ['X', 'Y', 'Z'];
 export const NORMAL = { xy: 'Z', xz: 'Y', zx: 'Y', yz: 'X' };
 /** MDLVis 1.40 FindAngles: degrees for one pixel to the right, per plane. */
 export const MDLVIS_SIGN = Object.freeze({ xy: 1, xz: -1, zx: -1, yz: 1 });
-/** Left and right: degrees for one pixel to the right, per axis, from any side (an axis turns as its workplane does). */
+/** Simplified: degrees for one pixel to the right, per axis, from any side (an axis turns as its workplane does). */
 export const AXIS_SIGN = Object.freeze({ Z: MDLVIS_SIGN.xy, Y: MDLVIS_SIGN.xz, X: MDLVIS_SIGN.yz });
-/** Left and right: degrees for one pixel up, per axis, from any side. Seen from the front or the side, up lifts the ring's near edge. */
+/** Simplified: degrees for one pixel up, per axis, from any side. Seen from the front or the side, up lifts the ring's near edge. */
 export const AXIS_UP_SIGN = Object.freeze({ X: 1, Y: -1, Z: -1 });
-/** Left and right, owner 4 Dec: a straight drag, never a circle. A ring that looks wide on screen turns
+/** Simplified (internally leftRight), owner 4 Dec: a straight drag, never a circle. A ring that looks wide on screen turns
  * with left/right, one that looks tall with up/down, one facing the viewer with left/right. The turn
  * never flips with the side the camera is on. `axis` is the turn axis in view space (x right, y up). */
 export function straightRotationTangent(axisName, axis = [0, 0, 1]) {
@@ -33,7 +33,7 @@ export function straightRotationTangent(axisName, axis = [0, 0, 1]) {
   if (Math.hypot(ax, ay) >= FACING_AXIS && Math.abs(ax) > Math.abs(ay)) return { x: 0, y: -(AXIS_UP_SIGN[axisName] ?? 1) };
   return { x: AXIS_SIGN[axisName] ?? 1, y: 0 };
 }
-/** Left and right on a Lines handle: the two axes the lever can pick always get different directions, so
+/** Simplified on a Lines handle: the two axes the lever can pick always get different directions, so
  * the mouse's direction picks one. When both want the same, the less clear one (a ring facing the viewer
  * first) takes the other direction. A ring facing the viewer, or one given the other direction, turns the
  * way the grabbed line's tip moves. `views` are axes in view space; `tangents` the lever's tip directions. */
@@ -189,7 +189,7 @@ function aimLever(drag) {
   drag.tangent = drag.leverDrag === 'leftRight' ? drag.straightTangents?.[drag.axisName] || { x: AXIS_SIGN[drag.axisName], y: 0 } : length > 1e-6 ? { x: tx / length, y: ty / length } : { x: 1, y: 0 };
   drag.straight = true;
 }
-/** Left and right Lines: the mouse's own direction (left/right or up/down) picks the axis that turns with it. */
+/** Simplified Lines: the mouse's own direction (left/right or up/down) picks the axis that turns with it. */
 function pickLeverAxis(drag, dx, dy) {
   const straight = drag.leverDrag === 'leftRight' && drag.straightTangents;
   const tangents = straight ? Object.fromEntries(Object.entries(straight).map(([axis, t]) => [axis, [t.x, t.y]])) : drag.tangents;

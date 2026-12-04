@@ -661,7 +661,7 @@ camera is on the other side.
 - ~~Left and right ignores the camera~~ (`fixedLeftRight`): replaced the same day,
   see below.
 
-**Owner change, 4 Dec (later): Left and right is the simple straight mode.** In
+**Owner change, 4 Dec (later): Left and right becomes "Simplified", the simple straight mode** (shown as Simplified; stored as `leftRight`). In
 both Handles and Workplane drag, Left and right is a straight drag and never a
 circle (a workplane facing the viewer no longer shows the half-ring arrow). A
 ring that looks wide on screen turns with left/right (`AXIS_SIGN`, the MDLVis

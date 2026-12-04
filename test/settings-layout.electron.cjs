@@ -205,12 +205,12 @@ const UV_PRESET = 'UV Rotate and Zoom preset', LOOK_PRESET = 'Viewport appearanc
     check('and its row is off', await workplane.isDisabled());
     await useDefault.click();
     check('unticking turns the row on', await workplane.isEnabled());
-    await workplane.selectOption({ label: 'Left and right' });
+    await workplane.selectOption({ label: 'Simplified' });
     await savedWhen(page, value => value.rotation.editors.forge?.workplaneDrag === 'leftRight' && value.rotation.workplaneDrag === undefined, 'only Forge changed');
     await editor.selectOption('all');
     check('All editors keeps its value', await chosen(workplane), 'Follow the arrow');
     await editor.selectOption('forge');
-    check('Forge keeps its own value', await chosen(workplane), 'Left and right');
+    check('Forge keeps its own value', await chosen(workplane), 'Simplified');
     await useDefault.click();
     await savedWhen(page, value => !value.rotation.editors.forge, 'Use default removes the override');
     await editor.selectOption('all');
