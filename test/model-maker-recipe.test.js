@@ -21,7 +21,7 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   assert.equal(actual.params.handThickness, 2);
   assert.equal(actual.params.hunch, -10);
   assert.equal(actual.params.bulk, 1.6);
-  assert.equal(actual.params.jaw, 0.5);
+  assert.equal(actual.params.jaw, 0.3);
   assert.equal(actual.params.hipJointWidth, human.params.hipJointWidth);
   assert.ok(!Object.hasOwn(actual, 'mystery'));
   assert.ok(!Object.hasOwn(actual.params, 'mystery'));

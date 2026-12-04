@@ -116,7 +116,10 @@ export function startHandleDrag(recipe, body, key, height, side='L') {
   const delta = [0,1,2].map(i => (moved[i] - origin[i]) / step), rate = Math.hypot(...delta);
   if (rate < 1e-4) return null;
   // Feature pieces vanish at zero; a drag stops one step above it so the handle never loses its piece.
-  const min = ['ears','tusks','horns','tail','bust'].includes(key) ? slider.min + slider.step : slider.min;
+  // Below zero the cheekbones sink back and meet the nose, where they stop coming in: the handle
+  // stops at zero and the slider takes them further back.
+  const min = ['ears','tusks','horns','tail','bust'].includes(key) ? slider.min + slider.step
+    : key === 'cheekbones' ? Math.max(slider.min, 0) : slider.min;
   // `travel`: how far the handle goes for a slider value; `value`: the slider value for a travel.
   return { key, origin, axis: delta.map(n => n / rate), rate, start: slider.value, min, max: slider.max,
     travel: v => (grow(v) - grow(slider.value)) * rate, value: distance => value(grow(slider.value) + distance / rate) };

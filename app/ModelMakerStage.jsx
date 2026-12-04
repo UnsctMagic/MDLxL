@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { segmentDistance } from '../src/forge-geometry.js';
 import { bodySeams } from '../src/model-maker-pieces.js';
@@ -126,7 +126,7 @@ export function useStageBodyModel(body,recipe,version) {
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ seam, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ seam, onOutline, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -144,6 +144,9 @@ export default function ModelMakerStage({ seam, model, textureAssets, tool, brus
   const session=useMemo(()=>({anchors:[],segments:[]}),[body.faces,recipe.name,outlineKey,tool,still]);
   const [marked,setMarked]=useState(null);
   const guide=marked?.session===session ? marked : session;
+  // The window's top bar says how far the outline has come.
+  const outlineCount=outlining ? guide.anchors.length : 0;
+  useEffect(()=>{ onOutline?.(outlineCount); },[outlineCount,onOutline]);
   const position=id=>Array.from(body.positions.subarray(3*id,3*id+3));
   const marks=useMemo(()=>guide.anchors.map(vertex=>({
     id:'outline-'+vertex,vertex,position:position(vertex),color:GOLD,label:'',
@@ -282,8 +285,9 @@ export default function ModelMakerStage({ seam, model, textureAssets, tool, brus
         const last=guide.anchors.at(-1), used=new Set(guide.segments.flat());
         used.delete(last);
         const segment=last==null ? [] : outlinePath(body,last,vertex,used);
+        // A point the outline cannot reach along the surface starts a new outline there.
         if(last!=null && !segment.length) {
-          setMarked({...guide,session,disconnected:true});
+          setMarked({session,anchors:[vertex],segments:[]});
         } else {
           setMarked({session,anchors:[...guide.anchors,vertex],segments:last==null ? [] : [...guide.segments,segment]});
         }
@@ -293,7 +297,6 @@ export default function ModelMakerStage({ seam, model, textureAssets, tool, brus
       const hit=hitAt(live.current.body,pressed.at,pressed.camera);
       live.current.onPart(hit?.part ?? null,hit?.digit);
     }}>
-    {outlining && guide.disconnected && <span className="model-maker-outline-status" role="status">Choose a point on the same surface, or start a new outline.</span>}
     <Viewport textureAssets={textureAssets} model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
       restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}
       time={clock.current.time} onTimeChange={onTimeChange}

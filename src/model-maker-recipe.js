@@ -49,7 +49,7 @@ export function setBodyChoice(recipe,key,value,side='L') {
   return key==='footType' && value!==partParams(recipe,side).footType ? setParamValue(next,'toeCount',value==='Talon'?2:5,side) : next;
 }
 const parts = BODY_PARTS.slice(1).map(part => part.id);
-const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
+const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur','roundTusks'];
 featureOrder.push('beard','moustache','tailDetail2','tailDetail3','tailDetail4','tailSpade','tailClub','tailTuft','bellyDome','fist',...detailNames);
 for(const side of ['L','R']) for(let n=2;n<=5;n++) featureOrder.push('fingers'+n+side);
 for(const side of ['L','R']) {

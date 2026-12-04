@@ -59,10 +59,11 @@ for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for
     // The fixture holds the bodies from before pieces existed: no face, or the fine face (then the only one).
     const pinned=face===1?null:hashes[JSON.stringify([mold.id,detail,face&&1])];
     if(pinned) {
-      // Old sculpt blocks are decoded on their original cage. The approved fist and belly
-      // replacements change new model bytes, but the historical decoder must stay exact.
+      // Old sculpt blocks are decoded on their original cage. The approved fist, belly and round
+      // tusk replacements change new model bytes, but the historical decoder must stay exact.
+      // (Round 9 re-pinned the tusk and horn molds: their tusks and horn roots were reshaped.)
       const mesh=sculptMesh(recipe);
-      mesh.features=mesh.features.split(',').filter(k=>k!=='fist' && k!=='bellyDome').join(',');
+      mesh.features=mesh.features.split(',').filter(k=>k!=='fist' && k!=='bellyDome' && k!=='roundTusks').join(',');
       const legacy=baseBody(recipe,mesh);
       assert.equal(createHash('sha256').update(new Uint8Array(generateCompatibleMdx(bodyToModel(legacy,{recipe})))).digest('hex'),pinned);
     }

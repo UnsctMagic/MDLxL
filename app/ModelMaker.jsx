@@ -142,7 +142,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   useWindowHotkeys('model-maker',windowCommandActions('model-maker','Model Maker',{ undo: () => step('undo'), redo: () => step('redo') }));
   const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
   const [tool,setTool]=useState('Parts');
-  const [outlineKey,setOutlineKey]=useState(0);
+  const [outlineKey,setOutlineKey]=useState(0), [outlinePoints,setOutlinePoints]=useState(0);
   const [size,setSize]=useStoredState('mdlxl-model-maker-brush-size',12);
   const [strength,setStrength]=useStoredState('mdlxl-model-maker-brush-strength',50);
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
@@ -345,6 +345,21 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       <span>Tool</span>
       {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
         aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}
+      {/* A shaping tool's own controls sit up here, next to the tool, where the eye already is. */}
+      {tool!=='Parts' && tool!=='Cut' && <span className="model-maker-tool-options">
+        {tool==='Outline' ? <>
+          <span className="model-maker-tool-hint" role="status">{outlinePoints ? 'Click more points, or drag a gold point.' : 'Click points along an edge.'}</span>
+          <button {...manual('new-outline','New outline')} disabled={!outlinePoints} title="Starts a new outline. What you shaped stays."
+            onClick={()=>setOutlineKey(key=>key+1)}>New outline</button>
+        </> : <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
+          preview={()=>{}} commit={(_,value)=>setSize(value)}/>}
+        {tool!=='Pull' && tool!=='Outline' && <BodySlider field={strengthField} range={{min:5,max:100,step:5,value:strength}} output={percent}
+          preview={()=>{}} commit={(_,value)=>setStrength(value)}/>}
+        <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror','Mirror')}
+          checked={mirror} onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
+        {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
+          onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
+      </span>}
       {animations.donor && <>
         <button {...manual('play','Play')} aria-pressed={wanted} onClick={togglePlay}
           title={playTip}>{wanted ? 'Pause' : 'Play'}</button>
@@ -370,26 +385,19 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage seam={seam} outlineKey={outlineKey} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
           checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Pull together</label>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
           <h3>{tool}</h3>
-          {tool==='Outline' ? <>
-            <p>{tools.Outline}</p>
-            <button {...manual('new-outline','New outline')} onClick={()=>setOutlineKey(key=>key+1)}>New outline</button>
-          </> : <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
-            preview={()=>{}} commit={(_,value)=>setSize(value)}/>}
-          {tool!=='Pull' && tool!=='Outline' && <BodySlider field={strengthField} range={{min:5,max:100,step:5,value:strength}} output={percent}
-            preview={()=>{}} commit={(_,value)=>setStrength(value)}/>}
-          <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror','Mirror')}
-            checked={mirror} onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
-          {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
-            onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
+          <p>{tools[tool]}</p>
         </> : <>
         <h3>{digit ? digitLabel : BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        {!digit && <BodySlider field={part === 'face' ? facePolygonField : polygonField}
+          range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
+          output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>}
         {['head','hand','foot'].includes(part) && <>
           <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
             checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
@@ -426,10 +434,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && !(part==='head' && features.face && /^(beard|moustache)/.test(field.key)) && (!field.needs || features[field.needs]))).map(field =>
           <BodySlider key={field.key} field={field.key==='toeCount' && features.talon?{...field,min:2,max:4,label:'Toes in front'}:field}
             recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
-        {!digit && <><BodySlider field={part === 'face' ? facePolygonField : polygonField}
-          range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
-          output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>
-        <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
+        {!digit && <><div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
           title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
           {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
           {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}

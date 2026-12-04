@@ -12,7 +12,11 @@
   gap: 6px;
   padding: 8px 10px;
 }
-.model-maker-detail { border-bottom: 1px solid var(--ui-border); }
+.model-maker-detail { border-bottom: 1px solid var(--ui-border); flex-wrap: wrap; }
+/* A shaping tool's controls, in the top bar beside the tool buttons. */
+.model-maker-tool-options { display: flex; align-items: center; gap: 10px; margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--ui-border); }
+.model-maker-tool-options > div { width: 180px; }
+.model-maker-tool-hint { font-weight: 600; }
 .model-maker-counts { margin-left: auto; }
 .model-maker-body {
   display: grid;
@@ -28,16 +32,6 @@
 .model-maker-controls h3 { margin: 4px 0; font-size: 14px; }
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }
 .model-maker-stage { min-width: 0; overflow: hidden; position: relative; border: 1px solid var(--ui-border); }
-.model-maker-outline-status {
-  position: absolute;
-  z-index: 1;
-  bottom: 8px;
-  left: 8px;
-  padding: 4px 8px;
-  background: var(--ui-panel);
-  color: var(--ui-text);
-  pointer-events: none;
-}
 .model-maker-footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); }
 .model-maker-simplify { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .model-maker-simplify > div { width: 220px; }

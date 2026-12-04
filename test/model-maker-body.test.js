@@ -18,7 +18,7 @@ const pieces = { ears: [8, 6], earMid: [6, 12], beard: [24, 28], moustache: [24,
 const tailSections = [3, 5, 7, 9];
 const clawSections = [[1, 3], [2, 4], [2, 5], [3, 5]];
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
-const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip',
+const percent = new Set(['tuskCurl', 'tuskTip', 'faceWidth', 'faceLength', 'faceDepth', 'mouthCorners', 'mouthDepth', 'jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip',
   'hornApart','hornRaise','tuskApart','tuskRaise','earApart','earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth',
   'bellyDrop', 'tailCurl', 'tailSway', 'tailTip', 'beardWidth', 'moustacheDroop',
   'chestArmour', 'waistArmour', 'hipsArmour', 'forearmArmour', 'shinArmour', 'footArmour',
@@ -63,7 +63,7 @@ function checkBody(body, detail, params) {
   }
   for (const prefix of ['horn', 'tusk']) if (features[prefix + 's']) {
     const level = params[prefix + 'Detail'] || 1, count = params[prefix + 'Count'] || 1;
-    const start = prefix === 'horn' ? [3, 4] : [2, 3], fraction = (level - 1) / 3;
+    const start = prefix === 'horn' ? [3, 4] : [2, 4], fraction = (level - 1) / 3;
     const rows = Math.round(start[0] + fraction * (7 - start[0]));
     const columns = Math.round(start[1] + fraction * (7 - start[1]));
     vertices += 2 * count * (rows * columns + (level === 4 ? 1 : 0) + 1);
@@ -74,9 +74,17 @@ function checkBody(body, detail, params) {
   // At the unrefined part setting, each digit has a closed five-sided root, four-sided joint and tip.
   vertices += 2 * (fingers + toes) * 10;
   triangles += 2 * (fingers + toes) * 16;
-  for (const [piece, count] of [['claw', fingers || 3], ['toeClaw', toes || 3]]) {
+  for (const [piece, count, digits] of [['claw', fingers || 3, fingers], ['toeClaw', toes || 3, toes]]) {
     if (!features[piece + 's']) continue;
-    const [rows, columns] = clawSections[(params[piece + 'Detail'] || 1) - 1];
+    const level = params[piece + 'Detail'] || 1;
+    if (digits) {
+      // A claw on a digit continues it: Claw detail four-point rings and its point, which ends the
+      // digit instead of the digit's own tip, and the digit's last ring closed onto its base.
+      vertices += 2 * count * 4 * level;
+      triangles += 2 * count * 8 * level;
+      continue;
+    }
+    const [rows, columns] = clawSections[level - 1];
     vertices += 2 * count * (rows * columns + 1);
     triangles += 2 * count * (2 * rows * columns - 2);
   }
@@ -316,7 +324,8 @@ function movedVertices(before, after) {
 for (const face of [1, 2]) test(`every face slider shapes the ${face > 1 ? 'fine' : 'plain'} face and leaves the rest of the body alone`, () => {
   const params = { ...moldParams('Human'), face }, before = build(params);
   const fields = BODY_PARAMS.filter(field => field.part === 'face' && !field.needs && !facialHair.has(field.key));
-  assert.equal(fields.length, 10);
+  // Ten of its own, Width, Length and Depth of the face, and the head's Jaw and Chin shown here too.
+  assert.equal(fields.length, 15);
   for (const field of fields) {
     const moved = movedVertices(before, build({ ...params, [field.key]: other(field, params) }));
     assert.ok(moved.some(v => before.vertexPart[v] === 'face'), `${field.key} moves the face`);
@@ -340,7 +349,9 @@ test('without Face detail the head is the simple head and the face sliders do no
   const params = { ...moldParams('Human'), face: 0 }, before = build(params);
   assert.ok(!before.vertexPart.includes('face') && !before.facePart.includes('face') && !before.rings.F0);
   assert.equal(before.counts.triangles, BODY_DETAILS.medium.triangles);
-  for (const field of BODY_PARAMS.filter(field => field.part === 'face' && !facialHair.has(field.key))) {
+  // Jaw and Chin are the head's sliders, also shown with the face: they shape the simple head too.
+  const headKeys = new Set(BODY_PARAMS.filter(field => field.part === 'head').map(field => field.key));
+  for (const field of BODY_PARAMS.filter(field => field.part === 'face' && !facialHair.has(field.key) && !headKeys.has(field.key))) {
     assert.deepEqual(movedVertices(before, build({ ...params, [field.key]: other(field, params) })), [], field.key);
   }
   // The fine face gives the head several times the triangles of the simple one, all on the head and face.
@@ -414,7 +425,7 @@ test('ear, tusk, horn, tail and spike sliders shape their own piece and nothing 
   const fields = BODY_PARAMS.filter(field => testedPieces.has(field.needs) && !/(Count|Detail)$/.test(field.key));
   assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earThickness', 'earTip', 'earWidth',
     'hornAngle', 'hornBend', 'hornCurl', 'hornPlace', 'hornThickness', 'hornTip', 'hornTwist', 'spikeWidth',
-    'tailLift', 'tailThickness', 'tailCurl', 'tailSway', 'tailTip', 'tuskSpread', 'tuskThickness', 'hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt','tuskRaise','tuskApart','tuskTurn','tuskTilt'].sort());
+    'tailLift', 'tailThickness', 'tailCurl', 'tailSway', 'tailTip', 'tuskCurl', 'tuskSpread', 'tuskThickness', 'tuskTip', 'hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt','tuskRaise','tuskApart','tuskTurn','tuskTilt'].sort());
   for (const field of fields) {
     assert.ok(features.includes(field.needs), `${field.key} needs a piece the body knows`);
     // The ears start with their middle ring and the back with its spikes, so every slider has its piece.

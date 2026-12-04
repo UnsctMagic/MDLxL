@@ -122,7 +122,7 @@ function pieceLevel(features,piece,side) {
 /** Which optional pieces a recipe switches on: a slider at zero leaves its piece out of the mesh. */
 export function bodyFeatures(params,right,polygons={}) {
   const flags = { beard:params.beard>0,moustache:params.moustache>0,bellyDome:true, ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
-    fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0,
+    fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0, roundTusks: params.tusks > 0,
     // An ear that droops or ends round has a ring of points in its middle.
     earMid: params.ears > 0 && (params.earDroop > 0 || params.earTip > 0),
     claws: params.claws > 0, toeClaws: params.toeClaws > 0, spikes: params.spikes > 0, mane: params.mane > 0,
@@ -181,7 +181,7 @@ const SPIKE_ROWS = [1,2,3,4,5], SPIKE_SIZES = [.6,.85,1,.9,.7];
 const MANE_PARTS = ['neck','neck','head','head'], MANE_SIZES = [.8,1,1,.8];
 
 export function buildTopology(detail, features = {}) {
-  const flags = ['ears','tusks','horns','tail','face','bust',...(features.face ? ['fine','mouth'] : []),'beard','moustache',
+  const flags = ['ears','tusks','roundTusks','horns','tail','face','bust',...(features.face ? ['fine','mouth'] : []),'beard','moustache',
     ...(features.ears ? ['earMid'] : []),'claws','toeClaws','spikes','mane','armFur','legFur'].filter(key => features[key]);
   const head = features.face ? HEADS[features.fine ? 'fine' : 'plain'] : null, mouth = !!head && !!features.mouth;
   const JAW = jawBone(features.tail);
@@ -317,9 +317,11 @@ export function buildTopology(detail, features = {}) {
     for(let i=1;i<=count;i++) {
       const key=kind+i, layout=digitSections(level), bones=[sided(bone,side)];
       const names=layout.map((_,j)=>key+'Ring'+j);
-      for(const [j,name] of [...names,key+'Tip'].entries())
+      // A digit with a claw ends in the claw's point: it has no tip of its own.
+      const flag=kind==='finger'?'claws':'toeClaws', clawed=features[flag] && !features[flag+(side==='L'?'R':'L')+'Only'];
+      for(const [j,name] of [...names,...(clawed ? [] : [key+'Tip'])].entries())
         made[name]=rings[name+side]=Array.from({length:layout[j] || 1},()=>vertex(part,bones));
-      digitRings.push({part,kind,index:i,side,rows:names.map(n=>made[n]),tip:made[key+'Tip'][0]});
+      digitRings.push({part,kind,index:i,side,rows:names.map(n=>made[n]),tip:made[key+'Tip']?.[0]});
     }
     return made;
   });
@@ -335,7 +337,7 @@ export function buildTopology(detail, features = {}) {
     pairedRows(side=>{
       const made={};
       if(features[flag+(side==='L'?'R':'L')+'Only']) return made;
-      const {rows,sides}=pieceResolution(piece,pieceLevel(features,piece,side));
+      const {rows,sides}=pieceResolution(piece,pieceLevel(features,piece,side),!!features.roundTusks);
       const bones=[piece==='tusk' && mouth ? JAW : HEAD];
       for(let i=0;i<=rows;i++) {
         const name=key+(i===rows?'Tip':i);
@@ -678,9 +680,10 @@ function alongPiece(points,t) {
   const a=points[Math.max(0,i-1)], b=points[i], c=points[i+1], d=points[Math.min(end,i+2)];
   return b.map((n,k)=>.5*(2*n+(-a[k]+c[k])*s+(2*a[k]-5*n+4*c[k]-d[k])*s2+(-a[k]+3*n-3*c[k]+d[k])*s3));
 }
-function pieceResolution(piece,level) {
-  // Tusks start with four sides: three made a flat blade.
-  const horn=piece==='horn', start=horn?[3,4]:[2,4];
+function pieceResolution(piece,level,round=true) {
+  // Tusks start with four sides: three made a flat blade. Shaping saved on a three-sided tusk
+  // (before `roundTusks`) is read on its own mesh and carried over.
+  const horn=piece==='horn', start=horn?[3,4]:[2,round?4:3];
   // Seven seven-sided rings plus one extra sample on the middle ring make 93 triangles.
   const end=[7,7], t=(level-1)/3;
   return {rows:Math.round(start[0]+t*(end[0]-start[0])),sides:Math.round(start[1]+t*(end[1]-start[1]))};
@@ -1171,7 +1174,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       digit.rings.forEach((row,j)=>{
         row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],...pt,root,axis,handU));
       });
-      cap(rings[key+'Tip'+side][0],digit.tip,axis,handU);
+      if(rings[key+'Tip'+side]) cap(rings[key+'Tip'+side][0],digit.tip,axis,handU);
       digitTips[key+side]=digit;
     }
     writingSide=null;
@@ -1242,7 +1245,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       });
       const clawRadius=settings.toeClaws?Math.min(.14*FW,.10*settings.toeClaws+.5):0;
       digit.tip[2]=Math.max(1.35*clawRadius,digit.tip[2]);
-      cap(rings[key+'Tip'+side][0],digit.tip,axis,Y);
+      if(rings[key+'Tip'+side]) cap(rings[key+'Tip'+side][0],digit.tip,axis,Y);
       digitTips[key+side]=digit;
     }
     writingSide=null;
@@ -1538,7 +1541,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   // digit's last ring, narrower, so the skin closes onto it as a seam, and it curls the way the
   // digit curls. Its rings are tall and thin, a claw's section, and Claw detail adds rings along
   // the curve. Claw turn, tilt and spread turn it as they turn the other claws.
-  function placeDigitClaw(key,digit,length,params,prefix,index,count,unusedTip,axis0,u0) {
+  function placeDigitClaw(key,digit,length,params,prefix,index,count,axis0,u0) {
     const last=digit.rings.at(-1), n=last.length;
     const centre=last.reduce((sum,pt)=>move(sum,pt,1/n),[0,0,0]);
     const radius=last.reduce((sum,pt)=>sum+Math.hypot(...sub(pt,centre)),0)/n;
@@ -1571,8 +1574,6 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     });
     const tip=along(1);
     cap(rings[key+writingSide].at(-1),[tip[0],tip[1],Math.max(tip[2],.02*length)],axis0,u0);
-    // The digit's own tip is inside the claw's base, unused while the claw is on.
-    cap(unusedTip,base,axis0,u0);
   }
   for(const side of ['L','R']) {
   writingSide=side;
@@ -1582,7 +1583,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     const count=fingersOn(features,side);
     for (let i=0;i<(count || FINGER_CLAWS);i++) {
       if(count) {
-        placeDigitClaw('claw'+i,digitTips['finger'+(i+1)+side],size,clawParams,'claw',i,count,rings['finger'+(i+1)+'Tip'+side][0],fore,handU);
+        placeDigitClaw('claw'+i,digitTips['finger'+(i+1)+side],size,clawParams,'claw',i,count,fore,handU);
         continue;
       }
       const o=i-(FINGER_CLAWS-1)/2;
@@ -1596,7 +1597,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     const count=toesOn(features,side)+Number(!!features['backToe'+side]);
     for (let i=0;i<(count || TOE_CLAWS);i++) {
       if(count) {
-        placeDigitClaw('toeClaw'+i,digitTips['toe'+(i+1)+side],size,clawParams,'toeClaw',i,count,rings['toe'+(i+1)+'Tip'+side][0],Z,X);
+        placeDigitClaw('toeClaw'+i,digitTips['toe'+(i+1)+side],size,clawParams,'toeClaw',i,count,Z,X);
         continue;
       }
       const o=i-(TOE_CLAWS-1)/2;
