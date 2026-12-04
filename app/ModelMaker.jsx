@@ -351,6 +351,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
               onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}</div>}
         </>}
+        {(part==='face' || part==='head' && !features.face) && features.beard && <div><span>Beard</span> {['Full','Pointed','Forked'].map(style=>
+          <button key={style} {...manual('beard-'+style.toLowerCase(),style)} aria-pressed={recipe.params.beardStyle===style}
+            onClick={()=>setRecipe(setBodyChoice(recipe,'beardStyle',style))}>{style}</button>)}</div>}
         {part==='hips' && features.tail && <div><span>Tail end</span> {['Point','Spade','Tuft','Club'].map(end=>
           <button key={end} {...manual('tail-end-'+end.toLowerCase(),end)} aria-pressed={recipe.params.tailEnd===end}
             onClick={()=>setRecipe(setBodyChoice(recipe,'tailEnd',end))}>{end}</button>)}</div>}
@@ -372,7 +375,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         {part==='face' && features.mouth && <button {...manual('test-mouth','Test mouth')} aria-pressed={mouthPreview}
           title="Opens and shuts the mouth on the body, to show which parts move with the jaw."
           onClick={()=>{still();setTestingMouth(value=>!value);}}>Test mouth</button>}
-        {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs]))).map(field =>
+        {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && !(part==='head' && features.face && /^(beard|moustache)/.test(field.key)) && (!field.needs || features[field.needs]))).map(field =>
           <BodySlider key={field.key} field={field.key==='toeCount' && features.talon?{...field,min:2,max:4,label:'Toes in front'}:field}
             recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
         {!digit && <><BodySlider field={part === 'face' ? facePolygonField : polygonField}

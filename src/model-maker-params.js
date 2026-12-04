@@ -93,6 +93,12 @@ export const BODY_PARAMS = [
   ['chest', 'bustGap', 'Bust gap', -20, 40, 0.25, "Moves the two sides of the bust apart, or together below zero.", 'bust'],
   ['chest', 'spikes', 'Back spikes', 0, 40, 0.5, "Spikes down the back. At zero the body has none."],
   ['chest', 'spikeWidth', 'Spike width', 1, 24, 0.2, "From a thin spike to a wide plate.", 'spikes'],
+  ...['head','face'].flatMap(part=>[
+    [part,'beard','Beard',0,47.696,.25,'At zero the body has none.'],
+    [part,'beardWidth','Beard width',20,200,5,undefined,'beard'],
+    [part,'moustache','Moustache',0,24,.25],
+    [part,'moustacheDroop','Moustache droop',0,100,5,undefined,'moustache'],
+  ]),
   ['waist', 'waistWidth', 'Width', 6, 140, 0.5],
   ['waist', 'waistDepth', 'Depth', 5, 120, 0.5],
   ['waist', 'waistLength', 'Length', 30, 300, 5, "Length of the waist. The torso grows or shrinks with it."],
@@ -149,7 +155,7 @@ export const BODY_PARAMS = [
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
-export const PIECE_DEFAULTS = {...digitDefaults,tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
+export const PIECE_DEFAULTS = {...digitDefaults,beard:0,beardWidth:1,moustache:0,moustacheDroop:0,beardStyle:'Full',tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
   .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))
   .map(({key}) => [key,0]))};
 

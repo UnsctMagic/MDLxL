@@ -9354,5 +9354,12 @@
   "Point": "Punta",
   "Spade": "Pica",
   "Tuft": "Mechón",
-  "Club": "Maza"
+  "Club": "Maza",
+  "Beard": "Barba",
+  "Beard width": "Anchura de la barba",
+  "Moustache": "Bigote",
+  "Moustache droop": "Caída del bigote",
+  "At zero the body has none.": "A cero, el cuerpo no tiene ninguno.",
+  "Pointed": "Puntiaguda",
+  "Forked": "Bifurcada"
 }

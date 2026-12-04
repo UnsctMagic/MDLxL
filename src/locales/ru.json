@@ -9344,5 +9344,12 @@
   "Point": "Остриё",
   "Spade": "Пика",
   "Tuft": "Кисточка",
-  "Club": "Булава"
+  "Club": "Булава",
+  "Beard": "Борода",
+  "Beard width": "Ширина бороды",
+  "Moustache": "Усы",
+  "Moustache droop": "Свисание усов",
+  "At zero the body has none.": "При нуле отсутствует.",
+  "Pointed": "Заострённая",
+  "Forked": "Раздвоенная"
 }

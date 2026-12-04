@@ -9250,5 +9250,12 @@
   "Point": "尖端",
   "Spade": "箭头",
   "Tuft": "毛簇",
-  "Club": "圆锤"
+  "Club": "圆锤",
+  "Beard": "胡须",
+  "Beard width": "胡须宽度",
+  "Moustache": "小胡子",
+  "Moustache droop": "小胡子下垂",
+  "At zero the body has none.": "设为零时不显示。",
+  "Pointed": "尖形",
+  "Forked": "分叉"
 }

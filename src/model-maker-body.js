@@ -103,7 +103,7 @@ function pieceLevel(features,piece,side) {
 
 /** Which optional pieces a recipe switches on: a slider at zero leaves its piece out of the mesh. */
 export function bodyFeatures(params,right,polygons={}) {
-  const flags = { bellyDome:true, ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
+  const flags = { beard:params.beard>0,moustache:params.moustache>0,bellyDome:true, ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
     fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0,
     // An ear that droops or ends round has a ring of points in its middle.
     earMid: params.ears > 0 && (params.earDroop > 0 || params.earTip > 0),
@@ -162,7 +162,7 @@ const SPIKE_ROWS = [1,2,3,4,5], SPIKE_SIZES = [.6,.85,1,.9,.7];
 const MANE_PARTS = ['neck','neck','head','head'], MANE_SIZES = [.8,1,1,.8];
 
 export function buildTopology(detail, features = {}) {
-  const flags = ['ears','tusks','horns','tail','face','bust',...(features.face ? ['fine','mouth'] : []),
+  const flags = ['ears','tusks','horns','tail','face','bust',...(features.face ? ['fine','mouth'] : []),'beard','moustache',
     ...(features.ears ? ['earMid'] : []),'claws','toeClaws','spikes','mane','armFur','legFur'].filter(key => features[key]);
   const head = features.face ? HEADS[features.fine ? 'fine' : 'plain'] : null, mouth = !!head && !!features.mouth;
   const JAW = jawBone(features.tail);
@@ -366,6 +366,13 @@ export function buildTopology(detail, features = {}) {
   // A mouth that opens: the mouth line, from its middle to the corner, has a second row of points
   // for the lower lip, which follow the jaw. The corner itself is one point. Behind the lips a
   // small closed pocket, to one point at the back, is the inside of the mouth.
+  for(const name of ['beard','moustache']) if(features[name]) {
+    const part=features.face?'face':'head', bone=name==='beard'?JAW:HEAD;
+    for(let i=0;i<3;i++) {
+      const row=rings[name+i]=Array.from({length:8},()=>vertex(part,[bone]));
+      row.forEach((v,k)=>{mirrorOf[v]=row[7-k];});
+    }
+  }
   const beforeMouth = group.length, lips = mouth ? head.face(MOUTH_ROW).indexOf(MOUTH_CORNER) : 0;
   let twin = null;
   if (mouth) {
@@ -545,6 +552,16 @@ export function buildTopology(detail, features = {}) {
     if (ring.length === 4) { const [a,b,c,tip] = ring; pair(a,b,tip,part); pair(b,c,tip,part); pair(c,a,tip,part); pair(a,c,b,part); }
     else { const [up,left,down,,tip] = ring; pair(up,left,tip,part); pair(left,down,tip,part); pair(up,down,left,part); }
   }
+  for(const name of ['beard','moustache']) if(features[name]) {
+    const part=features.face?'face':'head';
+    for(let j=0;j<2;j++) {
+      const lo=rings[name+j],hi=rings[name+(j+1)];
+      for(let k=0;k<7;k++) {
+        if(k<4) {face(lo[k],lo[k+1],hi[k+1],part);face(lo[k],hi[k+1],hi[k],part);}
+        else {face(lo[k],lo[k+1],hi[k],part);face(lo[k+1],hi[k+1],hi[k],part);}
+      }
+    }
+  }
   const faceDigit=[];
   for(const digit of digitRings) {
     const {side,rows,tip,part}=digit, first=rows[0];
@@ -568,7 +585,7 @@ export function buildTopology(detail, features = {}) {
   const result = { rings, hoofAngles, crown, crotch, mirror, unpaired, faceDigit,  groups, vertexGroup: Uint8Array.from(group), vertexPart, facePart,
     faces: Uint16Array.from(indices), bodyVertices, tail: !!features.tail, counts: { vertices, triangles },
     // Mouth points are part of the face, not a piece standing on it.
-    ...(mouth && { twin: Uint16Array.from(twin), mouthVertices: vertices-beforeMouth, jaw: JAW }) };
+    ...(features.beard && {jaw:JAW}), ...(mouth && { twin: Uint16Array.from(twin), mouthVertices: vertices-beforeMouth, jaw: JAW }) };
   cached.set(cacheKey,result);
   return result;
 }
@@ -819,7 +836,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       const row=rings[name];
       if(!row) continue;
       for(let k=0;k<row.length;k++) {
-        const v=3*row[k], front=Math.max(0,Math.cos(2*Math.PI*k/row.length));
+        const v=3*row[k], front=Math.max(0,Math.cos(2*Math.PI*Math.min(k,row.length-k)/row.length));
         const dz=(positions[v+2]/scale-center[2])/tall;
         const weight=fall(dz)*fall(positions[v+1]/(scale*wide))*front;
         positions[v]+=scale*p.belly*weight;
@@ -842,7 +859,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     [hx, zb+.68*HH, .49*W, .46*D, .50*D],
     [hx-.03*D, zb+.90*HH, .35*W, .33*D, .38*D],
   ];
-  let lipCorner=null, jawPivot=null;
+  let lipCorner=null, jawPivot=features.beard?headPoint(hx-.12*D,0,zb+.44*HH):null;
   if (rings.F0) {
     const fine=!!features.fine, layout=HEADS[fine ? 'fine' : 'plain'], edge=layout.face(0).length-1;
     // The simple head's outline at any height, so both heads answer to the same head sliders.
@@ -1131,6 +1148,20 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     }
     return [hx+reach*dx,reach*dy,z];
   }
+  for(const name of ['beard','moustache']) if(rings[name+'0']) {
+    const beard=name==='beard', length=p[name], baseZ=zb+(beard?.19:.36)*HH;
+    for(let k=0;k<4;k++) {
+      const lateral=1-2*k/7, root=skinAt((beard?1.12:.85)*lateral,baseZ);
+      for(let j=0;j<3;j++) {
+        const t=j/2;
+        const taper=beard?(p.beardStyle==='Pointed'?.89:p.beardStyle==='Forked'?.21:.39):-.65;
+        const y=root[1]*(beard?p.beardWidth:1)*(1-taper*t);
+        const fall=beard?(p.beardStyle==='Forked'?.50+.50*Math.sin(Math.PI*lateral):1-.30*lateral*lateral):.13+.20*lateral+.67*lateral*(p.moustacheDroop || 0);
+        const x=root[0]+.018*D+Math.sin(Math.PI*t)*.08*D+(beard?-.12:.12)*length*t;
+        sample(rings[name+j][k],...headPoint(x,y,baseZ-t*length*fall),headPivot,headAxis,headU);
+      }
+    }
+  }
   function placePiece(piece,p,at) {
     const raise=p[piece+'Raise'] || 0, apart=p[piece+'Apart'] || 0;
     const turn=radians(p[piece+'Turn'] || 0), tilt=radians(p[piece+'Tilt'] || 0);
@@ -1414,7 +1445,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   }
   // A mouth that opens is built shut and then opened the way its jaw bone turns it, so the bone can
   // shut it again. Open, the two lips are apart: they are no longer one point of the skin.
-  const gape=jawPivot ? Math.max(0,p.mouthOpen ?? 0)*MOUTH_GAPE : 0;
+  const gape=features.mouth && jawPivot ? Math.max(0,p.mouthOpen ?? 0)*MOUTH_GAPE : 0;
   if (gape) {
     const jaw=topology.jaw, [px,,pz]=nodes[jaw].pivot, c=Math.cos(gape), s=Math.sin(gape);
     for (let v=0;v<counts.vertices;v++) {

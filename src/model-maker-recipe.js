@@ -34,8 +34,8 @@ export function setPartMirror(recipe,part,on,side) {
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
 for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
-for(const key of ['tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
-const choices={tailEnd:['Point','Spade','Tuft','Club'],handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
+for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
+const choices={beardStyle:['Full','Pointed','Forked'],tailEnd:['Point','Spade','Tuft','Club'],handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
@@ -50,7 +50,7 @@ export function setBodyChoice(recipe,key,value,side='L') {
 }
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
-featureOrder.push('tailDetail2','tailDetail3','tailDetail4','tailSpade','tailClub','tailTuft','bellyDome','fist',...detailNames);
+featureOrder.push('beard','moustache','tailDetail2','tailDetail3','tailDetail4','tailSpade','tailClub','tailTuft','bellyDome','fist',...detailNames);
 for(const side of ['L','R']) for(let n=2;n<=5;n++) featureOrder.push('fingers'+n+side);
 for(const side of ['L','R']) {
   featureOrder.push('split'+side,'backToe'+side,'talon'+side);
