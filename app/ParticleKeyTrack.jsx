@@ -30,7 +30,7 @@ export const pointLimits=(list,index,side,start,end)=>[(list[index-1]?.[0]??star
  * Drag one to change when (follows the pointer once per display frame), arrow keys nudge it,
  * clicking it jumps the playhead. Shared by EMTR's play track and the keyframe reel.
  */
-export function KeyDiamonds({box,groups,start,end,inset=6,disabled,limits=spanLimits,describe,onChange,onScrub,onContext}){
+export function KeyDiamonds({box,groups,start,end,inset=6,disabled,limits=spanLimits,describe,onChange,onScrub,onContext,onSelect}){
  const drag=useRef(null),[draft,setDraft]=useState(null),span=Math.max(1,end-start);
  const follow=useRef(null),moveFrame=useRef(null);
  // Each diamond move scrubs the preview: follow the pointer once per frame.
@@ -49,7 +49,7 @@ export function KeyDiamonds({box,groups,start,end,inset=6,disabled,limits=spanLi
   {spans.map((part,index)=>part.length===2&&<div key={'s'+index} className="pe-key-span" style={{left:keyLeft(part[0],start,span,inset),width:keyWidth(part[1]-part[0],span,inset)}}/>)}
   {spans.flatMap((part,index)=>part.map((at,side)=>{const {label,title,kind}=describe(index,side,at);return <div key={index+':'+side} role="slider" tabIndex={0} aria-label={label} aria-valuenow={at} aria-valuemin={start} aria-valuemax={end}
    className={'pe-key-diamond '+kind} style={{left:keyLeft(at,start,span,inset)}} title={title}
-   onPointerDown={event=>{if(disabled||event.button!==0)return;event.preventDefault();event.stopPropagation();event.currentTarget.focus();event.currentTarget.setPointerCapture(event.pointerId);drag.current={index,side,spans:spans.map(part=>[...part])};setDraft(drag.current.spans);onScrub(at);}}
+   onFocus={()=>onSelect?.(index)} onPointerDown={event=>{if(disabled||event.button!==0)return;event.preventDefault();event.stopPropagation();event.currentTarget.focus();event.currentTarget.setPointerCapture(event.pointerId);drag.current={index,side,spans:spans.map(part=>[...part])};setDraft(drag.current.spans);onScrub(at);}}
    onPointerMove={move} onPointerUp={release} onPointerCancel={()=>{moveFrame.current.cancel();drag.current=null;setDraft(null);}}
    onContextMenu={event=>onContext(event,{frame:at,part:index})}
    onKeyDown={event=>{if(disabled||!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();const next=spans.map(part=>[...part]),[low,high]=limits(next,index,side,start,end);next[index][side]=Math.max(low,Math.min(high,at+(event.key==='ArrowRight'?1:-1)*(event.shiftKey?10:1)));onChange(next);onScrub(next[index][side]);}}/>;}))}

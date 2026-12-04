@@ -1,3 +1,4 @@
+import { sampleGeosetAnimation } from './animation.js';
 /** GeosetAnim.Flags bit 2 enables tint; Color is a Float32Array(3) OR an
  * AnimVector { LineType, GlobalSeqId, Keys }. An animated MDX Color additionally
  * has its static RGB base in _MdxDefaults.Color. These are separate concepts.
@@ -64,4 +65,24 @@ export function geosetColorExportIssues(animations, format) {
     }
   }
   return issues;
+}
+
+// Bit RGB: small enough to live here so the editor does not load all of Bits and Parts at startup.
+export function setPartTint(animation, rgb) {
+  animation.Color = new Float32Array(rgb || [1, 1, 1]);
+  animation.Flags = rgb ? animation.Flags | 2 : animation.Flags & ~2;
+  if (animation._MdxDefaults) {
+    delete animation._MdxDefaults.Color;
+    if (!Object.keys(animation._MdxDefaults).length) delete animation._MdxDefaults;
+  }
+}
+
+export function setPartRgbChannel(model, geosetIds, axis, value) {
+  for (const id of geosetIds) {
+    const animation = ensureGeosetAnimation(model, id);
+    if (hasGeosetColorTrack(animation)) continue;
+    const color = Array.from(sampleGeosetAnimation(model, id, 0, -1).color);
+    color[axis] = value / 255;
+    setPartTint(animation, color);
+  }
 }

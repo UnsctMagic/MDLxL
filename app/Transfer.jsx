@@ -475,6 +475,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   };
   latestHandlers.current.resultHandle = target => { const key = handlePart(rigB, poseB, target); if (key) { select(key); openRtChip(key); } };
   const onDonorHandle = useCallback(target => latestHandlers.current.donorHandle(target), []);
+  // Stable props so the memoised donor preview does not redraw with every result-preview tick.
+  const shownDonorId = donor?.id;
+  const onDonorSequence = useCallback(index => setDonorSeqs(old => ({ ...old, [shownDonorId]: index })), [shownDonorId]);
+  const donorNotes = useMemo(() => <>{!rigA?.ok && <div className="xf-overlay-note" role="status">{(rigA?.problems || []).map(text => <p key={text}>{text}</p>)}</div>}{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</>, [rigA, loading, message]);
   const onResultHandle = useCallback(target => latestHandlers.current.resultHandle(target), []);
 
   // Weapons (N8): the selected arm's weapon, the donor arm's, the effective "point like theirs", and
@@ -874,8 +878,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:donor-rider" data-hotkey-manual data-hotkey-label="Donor: Rider" data-actor="seated" aria-pressed={donorActor === 'seated'} title={ACTORS[1][2]} onClick={() => chooseActor('seated')}>Rider</button>
                   <button data-hotkey="transfer:donor-mount" data-hotkey-manual data-hotkey-label="Donor: Mount" data-actor="walker" aria-pressed={donorActor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseActor('walker')}>Mount</button>
                 </>}</div>
-              {donor ? <DonorStage donor={donor} frameKey={shownForm?.key ?? null} sequence={donorSeq} onSequence={index => setDonorSeqs(old => ({ ...old, [donor.id]: index }))} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
-                  notes={<>{!rigA?.ok && <div className="xf-overlay-note" role="status">{(rigA?.problems || []).map(text => <p key={text}>{text}</p>)}</div>}{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</>}/>
+              {donor ? <DonorStage donor={donor} frameKey={shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
+                  notes={donorNotes}/>
                 : <><div className="xf-preview"><div className="xf-placeholder">Choose a model under From.</div>{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</div>
                   <TransferViewStrip name="Donor view" donor playing={false} onPlay={noop} onReset={noop} playTitle="Play or pause the donor view." interval={[0, 1]} time={0} onSeek={noop} speed={100} onSpeed={noop} value="" options={[]} onChange={noop} selectTitle="The donor animation to look at and take from. The same choice as the Animations list." disabled/></>}
             </section>

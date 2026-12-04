@@ -178,7 +178,7 @@ test('Forge owns nearby single keys without replacing other editors or allowing 
 
 test('window history and playback use the command bindings and can be rebound locally', async () => {
   const {windowCommandActions} = await import('../src/commands.js');
-  for (const scope of ['animxl','showcase','showcase-animation','particles','optimizexl']) {
+  for (const scope of ['showcase','showcase-animation','particles','optimizexl']) {
     const local = windowCommandActions(scope, scope, {undo(){},redo(){},play(){}}).map(action => ({...action,scope,group:scope,contextual:true}));
     const catalog = contextualHotkeyDefaults([...COMMANDS,...local,control(scope+':close','Close',scope)]);
     const bindings = effectiveBindings(catalog,{undo:['Ctrl+F9'],redo:['Ctrl+F10'],play:['F11']});

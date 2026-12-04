@@ -29,6 +29,22 @@ export function wholeSelectedTriangles(faces, indices) {
   return triangles;
 }
 
+/** The points Box, Cylinder and Unwrap work on: the selected points, plus, for each selected point in no
+ * whole selected triangle (a loose point), the other corners of its triangles whose three corners are all
+ * `eligible`. A point already in a whole selected triangle adds nothing, so a whole-triangle selection
+ * stays exactly as it is. */
+export function projectionPoints(faces, indices, eligible) {
+  const selected = new Set(Array.from(indices || []).filter(finiteIndex)), allowed = new Set(Array.from(eligible || []).filter(finiteIndex));
+  const covered = new Set(), points = new Set(selected);
+  for (const corner of wholeSelectedTriangles(faces, selected)) for (let k = 0; k < 3; k++) covered.add(faces[corner + k]);
+  if (covered.size === selected.size) return [...points];
+  for (let corner = 0; corner + 2 < (faces?.length || 0); corner += 3) {
+    const ids = [faces[corner], faces[corner + 1], faces[corner + 2]];
+    if (ids.every(id => allowed.has(id)) && ids.some(id => selected.has(id) && !covered.has(id))) for (const id of ids) points.add(id);
+  }
+  return [...points];
+}
+
 /** The live preview's view as Project from Current View reads it: view-space positions plus the UV
  * per view unit along screen right (`su`) and screen up (`sv`, V grows downward). */
 function viewSpace(geoset, points, viewMatrix, projectionMatrix) {

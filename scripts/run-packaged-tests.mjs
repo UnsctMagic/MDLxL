@@ -53,7 +53,6 @@ const SPECIAL = {
   'smooth-edges': { needs: [footman] },
   'showcase-manager-undo': { needs: [footman] },
   attachemator: { env: { MDLXL_ATTACHEMATOR_MODEL: footman }, needs: [footman] },
-  'anim-xl-filmstrip': { argv: [footman], needs: [footman] },
   'event-focus': { env: { MDLXL_TEST_MODEL: footman }, needs: [footman] },
   // The owner's Graveguard WIP model (supplied from Downloads), copied to out/graveguard.
   'event-sound-scroll': { env: { MDLXL_TEST_MODEL: graveguard }, needs: [graveguard] },
@@ -141,9 +140,6 @@ export const SKIP = {
   'ai-live-tabs': 'opt-in: a real signed-in AI on several model tabs at once (MDLXL_AI_LIVE_PROFILE)',
   'particle-performance': 'needs an old baseline build (out/particle-prototype/baseline)',
   'particle-library-indexing': 'needs a copied real profile (MDLXL_REAL_PROFILE)',
-  // ANIM is switched off in the app (owner, 26 Nov 2026; src/switched-off.js). Remove these when it returns.
-  'anim-xl': 'ANIM is switched off (owner, 26 Nov 2026)',
-  'anim-xl-filmstrip': 'ANIM is switched off (owner, 26 Nov 2026)',
   // PR 699 removed the Transplant repair checkboxes by design (docs/agent-tasks/xfer-controls-design.md); repairs apply by themselves.
   'transplant-autofix': 'Transplant repair checkboxes removed by design in PR 699',
 };

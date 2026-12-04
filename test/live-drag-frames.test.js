@@ -108,7 +108,6 @@ const coalescedDrags = [
   { name: 'Transfer hand or foot aim drag', file: 'app/Transfer.jsx', from: 'const aimMove = event => {', to: 'aimApply.current = () => {', forbidden: /transferAim|dropPoint|setDraft|change\(/ },
   { name: 'Transfer view strip scrub', file: 'app/TransferViewStrip.jsx', from: 'const scrubInput = event => {', to: 'const applyScrub = () => {', forbidden: /seek\.current|onSeek|setTime/ },
   { name: 'Transfer clip timeline drag', file: 'app/TransferTimeline.jsx', from: 'function move(event) {', to: 'function applyMove() {', forbidden: /onLaneChange|onSeek|getBoundingClientRect/ },
-  { name: 'AnimXL strip drag', file: 'app/AnimXL.jsx', from: 'const stripMove = event => {', to: 'stripApply.current = () => {', forbidden: /\bupdate\(|setSettings|setTime|setDraft|stripTime/ },
   { name: 'Showcase layer drag', file: 'app/ShowcaseLayers.jsx', from: 'function move(event){', to: 'function applyMove(){', forbidden: /onChange|scaleTextRuns/ },
   { name: 'Showcase crop drag', file: 'app/ShowcaseWorkspace.jsx', from: 'function moveCrop(event) {', to: 'function applyCropMove() {', forbidden: /setCrop|cropBetween|getBoundingClientRect/ },
   { name: 'Collision shape drag (Managers, Sphereomancer)', file: 'app/CollisionOverlay.jsx', from: 'const drag = event => {', to: 'function applyDrag() {', forbidden: /structuredClone|previewDraft|setDraft|moveCollision|resizeCollision/ },

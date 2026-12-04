@@ -89,7 +89,7 @@ test('Citadel Paint: every chord is unique and its commands drive its own keys',
 
 test('per-window Undo, Redo, Play and Close: unique in each window, and they follow the command key', () => {
   const windows = windowActions();
-  assert.ok(windows.length >= 16, `found ${windows.length}`);
+  assert.ok(windows.length >= 15, `found ${windows.length}`);
   for (const action of windows) assert.deepEqual(keysOf(action), COMMANDS.find(command => command.id === action.bindingCommand).defaultKeys, action.id);
   const groups = new Map();
   for (const action of catalog.filter(item => item.contextual && item.group)) (groups.get(action.group) || groups.set(action.group, []).get(action.group)).push(action);
@@ -154,7 +154,7 @@ test('manual controls have no default key, and the manifest lists every one of t
     assert.ok(!['undo', 'select', 'fit'].includes(entry.id), `${entry.id} would make its window look like the editor`);
     assert.notEqual(COMMANDS.some(command => command.id === entry.id) && entry.id !== 'eachPiece', true, `${entry.id} is also a command`);
   }
-  for (const window of ['particles:', 'animxl:', 'texture-library:', 'showcase:', 'optimizexl:', 'forge-image:', 'uv-wrapper:', 'animation-controller:', 'portrait:', 'auto-corpse:', 'sort-my-mess:', 'pose:', 'geoset-tabs:', 'particle-library:', 'game-files:', 'particle-picture:', 'surface-effects:', 'model-maker:']) assert.ok(manifest.some(entry => entry.id.startsWith(window)), window);
+  for (const window of ['particles:', 'texture-library:', 'showcase:', 'optimizexl:', 'forge-image:', 'uv-wrapper:', 'animation-controller:', 'portrait:', 'auto-corpse:', 'sort-my-mess:', 'pose:', 'geoset-tabs:', 'particle-library:', 'game-files:', 'particle-picture:', 'surface-effects:', 'model-maker:']) assert.ok(manifest.some(entry => entry.id.startsWith(window)), window);
 });
 
 test('user assignments beat overlapping command defaults, including newly added defaults', () => {

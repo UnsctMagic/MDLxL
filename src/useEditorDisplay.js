@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { defaultPoseDisplay, saveEditorDisplay, storedEditorDisplay } from './display-overlays.js';
 
 export default function useEditorDisplay(visUI, { mode, displayMode, poseViewActive, poseView: savedPoseView, changePoseView, storedWorkplane }) {
@@ -12,8 +12,12 @@ export default function useEditorDisplay(visUI, { mode, displayMode, poseViewAct
   const overlayModes = poseViewActive ? { ...normalOverlayModes, [displayMode]: poseView.overlays } : normalOverlayModes;
   const setCleanViews = next => poseViewActive ? changePoseView({ cleanView: (typeof next === 'function' ? next(cleanViews) : next)[mode] }) : setNormalCleanViews(next);
   const setOverlayModes = next => poseViewActive ? changePoseView({ overlays: (typeof next === 'function' ? next(overlayModes) : next)[displayMode] }) : setNormalOverlayModes(next);
-  const cleanView = !!cleanViews[mode], storedOverlays = mode === 'showcase' ? {} : cleanView ? Object.fromEntries(Object.keys(overlayModes[displayMode]).map(key => [key, false])) : overlayModes[displayMode];
-  const overlays = storedOverlays.cameras ? { ...storedOverlays, cameras: false } : storedOverlays;
+  const cleanView = !!cleanViews[mode], overlaySource = mode === 'showcase' ? null : overlayModes[displayMode];
+  // The same object between renders unless the overlays change: the 3D views redraw when it changes.
+  const overlays = useMemo(() => {
+    const storedOverlays = !overlaySource ? {} : cleanView ? Object.fromEntries(Object.keys(overlaySource).map(key => [key, false])) : overlaySource;
+    return storedOverlays.cameras ? { ...storedOverlays, cameras: false } : storedOverlays;
+  }, [overlaySource, cleanView]);
   const panelOverlays = overlays;
   return { poseView, cleanViews, overlayModes, setCleanViews, setOverlayModes, cleanView, overlays, panelOverlays };
 }

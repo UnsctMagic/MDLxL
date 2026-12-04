@@ -352,8 +352,10 @@ export default function Viewport({ children, ...inputProps }) {
     }
     function applyPreviewPose(p, poseCamera, sequence = p.sequenceIndex, frame = state.frame, globalTime = state.globalTime) {
       const animated = p.vertexPreviewSequence != null;
-      state.matrices = samplePreviewMatrices(p.model, frame, sequence, globalTime, animated || previewBillboarding(p) ? poseCamera : undefined);
-      if (animated) (state.sampledPoseOrientation ||= new THREE.Quaternion()).copy(poseCamera.quaternion);
+      const facesCamera = animated || previewBillboarding(p);
+      state.matrices = samplePreviewMatrices(p.model, frame, sequence, globalTime, facesCamera ? poseCamera : undefined);
+      if (facesCamera) (state.sampledPoseOrientation ||= new THREE.Quaternion()).copy(poseCamera.quaternion);
+      else state.sampledPoseOrientation = null;
       for (const [index, entry] of state.entries.entries()) {
         if (!entry) continue;
         const positions = entry.geometry.attributes.position;
@@ -1092,7 +1094,9 @@ export default function Viewport({ children, ...inputProps }) {
       const rgbPreview = p.rgbPreview && !animated;
       const rgbState = vertexRgbPreviewState(p.model, { enabled: rgbPreview, sequenceIndex: rgbPreview ? p.rgbPreviewSequenceIndex : poseSequence, frame, globalTime });
       const animOptions = { interval, globalSequences: p.model?.GlobalSequences, globalTime };
-      const billboardChanged = state.nodes.some(node => node.Flags & 120) && (!animated || !state.sampledPoseOrientation?.equals(camera.quaternion));
+      // Camera-facing bones only follow the camera when the pose uses it (animated or preview); in editing they
+      // stay put, so turning the camera must not re-pose every vertex.
+      const billboardChanged = (animated || previewBillboarding(p)) && !state.sampledPoseOrientation?.equals(camera.quaternion) && state.nodes.some(node => node.Flags & 120);
       const changed = state.dirty || billboardChanged || p.playing || state.sampledFrame !== frame || state.sampledSequence !== poseSequence || (showMarkers && !state.sampledSkeleton) || state.sampledExplicitOverlays !== overlays.explicit;
       if (changed && p.model && (!state.drag || state.drag.editedPose)) {
         applyPreviewPose(p, camera, poseSequence, frame, globalTime);

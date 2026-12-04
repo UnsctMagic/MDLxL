@@ -8,7 +8,7 @@ import { createFrameCoalescer } from './viewport-performance.js';
 import MeshDensitySlider from './MeshDensitySlider.jsx';
 import { selectedDensityTriangles } from '../src/mesh-density.js';
 import { combineSelectedUVGeosets, mirrorCopyUVCoordinates, otherUVMaterials, projectUVFromView, relaxUVCoordinates, relevantUVMaterials, splitSelectedUVGeosets, straightenUVCoordinates } from '../src/uv-tools.js';
-import { boxProjectUVCorners, cylinderProjectUVCorners, planUVCorners, POINT_LIMIT_ERROR, unwrapUVCorners, uvCornerCopies, wholeSelectedTriangles } from '../src/uv-unwrap.js';
+import { boxProjectUVCorners, cylinderProjectUVCorners, planUVCorners, POINT_LIMIT_ERROR, projectionPoints, unwrapUVCorners, uvCornerCopies, wholeSelectedTriangles } from '../src/uv-unwrap.js';
 import { fitUVs, maskOutline } from '../src/uv-fit.js';
 import { magicSelection } from '../src/paint-selection.js';
 import { paintMessage } from '../src/paint-messages.js';
@@ -19,7 +19,7 @@ import { geosetsHiddenByExtras } from '../src/geoset-extras.js';
 import { sampleGeosetAnimation } from '../src/animation.js';
 import { vertexRgbPreviewState } from './vertex-rgb-preview.js';
 import { uvToolState } from '../src/uv-tool-state.js';
-import { hiddenUVPreviewGeosets, normalizeUVPreviewDisplay, previewMeshDomain, uvPreviewOverlay } from '../src/uv-preview-display.js';
+import { hiddenUVPreviewGeosets, normalizeUVPreviewDisplay, previewMeshDomain, uvPreviewOverlay, uvWorkExtras, withoutUVGeosets } from '../src/uv-preview-display.js';
 import { renderUVMaterialTexture } from './uv-material-preview.js';
 import { normalizeUVGrid, UV_GRID_SPACING_MAX, UV_GRID_SPACING_MIN, uvGridSpacingFromSlider, uvGridSpacingSliderValue } from '../src/uv-grid.js';
 import { MAX_UV_VIEW_TILE_LIMIT, MIN_UV_VIEW_TILE_LIMIT, normalizeUVViewTileLimit } from '../src/uv-view-limit.js';
@@ -105,7 +105,7 @@ function Splitter({ orientation, label, value, minimum, maximum, defaultValue, o
     onPointerMove={event => { if (pointer.current === event.pointerId) { point.current = { clientX: event.clientX, clientY: event.clientY }; frame.current.schedule(); event.preventDefault(); } }} onPointerUp={stop} onPointerCancel={stop}><span/></div>;
 }
 
-export default function UVWorkspace({ model: sourceModel, materialModel: suppliedMaterialModel, previewModel: suppliedPreviewModel, revision = 0, activeGeoset = -1, eligibleSelection: suppliedEligibleSelection = {}, selectionByGeoset: suppliedSelectionByGeoset = {}, onSelectionChange,
+export default function UVWorkspace({ model: sourceModel, materialModel: suppliedMaterialModel, previewModel: suppliedPreviewModel, revision = 0, activeGeoset = -1, eligibleSelection: entryEligibleSelection = {}, selectionByGeoset: entrySelectionByGeoset = {}, onSelectionChange,
   onPreviewSelectionChange, onUVChanges, onUVCorners, onPreviewChanges, onUncouple, onGeosetChange, onWrappingChange, onMaterialPreset, onMaterialAssign, textureAssets, teamColor, preferences, onPreferences,
   draftCount = 0, onLibrary, onSavePreview, onRevertPreview, previewProps, readOnly = false, suspended = false, onDensityApply, onExit, rgbPreview = true, rgbSequence = -1, onRgbPreview, sketchDocument = null }) {
   const [materialID, setMaterialID] = useState(null), [uvTool, setUVTool] = useState('select'), [axis, setAxis] = useState(null), [foldDirection, setFoldDirection] = useState('right-to-left');
@@ -118,6 +118,12 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
     return value === '' ? false : undefined;
   };
   const [hideExtras, setHideExtras] = useState(false);
+  // As in the Vertex editor, decide which geosets are extras when toggled or when the geoset count changes.
+  const extraGeosets = useMemo(() => hideExtras ? geosetsHiddenByExtras(sourceModel) : null, [hideExtras, sourceModel.Geosets.length]);
+  // Hide extras takes them off the UV map and the preview together. They keep their selection and come back when it is turned off.
+  const workExtras = uvWorkExtras(entryEligibleSelection, extraGeosets);
+  const suppliedEligibleSelection = withoutUVGeosets(entryEligibleSelection, workExtras), suppliedSelectionByGeoset = withoutUVGeosets(entrySelectionByGeoset, workExtras);
+  const keepHiddenSelection = next => workExtras ? { ...Object.fromEntries(Object.entries(entrySelectionByGeoset).filter(([index]) => workExtras.has(Number(index)))), ...next } : next;
   const [projectionPreset, setProjectionPreset] = useState({ name: 'front', revision: 0, fit: true });
   const [scrollSensitivity, setScrollSensitivity] = useState(1.3);
   const [materialPreview, setMaterialPreview] = useState(null), [materialError, setMaterialError] = useState('');
@@ -209,8 +215,6 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
   const modelRgb = rgbTarget < 0 || !geosetRgb[rgbTarget] ? EMPTY_PREVIEW_RGB
     : geosetRgb[rgbTarget].map(value => String(Math.round(Math.max(0, Math.min(1, value)) * 255)));
   const shownRgb = previewRgb.map((value, index) => value !== '' ? value : modelRgb[index]);
-  // As in the Vertex editor, decide which geosets are extras when toggled or when the geoset count changes.
-  const extraGeosets = useMemo(() => hideExtras ? geosetsHiddenByExtras(sourceModel) : null, [hideExtras, sourceModel.Geosets.length]);
   const hiddenPreviewGeosets = useMemo(() => hiddenUVPreviewGeosets(model, eligibleSelection, showOnlySelected, extraGeosets),
     [model.Geosets.length, eligibilityKey, showOnlySelected, extraGeosets]);
   // UV-grid and UV-drag preferences belong only to the 2D texture canvas. Keep
@@ -231,7 +235,7 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
   };
   const selectCombined = ids => {
     if (!combined) return;
-    const chosen = new Set(ids), next = { ...selectionByGeoset };
+    const chosen = new Set(ids), next = keepHiddenSelection({ ...selectionByGeoset });
     for (const index of Object.keys(eligibleSelection)) next[index] = [];
     combined.refs.forEach((ref, index) => { if (chosen.has(index)) (next[ref.geosetIndex] ||= []).push(ref.vertexIndex); });
     onSelectionChange?.(next);
@@ -242,7 +246,10 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
     (preview ? onPreviewChanges : onUVChanges)?.(changes, label);
   };
   const triangleCount = useMemo(() => combined ? wholeSelectedTriangles(combined.geoset.Faces, combined.selectedVertices).length : 0, [combined]);
-  const toolState = uvToolState({ readOnly: editingLocked, selectionCount: selectedCount(allSelected), draftCount, eligibleCount: combined?.eligibleVertices.length || 0, triangleCount });
+  // Box, Cylinder and Unwrap: loose points bring their triangles (whole-triangle selections stay as they are).
+  const projectSelection = useMemo(() => combined ? projectionPoints(combined.geoset.Faces, combined.selectedVertices, combined.eligibleVertices) : [], [combined]);
+  const projectTriangleCount = useMemo(() => combined ? wholeSelectedTriangles(combined.geoset.Faces, projectSelection).length : 0, [combined, projectSelection]);
+  const toolState = uvToolState({ readOnly: editingLocked, selectionCount: selectedCount(allSelected), draftCount, eligibleCount: combined?.eligibleVertices.length || 0, triangleCount, projectTriangleCount });
   useEffect(() => {
     const body = workspaceBody.current;
     if (!body) return;
@@ -289,9 +296,12 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
   // Tools that give each triangle corner its own UV; the App adds point copies where a point needs two.
   const projectCorners = (label, corners) => runTool(() => {
     const view = projectionView.current;
-    const plans = planUVCorners(combined, corners(combined.geoset, combined.selectedVertices, view?.viewMatrix, view?.projectionMatrix, combined.geoset.TVertices[0]));
+    const plans = planUVCorners(combined, corners(combined.geoset, projectSelection, view?.viewMatrix, view?.projectionMatrix, combined.geoset.TVertices[0]));
     for (const plan of plans) if (model.Geosets[plan.geosetIndex].Vertices.length / 3 + uvCornerCopies(model.Geosets[plan.geosetIndex], plan.corners) > 65536) throw Error(POINT_LIMIT_ERROR);
-    onUVCorners?.(plans, label);
+    // The points the loose ones brought along stay selected afterwards, so the user sees what moved.
+    const picked = new Set(combined.selectedVertices), added = {};
+    for (const index of projectSelection) if (!picked.has(index)) { const ref = combined.refs[index]; (added[ref.geosetIndex] ||= []).push(ref.vertexIndex); }
+    onUVCorners?.(plans, label, added);
   });
   const moveUVs = (label, next) => runTool(() => applyCombined(next(combined.geoset.TVertices[0]), false, label));
   const fitAspect = materialPreview?.width > 0 && materialPreview?.height > 0 ? materialPreview.width / materialPreview.height : 1;
@@ -403,7 +413,7 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
             uvOnlySelected={showOnlySelected} uvHideExtras={hideExtras} hiddenGeosets={hiddenPreviewGeosets} hideRgbGeoset={hideRGB && rgbTarget >= 0 ? rgbTarget : null} rgbOverride={rgbOverride} geosetRgb={previewGeosetRgb}
             selectionByGeoset={selectionByGeoset} selectableGeosets={Object.keys(eligibleSelection).map(Number)}
             previewSelectionMode={showVerticles ? 'vertices' : 'polygons'} previewEligibleByGeoset={allEligible}
-            onSelectionChange={densityOpen ? undefined : onPreviewSelectionChange}
+            onSelectionChange={densityOpen || !onPreviewSelectionChange ? undefined : next => onPreviewSelectionChange(keepHiddenSelection(next))}
             view="orthographic" cameraMode="rotate" transformMode="select" cameraPresetRequest={projectionPreset} onProjectionViewChange={value => { projectionView.current = value; }} /></Suspense></div>
           <div className="uv-preview-footer">
             <button data-hotkey="uv-wrapper:live-select" data-hotkey-manual data-hotkey-label="Live Select" aria-label="Live Select" aria-pressed={showVerticles} disabled={!current} onClick={() => setShowVerticles(value => !value)}>Live Select</button>{showVerticles && <><button data-hotkey="uv-wrapper:lines" data-hotkey-manual data-hotkey-label="Lines" aria-label="Lines" aria-pressed={showLines} title="Show the lines between vertices. Turn off to see only the vertex dots when the mesh gets cluttered." onClick={() => setShowLines(value => !value)}>Lines</button><button data-hotkey="uv-wrapper:grabthrough" data-hotkey-manual data-hotkey-label="Grabthrough" aria-label="Grabthrough" aria-pressed={grabThrough} title="On: pick vertices straight through the model, including ones hidden behind it. Off: pick only the vertices you can see." onClick={() => setGrabThrough(value => !value)}>Grabthrough</button></>}<button data-hotkey="uv-wrapper:selected-only" data-hotkey-manual data-hotkey-label="Selected Only" aria-label="Selected Only" aria-pressed={showOnlySelected} disabled={!selectedGeosets.length} onClick={() => setShowOnlySelected(value => !value)}>Selected Only</button><button data-hotkey="uv-wrapper:hide-rgb" data-hotkey-manual data-hotkey-label="Hide RGB" aria-pressed={hideRGB} disabled={rgbTarget < 0} onClick={() => setHideRGB(value => !value)}>Hide RGB</button>
@@ -422,7 +432,7 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
                   onClick={() => { setPreviewRgb(EMPTY_PREVIEW_RGB); setHideRGB(false); }}>Reset</button>
               </div>
               <button type="button" data-hotkey="uv-wrapper:hide-extras" data-hotkey-manual data-hotkey-label="Hide extras" aria-pressed={hideExtras}
-                title="Hide corpses, portrait backgrounds, hero glow and part-time effects. Keep the UV working geosets visible."
+                title="Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted."
                 onClick={() => setHideExtras(value => !value)}>Hide extras</button>
             </div>
           </div>

@@ -92,6 +92,7 @@ let nativeEditorState={readOnly:true,saving:false};
 const drawMenuInEditor = process.platform === 'win32';
 let editorMenu;
 let translateText=value=>value;
+let loadLanguage=async()=>{};
 let nativeLanguages=[];
 let gameDataDiscovery,recoveryPrompt=false,crashedWithEdits=false;
 // Particles index and read one installation, the first CASC folder: the
@@ -668,6 +669,7 @@ async function updateSettings(value){
   }
   nativeTheme.themeSource=(APPLICATION_THEMES[settings.preferences.theme] || APPLICATION_THEMES.light).scheme;
   if(previousFileIcon!==settings.preferences.fileIcon+'|'+settings.preferences.fileIconMdl+'|'+settings.preferences.windowsFileTypes)registerFileTypes(true);
+  if(previousLanguage!==settings.preferences.language)await loadLanguage(settings.preferences.language).catch(error=>console.warn('Language: '+error.message));
   if(JSON.stringify(settings.preferences.hotkeys)!==previousHotkeys || previousLanguage!==settings.preferences.language)refreshMenu();
   return publicSettings();
 }
@@ -768,7 +770,7 @@ ipcMain.handle('texture:folder',async(_,requested)=>{
 });
 if(singleInstanceLock)app.whenReady().then(async()=>{
   const [preferences,commands,localization]=await Promise.all([import('../src/preferences.js'),import('../src/commands.js'),import('../src/localization.js')]);
-  translateText=localization.translate;
+  translateText=localization.translate;loadLanguage=localization.loadLanguage;
   nativeLanguages=localization.LANGUAGES;
   // Localize native dialog presentation while retaining paths, extensions and IDs.
   for(const method of ['showOpenDialog','showSaveDialog','showMessageBox','showMessageBoxSync']){
@@ -784,6 +786,8 @@ if(singleInstanceLock)app.whenReady().then(async()=>{
   settingsStore=new SettingsStore(path.join(profile,'settings.json'),preferences.normalizePreferences,preferences.PREFERENCE_LIMITS);
   try{recents=JSON.parse(await fs.readFile(path.join(profile,'recent.json'),'utf8')).filter(x=>typeof x==='string').slice(0,12);}catch{}
   settings=await settingsStore.load(legacySettings);
+  // Only the chosen language's catalog loads; menus and dialogs read it from here on.
+  await loadLanguage(settings.preferences?.language).catch(error=>console.warn('Language: '+error.message));
   if (freshInstall) {
     settings = await settingsStore.configure({ preferences: { uvRightUpDefault: true, uvDrag: { ...settings.preferences.uvDrag, zoomStyle: 'rightUp' } } });
   }

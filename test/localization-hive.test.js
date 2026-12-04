@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {localizedHiveMessage} from '../app/hive-localization.js';
+import { LANGUAGES as CATALOG_LANGUAGES, loadLanguage as loadCatalogForTests } from '../src/localization.js';
+await Promise.all(CATALOG_LANGUAGES.map(({ id }) => loadCatalogForTests(id)));
 import templates from '../src/hive-diagnostic-templates.json' with {type:'json'};
 import fr from '../src/locales/fr.json' with {type:'json'};
 import de from '../src/locales/de.json' with {type:'json'};

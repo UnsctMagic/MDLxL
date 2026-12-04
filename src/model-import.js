@@ -1,6 +1,7 @@
 import { visitTextureReferences } from './texture-references.js';
 import { stableKey } from './value-key.js';
 import { gamePathKey } from './game-path.js';
+import { isGlobalTrack } from './animation.js';
 
 const clone = value => structuredClone(value);
 export const partTextureKey = texture => stableKey({ ...texture, Image: gamePathKey(texture.Image), ReplaceableId: texture.ReplaceableId || 0, Flags: texture.Flags || 0 });
@@ -16,6 +17,24 @@ const errors = {
 /** Resource closure and ID remapping only. Callers retain node creation, timing
  * and appearance policy. These options deliberately preserve the existing
  * differences between import, particles, node paste and BitsAndParts. */
+// A Bit material's identity, independent of slot numbers. Lives here (not in bits-and-parts.js) so the
+// UV and paint previews do not load all of Bits and Parts at startup.
+export function partMaterialKey(model, source) {
+  const material = structuredClone(source);
+  const texture = id => id == null || id === -1 ? id : partTextureKey(model.Textures[id]);
+  visitTextureReferences({ Materials: [material] }, (id, set) => set(texture(id)), { arrayType: Array });
+  for (const layer of material.Layers || []) {
+    if (layer.TVertexAnimId != null && layer.TVertexAnimId !== -1) layer.TVertexAnimId = structuredClone(model.TextureAnims[layer.TVertexAnimId]);
+  }
+  const globals = value => {
+    if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return;
+    if (isGlobalTrack(value)) value.GlobalSeqId = model.GlobalSequences[value.GlobalSeqId];
+    for (const child of Object.values(value)) globals(child);
+  };
+  globals(material);
+  return stableKey(material);
+}
+
 export function createResourceImporter(source, target, {
   reuseTextures = 'fingerprint', reuseGlobals = false,
   validGlobalId = (id, model) => model.GlobalSequences[id] !== undefined,

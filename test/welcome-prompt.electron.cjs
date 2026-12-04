@@ -16,7 +16,8 @@ const root = path.resolve(__dirname, '..');
       app.on('window-all-closed', () => {});
       app.whenReady().then(async () => {
         const { normalizePreferences } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'src/preferences.js')).href)});
-        const { translate } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'src/localization.js')).href)});
+        const { translate, loadLanguage } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'src/localization.js')).href)});
+        await loadLanguage(${JSON.stringify(language)});
         const { SettingsStore } = require(${JSON.stringify(path.join(root, 'electron/settings.cjs'))});
         const t = text => translate(text, ${JSON.stringify(language)});
         const icon = nativeImage.createFromPath(${JSON.stringify(path.join(root, 'public/branding/MDLxL.png'))}).resize({ width: 192, height: 192 }).toDataURL();

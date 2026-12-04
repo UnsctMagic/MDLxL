@@ -1,5 +1,5 @@
 import {crc32} from './crc32.js';
-import {partMaterialKey} from './bits-and-parts.js';
+import {partMaterialKey} from './model-import.js';
 import {gamePathKey} from './game-path.js';
 import {releaseReplaced,usedMaterials,usedTextures} from './uv-preview.js';
 

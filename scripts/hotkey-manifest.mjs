@@ -16,7 +16,6 @@ export const MANUAL_WINDOWS = Object.freeze({
   particles: { group: 'Particle Editor', category: 'Particle Editor' },
   'particle-library': { group: 'Particle Editor', category: 'Particle Library' },
   'particle-picture': { group: 'Particle Editor', category: 'Particle Editor' },
-  animxl: { group: 'animxl', category: 'AnimXL' },
   transfer: { group: 'transfer', category: 'Transfer' },
   'texture-library': { group: 'texture-library', category: 'Texture Library' },
   'game-files': { group: 'texture-library', category: 'Game files' },
@@ -34,15 +33,6 @@ export const MANUAL_WINDOWS = Object.freeze({
   'model-maker': { group: 'Model Maker', category: 'Model Maker' },
   'surface-effects': { group: 'Surface Effects', category: 'Surface Effects' },
 });
-
-/** AnimXL builds its effect cards from a table: one card key and, for effects with a value, one switch key each. */
-function animXlEffects(source) {
-  const table = source.slice(source.indexOf('const EFFECTS = ['), source.indexOf('];', source.indexOf('const EFFECTS = [')));
-  return [...table.matchAll(/\{ id: '([^']+)', name: '([^']+)'[^\n]*/g)].flatMap(([row, id, name]) => [
-    [`animxl:effect:${id}`, name],
-    ...(/\bkey: '/.test(row) ? [[`animxl:effect-switch:${id}`, `${name} on / off`]] : []),
-  ]);
-}
 
 export function buildManifest(root = repoRoot) {
   const entries = new Map();
@@ -73,7 +63,6 @@ export function buildManifest(root = repoRoot) {
         add('model-maker:' + field.key + '-down','Decrease ' + label);
       }
     }
-    if (file === 'AnimXL.jsx') for (const [id, label] of animXlEffects(source)) add(id, label);
   }
   return [...entries.values()].sort((a, b) => a.id.localeCompare(b.id));
 }

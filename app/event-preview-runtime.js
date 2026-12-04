@@ -12,6 +12,14 @@ import { particleTravelDistance } from './particle-preview-adapter.js';
 import { gamePathKey } from '../src/game-path.js';
 
 const readText = bytes => new TextDecoder().decode(bytes);
+// Event tables are large game files that every preview rebuild reads again; parsing one takes tens of
+// milliseconds. The parsed tables are only read (resolveEventDefinition), so the same text shares one parse.
+const parsedTables = new Map();
+function parsedTable(text) {
+  let table = parsedTables.get(text);
+  if (!table) { table = parseSlk(text); parsedTables.set(text, table); if (parsedTables.size > 8) parsedTables.delete(parsedTables.keys().next().value); }
+  return table;
+}
 
 function destroyRenderer(native) {
   guardRendererDestroy(native);
@@ -27,9 +35,11 @@ void main(){color=texture(image,uv)*tint; if(color.a<.001)discard;}`);
   const uniforms = Object.fromEntries(['transform', 'atlas', 'extent', 'image', 'tint'].map(name => [name, gl.getUniformLocation(program, name)]));
   const vao = gl.createVertexArray(), projection = new Matrix4();
   return {
-    render(texture, item, world, camera) {
-      const previous = { program:gl.getParameter(gl.CURRENT_PROGRAM), vao:gl.getParameter(gl.VERTEX_ARRAY_BINDING), active:gl.getParameter(gl.ACTIVE_TEXTURE), depthMask:gl.getParameter(gl.DEPTH_WRITEMASK) };
-      gl.activeTexture(gl.TEXTURE0); const previousTexture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    // stateSaved: the caller already saved the GL state and puts it back, so skip reading it here (each read
+    // waits for the GPU process; a walk can leave dozens of footprints).
+    render(texture, item, world, camera, stateSaved = false) {
+      const previous = stateSaved ? null : { program:gl.getParameter(gl.CURRENT_PROGRAM), vao:gl.getParameter(gl.VERTEX_ARRAY_BINDING), active:gl.getParameter(gl.ACTIVE_TEXTURE), depthMask:gl.getParameter(gl.DEPTH_WRITEMASK) };
+      gl.activeTexture(gl.TEXTURE0); const previousTexture = stateSaved ? null : gl.getParameter(gl.TEXTURE_BINDING_2D);
       gl.useProgram(program); gl.bindVertexArray(vao); gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND);
       const mode = item.definition.blendMode;
@@ -45,7 +55,9 @@ void main(){color=texture(image,uv)*tint; if(color.a<.001)discard;}`);
       gl.uniformMatrix4fv(uniforms.transform, false, projection.elements); gl.uniform4fv(uniforms.atlas, sampled.uv);
       gl.uniform1f(uniforms.extent, item.definition.scale); gl.uniform1i(uniforms.image, 0); gl.uniform4fv(uniforms.tint, sampled.color);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(previous.depthMask); gl.bindTexture(gl.TEXTURE_2D, previousTexture); gl.activeTexture(previous.active);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      if (stateSaved) return;
+      gl.depthMask(previous.depthMask); gl.bindTexture(gl.TEXTURE_2D, previousTexture); gl.activeTexture(previous.active);
       gl.bindVertexArray(previous.vao); gl.useProgram(previous.program);
     },
     dispose() { gl.deleteVertexArray(vao); gl.deleteProgram(program); },
@@ -80,7 +92,7 @@ export function createEventPreview({ gl, model, modelPath, textureAssets, textur
     if (!desktop?.resolveEventResources) { warn('Event effects need access to their Warcraft game resources.'); loaded = true; return; }
     try {
       const tableRecords = await resolve([...new Set(recognized.map(name => EVENT_TABLE_PATHS[parseEventName(name).type]))]);
-      const tables = new Map([...tableRecords].map(([path, record]) => [path, parseSlk(readText(record.bytes))]));
+      const tables = new Map([...tableRecords].map(([path, record]) => [path, parsedTable(readText(record.bytes))]));
       for (const name of recognized) {
         const definition = resolveEventDefinition(name, tables);
         if (definition) definitions.set(name, definition); else warn(`Event ${name}: its Warcraft event table entry is unavailable.`);
@@ -163,6 +175,7 @@ export function createEventPreview({ gl, model, modelPath, textureAssets, textur
       // event effect, so skip the save and restore when nothing will draw.
       if (!active.length && !instances.size) return;
       const restore = preserveGLState(gl);
+      let decalDrawn = false;
       try {
       const keys = new Set(active.map(item => item.key));
       for (const [key, state] of instances) if (!keys.has(key)) { if (state.native) destroyRenderer(state.native); if (state.vao) gl.deleteVertexArray(state.vao); instances.delete(key); }
@@ -190,8 +203,10 @@ export function createEventPreview({ gl, model, modelPath, textureAssets, textur
           // Hoof/footprints stay at their ground contact while the centered unit travels.
           // Derive the offset from age so pauses, repeated draws and scrubs do not drift.
           if (travel && !item.manual && /^FPT/i.test(item.event.Name)) world.elements[12] -= particleTravelDistance(model,sequenceIndex,item.ageMs * ((footprintPlayback ?? playback)?.speed ?? 1));
-          decals ||= createDecalRenderer(gl); decals.render(resource.texture,item,world,camera); continue;
+          decals ||= createDecalRenderer(gl); decals.render(resource.texture,item,world,camera,true); decalDrawn = true; continue;
         }
+        // An event model draws from the saved state, not from what a decal left.
+        if (decalDrawn) { restore(); decalDrawn = false; }
         const native = state.native, start = resource.source.Sequences[0].Interval[0];
         if (item.ageMs < state.age || state.age < 0) { resetPreviewEffects(native); native.setFrame(start); state.age = 0; state.world = worldAtTrigger(item,frame,sequenceIndex,globalTime); }
         let remaining = item.ageMs - state.age;
