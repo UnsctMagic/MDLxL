@@ -9362,6 +9362,8 @@
   "At zero the body has none.": "Bei null ist keines vorhanden.",
   "Pointed": "Spitz",
   "Forked": "Gegabelt",
+  "Pull together": "Zusammenhalten",
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Hält verbundene Teile zusammen. Bei einer Größenänderung folgen benachbarte Teile ohne Absatz. Ausgeschaltet bewegt sich jedes Teil einzeln, etwa für Rüstungsplatten.",
   "Paste special...": "Inhalte einfügen...",
   "Indo cache...": "Undo-Verlauf...",
   "Undo cache...": "Undo-Verlauf...",

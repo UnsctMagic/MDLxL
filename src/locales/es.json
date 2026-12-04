@@ -9361,5 +9361,7 @@
   "Moustache droop": "Caída del bigote",
   "At zero the body has none.": "A cero, el cuerpo no tiene ninguno.",
   "Pointed": "Puntiaguda",
-  "Forked": "Bifurcada"
+  "Forked": "Bifurcada",
+  "Pull together": "Unir piezas",
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Mantiene unidas las partes contiguas. Si una cambia de tamaño, las adyacentes la siguen sin formar un escalón. Desactivado, cada parte se mueve sola, útil para placas de armadura."
 }

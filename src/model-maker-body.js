@@ -1127,6 +1127,25 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     }
   }
 
+  if(recipe.joined) {
+    // These are the only independently dimensioned openings. The other part boundaries
+    // use exactly the same vertex indices on both sides of their shared ring.
+    const blend=(socket,limb,axis)=>{
+      for(let i=0;i<socket.length;i++){
+        const a=socket[i], b=limb[i], p=Array.from(positions.subarray(3*a,3*a+3)),q=Array.from(positions.subarray(3*b,3*b+3));
+        const delta=sub(q,p), radial=move(delta,axis,-dot(delta,axis));
+        const left=move(p,radial,.5), right=move(q,radial,-.5);
+        if(mirror[a]===a) left[1]=right[1]=0;
+        for(const [v,point] of [[a,left],[b,right]]) {
+          positions.set(point,3*v);
+          if(mirror[v]!==v) positions.set(reflect(point),3*mirror[v]);
+        }
+      }
+    };
+    blend(rings.L0L,rings.L1L,Z);
+    blend(rings.A0L,rings.A1L,holeNormal);
+  }
+
   // ------------------------------------------------------------ optional pieces
   // Move a root along the actual head mesh. A horizontal ray through the chosen height
   // finds the skin on its way out, preserving the piece's original inset into that skin.

@@ -9257,5 +9257,7 @@
   "Moustache droop": "小胡子下垂",
   "At zero the body has none.": "设为零时不显示。",
   "Pointed": "尖形",
-  "Forked": "分叉"
+  "Forked": "分叉",
+  "Pull together": "保持连接",
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "保持相邻部位连接。改变一个部位的大小时，相邻部位会跟随调整，避免出现台阶。关闭时各部位独立移动，适合制作甲片。"
 }

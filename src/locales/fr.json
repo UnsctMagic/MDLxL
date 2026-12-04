@@ -9362,6 +9362,8 @@
   "At zero the body has none.": "À zéro, le corps en est dépourvu.",
   "Pointed": "Pointue",
   "Forked": "Fourchue",
+  "Pull together": "Joindre les parties",
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Garde les parties jointes. Si une partie change de taille, les voisines suivent sans former de marche. Désactivé, chaque partie bouge seule, ce qui facilite la création de plaques d’armure.",
   "Paste special...": "Collage spécial...",
   "Indo cache...": "Cache d’annulation...",
   "Undo cache...": "Cache d’annulation...",

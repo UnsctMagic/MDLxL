@@ -9351,5 +9351,7 @@
   "Moustache droop": "Свисание усов",
   "At zero the body has none.": "При нуле отсутствует.",
   "Pointed": "Заострённая",
-  "Forked": "Раздвоенная"
+  "Forked": "Раздвоенная",
+  "Pull together": "Стягивать части",
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Удерживает соседние части вместе. При изменении размера одной части соседние следуют за ней без уступа. Если отключить, каждая часть движется отдельно, что удобно для бронепластин."
 }

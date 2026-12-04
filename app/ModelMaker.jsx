@@ -129,7 +129,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
   const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
-  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.polygons,active.sculpt]);
+  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.joined,active.polygons,active.sculpt]);
   const body = strokeBody || built;
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
@@ -288,7 +288,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (recipe.joined || Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
@@ -337,6 +337,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animations.ready?.model} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
+        <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
+          checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Pull together</label>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
           <h3>{tool}</h3>
           <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}

@@ -159,7 +159,7 @@ export function normalizeRecipe(input = {}) {
     const divisor=percent(key) ? 100 : 1;
     right[key]=key==='toeCount' && (input.sides.R.footType ?? params.footType)==='Talon' ? clamp(Math.round(value),2,4) : clamp(value,field.min/divisor,field.max/divisor);
   }
-  return { schema: 'mdlxl-body', version: 5, mirror,sides:{R:right}, name: String(input.name || mold.name),
+  return { schema: 'mdlxl-body', version: 5, joined:input.joined===true, mirror,sides:{R:right}, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
     cuts, textures, simplify, sculpt: sculptBlock(input.sculpt,old) };
 }
