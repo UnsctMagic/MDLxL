@@ -1340,3 +1340,29 @@ three changes offered he said "Yes, all three".
   every mold and detail.
 - Packaged click-through on build 12 (hidden, 4 Dec): every mold, 45 handle drags, 99 slider drags, Finish shaping, Edit UV, zero page errors.
 - Comparison pictures: `D:\Claude\research\model-maker-parts\compare12\`.
+
+## Tutorial sequence: building the demon (4 December 2026)
+
+The owner shaped these horns himself in build 12 ("use this!") and asked for the steps to reach the
+demon as pictures, and for this note "so we can re-use this sequence for the tutorial". Reuse the
+same steps and values for the tutorial; one picture (or clip) per step.
+
+1. Pick **Demon** (Detail **Medium**).
+2. Click the head. Head **Polygons ×4** (one step up). Without it the horns show hard corners.
+3. **Horns 29**.
+4. Horn shape: **Horn angle 10, Horn thickness 4.1, Horn curl 85, Horn bend 0, Horn twist −10,
+   Horn tip 75, Horn place 30**.
+5. Hips: **Tail 60, Tail lift 15**. Hand: **Claws 6**.
+6. Sculpt: **Bulge** (Strength 100) on chest and upper arm, **Pull** on the waist, **Dent** (Strength 100)
+   on the waist, **Smooth** on the chest. Mirror stays on.
+7. **Cut**: click the neck, shoulder and hip rings (pieces Head, Torso, Arms, Legs).
+8. **Finish shaping**: the body opens in Vertices.
+9. **Transfer → Transplant**, Open file: the Kurgan Warlord (`transfer-kurgan` test model), Attack - 1.
+
+How the pictures were made: `node D:\Claude\research\model-maker-parts\garithos-shots.cjs <folder> steps`
+against a packaged build, run hidden through `scripts\hidden-run.ps1` with `MDLXL_TEST_EXE` and
+`MDLXL_PLAYWRIGHT_MODULE` set; `TURN=-120 ZOOM=200` faces the demon front-on. A throwaway profile
+is used, never the owner's. The script also has `all` (the post set), `face` and `horns` modes.
+
+Known: each horn is three straight pieces; at Polygons ×1 the curl shows as corners. More horn pieces
+were offered, not ordered.
