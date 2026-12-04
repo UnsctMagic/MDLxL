@@ -113,6 +113,7 @@ export const BODY_PARAMS = [
   ['hips','tailSway','Tail sway',-100,100,5,undefined,'tail'],
   ['hips','tailTip','Tail tip',20,200,5,undefined,'tail'],
   ['hips','tailDetail','Detail',1,4,1,undefined,'tail'],
+  ['upper-arm', 'shoulderJointWidth', 'Shoulder width', 14, 200, 0.5],
   ['upper-arm', 'upperArmLength', 'Length', 6, 90, 0.5],
   ['upper-arm', 'shoulderThickness', 'Shoulder', 4, 80, 0.5],
   ['upper-arm', 'upperArmThickness', 'Thickness', 3, 70, 0.5],
