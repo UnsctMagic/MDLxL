@@ -658,9 +658,18 @@ camera is on the other side.
   Forge (`Viewport.jsx`), Movement and POSE (`GamePreview.jsx`); the handle is
   chosen by `workplaneRotateHandles` and started with `beginGizmoRotation`'s
   `workplaneGrip` in [movement-overlay.js](../../app/movement-overlay.js).
-- **Left and right ignores the camera** (`fixedLeftRight`, Mouse → Rotation, off by
-  default, shown only when Handles drag Left and right): dragging a handle right
-  turns its axis the same way as Workplane Left and right does (`AXIS_SIGN`, the
-  MDLVis sign), from any side. Off keeps the screen-following direction.
-- Checked hidden in the packaged build (35 checks: Movement from above and below
-  with the switch off and on, Lines lever, POSE, Vertices, Settings toggle).
+- ~~Left and right ignores the camera~~ (`fixedLeftRight`): replaced the same day,
+  see below.
+
+**Owner change, 4 Dec (later): Left and right is the simple straight mode.** In
+both Handles and Workplane drag, Left and right is a straight drag and never a
+circle (a workplane facing the viewer no longer shows the half-ring arrow). A
+ring that looks wide on screen turns with left/right (`AXIS_SIGN`, the MDLVis
+sign), one that looks tall with up/down (`AXIS_UP_SIGN`), one facing the viewer
+with left/right; the turn never flips with the camera's side
+(`straightRotationTangent` in [rotation-drag.js](../../src/rotation-drag.js)).
+Lines handles give the two axes the lever can pick different directions, so the
+mouse's direction picks the axis; a facing or reassigned axis turns the way the
+grabbed tip moves (`leverStraightTangents`). The checkbox is gone. New installs
+start with Left and right for both (`electron/main.cjs`, fresh install);
+existing settings are kept. Other modes are unchanged.
