@@ -109,6 +109,10 @@ export const BODY_PARAMS = [
   ['hips', 'tail', 'Tail', 0, 140, 1, "Length of the tail. At zero the body has none."],
   ['hips', 'tailThickness', 'Tail thickness', 0.5, 16, 0.1, undefined, 'tail'],
   ['hips', 'tailLift', 'Tail lift', -40, 90, 1, "Raises the tail, or lets it hang below zero.", 'tail'],
+  ['hips','tailCurl','Tail curl',-100,200,5,undefined,'tail'],
+  ['hips','tailSway','Tail sway',-100,100,5,undefined,'tail'],
+  ['hips','tailTip','Tail tip',20,200,5,undefined,'tail'],
+  ['hips','tailDetail','Detail',1,4,1,undefined,'tail'],
   ['upper-arm', 'upperArmLength', 'Length', 6, 90, 0.5],
   ['upper-arm', 'shoulderThickness', 'Shoulder', 4, 80, 0.5],
   ['upper-arm', 'upperArmThickness', 'Thickness', 3, 70, 0.5],
@@ -144,7 +148,7 @@ export const BODY_PARAMS = [
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
-export const PIECE_DEFAULTS = {...digitDefaults,bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
+export const PIECE_DEFAULTS = {...digitDefaults,tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
   .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))
   .map(({key}) => [key,0]))};
 

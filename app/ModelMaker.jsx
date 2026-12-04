@@ -351,6 +351,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
               onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}</div>}
         </>}
+        {part==='hips' && features.tail && <div><span>Tail end</span> {['Point','Spade','Tuft','Club'].map(end=>
+          <button key={end} {...manual('tail-end-'+end.toLowerCase(),end)} aria-pressed={recipe.params.tailEnd===end}
+            onClick={()=>setRecipe(setBodyChoice(recipe,'tailEnd',end))}>{end}</button>)}</div>}
         {part==='foot' && !digit && <div><span>Foot</span> {['Block','Toes','Talon'].map(type=>
           <button key={type} {...manual('foot-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.footType===type}
             onClick={()=>setRecipe(setBodyChoice(recipe,'footType',type,side))}>{type}</button>)}</div>}

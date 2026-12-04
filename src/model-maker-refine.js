@@ -117,7 +117,7 @@ export function refineBody(body, levels = {}) {
       const n=read(normals,3*a), m=read(normals,3*b), d=[q[0]-p[0],q[1]-p[1],q[2]-p[2]];
       const dn=dot(d,n), dm=dot(d,m);
       for (let j=0;j<3;j++) positions[3*v+j]=(p[j]+q[j])/2-(dn*n[j]-dm*m[j])/8;
-      if (mirror[v] === v && !topology.unpaired[v]) positions[3*v+1]=0;
+      if (mirror[v] === v && !topology.unpaired[v] && Math.abs(p[1]+q[1])<1e-7) positions[3*v+1]=0;
       midpointFrame(frames,v,a,b);
       for (let j=0;j<2;j++) uvs[2*v+j]=(uvs[2*a+j]+uvs[2*b+j])/2;
     }

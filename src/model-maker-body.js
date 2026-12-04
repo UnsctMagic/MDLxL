@@ -109,6 +109,10 @@ export function bodyFeatures(params,right,polygons={}) {
     earMid: params.ears > 0 && (params.earDroop > 0 || params.earTip > 0),
     claws: params.claws > 0, toeClaws: params.toeClaws > 0, spikes: params.spikes > 0, mane: params.mane > 0,
     armFur: params.armFur > 0, legFur: params.legFur > 0 };
+  if(flags.tail) {
+    if(params.tailDetail>1) flags['tailDetail'+Math.round(params.tailDetail)]=true;
+    if(['Spade','Club','Tuft'].includes(params.tailEnd)) flags['tail'+params.tailEnd]=true;
+  }
   for(const piece of ['horn','tusk']) for(const count of [2,3])
     flags[piece+count]=flags[piece+'s'] && params[piece+'Count']>=count;
   if (right && Object.keys(right).length) {
@@ -162,7 +166,10 @@ export function buildTopology(detail, features = {}) {
     ...(features.ears ? ['earMid'] : []),'claws','toeClaws','spikes','mane','armFur','legFur'].filter(key => features[key]);
   const head = features.face ? HEADS[features.fine ? 'fine' : 'plain'] : null, mouth = !!head && !!features.mouth;
   const JAW = jawBone(features.tail);
-  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
+  const tailLevel=[2,3,4].find(n=>features['tailDetail'+n]) || 1;
+  const tailRows=Array.from({length:3+2*(tailLevel-1)},(_,i)=>'tail'+i);
+  if(features.tailClub || features.tailSpade) tailRows.push('tailEnd0','tailEnd1');
+  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
@@ -319,8 +326,9 @@ export function buildTopology(detail, features = {}) {
     });
   }
   if (features.tail) {
-    [[PELVIS],[TAIL],[TAIL+1]].forEach((bones,i) => {
-      const ring = rings['tail'+i] = Array.from({ length: 4 }, () => vertex('hips',bones));
+    tailRows.forEach((name,i) => {
+      const bones=[i===0?PELVIS:i/(3+2*(tailLevel-1))<.6?TAIL:TAIL+1];
+      const ring = rings[name] = Array.from({ length: 4 }, () => vertex('hips',bones));
       mirrorOf[ring[1]] = ring[3]; mirrorOf[ring[3]] = ring[1];
     });
     rings.tailTip = [vertex('hips',[TAIL+1])];
@@ -350,6 +358,7 @@ export function buildTopology(detail, features = {}) {
       return made;
     });
   }
+  if(features.tailTuft) midPieces('tailTuft',Array.from({length:3},()=>['hips',[TAIL+1]]));
   if (features.spikes) midPieces('spike',SPIKE_ROWS.map(r => [TRUNK_PARTS[r],trunkBinding(r,h+1)]));
   if (features.mane) midPieces('mane',MANE_PARTS.map((part,i) => [part,i ? [HEAD] : [CHEST,HEAD]]));
   if (features.armFur) sidePieces('armFur',TUFTS,'forearm',ARM_L+1);
@@ -518,7 +527,7 @@ export function buildTopology(detail, features = {}) {
     } else for(const [i,side] of ['L','R'].entries()) if(all[i])
       pieceLoft(side,all[i],rings[key+'Tip'+side][0],'head');
   }
-  if (features.tail) halfLoft(['tail0','tail1','tail2'],['hips','hips','hips'],rings.tailTip[0]);
+  if (features.tail) halfLoft(tailRows,tailRows.map(()=>'hips'),rings.tailTip[0]);
   for (const [name,ring] of Object.entries(rings)) {
     if (/^(claw|toeClaw)\d+[LR]$/.test(name)) {
       const side=name.at(-1), key=name.slice(0,-1), other=side==='L'?'R':'L';
@@ -530,7 +539,7 @@ export function buildTopology(detail, features = {}) {
         continue;
       }
     }
-    if (!/^(claw|toeClaw|armFur|legFur)\d+L$|^(spike|mane)\d+$/.test(name)) continue;
+    if (!/^(claw|toeClaw|armFur|legFur)\d+L$|^(spike|mane|tailTuft)\d+$/.test(name)) continue;
     const part = vertexPart[ring[0]];
     // Each is closed underneath, so it is whole from every side.
     if (ring.length === 4) { const [a,b,c,tip] = ring; pair(a,b,tip,part); pair(b,c,tip,part); pair(c,a,tip,part); pair(a,c,b,part); }
@@ -1231,18 +1240,45 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     const size=p.tail, r=p.tailThickness;
     const p0=move(spine(.08),X,-.80*trunk[0][3]);
     const hang = degrees => { const a=radians(degrees+p.tailLift); return [-Math.cos(a),0,Math.sin(a)]; };
-    const d0=hang(-45.4), d1=hang(-28.1), d2=hang(-10.4);
+    const curl=p.tailCurl || 0, sway=p.tailSway || 0;
+    const d0=hang(-45.4), d1=hang(-28.1+curl*44), d2=hang(-10.4+curl*88);
     const p1=move(p0,d0,.34*size), p2=move(p1,d1,.33*size), tip=move(p2,d2,.33*size);
-    const section=(name,center,axis,radius) => {
+    const section=(name,center,axis,radius,width=radius) => {
       const up=unit(move(Z,axis,-axis[2]));
       const ring=rings[name];
       sample(ring[0],...move(center,up,radius),center,axis,up);
-      sample(ring[1],...move(center,Y,radius),center,axis,up);
+      sample(ring[1],...move(center,Y,width),center,axis,up);
       sample(ring[2],...move(center,up,-radius),center,axis,up);
     };
-    section('tail0',p0,d0,r); section('tail1',p1,unit(move(d0,d1,1)),.70*r); section('tail2',p2,unit(move(d1,d2,1)),.42*r);
-    cap(rings.tailTip[0],tip,d2,Z);
-    tailPivots=[p0,p1];
+    const path=[p0,p1,p2,tip], thickness=p.tailTip ?? 1;
+    const rows=Object.keys(rings).filter(name=>/^tail\d+$/.test(name)), levels=rows.length;
+    const at=t=>alongPiece(path,t);
+    const bend=(ring,t)=>{
+      if(sway) for(const v of ring) positions[3*v+1]+=scale*.45*size*sway*t*t;
+    };
+    rows.forEach((name,i)=>{
+      const t=i/levels;
+      const center=levels===3?path[i]:at(t);
+      const axis=levels===3?[d0,unit(move(d0,d1,1)),unit(move(d1,d2,1))][i]:direction(at(Math.max(0,t-.005)),at(t+.005));
+      const radius=levels===3?[1,.70,.42][i]:1-.87*t;
+      section(name,center,axis,r*radius*(1+(thickness-1)*Math.min(1,t*1.5)));
+      bend(rings[name],t);
+    });
+    if(rings.tailEnd0) {
+      const club=features.tailClub, endR=.42*r*thickness;
+      const last=levels===3?p2:at((levels-1)/levels);
+      const root=between(last,tip,.25), crown=between(last,tip,.68);
+      section('tailEnd0',root,d2,endR*(club?1.35:.42),endR*(club?1.35:2.4));
+      section('tailEnd1',crown,d2,endR*(club?1.8:.35),endR*(club?1.8:1.55));
+      bend(rings.tailEnd0,(levels-.75)/levels); bend(rings.tailEnd1,(levels-.32)/levels);
+    }
+    cap(rings.tailTip[0],tip,d2,Z); bend(rings.tailTip,1);
+    if(features.tailTuft) for(let i=0;i<3;i++) {
+      const t=.74+.10*i, base=at(t), up=unit(move(Z,d2,-d2[2]));
+      spike(rings['tailTuft'+i],base,up,d2,r*.60,r*.54,move(d2,up,.65-.45*i),r*(2.5-.3*i),d2,up);
+      bend(rings['tailTuft'+i],t);
+    }
+    tailPivots=[p0,move(p1,Y,.45*size*sway/9)];
   }
   // A small piece stands on the skin at `c`, where `n` is the way out of the skin and `t` a way
   // along it. Its base lies a little under the skin, `long` along and `wide` across; `way` and

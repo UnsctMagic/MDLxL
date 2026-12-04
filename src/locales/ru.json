@@ -9336,5 +9336,13 @@
   "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "Делает эту часть более плоской и жёсткой, как пластина доспеха. Её форма и полигоны сохраняются.",
   "Belly height": "Высота живота",
   "Belly width": "Ширина живота",
-  "Belly drop": "Свисание живота"
+  "Belly drop": "Свисание живота",
+  "Tail curl": "Изгиб хвоста",
+  "Tail sway": "Отклонение хвоста",
+  "Tail tip": "Кончик хвоста",
+  "Tail end": "Конец хвоста",
+  "Point": "Остриё",
+  "Spade": "Пика",
+  "Tuft": "Кисточка",
+  "Club": "Булава"
 }
