@@ -1,3 +1,4 @@
+import { usePaintedWork } from './painted-work.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
@@ -99,6 +100,7 @@ function withTexture(recipe,part,texture) {
 
 export default function ModelMaker({preferences, modelPath, onClose, onCreate}) {
   // The key carries the recipe version: a body saved by the first build has other proportions.
+  const work=usePaintedWork();
   const [recipe,storeRecipe] = useStoredState(recipeKey,initialRecipe,normalizeRecipe);
   // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
   const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
@@ -254,12 +256,15 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   useEffect(() => () => frame.current.cancel(),[]);
   function preview(key,value) {
     pending.current = value == null ? null : { recipe, key, value, height, part, side };
-    frame.current.schedule();
+    if(key==='polygons') {
+      work.run('polygons',()=>{if(pending.current?.recipe===current.current){frame.current.schedule();frame.current.flush();}});
+    } else frame.current.schedule();
   }
   function commit(key,value) {
     pending.current = { recipe, key, value, height, part, side, commit: true };
-    frame.current.schedule();
-    frame.current.flush();
+    if(key==='polygons') {
+      work.run('polygons',()=>{if(pending.current?.recipe===current.current){frame.current.schedule();frame.current.flush();}});
+    } else {frame.current.schedule();frame.current.flush();}
   }
   function previewStroke(body,stroke,hit) {
     pending.current={body,stroke,hit}; frame.current.schedule();
@@ -298,7 +303,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
 
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
-    overlayClass="resource-editor model-maker" onClose={onClose} sectionProps={{ 'data-hotkey-scope': 'model-maker' }}
+    overlayClass="resource-editor model-maker" onClose={onClose} sectionProps={{ 'data-hotkey-scope': 'model-maker', 'aria-busy':!!work.busy }}
     unapplied={JSON.stringify(recipe) !== JSON.stringify(opened.current)}
     after={pickingImage ? <TextureLibrary model={stageModel} modelPath={modelPath} onClose={()=>setPickingImage(false)} onSelectTexture={pickTexture} selectLabel="Use texture"/> : picker ? <TransferLibraryPicker onPick={animations.pick} onClose={() => setPicker(false)}/> : replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
       onClose={() => setReplace(null)} onSubmit={() => acceptMold(replace)}/>}>
@@ -306,7 +311,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       <span title={detailTip}>Detail</span>
       {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
-          onClick={() => setRecipe(previous => previous.detail === id ? previous : {...previous,detail:id})}>{name}</button>)}
+          disabled={!!work.busy} onClick={() => {if(recipe.detail!==id) work.run('detail-'+id,()=>setRecipe(previous=>({...previous,detail:id})));}}>{work.busy==='detail-'+id?'Working…':name}</button>)}
       <span>Tool</span>
       {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
         aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}
@@ -319,6 +324,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           {sequences.map((seq,i) => <option key={i} value={seq.Name}>{seq.Name}</option>)}
         </select>
       </>}
+      {work.busy==='polygons' && <span role="status">Working…</span>}
       <span className="model-maker-counts">{body.counts.triangles} <span>triangles</span> · {body.counts.vertices} <span>vertices</span></span>
     </div>
     <div className="model-maker-body">
@@ -392,7 +398,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
           {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
           {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}
-            onClick={()=>animations.create({uvPiece:uvPieceName})}>Edit UV</button>}
+            onClick={()=>work.run('edit-uv',()=>animations.create({uvPiece:uvPieceName}))}>{work.busy==='edit-uv'?'Working…':'Edit UV'}</button>}
         </div>
         {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
           preview={preview} commit={commit}/>}</>}
@@ -413,7 +419,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       {animations.message && <span role="status">{animations.message}</span>}
       <button disabled={animations.waiting} data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
       <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" title={finishTip}
-        disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={()=>animations.create()}>Finish shaping</button>
+        disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={()=>work.run('finish',()=>animations.create())}>{work.busy==='finish'?'Working…':'Finish shaping'}</button>
     </footer>
   </ToolWindow>;
 }
