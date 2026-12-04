@@ -46,7 +46,6 @@ const LINES = [
   ['mouse:rotation-off-handle', 'gizmo-rotate', 'offHandle'],
   ['mouse:rotation-face-on', 'gizmo-rotate', 'faceOn'],
   ['mouse:rotation-reverse', 'gizmo-rotate', 'reverse'],
-  ['mouse:rotation-fixed-left-right', 'gizmo-rotate', 'fixedLeftRight'],
   ['mouse:rotation-handle-speed', 'gizmo-rotate', 'handleSpeed'],
   ['Use Rotation sensitivity', 'gizmo-rotate', 'handleSpeed'],
   ['Use default: *', 'gizmo-rotate', 'inherit'],

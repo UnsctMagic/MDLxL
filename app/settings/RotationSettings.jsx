@@ -7,19 +7,19 @@ import { SettingsNumberInput } from './controls.jsx';
 const CHOICE_WORDS = { arrow: 'Follow the arrow', leftRight: 'Left and right', circle: 'Circle around the centre', ring: 'Along the ring', swing: 'Swing around the centre', lever: 'Swing to pick the axis', axis: 'Turn the grabbed axis', wheel: 'Turn like a wheel', none: 'Do nothing', slow: 'Slow down', snap: 'Snap to 15°' };
 const choices = key => ROTATION_CHOICES[key].map(value => [value, CHOICE_WORDS[value]]);
 const SPEED = { min: 0.01, max: 4, step: 0.01, unit: '×' };
-const ZONE_TIP = 'Close to the centre the turn is gentler, so the selection does not snap around as the mouse passes over it. 0 turns this off.';
+const LEFT_RIGHT_TIP = 'Left and right: drag straight. A ring that looks wide turns with left and right, a ring that looks tall with up and down. Right and up always turn the same way, from any side.';
+const ZONE_TIP ='Close to the centre the turn is gentler, so the selection does not snap around as the mouse passes over it. 0 turns this off.';
 
 /** The page's rows in their groups. `fine` and `snap` are the keys bound to those meanings ('' for none). */
 const rotationGroups = (fine, snap, usesPointer) => [
   ['How you drag', [
-    { key: 'workplaneDrag', id: 'mouse:rotation-workplane-drag', label: 'Workplane on: how you drag', tip: 'Which mouse movement turns the selection while Workplane Constraints is on.', options: choices('workplaneDrag') },
-    { key: 'handleDrag', id: 'mouse:rotation-handle-drag', label: 'Handles: how you drag', tip: 'Which mouse movement turns the selection when you grab a Rotate handle.', options: choices('handleDrag') },
+    { key: 'workplaneDrag', id: 'mouse:rotation-workplane-drag', label: 'Workplane on: how you drag', tip: `Which mouse movement turns the selection while Workplane Constraints is on. ${LEFT_RIGHT_TIP}`, options: choices('workplaneDrag') },
+    { key: 'handleDrag', id: 'mouse:rotation-handle-drag', label: 'Handles: how you drag', tip: `Which mouse movement turns the selection when you grab a Rotate handle. ${LEFT_RIGHT_TIP}`, options: choices('handleDrag') },
     { key: 'linePick', id: 'mouse:rotation-line-pick', label: 'Lines handles', tip: 'Swing to pick the axis: the way you pull a Lines handle chooses which axis turns. Turn the grabbed axis: the handle you grab turns, as Rings do.', options: choices('linePick') },
     { key: 'leverPick', id: 'mouse:rotation-lever-pick', label: 'Axis pick distance', tip: 'How far you pull a Lines handle before it picks the axis.', number: { ...ROTATION_LIMITS.leverPick, unit: 'px' } },
     { key: 'offHandle', id: 'mouse:rotation-off-handle', label: 'Dragging away from handles', tip: 'What a drag does when it starts away from the Rotate handles.', options: choices('offHandle') },
     { key: 'faceOn', id: 'mouse:rotation-face-on', label: 'Facing views', tip: 'When the workplane faces you: circle around the centre, or drag along a straight arrow.', options: choices('faceOn') },
     { key: 'reverse', id: 'mouse:rotation-reverse', label: 'Reverse direction', tip: 'Swaps which way a straight drag turns.', toggle: true },
-    { key: 'fixedLeftRight', id: 'mouse:rotation-fixed-left-right', label: 'Left and right ignores the camera', tip: 'On: dragging a handle right always turns its axis the same way, as Workplane Left and right does, even when you look from the other side. Off: the turn follows what you see on screen.', toggle: true },
   ]],
   ['Speed', [
     { key: 'sensitivity', id: 'mouse:rotation-sensitivity', label: 'Rotation sensitivity', useDefault: 'Use default rotation sensitivity', tip: `${usesPointer ? "Rotation speed multiplies the editor's pointer sensitivity. " : ''}A smaller value turns more slowly. The UV map has its own Rotate settings on the UV page.`, number: SPEED },
