@@ -50,6 +50,12 @@ export const BODY_PARAMS = [
   ['head', 'hornTwist', 'Horn twist', -100, 100, 5, "Winds the curl and the bend around the horn.", 'horns'],
   ['head', 'hornTip', 'Horn tip', 20, 200, 5, "How thick the horns are toward the tip.", 'horns'],
   ['head', 'hornPlace', 'Horn place', -100, 100, 5, "Moves the horns forward or back on the head.", 'horns'],
+  ...['horn','tusk','ear'].flatMap(piece => [
+    ...(piece === 'ear' ? [] : [['Raise','Raise',-100,100,5,'Moves them up or down.']]),
+    ['Apart','Apart',-100,100,5,'Moves them apart, or closer together below zero.'],
+    ['Turn','Turn',-90,90,2,'Turns them to point more forward or more back.'],
+    ['Tilt','Tilt',-90,90,2,'Tips them up or down.'],
+  ].map(([suffix,label,min,max,step,tip]) => ['head',piece+suffix,label,min,max,step,tip,piece+'s'])),
   ['face', 'noseLength', 'Nose', 0, 20, 0.1, "How far the nose stands out."],
   ['face', 'noseWidth', 'Nose width', 1, 24, 0.1],
   ['face', 'noseBridge', 'Nose bridge', 0, 10, 0.1, "Brings the top of the nose forward, between the eyes."],
@@ -123,6 +129,10 @@ export const BODY_PARAMS = [
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
+export const PIECE_DEFAULTS = Object.fromEntries(BODY_PARAMS
+  .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))
+  .map(({key}) => [key,0]));
+
 export const BODY_DETAILS = {
   low: { name: 'Low', columns: 2, vertices: 208, triangles: 402 },
   medium: { name: 'Medium', columns: 3, vertices: 272, triangles: 530 },

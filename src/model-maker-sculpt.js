@@ -107,7 +107,7 @@ export function startStroke(body, deltas, hit, tool, {size,strength,mirror}) {
       if (mirror && p[3*v+1]*side<0) continue;
       const m=body.mirror[v], delta=offset(v,area.weights[j]);
       for (let k=0;k<3;k++) {
-        const d=mirror && m===v && k===1 ? 0 : delta[k];
+        const d=mirror && m===v && !body.unpaired?.[v] && k===1 ? 0 : delta[k];
         positions[3*v+k]=p[3*v+k]+d;
         if (mirror && m!==v) positions[3*m+k]=p[3*m+k]+(k===1 ? -d : d);
       }

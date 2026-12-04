@@ -4,7 +4,7 @@ import { pickBodyPoint } from './model-maker-sculpt.js';
 import { bustSize, bustValue } from './model-maker-body.js';
 import { makeBody } from './model-maker-make.js';
 import { BODY_PARAMS } from './model-maker-params.js';
-import { setBodyParam, sliderValues } from './model-maker-recipe.js';
+import { partParams, setBodyParam, sliderValues } from './model-maker-recipe.js';
 
 const X = [1,0,0], Y = [0,1,0], BACK = [-1,0,0];
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
@@ -83,9 +83,15 @@ function place(body, anchor) {
 }
 
 /** The handles of one part (`body` for the whole body): [{ key, label, position }]. */
-export function bodyHandles(body, part) {
-  return HANDLES.filter(handle => handle.part === part).map(({ key, label, where }) => {
-    const position = place(body, where(body));
+const pieceHandles={ears:['ear',3],horns:['hornTip',0],tusks:['tuskTip',0]};
+function handleAnchor(handle,body,side) {
+  const piece=pieceHandles[handle.key];
+  return piece ? body.rings[piece[0]+side]?.[piece[1]] : handle.where(body);
+}
+export function bodyHandles(body, part, side='L') {
+  return HANDLES.filter(handle => handle.part === part).map(handle => {
+    const {key,label}=handle;
+    const position = place(body, handleAnchor(handle,body,side));
     return position && { key, label, position };
   }).filter(Boolean);
 }
@@ -93,18 +99,18 @@ export function bodyHandles(body, part) {
 /** What a drag of one handle needs: the line the handle really moves along as its slider changes,
  * and how far it moves for one slider unit. Measured on the body itself, so the handle stays under
  * the pointer whatever else the slider moves. Null for a handle that does not move. */
-export function startHandleDrag(recipe, body, key, height) {
+export function startHandleDrag(recipe, body, key, height, side='L') {
   const handle = HANDLES.find(item => item.key === key), field = fields.get(key);
-  const anchor = handle.where(body), origin = place(body, anchor);
+  const anchor = handleAnchor(handle,body,side), origin = place(body, anchor);
   if (!origin) return null;
-  const slider = sliderValues(recipe, field, height, body);
+  const slider = sliderValues({...recipe,params:partParams(recipe,side)}, field, height, body);
   // A slider whose piece does not grow evenly with it is measured by how far the piece grows.
   const curve = CURVES[key], unit = slider.max / field.max;
   const grow = curve ? value => curve.size(value / unit) * unit : value => value;
   const value = curve ? size => curve.value(size / unit) * unit : size => size;
   // Measure toward the roomier side of the range, so a slider at its limit still gives a direction.
   const sign = slider.max - slider.value >= slider.value - slider.min ? 1 : -1, step = sign * slider.step;
-  const probe = makeBody(setBodyParam(recipe, key, value(grow(slider.value) + step), height));
+  const probe = makeBody(setBodyParam(recipe, key, value(grow(slider.value) + step), height, side));
   const moved = place(probe, anchor?.point ? handle.where(probe) : anchor);
   if (!moved) return null;
   const delta = [0,1,2].map(i => (moved[i] - origin[i]) / step), rate = Math.hypot(...delta);

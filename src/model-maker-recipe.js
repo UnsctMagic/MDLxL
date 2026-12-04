@@ -12,16 +12,36 @@ const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bo
 const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 2], mouth: [0, 1] };
 // Zero means the piece follows the body (the bust's size follows the chest); any other value is its own.
 const automatic = new Set(['bustWidth','bustHeight']);
+const placementKeys = BODY_PARAMS.filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key));
+for (const {key} of placementKeys) {
+  if (key.endsWith('Raise') || key.endsWith('Apart')) percents.add(key);
+  else angles.add(key);
+}
+const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
+  /^(claw|finger)/.test(key) ? 'hand' : /^(toe|backToe|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
+export function partParams(recipe,side) {
+  return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
+}
+export function setPartMirror(recipe,part,on,side) {
+  const right={...recipe.sides.R}, params={...recipe.params};
+  if (on) for (const [key,value] of Object.entries(right)) {
+    if (sidePart(key)!==part) continue;
+    if (side==='R') params[key]=value;
+    delete right[key];
+  }
+  return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
+}
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
+featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
 export function sculptMesh(recipe) {
-  const flags=bodyFeatures(recipe.params);
+  const flags=bodyFeatures(recipe.params, recipe.sides?.R);
   return {detail:recipe.detail,features:featureOrder.filter(key=>flags[key]).join(','),polygons:recipe.polygons};
 }
 
@@ -99,7 +119,15 @@ export function normalizeRecipe(input = {}) {
   }
   // Simplify: how much the shape may change, 0 to 100, for the triangles the body loses when it is created.
   const simplify = Number.isFinite(input.simplify) ? clamp(Math.round(input.simplify),0,100) : 0;
-  return { schema: 'mdlxl-body', version: 4, name: String(input.name || mold.name),
+  const mirror=Object.fromEntries(['head','hand','foot'].map(part=>[part,input.mirror?.[part]!==false]));
+  const right={};
+  for (const [key,value] of Object.entries(input.sides?.R || {})) {
+    const field=fields.get(key);
+    if (!field || mirror[sidePart(key)]!==false || !Number.isFinite(value)) continue;
+    const divisor=percent(key) ? 100 : 1;
+    right[key]=clamp(value,field.min/divisor,field.max/divisor);
+  }
+  return { schema: 'mdlxl-body', version: 5, mirror,sides:{R:right}, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
     cuts, textures, simplify, sculpt: sculptBlock(input.sculpt,old) };
 }
@@ -132,12 +160,19 @@ export function sliderValues(recipe, field, height, body) {
   return { min: min * unit, max: max * unit, step: step * unit, value: recipe.params[key] * unit };
 }
 
-export function setBodyParam(recipe, key, displayValue, height) {
+export function setBodyParam(recipe, key, displayValue, height, side='L') {
   const { min, max } = sliderValues(recipe, fields.get(key), height);
   const value = clamp(displayValue, min, max);
   if (key === 'height') return { ...recipe, scale: recipe.scale * value / height };
   const unit = percent(key) ? 100 : angles.has(key) ? 1 : recipe.scale;
-  const params = { ...recipe.params, [key]: value / unit };
+  const own=value/unit, part=sidePart(key);
+  if (part && recipe.mirror?.[part]===false) {
+    const right={...recipe.sides.R};
+    if (side==='R') { right[key]=own; return {...recipe,sides:{R:right}}; }
+    right[key] ??= recipe.params[key];
+    return {...recipe,params:{...recipe.params,[key]:own},sides:{R:right}};
+  }
+  const params = { ...recipe.params, [key]: own };
   if (partner[key]) params[partner[key]] *= params[key] / recipe.params[key];
   return { ...recipe, params };
 }
@@ -148,7 +183,7 @@ export function recipeToJSON(recipe) {
 
 export function recipeFromJSON(text) {
   const data = JSON.parse(text);
-  if (data?.schema !== 'mdlxl-body' || ![2,3,4].includes(data.version)) throw new Error('This file is not a body.');
+  if (data?.schema !== 'mdlxl-body' || ![2,3,4,5].includes(data.version)) throw new Error('This file is not a body.');
   return normalizeRecipe(data);
 }
 

@@ -105,7 +105,7 @@ export function useStageBodyModel(body,recipe,version) {
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ model, textureAssets, tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ model, textureAssets, tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -125,8 +125,8 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
   }))) : [],[cutting,body]);
   const cursor = (brushing || cutting) && still ? 'crosshair' : dragging ? 'grabbing' : hover?.handle ? 'grab' : 'default';
   const live = useRef(null), press = useRef(null);
-  live.current = { body, recipe, height, part, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut };
-  const handles = useMemo(() => cutting || brushing ? [] : bodyHandles(body, part || 'body'), [body, part, brushing, cutting]);
+  live.current = { body, recipe, height, part, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut };
+  const handles = useMemo(() => cutting || brushing ? [] : bodyHandles(body, part || 'body',side), [body, part, side, brushing, cutting]);
   const editHandles = useMemo(() => {
     if(cutting) return {points:[],lines:seamLines.map(l=>({...l,
       color:hover?.ring===ringId(l.seam)?'#ffffff':recipe.cuts.includes(l.seam)?GOLD:PALE,
@@ -141,8 +141,8 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
     };
   }, [body, handles, part, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts]);
   const pickHandle = (at, camera) => {
-    const { body, part } = live.current;
-    return pickEditHandle({ points: bodyHandles(body, part || 'body') }, { end: at, camera });
+    const { body, part, side } = live.current;
+    return pickEditHandle({ points: bodyHandles(body, part || 'body',side) }, { end: at, camera });
   };
   // A press on a handle drags it. A press anywhere else stays the camera's; if it ends where it
   // began it was a click, which picks the part under it (or none).
@@ -158,7 +158,7 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
     const picked = pickHandle(start, camera);
     press.current = picked ? null : { at: start, camera };
     if (!picked) return null;
-    const drag = startHandleDrag(live.current.recipe, live.current.body, picked.key, live.current.height);
+    const drag = startHandleDrag(live.current.recipe, live.current.body, picked.key, live.current.height, live.current.side);
     if (!drag) return null;
     const origin = new Vector3(...drag.origin), axis = new Vector3(...drag.axis);
     let value = drag.start;

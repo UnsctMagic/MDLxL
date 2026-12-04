@@ -18,7 +18,7 @@ const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20],
   claws: [32, 32], toeClaws: [24, 24], spikes: [25, 30], mane: [20, 24], armFur: [24, 24], legFur: [24, 24] };
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
 const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip',
-  'earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth']);
+  'hornApart','hornRaise','tuskApart','tuskRaise','earApart','earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth']);
 // The fine head: six whole rings of 14 points and four face rows of 9, in place of the simple
 // head's four rings. Its triangles: the face, the bands behind it, the top and the join to the neck.
 // The plain head: four whole rings of 10 points and three face rows of 7.
@@ -355,7 +355,7 @@ test('ear, tusk, horn, tail and spike sliders shape their own piece and nothing 
   const fields = BODY_PARAMS.filter(field => field.needs && !['mouth', 'bust'].includes(field.needs));
   assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earThickness', 'earTip', 'earWidth',
     'hornAngle', 'hornBend', 'hornCurl', 'hornPlace', 'hornThickness', 'hornTip', 'hornTwist', 'spikeWidth',
-    'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness']);
+    'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness', 'hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt','tuskRaise','tuskApart','tuskTurn','tuskTilt'].sort());
   for (const field of fields) {
     assert.ok(features.includes(field.needs), `${field.key} needs a piece the body knows`);
     // The ears start with their middle ring and the back with its spikes, so every slider has its piece.

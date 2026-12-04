@@ -700,6 +700,43 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--placement')) {
+      await settledPreview(page);
+      await click(page,action('mold-demon'));
+      await page.waitForFunction(()=>document.querySelector('[data-hotkey="model-maker:mold-demon"]').getAttribute('aria-pressed')==='true');
+      await settledPreview(page);
+      await pickVisiblePart(page,'head');
+      const box=action('mirror-head');
+      assert.equal(await box.count(),1,'Head has a Mirror checkbox');
+      assert.equal(await box.isChecked(),true);
+      await click(page,box);
+      await click(page,action('side-head-R'));
+      const before=await settledPreview(page);
+      for (const key of ['hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt']) {
+        await click(page,action(key+'-up'));
+      }
+      const after=await settledPreview(page);
+      assert.notDeepEqual(after.positions,before.positions);
+      assert.deepEqual(after.camera,before.camera);
+      await click(page,box);
+      assert.equal(await action('side-head-R').count(),0);
+      await page.keyboard.press('Control+z');
+      await box.waitFor();
+      assert.equal(await box.isChecked(),false);
+      assert.deepEqual((await settledPreview(page)).positions,after.positions);
+      await click(page,action('side-head-L'));
+      await click(page,action('tusks-up'));
+      for (const key of ['tuskRaise','tuskApart','tuskTurn','tuskTilt']) await click(page,action(key+'-up'));
+      for (const part of ['hand','foot']) {
+        await pickVisiblePart(page,part);
+        await click(page,action('mirror-'+part));
+        await click(page,action('side-'+part+'-R'));
+        await click(page,action('side-'+part+'-L'));
+        await click(page,action('mirror-'+part));
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS placement controls, one-step relink Undo and camera'); return;
+    }
     if (process.argv.includes('--mouth')) {
       // Two pictures of a mouth that opens, as the body starts and opened wider.
       await settledPreview(page);

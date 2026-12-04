@@ -1,3 +1,5 @@
+import { PIECE_DEFAULTS } from './model-maker-params.js';
+
 // Columns follow the mold list. All dimensions are game units at scale 1.
 // Human follows Blizzard's Villager and Orc its Peon, measured part by part; the other molds are
 // set by eye against Blizzard's units of that race.
@@ -122,5 +124,5 @@ dimensions.tailThickness = dimensions.hipsDepth.map(depth => Math.max(1.2, 0.13 
 
 export const BODY_MOLDS = names.map((name, column) => ({
   id: name.toLowerCase().replaceAll(' ', '-'), name,
-  params: Object.fromEntries(Object.entries(dimensions).map(([key, values]) => [key, values[column]])),
+  params: {...PIECE_DEFAULTS, ...Object.fromEntries(Object.entries(dimensions).map(([key, values]) => [key, values[column]]))},
 }));

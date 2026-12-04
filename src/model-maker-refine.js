@@ -37,6 +37,7 @@ export function refineTopology(topology, levels = {}) {
   const mirror = Array.from(topology.mirror), vertexPart = [...topology.vertexPart];
   const vertexGroup = Array.from(topology.vertexGroup), groups = [...topology.groups];
   const groupIds = new Map(groups.map((bones,index) => [bones.join(','),index]));
+  const unpaired=[...(topology.unpaired || [])];
   const parents = mirror.flatMap((_,i) => [i,i]), passes = [];
   // The lip pairs of the mesh, also of a body whose open mouth keeps none in one place.
   const lips = topology.lips || topology.twin, twin = lips && Array.from(lips);
@@ -61,8 +62,11 @@ export function refineTopology(topology, levels = {}) {
       vertexGroup.push(groupIds.get(id));
     }
     if (before === mirror.length) break;
-    for (const edge of edges.values()) if (edge.split)
-      mirror[edge.mid] = edges.get(edgeKey(mirror[edge.a],mirror[edge.b])).mid;
+    for (const edge of edges.values()) if (edge.split) {
+      const other=!unpaired[edge.a] && !unpaired[edge.b] && edges.get(edgeKey(mirror[edge.a],mirror[edge.b]));
+      mirror[edge.mid]=other?.mid ?? edge.mid;
+      if(other?.mid==null) unpaired[edge.mid]=true;
+    }
     // The new point between two twins' own points is the twin of the one between those twins.
     if (twin) for (const edge of edges.values()) if (edge.split) {
       const other = (twin[edge.a] !== edge.a || twin[edge.b] !== edge.b) && edges.get(edgeKey(twin[edge.a],twin[edge.b]));
@@ -77,7 +81,7 @@ export function refineTopology(topology, levels = {}) {
     }
     faces = Uint16Array.from(children); facePart = parts;
   }
-  const result = { faces, facePart, groups, vertexPart, passes, parents: Uint16Array.from(parents),
+  const result = { faces, facePart, unpaired, groups, vertexPart, passes, parents: Uint16Array.from(parents),
     mirror: Uint16Array.from(mirror), vertexGroup: Uint8Array.from(vertexGroup),
     ...(twin && { twin: Uint16Array.from(twin) }),
     counts: { vertices: mirror.length, triangles: faces.length/3 } };
@@ -103,7 +107,7 @@ export function refineBody(body, levels = {}) {
   positions.set(body.positions); frames.set(body.frames); uvs.set(body.uvs);
   for (const {before,after,faces} of passes) {
     const normals = bodyNormals(positions.subarray(0,3*before),faces,twin);
-    for (let v=0; v<before; v++) if (mirror[v] === v) {
+    for (let v=0; v<before; v++) if (mirror[v] === v && !topology.unpaired[v]) {
       const i=3*v, length = Math.hypot(normals[i],normals[i+2]);
       normals[i+1]=0;
       if (length) { normals[i]/=length; normals[i+2]/=length; }
@@ -113,7 +117,7 @@ export function refineBody(body, levels = {}) {
       const n=read(normals,3*a), m=read(normals,3*b), d=[q[0]-p[0],q[1]-p[1],q[2]-p[2]];
       const dn=dot(d,n), dm=dot(d,m);
       for (let j=0;j<3;j++) positions[3*v+j]=(p[j]+q[j])/2-(dn*n[j]-dm*m[j])/8;
-      if (mirror[v] === v) positions[3*v+1]=0;
+      if (mirror[v] === v && !topology.unpaired[v]) positions[3*v+1]=0;
       midpointFrame(frames,v,a,b);
       for (let j=0;j<2;j++) uvs[2*v+j]=(uvs[2*a+j]+uvs[2*b+j])/2;
     }

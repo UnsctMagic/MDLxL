@@ -9302,5 +9302,10 @@
   "Disappearing": "Desaparición",
   "Hides the body during the wind-up and after the hit. Off keeps the body visible and plays only the effect.": "Oculta el cuerpo durante la preparación y después del golpe. Desactivado, el cuerpo sigue visible y solo se reproduce el efecto.",
   "The effect flashes here.": "El efecto destella aquí.",
-  "Brief flashes of the effect.": "Destellos breves del efecto."
+  "Brief flashes of the effect.": "Destellos breves del efecto.",
+  "Apart": "Separación",
+  "Moves them up or down.": "Los mueve hacia arriba o hacia abajo.",
+  "Moves them apart, or closer together below zero.": "Los separa o, por debajo de cero, los acerca.",
+  "Turns them to point more forward or more back.": "Los gira hacia delante o hacia atrás.",
+  "Tips them up or down.": "Los inclina hacia arriba o hacia abajo."
 }

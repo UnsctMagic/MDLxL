@@ -8,7 +8,7 @@ import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, normalizeRecipe, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, normalizeRecipe, partParams, setPartMirror, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
@@ -102,6 +102,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
   const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
   // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
+  const [sides,setSides]=useState({});
+  const side=recipe.mirror?.[part]===false ? sides[part] || 'L' : 'L';
   const [fit,setFit] = useState(0);
   const history = useRef(null);
   if (!history.current) history.current = createRecipeHistory(recipe);
@@ -122,7 +124,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
   const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
-  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.polygons,active.sculpt]);
+  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.polygons,active.sculpt]);
   const body = strokeBody || built;
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
@@ -201,7 +203,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     if (clip != null) setPlaying(value => !value);
     else { setClip(STAND); setPlaying(true); }
   }
-  const features = bodyFeatures(active.params);
+  const panelRecipe=side==='R' ? {...active,params:partParams(active,side)} : active;
+  const features = bodyFeatures(panelRecipe.params);
   const faceDetail = on => {
     setRecipe(previous => ({ ...previous, cuts:normalizedCuts(previous.cuts,on), params: { ...previous.params, face: on ? 1 : 0 } }));
     if (!on && part === 'face') setPart('head');
@@ -218,12 +221,12 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       return;
     }
     const last = lastPreview.current;
-    const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.value === change.value;
+    const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.side === change.side && last.value === change.value;
     let next;
     if (same) next = last.next;
     else if(change.key==='texture-repeat') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),repeat:change.value});
     else if (change.key === 'polygons') next = setPolygonStep(change.recipe,change.part,change.value);
-    else next = setBodyParam(change.recipe,change.key,change.value,change.height);
+    else next = setBodyParam(change.recipe,change.key,change.value,change.height,change.side);
     lastPreview.current = { ...change, next };
     // A release of the displayed value adopts the very same recipe. The
     // body memo and Viewport do no second geometry update for that release.
@@ -232,11 +235,11 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   });
   useEffect(() => () => frame.current.cancel(),[]);
   function preview(key,value) {
-    pending.current = value == null ? null : { recipe, key, value, height, part };
+    pending.current = value == null ? null : { recipe, key, value, height, part, side };
     frame.current.schedule();
   }
   function commit(key,value) {
-    pending.current = { recipe, key, value, height, part, commit: true };
+    pending.current = { recipe, key, value, height, part, side, commit: true };
     frame.current.schedule();
     frame.current.flush();
   }
@@ -267,7 +270,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
@@ -313,7 +316,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={setPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
@@ -328,6 +331,13 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
         </> : <>
         <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        {['head','hand','foot'].includes(part) && <>
+          <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
+            checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
+          {!recipe.mirror[part] && <div>{[['L','Left'],['R','Right']].map(([id,label])=>
+            <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
+              onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}</div>}
+        </>}
         {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
           title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
         {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
@@ -339,7 +349,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           }}>Mouth</button>}
         {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
           <BodySlider key={field.key} field={field}
-            recipe={following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
+            recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
         <BodySlider field={part === 'face' ? facePolygonField : polygonField}
           range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
           output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>

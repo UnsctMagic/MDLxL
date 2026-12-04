@@ -9198,5 +9198,10 @@
   "Disappearing": "消失",
   "Hides the body during the wind-up and after the hit. Off keeps the body visible and plays only the effect.": "在蓄力期间和命中之后隐藏身体。关闭后身体保持可见，只播放效果。",
   "The effect flashes here.": "效果在此闪现。",
-  "Brief flashes of the effect.": "效果的短暂闪现。"
+  "Brief flashes of the effect.": "效果的短暂闪现。",
+  "Apart": "间距",
+  "Moves them up or down.": "将它们上下移动。",
+  "Moves them apart, or closer together below zero.": "将它们分开，低于零时则使它们靠近。",
+  "Turns them to point more forward or more back.": "将它们转向前方或后方。",
+  "Tips them up or down.": "使它们向上或向下倾斜。"
 }
