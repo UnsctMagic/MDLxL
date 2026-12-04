@@ -9239,5 +9239,8 @@
   "Test mouth": "测试嘴部",
   "Opens and shuts the mouth on the body, to show which parts move with the jaw.": "让嘴巴张合，显示哪些部位随下颌移动。",
   "Armour": "护甲",
-  "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "让此部位像甲片一样更平、更硬。保留其形状和多边形。"
+  "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "让此部位像甲片一样更平、更硬。保留其形状和多边形。",
+  "Belly height": "腹部高度",
+  "Belly width": "腹部宽度",
+  "Belly drop": "腹部下垂"
 }

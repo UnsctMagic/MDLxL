@@ -9333,5 +9333,8 @@
   "Test mouth": "Проверить рот",
   "Opens and shuts the mouth on the body, to show which parts move with the jaw.": "Открывает и закрывает рот, показывая, какие части движутся вместе с челюстью.",
   "Armour": "Доспехи",
-  "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "Делает эту часть более плоской и жёсткой, как пластина доспеха. Её форма и полигоны сохраняются."
+  "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "Делает эту часть более плоской и жёсткой, как пластина доспеха. Её форма и полигоны сохраняются.",
+  "Belly height": "Высота живота",
+  "Belly width": "Ширина живота",
+  "Belly drop": "Свисание живота"
 }

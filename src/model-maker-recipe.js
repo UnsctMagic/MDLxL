@@ -12,7 +12,7 @@ const percent = key => percents.has(key);
 const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift','earDroop']);
 const hidden = { trunkSquare: [2, 3.5], rear: [0, 12], pecs: [0, 12], traps: [0, 0.6], face: [0, 2], mouth: [0, 1] };
 // Zero means the piece follows the body (the bust's size follows the chest); any other value is its own.
-const automatic = new Set(['bustWidth','bustHeight']);
+const automatic = new Set(['bustWidth','bustHeight','bellyWidth','bellyHeight']);
 const placementKeys = BODY_PARAMS.filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key));
 for (const {key} of placementKeys) {
   if (key.endsWith('Raise') || key.endsWith('Apart')) percents.add(key);
@@ -34,7 +34,7 @@ export function setPartMirror(recipe,part,on,side) {
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
 for(const key of ['toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
-for(const key of ['chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
+for(const key of ['bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
 const choices={handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
@@ -50,7 +50,7 @@ export function setBodyChoice(recipe,key,value,side='L') {
 }
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
-featureOrder.push('fist',...detailNames);
+featureOrder.push('bellyDome','fist',...detailNames);
 for(const side of ['L','R']) for(let n=2;n<=5;n++) featureOrder.push('fingers'+n+side);
 for(const side of ['L','R']) {
   featureOrder.push('split'+side,'backToe'+side,'talon'+side);
@@ -186,7 +186,7 @@ export function sliderValues(recipe, field, height, body) {
   const { key, min, max, step } = field;
   if (key === 'height') return { min, max, step, value: height };
   if (automatic.has(key) && !recipe.params[key])
-    return { min: min * recipe.scale, max: max * recipe.scale, step: step * recipe.scale, value: (body?.bustMeasure?.[key] ?? min) * recipe.scale };
+    return { min: min * recipe.scale, max: max * recipe.scale, step: step * recipe.scale, value: (body?.bustMeasure?.[key] ?? body?.bellyMeasure?.[key] ?? min) * recipe.scale };
   if (percent(key)) return { min, max, step, value: recipe.params[key] * 100 };
   const unit = unscaled.has(key) ? 1 : recipe.scale;
   return { min: min * unit, max: max * unit, step: step * unit, value: digitSetting(recipe.params,key) * unit };

@@ -9343,5 +9343,8 @@
   "Test mouth": "Probar la boca",
   "Opens and shuts the mouth on the body, to show which parts move with the jaw.": "Abre y cierra la boca para mostrar qué partes se mueven con la mandíbula.",
   "Armour": "Armadura",
-  "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "Aplana y endurece esta parte como una placa de armadura. Conserva su forma y sus polígonos."
+  "Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.": "Aplana y endurece esta parte como una placa de armadura. Conserva su forma y sus polígonos.",
+  "Belly height": "Altura de la barriga",
+  "Belly width": "Anchura de la barriga",
+  "Belly drop": "Caída de la barriga"
 }

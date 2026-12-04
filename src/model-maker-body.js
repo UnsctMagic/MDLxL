@@ -103,7 +103,7 @@ function pieceLevel(features,piece,side) {
 
 /** Which optional pieces a recipe switches on: a slider at zero leaves its piece out of the mesh. */
 export function bodyFeatures(params,right,polygons={}) {
-  const flags = { ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
+  const flags = { bellyDome:true, ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
     fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0,
     // An ear that droops or ends round has a ring of points in its middle.
     earMid: params.ears > 0 && (params.earDroop > 0 || params.earTip > 0),
@@ -693,10 +693,11 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   const pecs = p.bust > 0 ? 0 : p.pecs;
   const neckBase = move(move(shoulderMid,X,.35*p.headForward),Z,.20*ST+.25*p.neckLength);
   // [centre, half width, front depth, back depth]
+  const wedge=features.bellyDome ? 0 : p.belly;
   const trunk = [
     [spine(0), HW/2, .50*HD, .50*HD+p.rear],
-    [spine(.20), (.55*HW+.45*WW)/2, (HD+WD)/4+.9*p.belly, (HD+WD)/4+.55*p.rear],
-    [spine(.42), WW/2, WD/2+.55*p.belly, WD/2],
+    [spine(.20), (.55*HW+.45*WW)/2, (HD+WD)/4+.9*wedge, (HD+WD)/4+.55*p.rear],
+    [spine(.42), WW/2, WD/2+.55*wedge, WD/2],
     [spine(.66), CW/2, CD/2+.45*pecs, .50*CD],
     [spine(.84), 0, CD/2+pecs, .54*CD],
     [shoulderMid, 0, .34*CD+.12*ND, .47*CD],
@@ -799,6 +800,22 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
         frame(topRow[k],Math.max(positions[3*topRow[k]+2]/scale,zHighest));
       }
       frame(chestRow[c],positions[3*chestRow[c]+2]/scale);
+    }
+  }
+  const bellyMeasure={bellyWidth:1.28*WW,bellyHeight:1.18*(shoulderMid[2]-hipMid[2])};
+  if(features.bellyDome && p.belly) {
+    const wide=(p.bellyWidth || bellyMeasure.bellyWidth)/2, tall=(p.bellyHeight || bellyMeasure.bellyHeight)/2;
+    const center=spine(.38), fall=d=>Math.abs(d)>=1 ? 0 : .5+.5*Math.cos(Math.PI*d);
+    for(const [name,t] of [['T0',0],['T1',.20],['T2',.42],['TB',.53],['T3',.66],['T4',.84]]) {
+      const row=rings[name];
+      if(!row) continue;
+      for(let k=0;k<row.length;k++) {
+        const v=3*row[k], front=Math.max(0,Math.cos(2*Math.PI*k/row.length));
+        const dz=(positions[v+2]/scale-center[2])/tall;
+        const weight=fall(dz)*fall(positions[v+1]/(scale*wide))*front;
+        positions[v]+=scale*p.belly*weight;
+        positions[v+2]-=scale*Math.min(.25*tall,Math.abs(p.belly))*(p.bellyDrop || 0)*weight*(1-t);
+      }
     }
   }
   cap(topology.crotch,[0,0,crotchZ],Z,X);
@@ -1375,5 +1392,5 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   // pairing only while they share a place.
   const lips=topology.twin, twin=gape ? undefined : lips;
   const normals=bodyNormals(positions,faces,twin);
-  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure };
+  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure };
 }
