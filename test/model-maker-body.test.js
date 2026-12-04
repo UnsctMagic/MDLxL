@@ -22,7 +22,7 @@ const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', '
   'hornApart','hornRaise','tuskApart','tuskRaise','earApart','earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth',
   'bellyDrop', 'tailCurl', 'tailSway', 'tailTip', 'beardWidth', 'moustacheDroop',
   'chestArmour', 'waistArmour', 'hipsArmour', 'forearmArmour', 'shinArmour', 'footArmour',
-  'footTaper', 'footLift', 'footSplit', 'clawSpread', 'toeClawSpread']);
+  'footTaper', 'footLift', 'footSplit', 'handUnchunk', 'clawSpread', 'toeClawSpread']);
 const autoSize = new Set(['bustWidth', 'bustHeight', 'bellyWidth', 'bellyHeight']);
 const facialHair = new Set(['beard', 'beardWidth', 'moustache', 'moustacheDroop']);
 // The fine head: six whole rings of 14 points and four face rows of 9, in place of the simple

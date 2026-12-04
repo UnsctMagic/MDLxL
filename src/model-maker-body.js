@@ -53,11 +53,17 @@ const HEADS = {
 };
 // The jaw's turn, in radians, with Mouth open at 100.
 const MOUTH_GAPE = Math.PI/6;
-/** A stage-only loop using the same jaw, pivot and weights as an exported talk animation. */
-export function mouthTestModel(model,opening) {
+/** Enable the jaw at its closed rest, including recipes with an old or hand-set opening. */
+export function closedMouthRecipe(recipe) {
+  if(recipe.params.mouth===1 && recipe.params.mouthOpen===0) return recipe;
+  return {...recipe,params:{...recipe.params,mouth:1,mouthOpen:0}};
+}
+
+/** Animate the closed stage mesh with the jaw, pivot and weights used by an exported model. */
+export function mouthTestModel(model) {
   const jaw=model.Nodes.find(node=>node.Name==='Bone_Jaw');
   if(!jaw) return model;
-  const half=(1-opening)*MOUTH_GAPE/2;
+  const half=MOUTH_GAPE/2;
   const rotation={LineType:1,GlobalSeqId:null,Keys:[0,1000,2000].map((Frame,i)=>({
     Frame,Vector:new Float32Array(i===1?[0,Math.sin(half),0,Math.cos(half)]:[0,0,0,1])
   }))};
@@ -141,6 +147,7 @@ export function bodyFeatures(params,right,polygons={}) {
     if(value.handType==='Fingers') {
       flags['fingers'+(value.fingerCount ?? 5)+side]=true;
       if(polygons.hand) flags['handMesh'+polygons.hand+side]=true;
+      if(value.handUnchunk>0) flags['handWeb'+side]=true;
     }
   }
   return flags;
@@ -169,7 +176,7 @@ export function buildTopology(detail, features = {}) {
   const tailLevel=[2,3,4].find(n=>features['tailDetail'+n]) || 1;
   const tailRows=Array.from({length:3+2*(tailLevel-1)},(_,i)=>'tail'+i);
   if(features.tailClub || features.tailSpade) tailRows.push('tailEnd0','tailEnd1');
-  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
+  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
@@ -373,6 +380,24 @@ export function buildTopology(detail, features = {}) {
       row.forEach((v,k)=>{mirrorOf[v]=row[7-k];});
     }
   }
+  // Adjacent open sockets divide the distal palm. Their common edges form the webs.
+  pairedRows(side=>{
+    const count=fingersOn(features,side), made={};
+    if(!features['handWeb'+side]) return made;
+    for(const name of ['handWebTop','handWebBottom']) {
+      made[name]=rings[name+side]=Array.from({length:count+1},(_,i)=>name==='handWebTop' && i===Math.floor(count/2)
+        ? rings['handTip'+side][0] : vertex('hand',[sided(ARM_L,side)+2]));
+    }
+    return made;
+  });
+  // A reused hand tip represents a different web point when the two layouts differ.
+  if((features.handWebL || features.handWebR) &&
+      (!features.handWebL || !features.handWebR || fingersOn(features,'L')!==fingersOn(features,'R'))) {
+    for(const id of [rings.handTipL[0],rings.handTipR[0]]) {
+      mirrorOf[id]=id;
+      unpaired[id]=true;
+    }
+  }
   const beforeMouth = group.length, lips = mouth ? head.face(MOUTH_ROW).indexOf(MOUTH_CORNER) : 0;
   let twin = null;
   if (mouth) {
@@ -488,7 +513,24 @@ export function buildTopology(detail, features = {}) {
     if(tip!=null) lower.forEach((v,i) => add(v,lower[(i+1)%lower.length],tip,lastPart));
   }
   const spans = (names, parts) => names.map((name,i) => [rings[name+'L'],parts[i]]);
-  limbLoft(rings.A0L,spans(ARM,ARM_PARTS),rings.handTipL[0],true);
+  const hasHandWeb=features.handWebL || features.handWebR;
+  limbLoft(rings.A0L,spans(ARM,ARM_PARTS),hasHandWeb?null:rings.handTipL[0],true);
+  function handFace(side,a,b,c) {
+    if(side==='L') face(c,b,a,'hand'); else face(a,b,c,'hand');
+  }
+  function bridgeRows(lo,hi,emit) {
+    for(let a=0,b=0;a<lo.length || b<hi.length;) {
+      const lower=lo[a%lo.length],upper=hi[b%hi.length];
+      if(b===hi.length || a<lo.length && (a+1)*hi.length<=(b+1)*lo.length)
+        emit(lower,lo[++a%lo.length],upper);
+      else emit(lower,hi[++b%hi.length],upper);
+    }
+  }
+  if(hasHandWeb) for(const side of ['L','R']) {
+    const palm=rings['Hd2'+side], top=rings['handWebTop'+side], bottom=rings['handWebBottom'+side];
+    if(top) bridgeRows(palm,[...top,...bottom.slice().reverse()],(a,b,c)=>handFace(side,a,b,c));
+    else palm.forEach((v,i)=>handFace(side,v,palm[(i+1)%palm.length],rings['handTip'+side][0]));
+  }
   if(rings.thumbBaseL) limbLoft(rings.thumbBaseL,[[rings.thumbMiddleL,'hand']],rings.thumbTipL[0],false);
   if(!features.splitL && !features.splitR) limbLoft(rings.L0L,spans(LEG,LEG_PARTS),rings.soleL[0],true);
   else {
@@ -564,21 +606,19 @@ export function buildTopology(detail, features = {}) {
   }
   const faceDigit=[];
   for(const digit of digitRings) {
-    const {side,rows,tip,part}=digit, first=rows[0];
+    const {side,rows,tip,part,index,kind}=digit, first=rows[0];
+    const web=kind==='finger' && features['handWeb'+side];
     const emit=(a,b,c)=>{
       faceDigit[facePart.length]=digit;
-      if(side==='L') face(a,b,c,part); else face(c,b,a,part);
+      if(web) handFace(side,a,b,c);
+      else if(side==='L') face(a,b,c,part); else face(c,b,a,part);
     };
-    for(let j=1;j+1<first.length;j++) emit(first[0],first[j+1],first[j]);
-    for(let j=1;j<rows.length;j++) {
-      const lo=rows[j-1],hi=rows[j];
-      for(let a=0,b=0;a<lo.length || b<hi.length;) {
-        const lower=lo[a%lo.length],upper=hi[b%hi.length];
-        if(b===hi.length || a<lo.length && (a+1)*hi.length<=(b+1)*lo.length)
-          emit(lower,lo[++a%lo.length],upper);
-        else emit(lower,hi[++b%hi.length],upper);
-      }
-    }
+    if(web) {
+      const column=fingersOn(features,side)-index;
+      const top=rings['handWebTop'+side], bottom=rings['handWebBottom'+side];
+      bridgeRows([top[column],top[column+1],bottom[column+1],bottom[column]],first,emit);
+    } else for(let j=1;j+1<first.length;j++) emit(first[0],first[j+1],first[j]);
+    for(let j=1;j<rows.length;j++) bridgeRows(rows[j-1],rows[j],emit);
     rows.at(-1).forEach((v,i,last)=>emit(v,last[(i+1)%last.length],tip));
   }
   // Detailed shafts and claws have their own measured polygon budget. Whole-part
@@ -1020,6 +1060,9 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   } else for(const side of ['L','R']) {
     writingSide=side;
     const params=side==='L'?p:rightParams,count=fingersOn(features,side);
+    const unchunk=params.handUnchunk || 0, web=features['handWeb'+side];
+    const webWidth=HWd*(.94-.13*unchunk), socketWidth=web ? webWidth/count : 0;
+    const knuckleDepth=web ? Math.min(.20*HT,.55*socketWidth) : .36*HT;
     const inward=armW.map(n=>-n);
     // Fist knuckles form one distal ridge. The inner thumb pad is part of the palm ring.
     const u=ringU(fore);
@@ -1028,21 +1071,59 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       row.forEach((v,k)=>{
         const theta=Math.PI/(2*h)+2*Math.PI*k/row.length, x=Math.cos(theta), y=Math.sin(theta);
         const inset=!count && y<0 && x>0 ? .12*HT*Math.min(-y,x) : 0;
-        const center=move(wristL,fore,HL*(j ? (count?.75:.86)+(!count?.12*(1-Math.abs(y)):0) : .35));
-        const pt=move(move(center,u,signedPower(x,3)*(j?.47:.5)*HWd),armW,signedPower(y,3)*(j?.45:.5)*HT-inset);
+        const oldAlong=j ? (count?.75:.86)+(!count?.12*(1-Math.abs(y)):0) : .35;
+        const along=web && j ? .46 : oldAlong-.07*unchunk*Number(!j);
+        const center=move(wristL,fore,HL*along);
+        const xShape=signedPower(x,3), yShape=signedPower(y,3);
+        let across=xShape*(j?.47:.5)*HWd;
+        let depth=yShape*(j?.45:.5)*HT;
+        if(unchunk) {
+          // Follow the actual wrist diameter toward the chosen knuckle span. A
+          // narrow palm then tapers over its length instead of stepping in at the wrist.
+          const t=Math.min(1,along/(web ? .76 : .94));
+          const blend=t*t*(3-2*t);
+          const endWidth=web ? .5*webWidth : .45*HWd;
+          const wristRadius=.5*WT*(1-blend);
+          across+=unchunk*(wristRadius*x+blend*endWidth*xShape-across);
+          depth+=unchunk*(wristRadius*y+blend*knuckleDepth*yShape-depth);
+        }
+        const pt=move(move(center,u,across),armW,depth-inset);
         sample(v,...pt,center,fore,u);
       });
     }
+    const webCenters=[];
+    if(web) {
+      const top=rings['handWebTop'+side], bottom=rings['handWebBottom'+side];
+      for(let i=0;i<top.length;i++) {
+        const across=(.5-i/count)*webWidth;
+        // The inner thumb exits earlier than the knuckle line.
+        const along=HL*(i===0?.52:i===1?.71:.77-.04*(i/count)**2);
+        const center=move(move(wristL,fore,along),u,across);
+        const oldRadius=HT*(i===0 || i===count ? .24 : .20);
+        const radius=oldRadius+(knuckleDepth-oldRadius)*unchunk;
+        sample(top[i],...move(center,armW,radius),center,fore,u);
+        sample(bottom[i],...move(center,armW,-radius),center,fore,u);
+        webCenters.push(center);
+      }
+    }
     const palmTip=move(wristL,fore,(count?.78:1)*HL);
-    cap(rings['handTip'+side][0],palmTip,fore,u);
+    if(!web) cap(rings['handTip'+side][0],palmTip,fore,u);
     for(let i=1;i<=count;i++) {
       const thumb=i===count, pos=count===2?0:2*(i-1)/(count-2)-1;
-      const root=thumb ? move(move(palm,handU,.34*HWd),inward,.32*HT) : move(move(wristL,fore,.74*HL),handU,.38*HWd*pos);
       const axis=thumb?unit(move(fore,handU,.8)):fore;
+      const column=count-i;
+      const root=web ? move(between(webCenters[column],webCenters[column+1],.5),axis,.09*HL)
+        : thumb ? move(move(palm,handU,.34*HWd),inward,.32*HT) : move(move(wristL,fore,.74*HL),handU,.38*HWd*pos);
+      const winding=dot(cross(fore,inward),handU)>0 ? 1 : -1;
       const level=handMesh(features,side), digit=digitPath({kind:'finger',index:i,count:count-1,thumb,params,
-        root,forward:axis,across:handU,inward,level});
+        root,forward:axis,across:handU,inward,level,...(web && {
+          ringPhase:winding>0?Math.PI/4:3*Math.PI/4,ringWinding:winding,
+          socketWidth:socketWidth*(thumb?1.12:.96),fit:unchunk,
+        })});
       const key='finger'+i;
-      digit.rings.forEach((row,j)=>row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],...pt,root,axis,handU)));
+      digit.rings.forEach((row,j)=>{
+        row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],...pt,root,axis,handU));
+      });
       cap(rings[key+'Tip'+side][0],digit.tip,axis,handU);
       digitTips[key+side]=digit;
     }

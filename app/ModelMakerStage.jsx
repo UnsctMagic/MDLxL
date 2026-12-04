@@ -4,7 +4,7 @@ import { segmentDistance } from '../src/forge-geometry.js';
 import { bodySeams } from '../src/model-maker-pieces.js';
 import { bodyToModel, modelPieces, stagePieceColours } from '../src/model-maker-commit.js';
 import { bodyHandles, handleDragValue, partOutline, startHandleDrag } from '../src/model-maker-handles.js';
-import { pickBodyPoint, startStroke } from '../src/model-maker-sculpt.js';
+import { outlinePath, pickBodyPoint, startOutlineStroke, startStroke } from '../src/model-maker-sculpt.js';
 import { pickEditHandle, projectEditHandle } from './viewport-edit-handles.js';
 import { normalDragTranslation, screenPlaneTranslation } from './viewport-math.js';
 import Viewport from './Viewport.jsx';
@@ -28,6 +28,19 @@ function ringAt(lines,at,camera) {
     if(d<=distance) {nearest=ringId(line.seam);distance=d;}
   }
   return nearest;
+}
+
+function outlineHit(body,at,camera) {
+  const hit=hitAt(body,at,camera);
+  if (!hit) return null;
+  const triangle=Array.from(body.faces.subarray(3*hit.face,3*hit.face+3));
+  let vertex=triangle[0], best=Infinity;
+  for(const id of triangle) {
+    const p=projectEditHandle(body.positions.subarray(3*id,3*id+3),camera,at.width,at.height);
+    const distance=Math.hypot(p.x-at.x,p.y-at.y);
+    if(distance<best) {vertex=id;best=distance;}
+  }
+  return {vertex,triangle,face:hit.face};
 }
 
 function circle(hit,radius) {
@@ -111,7 +124,7 @@ export function useStageBodyModel(body,recipe,version) {
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ model, textureAssets, tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -125,15 +138,33 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
   const onTimeChange = useCallback(time => { clock.current.time = time; },[]);
   const [hover, setHover] = useState(null), [dragging, setDragging] = useState(null);
   // The arrow at rest, a hand on a handle; the turning cursor shows only while the view turns.
-  const cutting=tool==='Cut', brushing=!cutting && tool!=='Parts';
+  const cutting=tool==='Cut', outlining=tool==='Outline', brushing=!cutting && !outlining && tool!=='Parts';
+  const session=useMemo(()=>({anchors:[],segments:[]}),[body.faces,recipe.name,outlineKey,tool,still]);
+  const [marked,setMarked]=useState(null);
+  const guide=marked?.session===session ? marked : session;
+  const position=id=>Array.from(body.positions.subarray(3*id,3*id+3));
+  const marks=useMemo(()=>guide.anchors.map(vertex=>({
+    id:'outline-'+vertex,vertex,position:position(vertex),color:GOLD,label:'',
+  })),[guide,body.positions]);
   const seamLines=useMemo(()=>cutting ? [...bodySeams(body)].flatMap(([seam,edges])=>edges.map(edge=>({
     seam,points:edge.map(v=>Array.from(body.positions.subarray(3*v,3*v+3)))
   }))) : [],[cutting,body]);
-  const cursor = (brushing || cutting) && still ? 'crosshair' : dragging ? 'grabbing' : hover?.handle ? 'grab' : 'default';
+  const cursor = dragging ? 'grabbing' : outlining && hover?.anchor!=null ? 'grab'
+    : (brushing || cutting || outlining) && still ? 'crosshair' : hover?.handle ? 'grab' : 'default';
   const live = useRef(null), press = useRef(null);
-  live.current = { body, recipe, height, part, digit, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut };
-  const handles = useMemo(() => cutting || brushing || digit ? [] : bodyHandles(body, part || 'body',side), [body, part, digit, side, brushing, cutting]);
+  live.current = { body, recipe, height, part, digit, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut, guide, session, marks };
+  const handles = useMemo(() => cutting || outlining || brushing || digit ? [] : bodyHandles(body, part || 'body',side), [body, part, digit, side, brushing, cutting, outlining]);
   const editHandles = useMemo(() => {
+    if(outlining) {
+      const lines=guide.segments.map(ids=>({points:ids.map(position),color:'#63dbaa'}));
+      const points=marks.slice();
+      if(hover?.candidate && !dragging && !guide.anchors.includes(hover.candidate.vertex)) {
+        const {triangle,vertex}=hover.candidate;
+        lines.push({points:[...triangle,triangle[0]].map(position),color:PALE,dashed:true});
+        points.push({id:'candidate',position:position(vertex),label:'',color:PALE});
+      }
+      return {points,lines};
+    }
     if(cutting) return {points:[],lines:seamLines.map(l=>({...l,
       color:hover?.ring===ringId(l.seam)?'#ffffff':recipe.cuts.includes(l.seam)?GOLD:PALE,
       dashed:!recipe.cuts.includes(l.seam)}))};
@@ -149,7 +180,7 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
       lines: [...selectedLoops,
         ...(hover?.part && hover.part !== part && !dragging ? outline(hover.part, PALE, true) : [])],
     };
-  }, [body, handles, part, digit, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror]);
+  }, [body, handles, part, digit, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror, outlining, guide, marks]);
   const pickHandle = (at, camera) => {
     const { body, part, digit, side } = live.current;
     if(digit) return null;
@@ -158,6 +189,28 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
   // A press on a handle drags it. A press anywhere else stays the camera's; if it ends where it
   // began it was a click, which picks the part under it (or none).
   const startDrag = useCallback(({ start, camera }) => {
+    if(live.current.tool==='Outline') {
+      const state=live.current;
+      const mark=pickEditHandle({points:state.marks},{end:start,camera});
+      if(!mark) {
+        const candidate=outlineHit(state.body,start,camera);
+        press.current=candidate ? {vertex:candidate.vertex} : null;
+        return null;
+      }
+      const stroke=startOutlineStroke(state.body,state.guide.anchors,state.guide.segments,mark.vertex,camera,state.brush.mirror);
+      setDragging(mark.id);
+      return {
+        update(end) {
+          stroke.move(2*(end.x-start.x)/start.width,-2*(end.y-start.y)/start.height);
+          state.previewStroke(state.body,stroke,null);
+        },
+        finish() {
+          setDragging(null);
+          state.endStroke(live.current.session===state.session && live.current.recipe===state.recipe ? stroke : null);
+        },
+        cancel() {setDragging(null);state.endStroke(null);},
+      };
+    }
     if(live.current.tool==='Cut') {
       const ring=ringAt(live.current.seamLines,start,camera);
       press.current=ring ? {ring} : null; return null;
@@ -189,6 +242,14 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
     };
   }, []);
   const hoverStage = useCallback(event => {
+    if(live.current.tool==='Outline') {
+      const mark=event && pickEditHandle({points:live.current.marks},event);
+      const candidate=event && !mark && outlineHit(live.current.body,event.end,event.camera);
+      const anchor=mark?.vertex;
+      setHover(old=>old?.anchor===anchor && old?.candidate?.face===candidate?.face && old?.candidate?.vertex===candidate?.vertex
+        ? old : {anchor,candidate});
+      return;
+    }
     if(live.current.tool==='Cut') {
       const ring=event && ringAt(live.current.seamLines,event.end,event.camera);
       setHover(previous=>previous?.ring===ring ? previous : ring ? {ring} : null); return;
@@ -203,19 +264,33 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
   }, []);
   const down = useRef(null);
   const frameRequest = useMemo(() => fit ? { selection: false } : undefined, [fit]);
-  return <div className="model-maker-stage" data-part={part || 'body'} data-hover={hover?.ring || hover?.part || hover?.handle || ''}
+  return <div className="model-maker-stage" data-part={part || 'body'} data-outline-points={outlining ? guide.anchors.length : undefined} data-hover={hover?.ring || hover?.part || hover?.handle || ''}
     onPointerDownCapture={event => { down.current = event.button === 0 ? [event.clientX, event.clientY] : null; press.current = null; }}
     onPointerMoveCapture={event=>{const from=down.current;
-      if(cutting && from && Math.hypot(event.clientX-from[0],event.clientY-from[1])>5) down.current=null;
+      if((cutting || outlining) && from && Math.hypot(event.clientX-from[0],event.clientY-from[1])>5) down.current=null;
     }}
     onPointerUp={event => {
       const from = down.current, pressed = press.current;
       down.current = press.current = null;
       if (!still || brushing || !from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
+      if(outlining) {
+        const vertex=pressed.vertex;
+        if(vertex==null || guide.anchors.includes(vertex)) return;
+        const last=guide.anchors.at(-1), used=new Set(guide.segments.flat());
+        used.delete(last);
+        const segment=last==null ? [] : outlinePath(body,last,vertex,used);
+        if(last!=null && !segment.length) {
+          setMarked({...guide,session,disconnected:true});
+        } else {
+          setMarked({session,anchors:[...guide.anchors,vertex],segments:last==null ? [] : [...guide.segments,segment]});
+        }
+        return;
+      }
       if(cutting) {if(pressed.ring) live.current.toggleCut(pressed.ring); return;}
       const hit=hitAt(live.current.body,pressed.at,pressed.camera);
       live.current.onPart(hit?.part ?? null,hit?.digit);
     }}>
+    {outlining && guide.disconnected && <span className="model-maker-outline-status" role="status">Choose a point on the same surface, or start a new outline.</span>}
     <Viewport textureAssets={textureAssets} model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
       restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}
       time={clock.current.time} onTimeChange={onTimeChange}

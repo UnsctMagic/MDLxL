@@ -154,6 +154,15 @@ export const BODY_PARAMS = [
 // The last column names the piece a slider belongs to: it shows only while the body has that piece.
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
+// A shared slider has one key binding even when two parts display it.
+export function bodySliderHotkeyLabel(field) {
+  const digit = /^(finger|toe)(\d+)([A-Z].*)$/.exec(field.key);
+  if (digit) return (digit[1] === 'finger' ? 'Finger ' : 'Toe ') + digit[2] + ' ' + digit[3].toLowerCase();
+  const canonical = BODY_PARAMS.find(item => item.key === field.key) || field;
+  const part = BODY_PARTS.find(item => item.id === canonical.part);
+  return part && field.key !== 'polygons' ? part.name + ' ' + canonical.label : canonical.label;
+}
+
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
 export const PIECE_DEFAULTS = {...digitDefaults,beard:0,beardWidth:1,moustache:0,moustacheDroop:0,beardStyle:'Full',tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
   .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))

@@ -9259,5 +9259,10 @@
   "Pointed": "尖形",
   "Forked": "分叉",
   "Pull together": "保持连接",
-  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "保持相邻部位连接。改变一个部位的大小时，相邻部位会跟随调整，避免出现台阶。关闭时各部位独立移动，适合制作甲片。"
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "保持相邻部位连接。改变一个部位的大小时，相邻部位会跟随调整，避免出现台阶。关闭时各部位独立移动，适合制作甲片。",
+  "Unchunk": "平滑手部连接",
+  "Smooths the wrist into the palm and joins the finger bases to the palm.": "平滑手腕到手掌的过渡，并将指根与手掌相连。",
+  "Click points along an edge, then drag a marked point. The lines to its neighbors follow.": "沿边缘依次点击各点，再拖动一个标记点。与相邻标记相连的线段会随之移动。",
+  "New outline": "新轮廓",
+  "Choose a point on the same surface, or start a new outline.": "请选择同一表面上的点，或开始新轮廓。"
 }

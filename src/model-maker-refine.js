@@ -71,6 +71,13 @@ export function refineTopology(topology, levels = {}) {
     if (twin) for (const edge of edges.values()) if (edge.split) {
       const other = (twin[edge.a] !== edge.a || twin[edge.b] !== edge.b) && edges.get(edgeKey(twin[edge.a],twin[edge.b]));
       twin[edge.mid] = other?.split ? other.mid : edge.mid;
+      if(other?.split && edge.mid!==other.mid && vertexGroup[edge.mid]===vertexGroup[other.mid]) {
+        // A shared corner or pocket back follows both head and jaw. Unioning its bones into
+        // both sides sews this new pair shut during speech. Keep the roof on the head here
+        // and let the floor keep its half-jaw binding as it approaches the shared point.
+        const roof=[edge.a,edge.b].find(v=>twin[v]!==v && !groups[vertexGroup[v]].includes(topology.jaw));
+        if(roof!==undefined) vertexGroup[edge.mid]=vertexGroup[roof];
+      }
     }
     passes.push({ faces, before, after: mirror.length });
     const children = [], parts = [], digits=[], authored=[];

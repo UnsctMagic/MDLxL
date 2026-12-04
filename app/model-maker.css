@@ -28,6 +28,16 @@
 .model-maker-controls h3 { margin: 4px 0; font-size: 14px; }
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }
 .model-maker-stage { min-width: 0; overflow: hidden; position: relative; border: 1px solid var(--ui-border); }
+.model-maker-outline-status {
+  position: absolute;
+  z-index: 1;
+  bottom: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  background: var(--ui-panel);
+  color: var(--ui-text);
+  pointer-events: none;
+}
 .model-maker-footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); }
 .model-maker-simplify { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .model-maker-simplify > div { width: 220px; }

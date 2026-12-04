@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import { bodyNormals } from './model-maker-body.js';
 import { baseBody } from './model-maker-make.js';
 import { sculptMesh } from './model-maker-recipe.js';
@@ -55,12 +56,13 @@ function graph(body) {
   return result;
 }
 
-// The heap only contains paths shorter than the brush radius.
-export function brushReach(body, hit, radius) {
+// Walk connected triangle edges. Brushes stop at their radius; an outline stops at its next mark.
+function edgeDistances(body,seeds,radius,end,parents,blocked) {
   const p=body.positions, neighbours=graph(body).neighbours, heap=[], distances=new Map();
-  function offer(v,d) {
-    if (d>=radius || d>=(distances.get(v) ?? Infinity)) return;
+  function offer(v,d,from) {
+    if (blocked?.has(v) || d>=radius || d>=(distances.get(v) ?? Infinity)) return;
     distances.set(v,d);
+    if (parents) parents.set(v,from);
     let i=heap.length;
     while (i>0) {
       const parent=(i-1)>>1;
@@ -69,9 +71,7 @@ export function brushReach(body, hit, radius) {
     }
     heap[i]=[d,v];
   }
-  for (const v of body.faces.subarray(3*hit.face,3*hit.face+3)) {
-    offer(v,Math.hypot(p[3*v]-hit.point[0],p[3*v+1]-hit.point[1],p[3*v+2]-hit.point[2]));
-  }
+  for (const [v,d] of seeds) offer(v,d);
   while (heap.length) {
     const [d,v]=heap[0], last=heap.pop();
     if (heap.length) {
@@ -84,10 +84,28 @@ export function brushReach(body, hit, radius) {
       heap[i]=last;
     }
     if (d!==distances.get(v)) continue;
+    if (v===end) break;
     for (const other of neighbours[v]) {
-      offer(other,d+Math.hypot(p[3*v]-p[3*other],p[3*v+1]-p[3*other+1],p[3*v+2]-p[3*other+2]));
+      offer(other,d+Math.hypot(p[3*v]-p[3*other],p[3*v+1]-p[3*other+1],p[3*v+2]-p[3*other+2]),v);
     }
   }
+  return distances;
+}
+
+export function outlinePath(body,start,end,blocked) {
+  const parent=new Map();
+  edgeDistances(body,[[start,0]],Infinity,end,parent,blocked);
+  if (!parent.has(end)) return [];
+  const path=[];
+  for(let v=end;v!==undefined;v=parent.get(v)) path.push(v);
+  return path.reverse();
+}
+
+export function brushReach(body, hit, radius) {
+  const p=body.positions;
+  const seeds=Array.from(body.faces.subarray(3*hit.face,3*hit.face+3),v=>
+    [v,Math.hypot(p[3*v]-hit.point[0],p[3*v+1]-hit.point[1],p[3*v+2]-hit.point[2])]);
+  const distances=edgeDistances(body,seeds,radius);
   // A brush that reaches one lip reaches the other as much: twins are one point of the skin.
   if (body.twin) for (const [v,d] of [...distances]) {
     const t=body.twin[v];
@@ -130,18 +148,79 @@ export function startStroke(body, deltas, hit, tool, {size,strength,mirror}) {
       }));
     },
     positions:()=>positions,
-    deltas() {
-      const result=new Float32Array(positions.length);
-      for (let i=0;i<result.length;i+=3) {
-        const x=positions[i]-body.base[i], y=positions[i+1]-body.base[i+1], z=positions[i+2]-body.base[i+2];
-        if (!x && !y && !z) continue;
-        for(let k=0;k<3;k++) {
-          const f=3*(i+k);
-          result[i+k]=(x*body.frames[f]+y*body.frames[f+1]+z*body.frames[f+2])/body.scale;
+    deltas:()=>sculptDeltas(body,positions),
+  };
+}
+
+function sculptDeltas(body,positions) {
+  const result=new Float32Array(positions.length);
+  for (let i=0;i<result.length;i+=3) {
+    const x=positions[i]-body.base[i], y=positions[i+1]-body.base[i+1], z=positions[i+2]-body.base[i+2];
+    if (!x && !y && !z) continue;
+    for(let k=0;k<3;k++) {
+      const f=3*(i+k);
+      result[i+k]=(x*body.frames[f]+y*body.frames[f+1]+z*body.frames[f+2])/body.scale;
+    }
+  }
+  return result;
+}
+
+// Keep each intermediate vertex at its original depth in the current view. This
+// makes a straight visible hem without flattening the chest or back beneath it.
+export function startOutlineStroke(body,anchors,segments,vertex,camera,mirror) {
+  const initial=body.positions, positions=initial.slice();
+  const point=id=>new Vector3().fromArray(initial,3*id);
+  const pivot=point(vertex), screen=pivot.clone().project(camera);
+  const pinned=new Set(anchors.filter(id=>id!==vertex));
+  const affected=new Set([vertex]);
+  const paths=segments.filter(ids=>ids[0]===vertex || ids.at(-1)===vertex).map(ids=>{
+    const points=ids.map(point), lengths=[0];
+    for(let i=1;i<points.length;i++) lengths.push(lengths[i-1]+points[i].distanceTo(points[i-1]));
+    const total=lengths.at(-1);
+    const screens=points.map(p=>p.project(camera));
+    const between=ids.slice(1,-1).map((id,i)=>{
+      affected.add(id);
+      return {id,t:total ? lengths[i+1]/total : (i+1)/(ids.length-1),depth:screens[i+1].z};
+    });
+    return {start:screens[0],end:screens.at(-1),movingStart:ids[0]===vertex,between};
+  });
+  const put=(id,p)=>{
+    p.toArray(positions,3*id);
+    const twin=body.twin?.[id];
+    if(twin!=null && twin!==id) p.toArray(positions,3*twin);
+  };
+  function place(id,p) {
+    const other=body.mirror[id];
+    if(mirror && other===id && !body.unpaired?.[id]) p.y=initial[3*id+1];
+    put(id,p);
+    if(mirror && other!==id && !affected.has(other) && !pinned.has(other)){
+      const delta=p.clone().sub(point(id));
+      delta.y=-delta.y;
+      put(other,point(other).add(delta));
+    }
+  }
+  return {
+    move(dx,dy) {
+      if(!dx && !dy) {
+        for(const id of affected) place(id,point(id));
+        return;
+      }
+      const moved=screen.clone();
+      moved.x+=dx; moved.y+=dy;
+      const world=moved.unproject(camera);
+      place(vertex,world);
+      const target=world.project(camera);
+      for(const path of paths){
+        const start=path.movingStart ? target : path.start, end=path.movingStart ? path.end : target;
+        for(const {id,t,depth} of path.between) {
+          const p=start.clone().lerp(end,t);
+          p.z=depth;
+          place(id,p.unproject(camera));
         }
       }
-      return result;
     },
+    positions:()=>positions,
+    deltas:()=>sculptDeltas(body,positions),
   };
 }
 

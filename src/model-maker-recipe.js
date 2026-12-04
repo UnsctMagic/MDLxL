@@ -19,7 +19,7 @@ for (const {key} of placementKeys) {
   else angles.add(key);
 }
 const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
-  /^(claw|finger|handType)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
+  /^(claw|finger|handType|handUnchunk)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
 export function partParams(recipe,side) {
   return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
 }
@@ -34,7 +34,7 @@ export function setPartMirror(recipe,part,on,side) {
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
 for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
-for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
+for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','handUnchunk','clawSpread','toeClawSpread']) percents.add(key);
 const choices={beardStyle:['Full','Pointed','Forked'],tailEnd:['Point','Spade','Tuft','Club'],handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
@@ -53,7 +53,7 @@ const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth'
 featureOrder.push('beard','moustache','tailDetail2','tailDetail3','tailDetail4','tailSpade','tailClub','tailTuft','bellyDome','fist',...detailNames);
 for(const side of ['L','R']) for(let n=2;n<=5;n++) featureOrder.push('fingers'+n+side);
 for(const side of ['L','R']) {
-  featureOrder.push('split'+side,'backToe'+side,'talon'+side);
+  featureOrder.push('split'+side,'backToe'+side,'talon'+side,'handWeb'+side);
   for(let n=2;n<=5;n++) featureOrder.push('toes'+n+side);
   for(let n=1;n<=3;n++) featureOrder.push('handMesh'+n+side,'footMesh'+n+side);
 }

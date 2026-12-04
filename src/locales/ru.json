@@ -9353,5 +9353,10 @@
   "Pointed": "Заострённая",
   "Forked": "Раздвоенная",
   "Pull together": "Стягивать части",
-  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Удерживает соседние части вместе. При изменении размера одной части соседние следуют за ней без уступа. Если отключить, каждая часть движется отдельно, что удобно для бронепластин."
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Удерживает соседние части вместе. При изменении размера одной части соседние следуют за ней без уступа. Если отключить, каждая часть движется отдельно, что удобно для бронепластин.",
+  "Unchunk": "Сгладить стыки",
+  "Smooths the wrist into the palm and joins the finger bases to the palm.": "Сглаживает переход от запястья к ладони и соединяет основания пальцев с ладонью.",
+  "Click points along an edge, then drag a marked point. The lines to its neighbors follow.": "Щёлкните точки вдоль края, затем перетащите отмеченную точку. Линии до соседних точек последуют за ней.",
+  "New outline": "Новый контур",
+  "Choose a point on the same surface, or start a new outline.": "Выберите точку на той же поверхности или начните новый контур."
 }

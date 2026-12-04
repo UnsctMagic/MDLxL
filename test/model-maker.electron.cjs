@@ -745,6 +745,12 @@ async function main() {
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--finishing')) {
+      const { verifyFinishing } = require('./helpers/model-maker-finishing.cjs');
+      await verifyFinishing({ page, maker, action, click, result, until, stagePoints, preview, settledPreview, activeDocument, out });
+      assert.deepEqual(errors, [], 'Finishing checks yielded no page errors');
+      return;
+    }
     if (process.argv.includes('--round8')) {
       const { verifyRound8 } = require('./helpers/model-maker-round8.cjs');
       await verifyRound8({ app, page, maker, action, click, result, until, stagePoints, preview, settledPreview });

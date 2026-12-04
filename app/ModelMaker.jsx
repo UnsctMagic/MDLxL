@@ -1,9 +1,9 @@
 import { usePaintedWork } from './painted-work.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
-import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { bodyFeatures, bodyNormals, mouthTestModel } from '../src/model-maker-body.js';
+import { bodyFeatures, bodyNormals, closedMouthRecipe, mouthTestModel } from '../src/model-maker-body.js';
 import { MOUTH_TEXTURE, bodyToModel, modelPieces, stagePieceColours } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { bodyPieces } from '../src/model-maker-pieces.js';
@@ -38,6 +38,7 @@ const facePolygonField = { ...polygonField, tooltip:'Adds points to the face. Th
 const faceTimes = step => '×' + (step ? 2*4**(step-1) : 1);
 const tools = {
   Parts:'Click a body part, then drag its handles or sliders.',
+  Outline:'Click points along an edge, then drag a marked point. The lines to its neighbors follow.',
   Pull:'Drag the surface to move it.', Bulge:'Rub the surface to raise it.',
   Dent:'Rub the surface to press it in.', Smooth:'Rub the surface to even it out.',
   Cut:'Click a ring to cut the body into separate pieces there, or to join them again.',
@@ -59,9 +60,23 @@ const showNumber = n => Number(n.toFixed(2));
 // A body's frame is another word than an animation's in most languages: its own catalog entry.
 const shownLabel = { frame: 'body\u0004Frame' };
 
+// Keep the shaped body available for Create while an explicitly open mouth is tested from rest.
+function useSimplifiedBody(body,recipe,percent,resting) {
+  const [result,setResult]=useState(null);
+  useEffect(()=>{
+    if(!body || !percent || !resting) return undefined;
+    let cancelled=false;
+    const timer=setTimeout(()=>simplifyPieces(modelPieces(body,recipe,true),body.groups,percent,body.height).then(pieces=>{
+      if(!cancelled) setResult({body,recipe,percent,pieces});
+    },()=>{}),120);
+    return ()=>{cancelled=true;clearTimeout(timer);};
+  },[body,recipe,percent,resting]);
+  const current=result && result.body===body && result.recipe===recipe ? result : null;
+  return [current,setResult];
+}
+
 function BodySlider({ field, recipe, height, body, preview, commit, range, output = showNumber }) {
-  const part = BODY_PARTS.find(item => item.id === field.part)?.name;
-  const label = !part || field.key === 'polygons' ? field.label : part + ' ' + field.label;
+  const label = bodySliderHotkeyLabel(field);
   // RangeField owns its step buttons. Give those same buttons bindable IDs
   // once at mount, keeping their step, repeat and keyboard behaviour shared.
   const steps = React.useCallback(row => {
@@ -126,6 +141,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   useWindowHotkeys('model-maker',windowCommandActions('model-maker','Model Maker',{ undo: () => step('undo'), redo: () => step('redo') }));
   const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
   const [tool,setTool]=useState('Parts');
+  const [outlineKey,setOutlineKey]=useState(0);
   const [size,setSize]=useStoredState('mdlxl-model-maker-brush-size',12);
   const [strength,setStrength]=useStoredState('mdlxl-model-maker-brush-strength',50);
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
@@ -135,22 +151,25 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const body = strokeBody || built;
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
-  const stageModel=useStageBodyModel(body,active,preferences.newModelVersion);
+  const [playing,setPlaying]=useState(false), [clip,setClip]=useState(null);
+  const [testingMouth,setTestingMouth]=useState(false);
+  const wanted=clip!=null && playing;
+  const mouthPreview=testingMouth && part==='face' && bodyFeatures(active.params).mouth && !wanted && tool==='Parts';
+  useEffect(()=>{ if(!mouthPreview) setTestingMouth(false); },[mouthPreview]);
+  // The slider bakes the opening into the mesh. Rebuild the closed lips, lining and normals
+  // for the test, leaving the shaped body available for editing, saving and Create.
+  const stageRecipe=useMemo(()=>mouthPreview ? closedMouthRecipe(active) : active,[mouthPreview,active]);
+  const stageBody=useMemo(()=>stageRecipe===active ? body : makeBody(stageRecipe),[active,body,stageRecipe]);
+  const stageModel=useStageBodyModel(stageBody,stageRecipe,preferences.newModelVersion);
   // Simplify: the body as Create will make it, worked out a moment after the body comes to rest.
   // The stage shows that look; a slider or a brush in use shows the whole body again.
-  const [simple,setSimple]=useState(null), [simplifyDraft,setSimplifyDraft]=useState(null);
+  const [simplifyDraft,setSimplifyDraft]=useState(null);
   const simplify=simplifyDraft ?? recipe.simplify, resting=!draft && !strokeBody;
-  useEffect(()=>{
-    if(!simplify || !resting) return undefined;
-    let closed=false;
-    const timer=setTimeout(()=>simplifyPieces(modelPieces(built,recipe,true),built.groups,simplify,built.height).then(pieces=>{
-      if(!closed) setSimple({body:built,recipe,percent:simplify,pieces});
-    },()=>{}),120);
-    return ()=>{closed=true;clearTimeout(timer);};
-  },[built,recipe,simplify,resting]);
-  const settled=simple && simple.body===committedBody.current && simple.recipe===recipe ? simple : null;
+  const [settled,setSimple]=useSimplifiedBody(committedBody.current,recipe,simplify,resting);
+  const [closed]=useSimplifiedBody(stageRecipe===active ? null : stageBody,stageRecipe,simplify,resting);
   const createPieces=recipe.simplify>0 && settled?.percent===recipe.simplify ? settled.pieces : null;
-  const look=resting && simplify>0 && settled?.percent===simplify ? settled : null;
+  const stagePieces=stageRecipe===active ? settled : closed;
+  const look=resting && simplify>0 && stagePieces?.percent===simplify ? stagePieces : null;
   const simpleModel=useMemo(()=>{
     if(!look) return null;
     const model=bodyToModel(look.body,{version:preferences.newModelVersion,recipe:look.recipe,mouthInside:true,pieces:look.pieces});
@@ -202,7 +221,6 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   // one shows on the body, moving while Play is on and held on its frame while it is paused.
   // Play from Still asks for the Stand animation, by this mark: the animations may still be on
   // their way (a donor just chosen, a slider just moved), and the body starts moving when they arrive.
-  const [playing,setPlaying] = useState(false), [clip,setClip] = useState(null);
   const animatedStage=useMemo(()=>{
     const animated=animations.ready?.model;
     if(!animated) return null;
@@ -215,7 +233,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const sequences = animations.ready?.model?.Sequences || [];
   const stand = Math.max(0,sequences.findIndex(seq => seq.Name.toLowerCase() === 'stand'));
   const sequenceIndex = clip == null || !sequences.length ? -1 : clip === STAND ? stand : sequences.findIndex(seq => seq.Name === clip);
-  const shown = sequenceIndex >= 0, wanted = clip != null && playing;
+  const shown = sequenceIndex >= 0;
   const still = () => { setPlaying(false); setClip(null); };
   const clearAnimations = () => { animations.clear(); still(); };
   // Another unit's animations start Still: the animation picked before may not exist among them.
@@ -226,11 +244,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const panelRecipe=side==='R' ? {...active,params:partParams(active,side)} : active;
   const features = bodyFeatures(panelRecipe.params);
-  const [testingMouth,setTestingMouth]=useState(false);
-  const mouthPreview=testingMouth && part==='face' && features.mouth && !wanted && tool==='Parts';
-  useEffect(()=>{ if(!mouthPreview) setTestingMouth(false); },[mouthPreview]);
-  const mouthModel=useMemo(()=>mouthPreview ? mouthTestModel(simpleModel || stageModel,active.params.mouthOpen) : null,
-    [mouthPreview,simpleModel,stageModel,active.params.mouthOpen]);
+  const mouthModel=useMemo(()=>mouthPreview ? mouthTestModel(simpleModel || stageModel) : null,
+    [mouthPreview,simpleModel,stageModel]);
   const toeTotal=(features.toes?panelRecipe.params.toeCount:0)+(features.talon?panelRecipe.params.backToe:0);
   const digit=pickedDigit && part===pickedDigit.part && pickedDigit.index<=(part==='foot'?toeTotal:features.fingers?panelRecipe.params.fingerCount:0) ? pickedDigit : null;
   const digitLabel=digit?.kind==='toe' ? 'Toe '+digit.index : digit?.index===panelRecipe.params.fingerCount ? 'Thumb' : 'Finger '+digit?.index;
@@ -349,16 +364,19 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage outlineKey={outlineKey} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
           checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Pull together</label>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
           <h3>{tool}</h3>
-          <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
-            preview={()=>{}} commit={(_,value)=>setSize(value)}/>
-          {tool!=='Pull' && <BodySlider field={strengthField} range={{min:5,max:100,step:5,value:strength}} output={percent}
+          {tool==='Outline' ? <>
+            <p>{tools.Outline}</p>
+            <button {...manual('new-outline','New outline')} onClick={()=>setOutlineKey(key=>key+1)}>New outline</button>
+          </> : <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
+            preview={()=>{}} commit={(_,value)=>setSize(value)}/>}
+          {tool!=='Pull' && tool!=='Outline' && <BodySlider field={strengthField} range={{min:5,max:100,step:5,value:strength}} output={percent}
             preview={()=>{}} commit={(_,value)=>setStrength(value)}/>}
           <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror','Mirror')}
             checked={mirror} onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
@@ -390,7 +408,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
           title={mouthTip} aria-pressed={features.mouth}
           onClick={() => {
-            setRecipe(previous => ({ ...previous, params: { ...previous.params, mouth: features.mouth ? 0 : 1 } }));
+            setRecipe(previous => features.mouth ? {...previous,params:{...previous.params,mouth:0}} : closedMouthRecipe(previous));
             // Its slider, Mouth open, is one of the face's.
             if (!features.mouth) setPart('face');
           }}>Mouth</button>}

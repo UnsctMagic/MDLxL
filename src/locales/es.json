@@ -9363,5 +9363,10 @@
   "Pointed": "Puntiaguda",
   "Forked": "Bifurcada",
   "Pull together": "Unir piezas",
-  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Mantiene unidas las partes contiguas. Si una cambia de tamaño, las adyacentes la siguen sin formar un escalón. Desactivado, cada parte se mueve sola, útil para placas de armadura."
+  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Mantiene unidas las partes contiguas. Si una cambia de tamaño, las adyacentes la siguen sin formar un escalón. Desactivado, cada parte se mueve sola, útil para placas de armadura.",
+  "Unchunk": "Suavizar unión",
+  "Smooths the wrist into the palm and joins the finger bases to the palm.": "Suaviza la transición de la muñeca a la palma y une los dedos a la palma por su base.",
+  "Click points along an edge, then drag a marked point. The lines to its neighbors follow.": "Haz clic en puntos a lo largo de un borde y arrastra uno de los puntos marcados. Las líneas hacia sus vecinos lo siguen.",
+  "New outline": "Nuevo contorno",
+  "Choose a point on the same surface, or start a new outline.": "Elige un punto de la misma superficie o inicia un nuevo contorno."
 }
