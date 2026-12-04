@@ -91,7 +91,8 @@ function expectedBindings(body, trunk) {
     set(rings['A3' + side], upper, lower);
     set(rings['A4' + side], lower);
     set(rings['A5' + side], lower, hand);
-    for (const name of ['Hd1', 'Hd2', 'handTip', 'thumbBase', 'thumbMiddle', 'thumbTip']) set(rings[name + side], hand);
+    for (const name of ['Hd1', 'Hd2', 'handTip']) set(rings[name + side], hand);
+    for (const name of ['thumbBase','thumbMiddle','thumbTip']) assert.equal(rings[name+side],undefined);
     const thigh = `Leg1_${side}`, shin = `Leg2_${side}`, foot = `Foot_${side}`;
     set(rings['L1' + side], thigh);
     set(rings['L2' + side], thigh, shin);

@@ -33,7 +33,7 @@ export function refineTopology(topology, levels = {}) {
   if (!variants) { variants = new Map(); cache.set(topology.faces,variants); }
   const key = levelKey(levels);
   if (variants.has(key)) return variants.get(key);
-  let faces = topology.faces, facePart = topology.facePart, faceDigit=topology.faceDigit || [];
+  let faces = topology.faces, facePart = topology.facePart, faceDigit=topology.faceDigit || [], ownDetail=topology.ownDetail || [];
   const mirror = Array.from(topology.mirror), vertexPart = [...topology.vertexPart];
   const vertexGroup = Array.from(topology.vertexGroup), groups = [...topology.groups];
   const groupIds = new Map(groups.map((bones,index) => [bones.join(','),index]));
@@ -46,7 +46,7 @@ export function refineTopology(topology, levels = {}) {
     const edges = new Map();
     for (let i=0; i<faces.length; i++) {
       const a = faces[i], b = faces[i%3 === 2 ? i-2 : i+1], e = edgeKey(a,b);
-      const part = facePart[Math.floor(i/3)], eligible = (levels[part] || 0) >= k && !faceDigit[Math.floor(i/3)];
+      const part = facePart[Math.floor(i/3)], eligible = (levels[part] || 0) >= k && !faceDigit[Math.floor(i/3)] && !ownDetail[Math.floor(i/3)];
       if (!edges.has(e)) edges.set(e,{ a, b, part, split: eligible });
       else if (!eligible) edges.get(e).split = false;
     }
@@ -73,13 +73,13 @@ export function refineTopology(topology, levels = {}) {
       twin[edge.mid] = other?.split ? other.mid : edge.mid;
     }
     passes.push({ faces, before, after: mirror.length });
-    const children = [], parts = [], digits=[];
+    const children = [], parts = [], digits=[], authored=[];
     for (let i=0; i<faces.length; i+=3) {
       const a=faces[i], b=faces[i+1], c=faces[i+2];
       splitTriangle(a,b,c,edges.get(edgeKey(a,b)).mid,edges.get(edgeKey(b,c)).mid,
-        edges.get(edgeKey(c,a)).mid,mirror,(x,y,z) => { children.push(x,y,z); if(faceDigit[i/3]) digits[parts.length]=faceDigit[i/3]; parts.push(facePart[i/3]); });
+        edges.get(edgeKey(c,a)).mid,mirror,(x,y,z) => { children.push(x,y,z); if(faceDigit[i/3]) digits[parts.length]=faceDigit[i/3]; if(ownDetail[i/3]) authored[parts.length]=1; parts.push(facePart[i/3]); });
     }
-    faces = Uint16Array.from(children); facePart = parts; faceDigit=digits;
+    faces = Uint16Array.from(children); facePart = parts; faceDigit=digits; ownDetail=authored;
   }
   const result = { faces, facePart, faceDigit, unpaired, groups, vertexPart, passes, parents: Uint16Array.from(parents),
     mirror: Uint16Array.from(mirror), vertexGroup: Uint8Array.from(vertexGroup),
@@ -118,6 +118,8 @@ export function refineBody(body, levels = {}) {
       const dn=dot(d,n), dm=dot(d,m);
       for (let j=0;j<3;j++) positions[3*v+j]=(p[j]+q[j])/2-(dn*n[j]-dm*m[j])/8;
       if (mirror[v] === v && !topology.unpaired[v] && Math.abs(p[1]+q[1])<1e-7) positions[3*v+1]=0;
+      if(topology.vertexPart[v]==='foot' && (positions[3*v+1]>=0?body.rings.toe1TipL:body.rings.toe1TipR))
+        positions[3*v+2]=Math.max(0,positions[3*v+2]);
       midpointFrame(frames,v,a,b);
       for (let j=0;j<2;j++) uvs[2*v+j]=(uvs[2*a+j]+uvs[2*b+j])/2;
     }

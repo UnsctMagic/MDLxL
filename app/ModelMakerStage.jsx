@@ -78,7 +78,7 @@ export function useStageBodyModel(body,recipe,version) {
   const cached=useRef(null);
   const layout=useMemo(()=>{
     const pieces=modelPieces(body,recipe,true);
-    const key=JSON.stringify([version,...pieces.map(p=>[p.name,p.texture?.path || null])]);
+    const key=JSON.stringify([version,body.nodes.map(n=>n.name),...pieces.map(p=>[p.name,p.texture?.path || null])]);
     return {pieces,key,positions:body.positions,colours:stagePieceColours(body,pieces)};
   },[body.faces,body.base,recipe.cuts,recipe.textures,version]);
   return useMemo(()=>{
@@ -102,11 +102,16 @@ export function useStageBodyModel(body,recipe,version) {
       }
       return {...base.Geosets[i],workingColours:layout.colours[i],Vertices:positions,Normals:normals,Faces:p.Faces,VertexGroup:p.VertexGroup,TVertices:p.TVertices,Groups:body.groups};
     });
-    return {...base,Geosets:geosets};
+    // The preview reuses materials while sliders move. Skinning reads its pivots from
+    // the MDX nodes, including a jaw whose position follows head size and placement.
+    const bones=base.Bones.map((bone,i)=>({...bone,PivotPoint:Float32Array.from(body.nodes[i].pivot)}));
+    const nodes=base.Nodes.slice(), pivots=base.PivotPoints.slice();
+    for(const bone of bones) {nodes[bone.ObjectId]=bone;pivots[bone.ObjectId]=bone.PivotPoint;}
+    return {...base,Geosets:geosets,Nodes:nodes,Bones:bones,PivotPoints:pivots};
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ model, textureAssets, tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, side, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ model, textureAssets, tool, brush, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -126,23 +131,28 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
   }))) : [],[cutting,body]);
   const cursor = (brushing || cutting) && still ? 'crosshair' : dragging ? 'grabbing' : hover?.handle ? 'grab' : 'default';
   const live = useRef(null), press = useRef(null);
-  live.current = { body, recipe, height, part, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut };
-  const handles = useMemo(() => cutting || brushing ? [] : bodyHandles(body, part || 'body',side), [body, part, side, brushing, cutting]);
+  live.current = { body, recipe, height, part, digit, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut };
+  const handles = useMemo(() => cutting || brushing || digit ? [] : bodyHandles(body, part || 'body',side), [body, part, digit, side, brushing, cutting]);
   const editHandles = useMemo(() => {
     if(cutting) return {points:[],lines:seamLines.map(l=>({...l,
       color:hover?.ring===ringId(l.seam)?'#ffffff':recipe.cuts.includes(l.seam)?GOLD:PALE,
       dashed:!recipe.cuts.includes(l.seam)}))};
     if (brushing) return {points:[],lines:circle(Object.hasOwn(body,'brushHit') ? body.brushHit : hover?.hit, brush.size*body.height/100)};
     const outline = (name, color, dashed) => partOutline(body, name).map(points => ({ points, color, dashed }));
+    const selectedLoops=digit ? Object.entries(body.rings)
+      .filter(([name])=>name.startsWith(digit.kind+digit.index+'Ring') && name.endsWith(recipe.mirror[part] ? digit.side : side))
+      .map(([,row])=>({points:[...row,row[0]].map(v=>Array.from(body.positions.subarray(3*v,3*v+3))),color:GOLD,dashed:false}))
+      : part ? outline(part,GOLD,false) : [];
     return {
       points: handles.map(({ key, label, position }) => ({ id: key, position, color: GOLD,
         label: dragging === key || !dragging && hover?.handle === key ? label : '' })),
-      lines: [...(part ? outline(part, GOLD, false) : []),
+      lines: [...selectedLoops,
         ...(hover?.part && hover.part !== part && !dragging ? outline(hover.part, PALE, true) : [])],
     };
-  }, [body, handles, part, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts]);
+  }, [body, handles, part, digit, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror]);
   const pickHandle = (at, camera) => {
-    const { body, part, side } = live.current;
+    const { body, part, digit, side } = live.current;
+    if(digit) return null;
     return pickEditHandle({ points: bodyHandles(body, part || 'body',side) }, { end: at, camera });
   };
   // A press on a handle drags it. A press anywhere else stays the camera's; if it ends where it

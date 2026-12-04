@@ -96,7 +96,7 @@ export const BODY_PARAMS = [
   ...['head','face'].flatMap(part=>[
     [part,'beard','Beard',0,47.696,.25,'At zero the body has none.'],
     [part,'beardWidth','Beard width',20,200,5,undefined,'beard'],
-    [part,'moustache','Moustache',0,24,.25],
+    [part,'moustache','Moustache',0,17.466,.25],
     [part,'moustacheDroop','Moustache droop',0,100,5,undefined,'moustache'],
   ]),
   ['waist', 'waistWidth', 'Width', 5.5, 140, 0.5],

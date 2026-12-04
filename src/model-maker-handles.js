@@ -51,7 +51,7 @@ const HANDLES = [
   ['chest', 'bust', 'Bust', vertex(body => body.rings.bustTipL?.[0])],
   ['chest', 'torsoLength', 'Length', joint('shoulderMid')],
   ['waist', 'waistWidth', 'Width', far('T2', Y)],
-  ['waist', 'belly', 'Belly', far('T2', X)],
+  ['waist', 'belly', 'Belly', vertex(body => body.rings.T2[0])],
   ['waist', 'waistDepth', 'Depth', far('T2', BACK)],
   ['hips', 'hipsWidth', 'Width', far('T0', Y)],
   ['hips', 'hipsDepth', 'Depth', far('T1', BACK)],

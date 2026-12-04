@@ -1,0 +1,89 @@
+{
+  "sourcePath": "D:\\Codex\\model-maker-4-study\\work-proportions\\sd\\Tauren.mdx",
+  "sourceSha256": "dac60423993790627b5301595ce18571ba720dcb224da859d1d12420051d3225",
+  "measurement": "Native left hoof skinned at the first Stand frame (3333) from the matching CASC Tauren.mdx. Faces require at least half the skin weight on Geo_hoofL at every vertex, retaining the shared seam. Block foot uses the lower ankle ring and every retained foot/sole surface. Front is model +X and side is model -Y. Align the hoof floor and horizontal ankle pivot. Equal scale in percentage of full body height, using the native study body height and the candidate sole-to-crown height.",
+  "search": "Deterministic multistart coordinate search of eight displayed shape and alignment controls. Rank by mean intersection over union of front and side mesh silhouettes (1 is exact).",
+  "bestSliders": {
+    "footTaper": 75,
+    "footLift": 0,
+    "footSplit": 0,
+    "footLength": 59.5,
+    "footWidth": 70.5,
+    "ankleHeight": 27.5,
+    "ankleThickness": 29,
+    "stanceWidth": 34.5
+  },
+  "combinations": 11543,
+  "ranges": {
+    "footTaper": {
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 0
+    },
+    "footLift": {
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 0
+    },
+    "footSplit": {
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 0
+    },
+    "footLength": {
+      "min": 5.5,
+      "max": 110,
+      "step": 0.5,
+      "value": 24
+    },
+    "footWidth": {
+      "min": 4,
+      "max": 85.5,
+      "step": 0.5,
+      "value": 22
+    },
+    "ankleHeight": {
+      "min": 1,
+      "max": 40,
+      "step": 0.25,
+      "value": 13
+    },
+    "ankleThickness": {
+      "min": 3,
+      "max": 60,
+      "step": 0.5,
+      "value": 15
+    },
+    "stanceWidth": {
+      "min": 4,
+      "max": 120,
+      "step": 0.5,
+      "value": 38
+    }
+  },
+  "sourceBodyHeight": 94.821246,
+  "candidateBodyHeight": 134.0074462890625,
+  "candidateCrownToSole": 131.12124633789062,
+  "sourceDimensionsAsShareOfHeight": {
+    "length": 0.51431,
+    "width": 0.43706,
+    "height": 0.21843
+  },
+  "candidateDimensionsAsShareOfHeight": {
+    "length": 0.41899,
+    "width": 0.37418,
+    "height": 0.20973
+  },
+  "iou": {
+    "front": 0.8947442581372411,
+    "side": 0.7508545385491835
+  },
+  "zeroControlIou": {
+    "front": 0.28416616496086694,
+    "side": 0.23029217199558985
+  },
+  "outcome": "Best observed. Split and heel lift maximize overlap at zero. This compares projected silhouette only."
+}

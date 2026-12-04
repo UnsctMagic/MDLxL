@@ -69,9 +69,9 @@ function BodySlider({ field, recipe, height, body, preview, commit, range, outpu
     for (const [direction, word] of [['down','Decrease'],['up','Increase']]) {
       const button = row.querySelector('.range-step-' + direction);
       const attrs = manual(field.key + '-' + direction, word + ' ' + label);
-      for (const [key,value] of Object.entries(attrs)) button.setAttribute(key,value);
+      for (const [key,value] of Object.entries(attrs)) if(button.getAttribute(key)!==value) button.setAttribute(key,value);
     }
-  }, [field, label]);
+  }, [field.key, label]);
   return <div ref={steps}>
     <RangeField {...(range || sliderValues(recipe,field,height,body))} label={shownLabel[field.key] || field.label} title={field.tooltip}
       output={output} inputProps={manual('slider-' + field.key, label)}
@@ -203,6 +203,15 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   // Play from Still asks for the Stand animation, by this mark: the animations may still be on
   // their way (a donor just chosen, a slider just moved), and the body starts moving when they arrive.
   const [playing,setPlaying] = useState(false), [clip,setClip] = useState(null);
+  const animatedStage=useMemo(()=>{
+    const animated=animations.ready?.model;
+    if(!animated) return null;
+    const source=(simpleModel || stageModel).Geosets;
+    return {...animated,Geosets:animated.Geosets.map((g,i)=>{
+      const colours=source[i]?.workingColours;
+      return colours && colours.length*3===g.Vertices.length ? {...g,workingColours:colours} : g;
+    })};
+  },[animations.ready?.model,simpleModel,stageModel]);
   const sequences = animations.ready?.model?.Sequences || [];
   const stand = Math.max(0,sequences.findIndex(seq => seq.Name.toLowerCase() === 'stand'));
   const sequenceIndex = clip == null || !sequences.length ? -1 : clip === STAND ? stand : sequences.findIndex(seq => seq.Name === clip);
@@ -340,7 +349,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animations.ready?.model} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}

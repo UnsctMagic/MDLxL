@@ -348,7 +348,7 @@ export function buildTopology(detail, features = {}) {
       const made={};
       if(features[flag+(side==='L'?'R':'L')+'Only']) return made;
       const level=pieceLevel(features,prefix,side);
-      const sides=Math.round(3+(level-1)*2/3), rows=Math.round(1+(level-1)*2/3);
+      const [rows,sides]=[[1,3],[2,4],[2,5],[3,5]][level-1];
       const tips=prefix==='claw' ? fingersOn(features,side) || count : (toesOn(features,side)+Number(!!features['backToe'+side])) || count;
       for(let i=0;i<tips;i++) {
         const key=prefix+i, allocate=(name,n)=>made[name]=rings[name+side]=Array.from({length:n},()=>vertex(part,[sided(bone,side)]));
@@ -581,8 +581,17 @@ export function buildTopology(detail, features = {}) {
     }
     rows.at(-1).forEach((v,i,last)=>emit(v,last[(i+1)%last.length],tip));
   }
+  // Detailed shafts and claws have their own measured polygon budget. Whole-part
+  // subdivision still shapes the surrounding head, hand and foot.
+  const authored=new Uint8Array(group.length);
+  for(const [name,row] of Object.entries(rings)) {
+    const piece=/^(horn|tusk|toeClaw|claw).*([LR])$/.exec(name);
+    if(piece && pieceLevel(features,piece[1],piece[2])>1)
+      for(const v of row) authored[v]=1;
+  }
+  const ownDetail=Uint8Array.from(facePart,(_,f)=>authored[indices[3*f]]);
   const vertices = group.length, triangles = indices.length/3;
-  const result = { rings, hoofAngles, crown, crotch, mirror, unpaired, faceDigit,  groups, vertexGroup: Uint8Array.from(group), vertexPart, facePart,
+  const result = { rings, ownDetail, hoofAngles, crown, crotch, mirror, unpaired, faceDigit,  groups, vertexGroup: Uint8Array.from(group), vertexPart, facePart,
     faces: Uint16Array.from(indices), bodyVertices, tail: !!features.tail, counts: { vertices, triangles },
     // Mouth points are part of the face, not a piece standing on it.
     ...(features.beard && {jaw:JAW}), ...(mouth && { twin: Uint16Array.from(twin), mouthVertices: vertices-beforeMouth, jaw: JAW }) };
@@ -1073,9 +1082,18 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     writingSide=side;
     for(const i of [4,5]) {
       const [center,,radii,exponent,slope]=legRows[i], ring=rings[LEG[i]+side];
+      const canonical=BODY_DETAILS[detail].columns+3;
       const angles=topology.hoofAngles[side] || ring.map((_,k)=>2*Math.PI*k/ring.length);
       ring.forEach((v,k)=>{
-        const a=1.5*Math.PI+angles[k], dx=signedPower(Math.cos(a),exponent)*radii[0], dy=signedPower(Math.sin(a),exponent)*radii[2];
+        const offset=angles[k],a=1.5*Math.PI+offset;
+        let dx=signedPower(Math.cos(a),exponent)*radii[0], dy=signedPower(Math.sin(a),exponent)*radii[2];
+        if(topology.hoofAngles[side]) {
+          // A newly inserted cleft point starts on the old straight polygon edge.
+          const step=2*Math.PI/canonical, pos=offset/step, low=Math.floor(pos), ratio=pos-low;
+          const angle=1.5*Math.PI+step*low, s=settings.footSplit || 0;
+          const edge=(fn,r)=>r*((1-ratio)*signedPower(fn(angle),exponent)+ratio*signedPower(fn(angle+step),exponent));
+          dx=s*dx+(1-s)*edge(Math.cos,radii[0]); dy=s*dy+(1-s)*edge(Math.sin,radii[2]);
+        }
         sample(v,...footPoint([center[0]+dx,center[1]+dy,center[2]+(slope||0)*dx],settings),center,Z,X);
       });
     }
@@ -1087,8 +1105,12 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       const digit=digitPath({kind:'toe',index:i,count,thumb:false,params:settings,root,forward:axis,across:Y,
         inward:[0,0,-1],level:footMesh(features,side)});
       const key='toe'+i;
-      digit.rings.forEach((row,j)=>row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],pt[0],pt[1],Math.max(0,pt[2]),root,axis,Y)));
-      digit.tip[2]=Math.max(0,digit.tip[2]);
+      digit.rings.forEach((row,j)=>{
+        const lift=Math.max(0,-Math.min(...row.map(pt=>pt[2])));
+        row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],pt[0],pt[1],pt[2]+lift,root,axis,Y));
+      });
+      const clawRadius=settings.toeClaws?Math.min(.14*FW,.10*settings.toeClaws+.5):0;
+      digit.tip[2]=Math.max(1.35*clawRadius,digit.tip[2]);
       cap(rings[key+'Tip'+side][0],digit.tip,axis,Y);
       digitTips[key+side]=digit;
     }
@@ -1114,7 +1136,9 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
         const [lo,hi]=targetBounds[k];
         return amount*(old[k][0]+2*half[k]*(n-lo)/(hi-lo)-local[i][k]);
       });
-      positions.set(move(move(points[i],u,d[0]),w,d[1]),3*v);
+      const point=move(move(points[i],u,d[0]),w,d[1]);
+      if(mirror[v]===v) point[1]=0;
+      positions.set(point,3*v);
     });
   }
   for(const [part,names] of [['hips',['T0','T1']],['waist',['T2']],['chest',['TB','T3','T4','T5']]]) {
@@ -1325,7 +1349,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     cap(rings.tailTip[0],tip,d2,Z); bend(rings.tailTip,1);
     if(features.tailTuft) for(let i=0;i<3;i++) {
       const t=.74+.10*i, base=at(t), up=unit(move(Z,d2,-d2[2]));
-      spike(rings['tailTuft'+i],base,up,d2,r*.60,r*.54,move(d2,up,.65-.45*i),r*(2.5-.3*i),d2,up);
+      spike(rings['tailTuft'+i],base,up,d2.map(n=>-n),r*.60,r*.54,move(d2,up,.65-.45*i),r*(2.5-.3*i),d2,up);
       bend(rings['tailTuft'+i],t);
     }
     tailPivots=[p0,move(p1,Y,.45*size*sway/9)];

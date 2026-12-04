@@ -58,6 +58,7 @@ async function until(page, read, condition, wait) {
 // Where things are on screen, read from the stage's own camera, so the mouse can be taken there:
 // the gold handles now shown, and screen points on one body part (nearest surface first).
 function stagePoints(part) {
+  const target = typeof part === 'string' ? { part } : part;
   const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
   const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
   const project = position => {
@@ -68,14 +69,46 @@ function stagePoints(part) {
   const { editHandles } = findFiberProps('.model-maker-stage .viewport', value => value?.editHandles);
   const handles = editHandles.points.map(handle => ({ id: handle.id, ...project(handle.position) }));
   const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  // Preflight only digit targets against the nearest front-facing triangle from this camera.
+  // This is a read of the rendered mesh. The selection still comes from a real mouse click.
+  const eye = runtime.camera.position.toArray();
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const at = index => [body.positions[3*index], body.positions[3*index+1], body.positions[3*index+2]];
+  const frontTriangles = target?.kind && Array.from(body.facePart.keys(), face => {
+    const [a, b, c] = Array.from(body.faces.subarray(3*face, 3*face+3), at);
+    return { face, a, ab: sub(b,a), ac: sub(c,a) };
+  });
+  const firstHit = centre => {
+    const ray = sub(centre, eye);
+    let depth = Infinity, hit;
+    for (const { face, a, ab, ac } of frontTriangles) {
+      const h = cross(ray, ac), det = dot(ab, h);
+      if (det <= 1e-9) continue;
+      const x = sub(eye, a), u = dot(x, h) / det;
+      if (u < 0 || u > 1) continue;
+      const q = cross(x, ab), v = dot(ray, q) / det;
+      if (v < 0 || u + v > 1) continue;
+      const distance = dot(ac, q) / det;
+      if (distance > 1e-6 && distance < depth) { depth = distance; hit = body.faceDigit?.[face]; }
+    }
+    return hit;
+  };
   const points = [];
-  for (let face = 0; part && face < body.facePart.length; face++) {
-    if (body.facePart[face] !== part) continue;
+  for (let face = 0; target?.part && face < body.facePart.length; face++) {
+    if (body.facePart[face] !== target.part) continue;
+    const digit = body.faceDigit?.[face];
+    if (target.excludeDigit && digit || target.kind && (digit?.kind !== target.kind || digit.index !== target.index || digit.side !== target.side)) continue;
     const centre = [0, 1, 2].map(axis => [0, 1, 2].reduce((sum, corner) => sum + body.positions[3 * body.faces[3 * face + corner] + axis], 0) / 3);
+    if (target.kind) {
+      const hit = firstHit(centre);
+      if (hit?.kind !== target.kind || hit.index !== target.index || hit.side !== target.side) continue;
+    }
     const point = project(centre);
     if (point.inside) points.push(point);
   }
-  return { handles, points: points.sort((a, b) => a.depth - b.depth).slice(0, 40).map(point => [point.x, point.y]) };
+  return { handles, eye, points: points.sort((a, b) => a.depth - b.depth).slice(0, 40).map(point => [point.x, point.y]) };
 }
 
 // What the stage says is picked and hovered, and the heading over the sliders.
@@ -687,8 +720,9 @@ async function main() {
   os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   console.log(JSON.stringify({ executable: target.executablePath, ...bundleHashes(target) }));
   const env = { MDLVIS_GAME_DATA: process.env.MDLVIS_GAME_DATA || await gameFolder() };
-  const { app, page, errors } = await launchApp({ out, target, env });
   const fixture = path.resolve(process.env.MDLXL_MODEL_MAKER_FIXTURE || fixturePath('footman'));
+  const smoke = process.argv.includes('--smoke');
+  const { app, page, errors } = await launchApp({ out, target, env, fixture: smoke ? fixture : undefined });
   const maker = page.locator('.model-maker-window');
   const dock = page.locator('button[data-hotkey="modelMaker"]');
   const tabs = page.locator('.model-tabs [role="tab"]');
@@ -696,10 +730,27 @@ async function main() {
   try {
     await page.locator('.classic-app canvas').first().waitFor();
     assert.equal(await dock.count(), 1, 'Model Maker is missing from the module dock');
+    if (smoke) {
+      assert.equal(path.basename(fixture), 'TEST MODEL MAKER 13.mdx');
+      await page.getByRole('tab', { name: path.basename(fixture), exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__mdlxl.session()?.path), fixture);
+      await click(page, dock);
+      await maker.waitFor();
+      await settledPreview(page);
+      assert.deepEqual(errors, [], 'Packaged startup and Model Maker open without page errors');
+      console.log('PASS command-line startup with TEST MODEL MAKER 13.mdx and Model Maker stage');
+      return;
+    }
     assert.equal(await page.evaluate(() => window.__mdlxl.document()), null);
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--round8')) {
+      const { verifyRound8 } = require('./helpers/model-maker-round8.cjs');
+      await verifyRound8({ app, page, maker, action, click, result, until, stagePoints, preview, settledPreview });
+      assert.deepEqual(errors, [], 'Round 8 yielded no page errors');
+      return;
+    }
     if (process.argv.includes('--placement')) {
       await settledPreview(page);
       await click(page,action('mold-demon'));

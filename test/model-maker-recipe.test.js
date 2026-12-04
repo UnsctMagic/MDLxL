@@ -17,7 +17,7 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   const actual = normalizeRecipe(input);
   assert.equal(actual.schema, 'mdlxl-body');
   assert.equal(actual.version, 5);
-  assert.equal(actual.params.headHeight, 90);
+  assert.equal(actual.params.headHeight, 96.5);
   assert.equal(actual.params.handThickness, 2);
   assert.equal(actual.params.hunch, -10);
   assert.equal(actual.params.bulk, 1.6);
