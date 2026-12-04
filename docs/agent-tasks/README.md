@@ -8,7 +8,6 @@ an existing topic handoff for the same task instead of creating competing notes.
 
 | Task | State | Note / owner |
 | --- | --- | --- |
-| POSE IK smoothing and handoff to bone editing | Implemented locally on `codex/pose-ik-smoothing`. Source suite passed 87/87. Packaged click check pending. | [POSE IK smoothing](pose-ik-smoothing.md) / Claude Code |
 | Next release: owner-requested items for the notes, Garithos post and PDF guides | Waiting for the next release (Bone names on hover) | [Next release items](next-release-items.md) / whoever prepares the release |
 | XFER transplant fix plan (owner, 26 Nov: "Fable reviews and plans, Opus writes, builds, tests"): Seam fix removed, reasonable test set with byte check, hole veto, hand trim, front legs (Use arms / Mirror legs), Seat only where needed | Steps 1-6 built; step 8 sheet `cases-reasonable.json` made, packaging and hidden click with the checker; step 7 after the owner's grades; local on `codex/xfer-toggles` | [Fable plan](xfer-fable-plan.md), reports in [XFER toggles](xfer-toggles.md) / Fable plans, Opus codes |
 | XFER toggles: every repair a switch, suggested combo, no gating (owner, 23 Nov) | Contract written; CP1 next; local on `codex/xfer-toggles` | [XFER toggles](xfer-toggles.md) / Codex builds, Claude Code reviews each checkpoint |

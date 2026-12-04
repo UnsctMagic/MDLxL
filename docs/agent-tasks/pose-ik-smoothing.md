@@ -1,6 +1,6 @@
 # POSE IK smoothing and bone-editing handoff
 
-Continued by Claude on local branch `claude/pose-ik-smoothing` (from Astra's `codex/pose-ik-smoothing` at `b8e27b38`), worktree `D:\Claude\MDLxL\.claude\worktrees\pose-check`. Test build `D:\Claude\MDLxL\TestBuilds\pose-ik-smoothing-01` with `TEST POSE 01.mdx`, handed to the owner; not online.
+Status: completed. Merged in PR #718 (owner 4 Dec 2026: "kewl merge") from `claude/pose-ik-smoothing`, continued from Astra's `codex/pose-ik-smoothing` at `b8e27b38`. The owner had the test build `pose-ik-smoothing-01` with `TEST POSE 01.mdx`. Not checked in Warcraft III itself. Open for later, only with the owner's yes: sampled-paste curve handles, “Hold foot over range”.
 
 | Revision | Git object |
 | --- | --- |
