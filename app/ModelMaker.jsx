@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
+import { bodyFeatures, bodyNormals, mouthTestModel } from '../src/model-maker-body.js';
 import { MOUTH_TEXTURE, bodyToModel, modelPieces } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { bodyPieces } from '../src/model-maker-pieces.js';
@@ -210,6 +210,11 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const panelRecipe=side==='R' ? {...active,params:partParams(active,side)} : active;
   const features = bodyFeatures(panelRecipe.params);
+  const [testingMouth,setTestingMouth]=useState(false);
+  const mouthPreview=testingMouth && part==='face' && features.mouth && !wanted && tool==='Parts';
+  useEffect(()=>{ if(!mouthPreview) setTestingMouth(false); },[mouthPreview]);
+  const mouthModel=useMemo(()=>mouthPreview ? mouthTestModel(simpleModel || stageModel,active.params.mouthOpen) : null,
+    [mouthPreview,simpleModel,stageModel,active.params.mouthOpen]);
   const toeTotal=(features.toes?panelRecipe.params.toeCount:0)+(features.talon?panelRecipe.params.backToe:0);
   const digit=pickedDigit && part===pickedDigit.part && pickedDigit.index<=(part==='foot'?toeTotal:features.fingers?panelRecipe.params.fingerCount:0) ? pickedDigit : null;
   const digitLabel=digit?.kind==='toe' ? 'Toe '+digit.index : digit?.index===panelRecipe.params.fingerCount ? 'Thumb' : 'Finger '+digit?.index;
@@ -324,7 +329,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animations.ready?.model} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
@@ -361,6 +366,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             // Its slider, Mouth open, is one of the face's.
             if (!features.mouth) setPart('face');
           }}>Mouth</button>}
+        {part==='face' && features.mouth && <button {...manual('test-mouth','Test mouth')} aria-pressed={mouthPreview}
+          title="Opens and shuts the mouth on the body, to show which parts move with the jaw."
+          onClick={()=>{still();setTestingMouth(value=>!value);}}>Test mouth</button>}
         {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs]))).map(field =>
           <BodySlider key={field.key} field={field.key==='toeCount' && features.talon?{...field,min:2,max:4,label:'Toes in front'}:field}
             recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}

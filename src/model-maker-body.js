@@ -53,6 +53,19 @@ const HEADS = {
 };
 // The jaw's turn, in radians, with Mouth open at 100.
 const MOUTH_GAPE = Math.PI/6;
+/** A stage-only loop using the same jaw, pivot and weights as an exported talk animation. */
+export function mouthTestModel(model,opening) {
+  const jaw=model.Nodes.find(node=>node.Name==='Bone_Jaw');
+  if(!jaw) return model;
+  const half=(1-opening)*MOUTH_GAPE/2;
+  const rotation={LineType:1,GlobalSeqId:null,Keys:[0,1000,2000].map((Frame,i)=>({
+    Frame,Vector:new Float32Array(i===1?[0,Math.sin(half),0,Math.cos(half)]:[0,0,0,1])
+  }))};
+  const posed={...jaw,Rotation:rotation};
+  return {...model, Nodes:model.Nodes.map(node=>node===jaw?posed:node),
+    Bones:model.Bones.map(node=>node===jaw?posed:node),
+    Sequences:[{...model.Sequences[0],Interval:new Uint32Array([0,2000]),NonLooping:false}]};
+}
 const MOUTH_ROW = 2, MOUTH_CORNER = 2;
 const between2 = (list,column) => { const i = Math.floor(column), t = column-i; return t ? list[i]+t*(list[i+1]-list[i]) : list[i]; };
 // How much of the jaw bone a point of the face follows when the mouth opens: 2 all of it, 1 half.

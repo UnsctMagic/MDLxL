@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeRecipe } from '../src/model-maker-recipe.js';
+import { makeBody } from '../src/model-maker-make.js';
+const build=(params={},extra={})=>makeBody(normalizeRecipe({name:'Tauren',params,...extra}));
+import { bodyToModel } from '../src/model-maker-commit.js';
+import * as mouth from '../src/model-maker-body.js';
+test('the 2-second preview animates only the authored jaw and starts at the shaped opening',()=>{
+  const recipe=normalizeRecipe({name:'Orc',params:{mouth:1,mouthOpen:.4}});
+  const b=makeBody(recipe), model=bodyToModel(b,{recipe}), original=JSON.stringify(recipe);
+  const preview=mouth.mouthTestModel(model,recipe.params.mouthOpen);
+  assert.equal(JSON.stringify(recipe),original);
+  assert.deepEqual([...preview.Sequences[0].Interval],[0,2000]);
+  const jaw=preview.Nodes.find(node=>node.Name==='Bone_Jaw');
+  assert.deepEqual(jaw.Rotation.Keys.map(k=>k.Frame),[0,1000,2000]);
+  assert.deepEqual([...jaw.Rotation.Keys[0].Vector],[0,0,0,1]);
+  assert.ok(jaw.Rotation.Keys[1].Vector[1]>0);
+  assert.deepEqual([...jaw.Rotation.Keys[2].Vector],[0,0,0,1]);
+  assert.equal(preview.Nodes.filter(n=>n.Rotation?.Keys?.length).length,1);
+  assert.ok(!model.Nodes.find(n=>n.Name==='Bone_Jaw').Rotation);
+});
