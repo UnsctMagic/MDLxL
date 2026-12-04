@@ -19,7 +19,7 @@ export const PRUNE_LIMITS = Object.freeze({
 const isTrack = track => track && Array.isArray(track.Keys);
 
 function quatAngle(a, b) {
-  // The angle of aâ»Â¹b, stable near zero (both unit quaternions, either sign).
+  // The angle of inverse(a) * b, stable near zero (both unit quaternions, either sign).
   const [ax, ay, az, aw] = a, [bx, by, bz, bw] = b;
   const w = aw * bw + ax * bx + ay * by + az * bz;
   const x = aw * bx - ax * bw - ay * bz + az * by, y = aw * by - ay * bw - az * bx + ax * bz, z = aw * bz - az * bw - ax * by + ay * bx;
