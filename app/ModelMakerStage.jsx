@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Vector3 } from 'three';
 import { segmentDistance } from '../src/forge-geometry.js';
 import { bodySeams } from '../src/model-maker-pieces.js';
-import { bodyToModel, modelPieces } from '../src/model-maker-commit.js';
+import { bodyToModel, modelPieces, stagePieceColours } from '../src/model-maker-commit.js';
 import { bodyHandles, handleDragValue, partOutline, startHandleDrag } from '../src/model-maker-handles.js';
 import { pickBodyPoint, startStroke } from '../src/model-maker-sculpt.js';
 import { pickEditHandle, projectEditHandle } from './viewport-edit-handles.js';
@@ -79,11 +79,12 @@ export function useStageBodyModel(body,recipe,version) {
   const layout=useMemo(()=>{
     const pieces=modelPieces(body,recipe,true);
     const key=JSON.stringify([version,...pieces.map(p=>[p.name,p.texture?.path || null])]);
-    return {pieces,key,positions:body.positions};
+    return {pieces,key,positions:body.positions,colours:stagePieceColours(body,pieces)};
   },[body.faces,body.base,recipe.cuts,recipe.textures,version]);
   return useMemo(()=>{
     if(cached.current?.key!==layout.key) {
       cached.current={key:layout.key,model:bodyToModel(body,{version,recipe,mouthInside:true})};
+      cached.current.model.Geosets.forEach((g,i)=>{g.workingColours=layout.colours[i];});
       return cached.current.model;
     }
     const base=cached.current.model;
@@ -99,7 +100,7 @@ export function useStageBodyModel(body,recipe,version) {
           }
         }
       }
-      return {...base.Geosets[i],Vertices:positions,Normals:normals,Faces:p.Faces,VertexGroup:p.VertexGroup,TVertices:p.TVertices,Groups:body.groups};
+      return {...base.Geosets[i],workingColours:layout.colours[i],Vertices:positions,Normals:normals,Faces:p.Faces,VertexGroup:p.VertexGroup,TVertices:p.TVertices,Groups:body.groups};
     });
     return {...base,Geosets:geosets};
   },[layout,body]);

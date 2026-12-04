@@ -3,7 +3,7 @@ import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals, mouthTestModel } from '../src/model-maker-body.js';
-import { MOUTH_TEXTURE, bodyToModel, modelPieces } from '../src/model-maker-commit.js';
+import { MOUTH_TEXTURE, bodyToModel, modelPieces, stagePieceColours } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
@@ -149,8 +149,13 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const settled=simple && simple.body===committedBody.current && simple.recipe===recipe ? simple : null;
   const createPieces=recipe.simplify>0 && settled?.percent===recipe.simplify ? settled.pieces : null;
   const look=resting && simplify>0 && settled?.percent===simplify ? settled : null;
-  const simpleModel=useMemo(()=>look ? bodyToModel(look.body,{version:preferences.newModelVersion,recipe:look.recipe,mouthInside:true,pieces:look.pieces}) : null,
-    [look,preferences.newModelVersion]);
+  const simpleModel=useMemo(()=>{
+    if(!look) return null;
+    const model=bodyToModel(look.body,{version:preferences.newModelVersion,recipe:look.recipe,mouthInside:true,pieces:look.pieces});
+    const colours=stagePieceColours(look.body,look.pieces);
+    model.Geosets.forEach((g,i)=>{g.workingColours=colours[i];});
+    return model;
+  },[look,preferences.newModelVersion]);
   const [images,setImages]=useState(()=>new Map());
   const [pickingImage,setPickingImage]=useState(false);
   const [textureAssets,setTextureAssets]=useState(null);

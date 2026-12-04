@@ -6,6 +6,34 @@ import { addLibraryTexture, addTextureMaterial } from './uv-preview.js';
 import { createSequence } from './sequence-editor.js';
 import { TRANSPLANT_SECTIONS, replaceModelContents } from './transfer-window.js';
 
+// Stage-only vertex colours. Subdivision keeps both parents on the same attached piece.
+export function workingColours(body) {
+  const colours=new Uint32Array(body.counts.vertices);
+  for(const [name,ring] of Object.entries(body.rings)) {
+    const hair=/^(mane|armFur|legFur|beard|moustache|tailTuft)/.test(name);
+    if(!hair && !/^(horn|tusk|claw|toeClaw|spike|tail)/.test(name)) continue;
+    for(const v of ring) colours[v]=hair?0x5f7590:0xe8dcc4;
+  }
+  for(let v=body.cageVertices;v<colours.length;v++)
+    colours[v]=colours[body.parents[2*v]] || colours[body.parents[2*v+1]];
+  return colours;
+}
+
+export function stagePieceColours(body,pieces) {
+  const colours=workingColours(body);
+  let byPosition;
+  return pieces.map(piece=>{
+    if(piece.texture) return undefined;
+    if(piece.vertices) return Uint32Array.from(piece.vertices,v=>colours[v]);
+    // Simplify removes points but never moves one.
+    if(!byPosition) {
+      byPosition=new Map();
+      for(let v=0;v<colours.length;v++) byPosition.set(body.positions.subarray(3*v,3*v+3).join(','),colours[v]);
+    }
+    return Uint32Array.from({length:piece.Vertices.length/3},(_,v)=>byPosition.get(piece.Vertices.subarray(3*v,3*v+3).join(',')) || 0);
+  });
+}
+
 export function applyBodyAnimations(doc, staged) {
   doc.apply('Transplant', TRANSPLANT_SECTIONS, model => { replaceModelContents(model, staged); });
 }
