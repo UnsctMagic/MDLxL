@@ -137,11 +137,12 @@ raise the body, release, grab it again and lower it to bring the feet back.
 Direct bone/endpoint edits, a different frame or a changed pose rebase targets
 from the native animation. Explicit pins capture the current endpoint pose;
 deliberately moving a pinned endpoint moves it.
-When an ancestor moves, POSE also keys its edited channel at each compensated
-limb's nearest earlier and later keyed times in this animation, where needed.
-Those keys use the ancestor's original motion and share the gesture's Undo
-step. Between keys, Warcraft III interpolates the native bone animation.
-Small contact drift is still possible.
+When an ancestor moves, POSE finds the nearest earlier and later stored key
+among all the channels the gesture changes, including the compensating limbs.
+Every changed channel is keyed at those two times where needed, with its
+original motion, so the body and its limbs return to the original animation
+together. The keys share the gesture's Undo step. Between keys, Warcraft III
+interpolates the native bone animation. Small contact drift is still possible.
 
 A drag previews on the renderer's private clone. Release commits one complete
 native edit, including compensating limbs. Escape cancels the preview without

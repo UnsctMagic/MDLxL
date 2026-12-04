@@ -1082,9 +1082,13 @@ function reachFraction(relative, delta, inner, outer) {
   return Math.min(1, fraction);
 }
 
-function limbBracketFrames(byId, chain, time, [start, end]) {
+// The nearest earlier and later stored key among the tracks a gesture writes.
+// Keying every written track there keeps the driver and its compensating limbs
+// in step: all of them return to the original motion at the same two times.
+function sharedBracketFrames(model, items, time, [start, end]) {
+  const byId = new Map(allNodes(model).map(node => [node.ObjectId, node]));
   let before = -Infinity, after = Infinity;
-  for (const id of poseChainIds(chain)) for (const property of Object.values(movementProperties)) {
+  for (const { id, property } of items) {
     const track = byId.get(id)?.[property];
     if (!track?.Keys || isGlobalTrack(track)) continue;
     for (const { Frame } of track.Keys) {
@@ -1187,13 +1191,6 @@ export function solvePoseNode(model, id, constraints, frame, sequence, change, g
   const changes = grip ? control.joints.map(id => ({ id, property: 'Rotation', value: sampleMovement(copy, byId.get(id), 'Rotation', frame, sequence) })) : [{ id, property, value: sampleMovement(copy, target, property, frame, sequence) }], bends = [];
   for (const id of followers) for (const property of ['Translation', 'Rotation']) changes.push({ id, property, value: sampleMovement(copy, byId.get(id), property, frame, sequence) });
   if (change.rotateOnOwnAxis && change.mode === 'rotate') changes.push({ id, property: 'Translation', value: sampleMovement(copy, target, 'Translation', frame, sequence) });
-  // Only native ancestors drive a given foot or hand during MDX playback.
-  // Carried branches have their own driver keys on the follower nodes above.
-  const driverTracks = new Set(changes.map(item => `${item.id}:${item.property}`));
-  const brackets = captured.map(({ chain }) => ({
-    ancestors: new Set(index.ancestors(chain.end)),
-    frames: limbBracketFrames(index.byId, chain, frame, model.Sequences[sequence].Interval),
-  }));
   for (const pin of captured) {
     let result;
     try { result = solveChainOnClone(copy, pin.chain, frame, sequence, pin.position, { orientation: pin.orientation, bendMemory: pin.bendLocal && v3(pin.bendLocal).applyQuaternion(pin.pose.rotations[0]), strict: pin.pinned, globalTime, validatedTracks }); }
@@ -1212,10 +1209,9 @@ export function solvePoseNode(model, id, constraints, frame, sequence, change, g
       points: [pose.root, pose.middle, pose.end].map(point => point.toArray()), rotations: pose.rotations.map(rotation => rotation.toArray()) };
   });
   const unique = [...new Map(changes.map(item => [`${item.id}:${item.property}`, item])).values()];
-  for (const item of unique) {
-    if (!driverTracks.has(`${item.id}:${item.property}`)) continue;
-    const frames = brackets.flatMap(limb => limb.ancestors.has(item.id) ? limb.frames : []);
-    if (frames.length) item.bracketFrames = [...new Set(frames)];
+  if (captured.length) {
+    const frames = sharedBracketFrames(model, unique, frame, model.Sequences[sequence].Interval), original = new Map(allNodes(model).map(node => [node.ObjectId, node]));
+    if (frames.length) for (const item of unique) if (!isGlobalTrack(original.get(item.id)?.[item.property])) item.bracketFrames = frames;
   }
   // Validate ownership against the original tracks, after all compensations.
   const prepared = prepareMovementPose(model, unique, frame, sequence, change.restrictions);
