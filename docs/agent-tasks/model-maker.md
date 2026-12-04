@@ -1347,21 +1347,27 @@ The owner shaped these horns himself in build 12 ("use this!") and asked for the
 demon as pictures, and for this note "so we can re-use this sequence for the tutorial". Reuse the
 same steps and values for the tutorial; one picture (or clip) per step.
 
+The values below are read from his saved body (build 12 profile, `mdlxl-model-maker-recipe-3`),
+copied read-only to `out\garithos\owner-ls\owner-recipe.json` in this worktree. A first version of
+this list used only the slider values from his screenshot plus invented tail, claws and chest sculpting;
+that was wrong ("those are NOT the horns I made"). His saved body keeps the result, not each stroke.
+
 1. Pick **Demon** (Detail **Medium**).
-2. Click the head. Head **Polygons ×4** (one step up). Without it the horns show hard corners.
-3. **Horns 29**.
-4. Horn shape: **Horn angle 10, Horn thickness 4.1, Horn curl 85, Horn bend 0, Horn twist −10,
-   Horn tip 75, Horn place 30**.
-5. Hips: **Tail 60, Tail lift 15**. Hand: **Claws 6**.
-6. Sculpt: **Bulge** (Strength 100) on chest and upper arm, **Pull** on the waist, **Dent** (Strength 100)
-   on the waist, **Smooth** on the chest. Mirror stays on.
-7. **Cut**: click the neck, shoulder and hip rings (pieces Head, Torso, Arms, Legs).
-8. **Finish shaping**: the body opens in Vertices.
-9. **Transfer → Transplant**, Open file: the Kurgan Warlord (`transfer-kurgan` test model), Attack - 1.
+2. Click the head. **Head height 23.3**.
+3. **Horns 29**. Horn shape: **Horn angle 10, Horn thickness 4.1, Horn curl 85, Horn bend 0,
+   Horn twist −10, Horn tip 75, Horn place 30**.
+4. Sculpt the horns with the brushes at head Polygons ×1 (his sculpt moves 26 head points, up to
+   4.9 units). His many strokes are not recorded one by one; the pictures show one Pull and then
+   load his finished body.
+5. Head **Polygons ×4** (one step up).
+6. **Cut**: click the neck, shoulder and hip rings (pieces Head, Torso, Arms, Legs).
+7. **Finish shaping**: the body opens in Vertices.
+8. **Transfer → Transplant**, Open file: the Kurgan Warlord (`transfer-kurgan` test model), Attack - 1.
 
 How the pictures were made: `node D:\Claude\research\model-maker-parts\garithos-shots.cjs <folder> steps`
 against a packaged build, run hidden through `scripts\hidden-run.ps1` with `MDLXL_TEST_EXE` and
-`MDLXL_PLAYWRIGHT_MODULE` set; `TURN=-120 ZOOM=200` faces the demon front-on. A throwaway profile
+`MDLXL_PLAYWRIGHT_MODULE` set; `TURN=-120 ZOOM=200` faces the demon front-on; `OWNER_RECIPE=<owner-recipe.json>` and
+`RETURN_TURN=-120` load his exact body in step 4 and turn the camera back. A throwaway profile
 is used, never the owner's. The script also has `all` (the post set), `face` and `horns` modes.
 
 Known: each horn is three straight pieces; at Polygons ×1 the curl shows as corners. More horn pieces
