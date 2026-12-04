@@ -115,8 +115,8 @@ function rangeField(props) {
   return {
     get range() { return runner.render(useRangeCommit, current); },
     rerender(next) { current = { ...current, ...next }; range = runner.render(useRangeCommit, current); },
-    move(value) { range.onChange({ target: { value: String(value) } }); },
-    release() { listeners.change?.(); },
+    move(value, nativeEvent) { range.onChange({ target: { value: String(value) }, nativeEvent }); },
+    release(event) { listeners.change?.(event); },
     key(key) { const event = { key, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } }; range.onKeyDown(event); return event; },
     blur() { range.onBlur(); },
   };
@@ -143,6 +143,17 @@ test('Escape drops a slider draft without committing and keeps the key from clos
   slider.release();
   assert.deepEqual(commits, []);
   assert.equal(slider.key('Escape').stopped, false, 'without a drag Escape still reaches the window');
+});
+
+test('React passing the release on to onChange starts no new draft', () => {
+  const commits = [], drafts = [], slider = rangeField({ value: 10, onCommit: value => commits.push(value), onDraft: value => drafts.push(value) });
+  const release = { type: 'change' };
+  slider.move(20); slider.release(release);
+  slider.move(20, release);
+  assert.deepEqual(drafts, [20, null]);
+  assert.deepEqual(commits, [20]);
+  slider.move(25, { type: 'input' });
+  assert.deepEqual(drafts, [20, null, 25], 'the next drag still moves');
 });
 
 test('a slider released at its old value commits nothing; leaving it commits the drag', () => {
@@ -216,7 +227,7 @@ test('tool windows share one shell: backdrop, movable window, close key and Tab 
   assert.match(html, /^<div class="mdlxl-overlay smm-overlay"><section tabindex="-1" class="mdlxl-window smm-window" data-hotkey-prefix="Sort My Mess" data-hotkey-scope="sort-my-mess" role="dialog" aria-modal="true" aria-label="Sort My Mess">/);
   assert.match(html, /<header style="cursor:move[^"]*"><span>Sort My Mess<\/span><button data-hotkey="close" aria-label="Close Sort My Mess">×<\/button><\/header>body<\/section><\/div><aside>over<\/aside>$/);
   const source = name => readFileSync(new URL('../app/' + name, import.meta.url), 'utf8');
-  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
+  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['ModelMaker.jsx', 're-window model-maker-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
     assert.match(source(file), new RegExp(`<ToolWindow [^\\n]*className=\\{?[\`"]${feature}`), file + ' renders through ToolWindow and keeps its class');
     assert.doesNotMatch(source(file), /useMovableWindow|trapTab/, file + ' leaves moving and Tab to ToolWindow');
   }

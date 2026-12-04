@@ -8,6 +8,9 @@ import { standSequenceIndex } from './sequence-editor.js';
 import { animationMirror } from './transplant-weapon-seat.js';
 import { autoFixMirror, legTimingValue } from './transplant-autofix.js';
 
+export const TRANSFER_SECTIONS = ['Sequences', 'Geosets', 'GeosetAnims', 'Materials', 'TextureAnims', 'Nodes', 'Bones', 'Helpers', 'Attachments', 'Lights', 'ParticleEmitters', 'ParticleEmitters2', 'ParticleEmitterPopcorns', 'RibbonEmitters', 'EventObjects', 'CollisionShapes', 'Cameras'];
+export const TRANSPLANT_SECTIONS = [...TRANSFER_SECTIONS, 'Info', 'GlobalSequences', 'Textures', 'PivotPoints', 'BindPoses'];
+
 const CHIP_ORDER = ['head', 'chest', 'hips', 'armL', 'armR', 'legL', 'legR', 'wingL', 'wingR', 'tail'];
 
 /** Part keys in chip order: Head, Chest, Hips, arms, legs, wings, tail; extra limbs after their kind. */

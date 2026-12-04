@@ -54,12 +54,13 @@
 .classic-modules>.toolbar-modules>button>img{width:40px;height:40px;max-width:40px;max-height:40px;object-fit:contain}
 .classic-modules .pressed-keys-tool>span,.classic-modules .module-icon-badge{position:absolute;left:1px;right:1px;bottom:1px;height:50%;display:flex;align-items:center;justify-content:center;background:transparent;font:900 12px/1 Tahoma,Arial,sans-serif;text-shadow:0 1px #000}
 .classic-modules .module-icon-badge{color:#39ff14}
-.classic-modules :is(.ai-tool,.library-tool,.forge-tool,.bits-tool,.optimizer-tool,.transfer-tool) .module-icon-badge{font-size:10px;text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000}
+.classic-modules :is(.ai-tool,.library-tool,.forge-tool,.maker-tool,.bits-tool,.optimizer-tool,.transfer-tool) .module-icon-badge{font-size:10px;text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000}
 .classic-modules .ai-tool .module-icon-badge{color:#c58cff}
 /* The AI icon; here so its placeholder looks the same while the AI console loads. */
 .ai-open{min-width:28px}
 .classic-modules .library-tool .module-icon-badge{color:#ffc928}
 .classic-modules .forge-tool .module-icon-badge{color:#54c8ff}
+.classic-modules .maker-tool .module-icon-badge{color:#e2b48c}
 .classic-modules .bits-tool .module-icon-badge{color:#f0f3f5}
 .classic-modules .optimizer-tool .module-icon-badge{color:#72ef66}
 .classic-modules .emitter-tool .module-icon-badge{font-size:10px;text-shadow:-1px -1px #000,1px -1px #000,-1px 1px #000,1px 1px #000}

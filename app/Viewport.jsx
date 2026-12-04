@@ -52,6 +52,13 @@ import { gamePathKey as normalizedPath } from '../src/game-path.js';
 import { clayColors } from '../src/forge-clay.js';
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
+function extendClayShader(shader) {
+  // Basic (unlit) layers have no view-space normal.
+  if (!shader.fragmentShader.includes('#define PHONG')) return;
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight += vec3(0.07, 0.08, 0.10) * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);\n#include <opaque_fragment>');
+}
+
 const selectionArray = selection => Array.from(selection || []);
 const sameCompassAxes = (left, right) => left?.length === right?.length && left.every((axis, index) => axis.id === right[index].id && Math.abs(axis.x - right[index].x) < .001 && Math.abs(axis.y - right[index].y) < .001 && Math.abs(axis.depth - right[index].depth) < .001);
 const identityMatrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
@@ -90,6 +97,11 @@ export default function Viewport({ children, ...inputProps }) {
     perspective.position.set(180, -260, 170); controls.update();
     let camera = perspective;
     const { ambient, key } = createEditorLights(scene); ambient.layers.enable(MODEL_LAYER); key.layers.enable(MODEL_LAYER);
+    const back = new THREE.DirectionalLight(0x9db8ff, 0.9);
+    back.position.set(-260, 240, 180);
+    back.layers.set(MODEL_LAYER);
+    back.visible = false;
+    scene.add(back, back.target);
     let cameraCanvas, normalCanvas, nodeCanvas, previewCanvas, anchorCanvas, editCanvas, gizmoCanvas, magnetButton, rotating = false, altHover = false;
     let grid = createViewportGrid(); scene.add(grid);
     const rigMarkers = createRigMarkersGL(renderer.getContext()); renderer.resetState();
@@ -164,7 +176,7 @@ export default function Viewport({ children, ...inputProps }) {
       }
       scene.background = background.texture;
     }
-    state.refreshCursor = () => { surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode, rotating); };
+    state.refreshCursor = () => { surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode, rotating, latest.current.idleCursor); };
     state.restoreCamera = saved => { camera = restorePreviewCamera(saved, perspective, ortho, controls); state.camera = boundPane.camera = camera; };
     state.setCameraAngles = values => { if (quad && boundPane.workplane) return; if (setEditorCameraAngles(camera, controls.target, values)) { controls.update(); if (quad) activatePane(activePane); else invalidate(); } };
     function bindInput(pane) {
@@ -502,9 +514,19 @@ export default function Viewport({ children, ...inputProps }) {
         sketch.begin(start, camera, controls.target, state.radius);
         event.preventDefault(); event.stopImmediatePropagation(); return;
       }
+      // A stage that hands out its own handles in a preview (Model Maker): a left press on a handle
+      // drags it; a press anywhere else keeps the camera action it would have had.
+      if (latest.current.grabFirst && event.button === 0 && latest.current.onStartPartDrag && cameraAction(event) === latest.current.cameraMode) {
+        const start = point(event), parts = latest.current.onStartPartDrag({ start, end: start, camera, grabThrough: false });
+        if (parts) {
+          down = { ...start, pointerId: event.pointerId, pointerSensitivity: pointerSensitivityValue(latest.current.preferences?.pointerSensitivity), action: 'parts', parts, partsEnd: start };
+          controls.enabled = false; surface.setPointerCapture(event.pointerId);
+          event.preventDefault(); event.stopImmediatePropagation(); return;
+        }
+      }
       const action = cameraAction(event);
       rotating = action === 'rotate'; latest.current.onCameraGestureChange?.(rotating);
-      surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode, rotating);
+      surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode, rotating, latest.current.idleCursor);
       controls.enabled = true;
       applyCameraButtons(controls, event, latest.current.preferences, { left: action === 'move' ? 'pan' : action, fine: action !== 'work', rotateAsPan: false, preserveShift: !quad });
       if (action === 'move' || action === 'rotate') return;
@@ -640,7 +662,7 @@ export default function Viewport({ children, ...inputProps }) {
     function showBox(value) { setBox({ ...value, left: value.left + (boundPane.rect?.left || 0), top: value.top + (boundPane.rect?.top || 0) }); }
     function hoverParts(event) {
       const p = latest.current;
-      partHover = !event.buttons && !event.altKey && p.cameraMode === 'work' ? { end: point(event), camera } : null;
+      partHover = !event.buttons && !event.altKey && (p.cameraMode === 'work' || p.grabFirst) ? { end: point(event), camera } : null;
       p.onHoverParts?.(partHover);
     }
     function pointerMove(event) {
@@ -652,6 +674,11 @@ export default function Viewport({ children, ...inputProps }) {
         hoverFrame.schedule(); return;
       }
       if (down.action === 'sketch') { for (const sample of event.getCoalescedEvents?.() || [event]) sketch.move(point(sample)); return; }
+      // A sculpt dab follows the complete pointer path. The stage coalesces its redraw.
+      if (down.action === 'parts' && down.parts?.sample) {
+        for (const sample of event.getCoalescedEvents?.() || []) down.parts.sample(point(sample));
+        down.parts.sample(point(event)); return;
+      }
       const rawEnd = point(event), end = down.action === 'select' ? rawEnd : pointerDragPoint(down, rawEnd, down.pointerSensitivity), dx = end.x - down.x, dy = end.y - down.y;
       if ((latest.current.onDoubleClickParts || down.action === 'parts') && Math.hypot(rawEnd.x - down.x, rawEnd.y - down.y) > 5) down.traveled = true;
       if (down.action === 'parts') { end.shift=partSnap(event); down.partsEnd=end; if (down.traveled && down.parts) { partsMove = { parts: down.parts, end }; partsFrame.schedule(); } return; }
@@ -797,7 +824,7 @@ export default function Viewport({ children, ...inputProps }) {
     function pointerUp(event) {
       anchorFrame.flush();
       rotating = false; latest.current.onCameraGestureChange?.(false);
-      surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode);
+      surface.style.cursor = viewportCursor(latest.current.cameraMode, latest.current.rotationNormals ? 'rotateNormals' : latest.current.transformMode, false, latest.current.idleCursor);
       const start = down; down = null; setBox(null); controls.enabled = true;
       if (latest.current.onDoubleClickParts) {
         const end = point(event);
@@ -1035,7 +1062,14 @@ export default function Viewport({ children, ...inputProps }) {
       if (state.disposed) return;
       const p = latest.current, renderGraphics = graphicsOptions(p.preferences), visual = visualOptions(p.preferences), appearance = viewportAppearanceOptions(p.preferences);
       const lighting = previewLighting(p.preferences); configurePreviewLights(ambient, key, lighting);
-      surface.style.cursor = sketch.tool && !rotating && !altHover && p.cameraMode === 'work' ? SKETCH_CURSORS[sketch.tool] : viewportCursor(p.cameraMode, p.rotationNormals ? 'rotateNormals' : p.transformMode, rotating || sketch.tool && altHover);
+      if (p.clayLook) {
+        ambient.color.set(0xe6ecf5);
+        ambient.groundColor.set(0x5a4a42);
+        ambient.intensity = Math.PI * 0.6;
+        key.intensity = Math.PI;
+      }
+      back.visible = !!p.clayLook && renderGraphics.lighting;
+      surface.style.cursor = sketch.tool && !rotating && !altHover && p.cameraMode === 'work' ? SKETCH_CURSORS[sketch.tool] : viewportCursor(p.cameraMode, p.rotationNormals ? 'rotateNormals' : p.transformMode, rotating || sketch.tool && altHover, p.idleCursor);
       sketch.resolution(surface.clientWidth, surface.clientHeight);
       const overlayHost = quad ? surface : viewportHost;
       syncViewportBackground(appearance);
@@ -1355,11 +1389,11 @@ export default function Viewport({ children, ...inputProps }) {
   useEffect(() => {
     const state = runtime.current; if (!state) return;
     const before = state.geometrySource;
-    state.geometrySource = { model, revision, shaded, lighting: graphics.lighting, modelingOverlay: !!props.modelingOverlay };
+    state.geometrySource = { model, revision, shaded, lighting: graphics.lighting, modelingOverlay: !!props.modelingOverlay, clayLook: !!props.clayLook };
     // The main viewport stays mounted behind UV Wrapper. Live UV previews must
     // update its existing buffers, just as GamePreview does, without rebuilding
     // every geoset, material and selection overlay on each drag frame.
-    if (model && before && before.revision === revision && before.shaded === shaded && before.lighting === graphics.lighting &&
+    if (model && before && before.revision === revision && before.shaded === shaded && before.lighting === graphics.lighting && before.clayLook === !!props.clayLook &&
         before.modelingOverlay === !!props.modelingOverlay && isUVOnlyPreviewChange(before.model, model)) {
       for (const [index, entry] of state.entries.entries()) {
         const geoset = model.Geosets[index], previous = entry.geoset;
@@ -1379,7 +1413,7 @@ export default function Viewport({ children, ...inputProps }) {
     // Forge operates inside this viewport. Its preview keeps the model's
     // materials and rig, so replace only the edited geoset buffers, including
     // topology changes. Other geosets, their materials and camera stay alive.
-    if (props.forgeGeometryPreview && before && before.shaded === shaded && before.lighting === graphics.lighting &&
+    if (props.forgeGeometryPreview && before && before.shaded === shaded && before.lighting === graphics.lighting && before.clayLook === !!props.clayLook &&
         !props.modelingOverlay && !before.modelingOverlay && before.model.Materials === model.Materials &&
         state.entries.length === model.Geosets.length && state.entries.every((entry, i) => entry.geoset.MaterialID === model.Geosets[i].MaterialID)) {
       for (const [i,entry] of state.entries.entries()) {
@@ -1427,8 +1461,11 @@ export default function Viewport({ children, ...inputProps }) {
         if (layerIndex) { layerGeometry.setAttribute('position', geometry.attributes.position); layerGeometry.setAttribute('normal', geometry.attributes.normal); layerGeometry.setIndex(geometry.index); }
         const uv = geoset.TVertices?.[layer.CoordId || 0] || geoset.TVertices?.[0];
         layerGeometry.setAttribute('uv', new THREE.BufferAttribute(uv?.length ? new Float32Array(uv) : new Float32Array(geoset.Vertices.length / 3 * 2), 2));
-        const material = layerMaterial(layer, shaded && graphics.lighting, { encodedOutput: true }); material.polygonOffset = false;
-        material.flatShading = !!props.modelingOverlay;
+        const material = layerMaterial(layer, shaded && graphics.lighting, props.clayLook
+          ? { encodedOutput: true, cacheKey: 'mdlxl-clay-look', extendShader: extendClayShader }
+          : { encodedOutput: true });
+        material.polygonOffset = false;
+        material.flatShading = !!props.modelingOverlay || !!props.clayLook;
         // Coverage is enabled only while rendering into the multisampled model target.
         material.alphaToCoverage = layer.FilterMode === 1 && graphics.antialias;
         const mesh = new THREE.Mesh(layerGeometry, material); mesh.layers.set(MODEL_LAYER); mesh.userData.geosetIndex = index; mesh.userData.baseUV = new Float32Array(layerGeometry.attributes.uv.array); mesh.renderOrder = index * 16 + layerIndex; mesh.frustumCulled = false; group.add(mesh); meshes.push(mesh);
@@ -1466,7 +1503,7 @@ export default function Viewport({ children, ...inputProps }) {
       const saved = cameraMemory.current || latest.current.cameraHandoff?.current;
       if (saved && (latest.current.quadView || saved.view === latest.current.view || latest.current.cameraHandoff?.current === saved)) { if (latest.current.quadView) state.setView(saved.view); state.restoreCamera(saved); if (saved.center) state.center.copy(saved.center); if (saved.radius) state.radius=saved.radius; state.resize(); state.controls.update(); }
     }
-  }, [model, revision, shaded, graphics.lighting, !!props.modelingOverlay]);
+  }, [model, revision, shaded, graphics.lighting, !!props.modelingOverlay, !!props.clayLook]);
 
   useEffect(() => {
     const state = runtime.current; if (!state) return;
@@ -1507,14 +1544,14 @@ export default function Viewport({ children, ...inputProps }) {
   useEffect(() => { if(!props.quadView && runtime.current && runtime.current.appliedView !== view) runtime.current.setView(view); }, [view, props.quadView]);
   useEffect(() => { if (props.quadView && props.viewRequest) runtime.current?.setView(props.viewRequest.view); }, [props.viewRequest]);
   useEffect(() => { if (props.cameraAnglesRequest) runtime.current?.setCameraAngles(props.cameraAnglesRequest); }, [props.cameraAnglesRequest]);
-  useEffect(() => { runtime.current?.refreshCursor(); }, [cameraMode, transformMode, props.rotationNormals]);
+  useEffect(() => { runtime.current?.refreshCursor(); }, [cameraMode, transformMode, props.rotationNormals, props.idleCursor]);
   useEffect(() => { if (props.frameRequest) runtime.current?.fit(props.frameRequest.selection === true); }, [props.frameRequest]);
   useEffect(() => { setAdjustingSensitivity(null); }, [props.preferences?.wheelMode]);
   useEffect(() => { const controls = runtime.current?.controls; if (controls) controls.rotateSpeed = controls.panSpeed = pointerSensitivityValue(props.preferences?.pointerSensitivity); }, [props.preferences?.pointerSensitivity]);
   useEffect(() => { runtime.current?.resize(); }, [graphics.pixelRatio, showGrid, props.overlays?.grid, props.preferences?.grid]);
   useEffect(() => { runtime.current?.scheduler.sync(); }, [props.detailMagnet, props.constrainTransform, props.normalizer, props.normalChanges, props.presentation, props.previewMode, props.previewOverlay, props.modelingOverlay, props.editHandles, props.surfaceColors, props.selectedNodeIds, model, revision, props.hoveredGeoset, selectedGeoset, selectedVertices, props.selectionByGeoset, props.selectableGeosets, props.visibleGeosets, hiddenGeosets, props.hiddenVertices, mode, showSkeleton, showGrid, props.showAxes, props.showVertices, props.overlays, props.showCameras, props.preferences, props.grabThrough, props.rgbPreview, props.rgbPreviewSequenceIndex, props.vertexPreviewSequence, props.vertexPreviewFrame, workplane, props.workplaneEnabled, transformMode, props.zoomAnchor, props.choosingZoomAnchor, sequenceIndex, time, playing, teamColor, props.suspended, graphics.maxFps, graphics.pauseWhenHidden, graphics.textures, graphics.lighting]);
   return <div className="viewport" style={{ position: 'relative', width: '100%', height: '100%', minHeight: props.presentation === 'preview' ? 0 : 180, background: '#ccc', overflow: 'hidden' }}>
-    <div ref={host} tabIndex={0} aria-label="3D model viewport" style={{ position: 'absolute', inset: 0, outline: 'none', cursor: viewportCursor(cameraMode, transformMode) }} />
+    <div ref={host} tabIndex={0} aria-label="3D model viewport" style={{ position: 'absolute', inset: 0, outline: 'none', cursor: viewportCursor(cameraMode, transformMode, false, props.idleCursor) }} />
     {!props.quadView && props.showOrientationCompass !== false && props.presentation !== 'preview' && <div className="viewport-orientation-compass" aria-label="View orientation" title="View orientation — click an axis to snap the camera" style={{ position: 'absolute', top: 31, left: 4, width: 82, height: 82, zIndex: 3, filter: 'drop-shadow(0 1px 2px #0008)' }}>
       <svg viewBox="0 0 82 82" width="82" height="82" aria-hidden="true" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
         <circle cx="41" cy="41" r="34" fill="#18202bdd" stroke="#c8d6e8aa" />

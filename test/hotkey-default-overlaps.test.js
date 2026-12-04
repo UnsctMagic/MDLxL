@@ -154,7 +154,7 @@ test('manual controls have no default key, and the manifest lists every one of t
     assert.ok(!['undo', 'select', 'fit'].includes(entry.id), `${entry.id} would make its window look like the editor`);
     assert.notEqual(COMMANDS.some(command => command.id === entry.id) && entry.id !== 'eachPiece', true, `${entry.id} is also a command`);
   }
-  for (const window of ['particles:', 'texture-library:', 'showcase:', 'optimizexl:', 'forge-image:', 'uv-wrapper:', 'animation-controller:', 'portrait:', 'auto-corpse:', 'sort-my-mess:', 'pose:', 'geoset-tabs:', 'particle-library:', 'game-files:', 'particle-picture:', 'surface-effects:']) assert.ok(manifest.some(entry => entry.id.startsWith(window)), window);
+  for (const window of ['particles:', 'texture-library:', 'showcase:', 'optimizexl:', 'forge-image:', 'uv-wrapper:', 'animation-controller:', 'portrait:', 'auto-corpse:', 'sort-my-mess:', 'pose:', 'geoset-tabs:', 'particle-library:', 'game-files:', 'particle-picture:', 'surface-effects:', 'model-maker:']) assert.ok(manifest.some(entry => entry.id.startsWith(window)), window);
 });
 
 test('user assignments beat overlapping command defaults, including newly added defaults', () => {

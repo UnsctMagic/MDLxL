@@ -501,15 +501,18 @@ function compactGeoset(source, faces) {
   return geoset;
 }
 
-export async function reduceGeosetDensity(source, targetTriangles, { preserveVertices = false } = {}) {
+/** `maxError`, in the geoset's own units, ends the reduction where the shape would change by more than that.
+ * `locks` marks, point by point, the points that must stay, in place of the skin and UV seams found here. */
+export async function reduceGeosetDensity(source, targetTriangles, { preserveVertices = false, maxError, locks: given } = {}) {
   validateGeoset(source);
   const simplifier = await prepareMeshDensity(), initial = source.Faces.length / 3;
   targetTriangles = Math.max(1, Math.min(initial, Math.round(targetTriangles)));
   if (targetTriangles >= initial) return structuredClone(source);
-  const attributes = simplifierData(source), locks = simplifierLocks(source), welded = weldedFaces(source);
+  const attributes = simplifierData(source), locks = given || simplifierLocks(source), welded = weldedFaces(source);
   let requested = targetTriangles * 3, margin = 3, faces = welded, error = 0;
+  const limit = maxError === undefined ? 1 : maxError, flags = ['RegularizeLight', 'LockBorder', ...(maxError === undefined ? [] : ['ErrorAbsolute'])];
   while (requested < welded.length) {
-    [faces, error] = simplifier.simplifyWithAttributes(welded, source.Vertices, 3, attributes.values, attributes.stride, attributes.weights, locks, requested, 1, ['RegularizeLight', 'LockBorder']);
+    [faces, error] = simplifier.simplifyWithAttributes(welded, source.Vertices, 3, attributes.values, attributes.stride, attributes.weights, locks, requested, limit, flags);
     if (faces.length >= targetTriangles * 3) break;
     requested += Math.max(margin, targetTriangles * 3 - faces.length); margin *= 2; faces = welded; error = 0;
   }
