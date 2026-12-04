@@ -1,3 +1,4 @@
+import { digitSetting, individualFields } from './model-maker-digits.js';
 import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
 import { buildTopology, bodyFeatures, detailNames } from './model-maker-body.js';
@@ -18,7 +19,7 @@ for (const {key} of placementKeys) {
   else angles.add(key);
 }
 const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
-  /^(claw|finger)/.test(key) ? 'hand' : /^(toe|backToe|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
+  /^(claw|finger|handType)/.test(key) ? 'hand' : /^(toe|backToe|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
 export function partParams(recipe,side) {
   return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
 }
@@ -32,19 +33,31 @@ export function setPartMirror(recipe,part,on,side) {
   return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
+for(const key of ['fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
+const choices={handType:['Fist','Fingers']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
+for(let index=1;index<=5;index++) for(const field of individualFields('finger',index)) {
+  fields.set(field.key,field);
+  if(/(Curl|Spread|Turn)$/.test(field.key)) unscaled.add(field.key);
+}
+export function setBodyChoice(recipe,key,value,side='L') {
+  if(!choices[key]?.includes(value)) return recipe;
+  return setParamValue(recipe,key,value,side);
+}
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
-featureOrder.push(...detailNames);
+featureOrder.push('fist',...detailNames);
+for(const side of ['L','R']) for(let n=2;n<=5;n++) featureOrder.push('fingers'+n+side);
+for(const side of ['L','R']) for(let n=1;n<=3;n++) featureOrder.push('handMesh'+n+side);
 featureOrder.push('horn2','horn3','tusk2','tusk3');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
 export function sculptMesh(recipe) {
-  const flags=bodyFeatures(recipe.params, recipe.sides?.R);
+  const flags=bodyFeatures(recipe.params, recipe.sides?.R,recipe.polygons);
   return {detail:recipe.detail,features:featureOrder.filter(key=>flags[key]).join(','),polygons:recipe.polygons};
 }
 
@@ -101,6 +114,13 @@ export function normalizeRecipe(input = {}) {
     } else if (hidden[key]) params[key] = clamp(value, ...hidden[key]);
     else if (value > 0) params[key] = value;
   }
+  for(const [key,allowed] of Object.entries(choices))
+    if(allowed.includes(input.params?.[key])) params[key]=input.params[key];
+  for(const [key,value] of Object.entries(input.params || {})) {
+    if(!/^finger\d+(Length|Thickness|Spread|Curl|Turn)$/.test(key) || !fields.has(key) || !Number.isFinite(value)) continue;
+    const field=fields.get(key);
+    params[key]=clamp(value,field.min,field.max);
+  }
   // Before version 4 every detailed face was the fine one.
   const old = input.version < 4;
   if (old && params.face === 1) params.face = 2;
@@ -126,6 +146,8 @@ export function normalizeRecipe(input = {}) {
   const right={};
   for (const [key,value] of Object.entries(input.sides?.R || {})) {
     const field=fields.get(key);
+    if(mirror[sidePart(key)]===false && value===null && /^finger\d/.test(key) && fields.has(key)) {right[key]=null;continue;}
+    if(mirror[sidePart(key)]===false && choices[key]?.includes(value)) {right[key]=value;continue;}
     if (!field || mirror[sidePart(key)]!==false || !Number.isFinite(value)) continue;
     const divisor=percent(key) ? 100 : 1;
     right[key]=clamp(value,field.min/divisor,field.max/divisor);
@@ -160,7 +182,7 @@ export function sliderValues(recipe, field, height, body) {
     return { min: min * recipe.scale, max: max * recipe.scale, step: step * recipe.scale, value: (body?.bustMeasure?.[key] ?? min) * recipe.scale };
   if (percent(key)) return { min, max, step, value: recipe.params[key] * 100 };
   const unit = unscaled.has(key) ? 1 : recipe.scale;
-  return { min: min * unit, max: max * unit, step: step * unit, value: recipe.params[key] * unit };
+  return { min: min * unit, max: max * unit, step: step * unit, value: digitSetting(recipe.params,key) * unit };
 }
 
 export function setBodyParam(recipe, key, displayValue, height, side='L') {
@@ -168,11 +190,14 @@ export function setBodyParam(recipe, key, displayValue, height, side='L') {
   const value = clamp(displayValue, min, max);
   if (key === 'height') return { ...recipe, scale: recipe.scale * value / height };
   const unit = percent(key) ? 100 : unscaled.has(key) ? 1 : recipe.scale;
-  const own=value/unit, part=sidePart(key);
+  return setParamValue(recipe,key,value/unit,side);
+}
+function setParamValue(recipe,key,own,side) {
+  const part=sidePart(key);
   if (part && recipe.mirror?.[part]===false) {
     const right={...recipe.sides.R};
     if (side==='R') { right[key]=own; return {...recipe,sides:{R:right}}; }
-    right[key] ??= recipe.params[key];
+    if(!Object.hasOwn(right,key)) right[key]=recipe.params[key] ?? null;
     return {...recipe,params:{...recipe.params,[key]:own},sides:{R:right}};
   }
   const params = { ...recipe.params, [key]: own };

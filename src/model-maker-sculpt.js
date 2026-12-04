@@ -37,7 +37,7 @@ export function pickBodyPoint(body, origin, direction) {
     if (t<=1e-6 || t>=nearest) continue;
     nearest=t;
     const normal=[ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx], length=Math.hypot(...normal);
-    hit={ face:i/3, part:body.facePart[i/3], point:Array.from(origin,(n,k)=>n+t*direction[k]),
+    hit={ face:i/3, part:body.facePart[i/3], digit:body.faceDigit?.[i/3], point:Array.from(origin,(n,k)=>n+t*direction[k]),
       normal:normal.map(n=>n/length) };
   }
   return hit;

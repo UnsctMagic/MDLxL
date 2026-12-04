@@ -33,7 +33,7 @@ export function refineTopology(topology, levels = {}) {
   if (!variants) { variants = new Map(); cache.set(topology.faces,variants); }
   const key = levelKey(levels);
   if (variants.has(key)) return variants.get(key);
-  let faces = topology.faces, facePart = topology.facePart;
+  let faces = topology.faces, facePart = topology.facePart, faceDigit=topology.faceDigit || [];
   const mirror = Array.from(topology.mirror), vertexPart = [...topology.vertexPart];
   const vertexGroup = Array.from(topology.vertexGroup), groups = [...topology.groups];
   const groupIds = new Map(groups.map((bones,index) => [bones.join(','),index]));
@@ -46,7 +46,7 @@ export function refineTopology(topology, levels = {}) {
     const edges = new Map();
     for (let i=0; i<faces.length; i++) {
       const a = faces[i], b = faces[i%3 === 2 ? i-2 : i+1], e = edgeKey(a,b);
-      const part = facePart[Math.floor(i/3)], eligible = (levels[part] || 0) >= k;
+      const part = facePart[Math.floor(i/3)], eligible = (levels[part] || 0) >= k && !faceDigit[Math.floor(i/3)];
       if (!edges.has(e)) edges.set(e,{ a, b, part, split: eligible });
       else if (!eligible) edges.get(e).split = false;
     }
@@ -73,15 +73,15 @@ export function refineTopology(topology, levels = {}) {
       twin[edge.mid] = other?.split ? other.mid : edge.mid;
     }
     passes.push({ faces, before, after: mirror.length });
-    const children = [], parts = [];
+    const children = [], parts = [], digits=[];
     for (let i=0; i<faces.length; i+=3) {
       const a=faces[i], b=faces[i+1], c=faces[i+2];
       splitTriangle(a,b,c,edges.get(edgeKey(a,b)).mid,edges.get(edgeKey(b,c)).mid,
-        edges.get(edgeKey(c,a)).mid,mirror,(x,y,z) => { children.push(x,y,z); parts.push(facePart[i/3]); });
+        edges.get(edgeKey(c,a)).mid,mirror,(x,y,z) => { children.push(x,y,z); if(faceDigit[i/3]) digits[parts.length]=faceDigit[i/3]; parts.push(facePart[i/3]); });
     }
-    faces = Uint16Array.from(children); facePart = parts;
+    faces = Uint16Array.from(children); facePart = parts; faceDigit=digits;
   }
-  const result = { faces, facePart, unpaired, groups, vertexPart, passes, parents: Uint16Array.from(parents),
+  const result = { faces, facePart, faceDigit, unpaired, groups, vertexPart, passes, parents: Uint16Array.from(parents),
     mirror: Uint16Array.from(mirror), vertexGroup: Uint8Array.from(vertexGroup),
     ...(twin && { twin: Uint16Array.from(twin) }),
     counts: { vertices: mirror.length, triangles: faces.length/3 } };

@@ -15,7 +15,7 @@ const moldHeights = {
 // middle of the back is four points, a tip and six triangles. Four claws a hand, three a foot,
 // five back spikes, four mane tufts, three tufts a forearm or a shin.
 const pieces = { ears: [8, 6], tusks: [14, 18], horns: [26, 40], tail: [13, 20], earMid: [6, 12],
-  claws: [32, 32], toeClaws: [24, 24], spikes: [25, 30], mane: [20, 24], armFur: [24, 24], legFur: [24, 24] };
+  claws: [24, 24], toeClaws: [24, 24], spikes: [25, 30], mane: [20, 24], armFur: [24, 24], legFur: [24, 24] };
 const sides = { low: { trunk: 6, arm: 4, leg: 5 }, medium: { trunk: 8, arm: 6, leg: 6 }, high: { trunk: 10, arm: 8, leg: 7 } };
 const percent = new Set(['jaw', 'bulk', 'frame', 'legs', 'crouch', 'hornCurl', 'mouthOpen', 'hornBend', 'hornTwist', 'hornTip', 'hornPlace', 'earHeight', 'earTip',
   'hornApart','hornRaise','tuskApart','tuskRaise','earApart','earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth']);
@@ -47,7 +47,15 @@ function checkBody(body, detail, params) {
     triangles += 2 * around + 2 * (edge + 8 + 8 - 4 * columns);
   }
   const bodyVertices = vertices;
-  for (const [key, [v, t]] of Object.entries(pieces)) if (features[key]) { vertices += v; triangles += t; }
+  for (const [key, [v, t]] of Object.entries(pieces)) if (features[key]) {
+    if(key==='horns' || key==='tusks') {
+      const prefix=key.slice(0,-1), level=params[prefix+'Detail'] || 1, count=params[prefix+'Count'] || 1;
+      const start=key==='horns'?[3,4]:[2,3], step=(level-1)/3;
+      const rows=Math.round(start[0]+step*(7-start[0])), sides=Math.round(start[1]+step*(7-start[1]));
+      vertices+=2*count*(rows*sides+(level===4?1:0)+1);
+      triangles+=2*count*((2*rows-1)*sides+(level===4?2:0));
+    } else {vertices+=v;triangles+=t;}
+  }
   if (features.mouth) { vertices += head.mouth[0]; triangles += head.mouth[1]; }
   const { positions, normals, uvs, faces, mirror, rings } = body;
   assert.equal(body.bodyVertices, bodyVertices);
@@ -118,10 +126,11 @@ function checkBody(body, detail, params) {
   const open = new Set();
   const openRing = ring => ring.forEach((v, i) => open.add(edgeKey(v, ring[(i + 1) % ring.length])));
   for (const side of ['L', 'R']) {
-    openRing(rings['thumbBase' + side]);
+    assert.equal(rings['thumbBase' + side],undefined);
     if (features.ears) openRing(rings['ear' + side].slice(0, 3));
-    if (features.tusks) openRing(rings['tusk0' + side]);
-    if (features.horns) openRing(rings['horn0' + side]);
+    for(const piece of ['horn','tusk']) for(const copy of ['',2,3]) {
+      const ring=rings[piece+copy+'0'+side]; if(ring) openRing(ring);
+    }
   }
   if (features.tail) openRing(rings.tail0);
   const expectedOpen = open.size;
@@ -352,7 +361,7 @@ test('every face of a bust looks forward, on any body, at any detail or size', (
 test('ear, tusk, horn, tail and spike sliders shape their own piece and nothing else', () => {
   const features = Object.keys(bodyFeatures(moldParams('Human')));
   // The bust's own sliders shape the chest it stands on: they have a test of their own.
-  const fields = BODY_PARAMS.filter(field => field.needs && !['mouth', 'bust'].includes(field.needs) && !/(Count|Detail)$/.test(field.key));
+  const fields = BODY_PARAMS.filter(field => field.needs && !['mouth', 'bust','fingers'].includes(field.needs) && !/(Count|Detail)$/.test(field.key));
   assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earThickness', 'earTip', 'earWidth',
     'hornAngle', 'hornBend', 'hornCurl', 'hornPlace', 'hornThickness', 'hornTip', 'hornTwist', 'spikeWidth',
     'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness', 'hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt','tuskRaise','tuskApart','tuskTurn','tuskTilt'].sort());

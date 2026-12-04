@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { BODY_PARTS, BODY_DETAILS, SEAMS } from '../src/model-maker-params.js';
 import { normalizeRecipe } from '../src/model-maker-recipe.js';
-import { makeBody } from '../src/model-maker-make.js';
+import { sculptMesh } from '../src/model-maker-recipe.js';
+import { baseBody, makeBody } from '../src/model-maker-make.js';
 import { bodyPieces, sliceBody } from '../src/model-maker-pieces.js';
 import { bodyToModel } from '../src/model-maker-commit.js';
 import { validateModel } from '../src/editor-document.js';
@@ -54,9 +55,17 @@ for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for
     assert.deepEqual(bodyPieces(recipe),[{name:'Body',parts:BODY_PARTS.filter(p=>ids.has(p.id)).map(p=>p.id)}]);
     const original=bodyToModel(body,{recipe});
     const bytes=generateCompatibleMdx(original);
+    assert.ok(bytes.byteLength>0);
     // The fixture holds the bodies from before pieces existed: no face, or the fine face (then the only one).
     const pinned=face===1?null:hashes[JSON.stringify([mold.id,detail,face&&1])];
-    if(pinned) assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),pinned);
+    if(pinned) {
+      // Old sculpt blocks are decoded on their original cage. The approved fist and belly
+      // replacements change new model bytes, but the historical decoder must stay exact.
+      const mesh=sculptMesh(recipe);
+      mesh.features=mesh.features.split(',').filter(k=>k!=='fist' && k!=='bellyDome').join(',');
+      const legacy=baseBody(recipe,mesh);
+      assert.equal(createHash('sha256').update(new Uint8Array(generateCompatibleMdx(bodyToModel(legacy,{recipe})))).digest('hex'),pinned);
+    }
     const otherCuts=SEAMS.filter(s=>s===seamTo('upper-arm') || s===seamTo('thigh'));
     for(const alias of face?[neck,faceNeck]:[neck]) {
       const raw={...recipe,cuts:[...otherCuts,alias]}, canonical=normalizeRecipe(raw);

@@ -202,7 +202,8 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, tog
       down.current = press.current = null;
       if (!still || brushing || !from || !pressed || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > 5) return;
       if(cutting) {if(pressed.ring) live.current.toggleCut(pressed.ring); return;}
-      live.current.onPart(hitAt(live.current.body, pressed.at, pressed.camera)?.part ?? null);
+      const hit=hitAt(live.current.body,pressed.at,pressed.camera);
+      live.current.onPart(hit?.part ?? null,hit?.digit);
     }}>
     <Viewport textureAssets={textureAssets} model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
       restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}

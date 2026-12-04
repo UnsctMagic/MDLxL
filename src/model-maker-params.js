@@ -1,3 +1,5 @@
+import { digitDefaults, digitFields } from './model-maker-digits.js';
+
 // Ranges and steps are the values displayed by the sliders before uniform scaling.
 export const BODY_PARTS = [
   { id: 'body', name: 'Body' },
@@ -112,6 +114,7 @@ export const BODY_PARAMS = [
   ['forearm', 'wristThickness', 'Wrist', 2, 60, 0.5],
   ['forearm', 'forearmDepth', 'Depth', 30, 300, 5, "Thickness of the forearm from front to back. Thickness changes both."],
   ['forearm', 'armFur', 'Fur', 0, 30, 0.5, "Tufts on the back of the forearm. At zero the body has none."],
+  ...digitFields,
   ['hand', 'handLength', 'Length', 4, 60, 0.5],
   ['hand', 'handWidth', 'Width', 3, 60, 0.25],
   ['hand', 'handThickness', 'Thickness', 2, 50, 0.25],
@@ -135,12 +138,12 @@ export const BODY_PARAMS = [
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
-export const PIECE_DEFAULTS = {hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
+export const PIECE_DEFAULTS = {...digitDefaults,hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
   .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))
   .map(({key}) => [key,0]))};
 
 export const BODY_DETAILS = {
-  low: { name: 'Low', columns: 2, vertices: 208, triangles: 402 },
-  medium: { name: 'Medium', columns: 3, vertices: 272, triangles: 530 },
-  high: { name: 'High', columns: 4, vertices: 336, triangles: 658 },
+  low: { name: 'Low', columns: 2, vertices: 194, triangles: 384 },
+  medium: { name: 'Medium', columns: 3, vertices: 258, triangles: 512 },
+  high: { name: 'High', columns: 4, vertices: 322, triangles: 640 },
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
@@ -8,7 +9,7 @@ import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, normalizeRecipe, partParams, setPartMirror, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, normalizeRecipe, partParams, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
@@ -102,7 +103,11 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
   const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
   // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
-  const [sides,setSides]=useState({});
+  const [sides,setSides]=useState({}), [pickedDigit,setPickedDigit]=useState(null);
+  function pickPart(part,digit=null) {
+    setPart(part); setPickedDigit(digit);
+    if(digit) setSides(previous=>({...previous,[part]:digit.side}));
+  }
   const side=recipe.mirror?.[part]===false ? sides[part] || 'L' : 'L';
   const [fit,setFit] = useState(0);
   const history = useRef(null);
@@ -205,6 +210,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const panelRecipe=side==='R' ? {...active,params:partParams(active,side)} : active;
   const features = bodyFeatures(panelRecipe.params);
+  const digit=pickedDigit && part===pickedDigit.part && features.fingers && pickedDigit.index<=panelRecipe.params.fingerCount ? pickedDigit : null;
   const faceDetail = on => {
     setRecipe(previous => ({ ...previous, cuts:normalizedCuts(previous.cuts,on), params: { ...previous.params, face: on ? 1 : 0 } }));
     if (!on && part === 'face') setPart('head');
@@ -276,7 +282,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   function acceptMold(next) {
     frame.current.cancel(); setDraft(null); setRecipe(normalizeRecipe(next));
-    setPart(null); setReplace(null); still(); setFit(count => count + 1);
+    pickPart(null); setReplace(null); still(); setFit(count => count + 1);
   }
 
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
@@ -316,7 +322,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={setPart} fit={fit}
+      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
@@ -330,7 +336,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
             onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
         </> : <>
-        <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        <h3>{digit ? digit.index===panelRecipe.params.fingerCount ? 'Thumb' : 'Finger '+digit.index : BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
         {['head','hand','foot'].includes(part) && <>
           <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
             checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
@@ -338,6 +344,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
               onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}</div>}
         </>}
+        {part==='hand' && !digit && <div><span>Hand</span> {['Fist','Fingers'].map(type=>
+          <button key={type} {...manual('hand-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.handType===type}
+            onClick={()=>setRecipe(setBodyChoice(recipe,'handType',type,side))}>{type}</button>)}</div>}
         {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
           title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
         {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
@@ -347,10 +356,10 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             // Its slider, Mouth open, is one of the face's.
             if (!features.mouth) setPart('face');
           }}>Mouth</button>}
-        {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
+        {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs]))).map(field =>
           <BodySlider key={field.key} field={field}
             recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
-        <BodySlider field={part === 'face' ? facePolygonField : polygonField}
+        {!digit && <><BodySlider field={part === 'face' ? facePolygonField : polygonField}
           range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
           output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>
         <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
@@ -360,7 +369,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             onClick={()=>animations.create({uvPiece:uvPieceName})}>Edit UV</button>}
         </div>
         {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
-          preview={preview} commit={commit}/>}
+          preview={preview} commit={commit}/>}</>}
         </>}
       </div>
     </div>
