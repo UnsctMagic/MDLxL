@@ -1,6 +1,6 @@
 import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
-import { buildTopology, bodyFeatures } from './model-maker-body.js';
+import { buildTopology, bodyFeatures, detailNames } from './model-maker-body.js';
 import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
@@ -31,12 +31,15 @@ export function setPartMirror(recipe,part,on,side) {
   }
   return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
 }
+const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
-featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws'].flatMap(key=>[key+'LOnly',key+'ROnly']));
+featureOrder.push(...detailNames);
+featureOrder.push('horn2','horn3','tusk2','tusk3');
+featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
@@ -156,7 +159,7 @@ export function sliderValues(recipe, field, height, body) {
   if (automatic.has(key) && !recipe.params[key])
     return { min: min * recipe.scale, max: max * recipe.scale, step: step * recipe.scale, value: (body?.bustMeasure?.[key] ?? min) * recipe.scale };
   if (percent(key)) return { min, max, step, value: recipe.params[key] * 100 };
-  const unit = angles.has(key) ? 1 : recipe.scale;
+  const unit = unscaled.has(key) ? 1 : recipe.scale;
   return { min: min * unit, max: max * unit, step: step * unit, value: recipe.params[key] * unit };
 }
 
@@ -164,7 +167,7 @@ export function setBodyParam(recipe, key, displayValue, height, side='L') {
   const { min, max } = sliderValues(recipe, fields.get(key), height);
   const value = clamp(displayValue, min, max);
   if (key === 'height') return { ...recipe, scale: recipe.scale * value / height };
-  const unit = percent(key) ? 100 : angles.has(key) ? 1 : recipe.scale;
+  const unit = percent(key) ? 100 : unscaled.has(key) ? 1 : recipe.scale;
   const own=value/unit, part=sidePart(key);
   if (part && recipe.mirror?.[part]===false) {
     const right={...recipe.sides.R};

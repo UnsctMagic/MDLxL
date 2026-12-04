@@ -352,7 +352,7 @@ test('every face of a bust looks forward, on any body, at any detail or size', (
 test('ear, tusk, horn, tail and spike sliders shape their own piece and nothing else', () => {
   const features = Object.keys(bodyFeatures(moldParams('Human')));
   // The bust's own sliders shape the chest it stands on: they have a test of their own.
-  const fields = BODY_PARAMS.filter(field => field.needs && !['mouth', 'bust'].includes(field.needs));
+  const fields = BODY_PARAMS.filter(field => field.needs && !['mouth', 'bust'].includes(field.needs) && !/(Count|Detail)$/.test(field.key));
   assert.deepEqual(fields.map(field => field.key).sort(), ['earAngle', 'earDroop', 'earHeight', 'earSweep', 'earThickness', 'earTip', 'earWidth',
     'hornAngle', 'hornBend', 'hornCurl', 'hornPlace', 'hornThickness', 'hornTip', 'hornTwist', 'spikeWidth',
     'tailLift', 'tailThickness', 'tuskSpread', 'tuskThickness', 'hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt','tuskRaise','tuskApart','tuskTurn','tuskTilt'].sort());

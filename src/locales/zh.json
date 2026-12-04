@@ -9203,5 +9203,8 @@
   "Moves them up or down.": "将它们上下移动。",
   "Moves them apart, or closer together below zero.": "将它们分开，低于零时则使它们靠近。",
   "Turns them to point more forward or more back.": "将它们转向前方或后方。",
-  "Tips them up or down.": "使它们向上或向下倾斜。"
+  "Tips them up or down.": "使它们向上或向下倾斜。",
+  "Horns each side": "每侧角数",
+  "Tusks each side": "每侧獠牙数",
+  "Claw detail": "爪部细节"
 }

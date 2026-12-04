@@ -9297,5 +9297,8 @@
   "Moves them up or down.": "Перемещает их вверх или вниз.",
   "Moves them apart, or closer together below zero.": "Раздвигает их, а при значениях ниже нуля сближает.",
   "Turns them to point more forward or more back.": "Поворачивает их вперёд или назад.",
-  "Tips them up or down.": "Наклоняет их вверх или вниз."
+  "Tips them up or down.": "Наклоняет их вверх или вниз.",
+  "Horns each side": "Рогов с каждой стороны",
+  "Tusks each side": "Клыков с каждой стороны",
+  "Claw detail": "Детализация когтей"
 }
