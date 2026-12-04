@@ -79,6 +79,9 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     }
     await seek(513);
     const copied = await snap();
+    // Ctrl+C with a picked handle copies only that limb; clear the pick to copy the whole pose.
+    await page.getByLabel('Movement bone or node').selectOption(''); await settle();
+    assert.equal(await page.evaluate(() => poseProbe().props.poseConfig.target), null);
     await canvas.focus(); await page.keyboard.press('Control+c'); await settle();
     assert.deepEqual(await snap(), copied, 'copy adds no history');
     await seek(700); await page.getByLabel('Movement bone or node').selectOption(String(config.body)); await tool('Scale');

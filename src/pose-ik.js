@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
-import { allNodes, NODE_COLLECTION_KEYS, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack } from './animation.js';
+import { allNodes, isGlobalTrack, NODE_COLLECTION_KEYS, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack } from './animation.js';
 import { vertexBones } from './part-bones.js';
 import { movementBoneVertexCenter } from './movement-selection.js';
 import { poseRecognitionEvidence, inferPoseBranches, poseLimbOrCloth, poseNameConflicts, posePartGaps, poseExcludedBranchName, poseSkinFlatness } from './pose-recognition.js';
@@ -1082,6 +1082,23 @@ function reachFraction(relative, delta, inner, outer) {
   return Math.min(1, fraction);
 }
 
+// The nearest earlier and later stored key among the tracks a gesture writes.
+// Keying every written track there keeps the driver and its compensating limbs
+// in step: all of them return to the original motion at the same two times.
+function sharedBracketFrames(model, items, time, [start, end]) {
+  const byId = new Map(allNodes(model).map(node => [node.ObjectId, node]));
+  let before = -Infinity, after = Infinity;
+  for (const { id, property } of items) {
+    const track = byId.get(id)?.[property];
+    if (!track?.Keys || isGlobalTrack(track)) continue;
+    for (const { Frame } of track.Keys) {
+      if (Frame >= start && Frame < time) before = Math.max(before, Frame);
+      if (Frame <= end && Frame > time) after = Math.min(after, Frame);
+    }
+  }
+  return [before, after].filter(Number.isFinite);
+}
+
 /** Ancestor moves solve affected limbs toward their current endpoint poses.
  * Automatic targets yield at reach; only explicit pins limit the body move. */
 export function solvePoseNode(model, id, constraints, frame, sequence, change, globalTime = frame) {
@@ -1192,6 +1209,10 @@ export function solvePoseNode(model, id, constraints, frame, sequence, change, g
       points: [pose.root, pose.middle, pose.end].map(point => point.toArray()), rotations: pose.rotations.map(rotation => rotation.toArray()) };
   });
   const unique = [...new Map(changes.map(item => [`${item.id}:${item.property}`, item])).values()];
+  if (captured.length) {
+    const frames = sharedBracketFrames(model, unique, frame, model.Sequences[sequence].Interval), original = new Map(allNodes(model).map(node => [node.ObjectId, node]));
+    if (frames.length) for (const item of unique) if (!isGlobalTrack(original.get(item.id)?.[item.property])) item.bracketFrames = frames;
+  }
   // Validate ownership against the original tracks, after all compensations.
   const prepared = prepareMovementPose(model, unique, frame, sequence, change.restrictions);
   return { changes: unique.filter(item => prepared.some(track => track.id === item.id && track.property === item.property)), bends, targets, limited: fraction < 1, fraction, blockingKeys };

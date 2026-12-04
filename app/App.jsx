@@ -318,7 +318,8 @@ export default function App() {
   };
   const revealPose = id => { const config = session.pose || poseConfig; if ((config.hidden || []).includes(id)) changePose({ ...config, hidden: config.hidden.filter(value => value !== id) }); };
   const selectPose = target => { poseSelectionOnly.current = true; setSelectedNodeIdsState(target?.kind === 'node' ? [target.id] : target?.kind === 'body' ? [session.pose.body] : []); changePose({ ...(session.pose || poseConfig), target, ...(session.pose?.picking ? { pickSerial: (session.pose.pickSerial || 0) + 1 } : {}) }); };
-  const setSelectedNodeIds = value => {
+  const setSelectedNodeIds = (value, { record = true } = {}) => {
+    if (!record) poseSelectionOnly.current = true;
     if (session.pose?.enabled && value.length === 1) {
       const id = value[0], chain = session.pose.chains.find(item => item.end === id);
       if (session.pose.picking) { poseSelectionOnly.current = true; session.pose = { ...session.pose, pickSerial: (session.pose.pickSerial || 0) + 1 }; }
@@ -1377,7 +1378,7 @@ export default function App() {
   }
   function copy() {
     if(mode==='paint')return window.dispatchEvent(new CustomEvent('mdlxl-paint-command',{detail:'copy'}));
-    if (mode === 'animation') return poseViewActive && globalSeqId === null ? timelineCommands.current.copyPose?.() : timelineCommands.current.copy?.();
+    if (mode === 'animation') return poseViewActive && globalSeqId === null ? timelineCommands.current.copyPose?.({ selectedHandle: true }) : timelineCommands.current.copy?.();
     if ((mode === 'bones' || visUI) && selectedNodeIds.length) {
       const captured = captureNodeSelection(model, selectedNodeIds);
       if (!captured.nodeIds.length) { say('Select nodes to copy.', true); return; }
