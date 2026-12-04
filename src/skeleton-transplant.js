@@ -70,6 +70,7 @@ import { bindLandmarks } from './transplant-bind-landmarks.js';
 import { finishDonorPose, storedPoseClearance } from './transplant-donor-pose.js';
 import { autoFixMirror, autoFixOptions, fixMarkers, LEG_TIMING, legTimingValue, standingHeight, TRUNK_LINE_SHARE } from './transplant-autofix.js';
 import { engine2Pose } from './transplant-engine2.js';
+import { pruneUnneededKeys } from './track-prune.js';
 import { transplantGait, duplicateGaitChains, frontBodySupport } from './transplant-gait.js';
 import {
   buildTransfer, clearTransferCache, copyBodyAnimation, defaultTransferPart, newSequenceExtents, sameKindSequence,
@@ -3366,6 +3367,9 @@ export function transplantSkeleton(model, donor, options = {}) {
   const shownDonor = formOnly ? { ...donor, Sequences: form.sequences.map(index => donor.Sequences[index]) } : donor;
   const made = transplantOnce(model, shownDonor, { ...rest, ...methodOptions(method, mix, rest) });
   followCheck(made, shownDonor);
+  // Owner, 4 Dec 2026: "file sizes cannot inflate due to transfers". The fits above sample at 1/30 s; keys the motion
+  // does not need go (src/track-prune.js), so the result plays the same and saves at a normal size.
+  if (made.model) made.report.prunedKeys = pruneUnneededKeys(made.model);
   made.report.form = { key: form.key, sequences: form.sequences.map(index => donor.Sequences[index]?.Name), left: formOnly ? all.filter(index => !form.sequences.includes(index)).map(index => donor.Sequences[index]?.Name) : [] };
   return made;
 }
