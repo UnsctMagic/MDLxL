@@ -352,6 +352,16 @@ test('timeline Copy uses the virtual highlight while Delete requires a real sele
   assert.deepEqual(reel.bones.filter(bone => bone.Rotation.Keys.some(key => key.Frame === 200)).map(bone => bone.ObjectId), [3]);
 });
 
+test('stored keys copied from a virtual handle paste back while it stays selected', () => {
+  const reel = poseReel();
+  reel.render();
+  reel.commands.copy(); assert.equal(reel.status, '1 stored keys copied.');
+  reel.render({ time: 300 });
+  reel.commands.paste();
+  assert.equal(reel.status, 'Paste keyframes');
+  assert.deepEqual(reel.bones.filter(bone => bone.Rotation.Keys.some(key => key.Frame === 300)).map(bone => bone.ObjectId), [3]);
+});
+
 test('sampled POSE shortcut copies just the selected chain and the full pose with no handle', () => {
   const all = [0, 1, 2, 3], limb = [1, 2, 3];
   for (const [target, selectedHandle, expected] of [

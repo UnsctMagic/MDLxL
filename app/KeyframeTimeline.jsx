@@ -47,7 +47,7 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
     if (activeController === 'select') selectedBoneTargets.push(...emitterVisibilityTargets);
     const targets = !highlightKeyframes ? authored : activeController === 'select' ? selectedBoneTargets : selectedTargets;
     const displayTargets = poseScope && domain ? tracks.filter(track => track.kind === 'node' && track.globalSeqId === domain.globalSeqId && poseScope.some(item => item.id === track.id && item.property === track.property)) : null;
-    const copyTargets = highlightKeyframes ? (virtualHandle && displayTargets ? displayTargets : selectedBoneTargets) : authored;
+    const copyTargets = highlightKeyframes ? [...new Map((virtualHandle && displayTargets ? displayTargets : selectedBoneTargets).map(target => [target.trackId, target])).values()] : authored;
     const poseTargets = [...new Map((highlightKeyframes ? selectedBoneTargets : [...authored, ...selectedTargets]).map(target => [target.trackId, target])).values()];
     const keys = domain ? timelineKeys(model, targets, domain) : [];
     const copyKeysInDomain = domain ? timelineKeys(model, copyTargets, domain) : [];
@@ -90,7 +90,9 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
   const mutationTrackIds = new Set(mutationTargets.map(target => target.trackId));
   const mutationBlocked = disabled || !domain || !mutationTargets.length;
   const frameTargets = poseEnabled ? wholePoseTargets : poseTargets;
-  const pasteTargets = unrestrictedTimelineTargets(clipboard.current?.skeletalPose ? wholePoseTargets : highlightKeyframes ? selectedBoneTargets : targets, restrictions);
+  // Stored keys copied from a virtual handle paste back onto its highlighted tracks.
+  const keyPasteTargets = highlightKeyframes && virtualHandle ? copyTargets.filter(target => !target.readOnly) : highlightKeyframes ? selectedBoneTargets : targets;
+  const pasteTargets = unrestrictedTimelineTargets(clipboard.current?.skeletalPose ? wholePoseTargets : keyPasteTargets, restrictions);
   const pasteBlocked = disabled || !domain || !pasteTargets.length;
   // MDLxL look: the clicked emitter, light, attachment, event or sound shows EMTR's diamonds on the reel.
   const diamonds = useReelDiamonds({ model, selectedNodeIds: objectKeys ? selectedNodeIds : [], domain, frame, disabled, onEdit, onSeek: value => seek(value), onStatus });
@@ -173,7 +175,7 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
     copy: copyKeys, copyPose: copyFrame,
     paste: () => {
       // Read the clipboard at invocation: Copy and Paste can run before a render.
-      const destinations = unrestrictedTimelineTargets(clipboard.current?.skeletalPose ? wholePoseTargets : highlightKeyframes ? selectedBoneTargets : targets, restrictions);
+      const destinations = unrestrictedTimelineTargets(clipboard.current?.skeletalPose ? wholePoseTargets : keyPasteTargets, restrictions);
       if (disabled || !domain || !destinations.length) { onStatus?.('Select an object and controller.', true); return; }
       report(() => {
         onPlayingChange?.(false);
