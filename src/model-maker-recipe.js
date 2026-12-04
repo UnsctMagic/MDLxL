@@ -19,7 +19,7 @@ for (const {key} of placementKeys) {
   else angles.add(key);
 }
 const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
-  /^(claw|finger|handType)/.test(key) ? 'hand' : /^(toe|backToe|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
+  /^(claw|finger|handType)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
 export function partParams(recipe,side) {
   return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
 }
@@ -33,24 +33,30 @@ export function setPartMirror(recipe,part,on,side) {
   return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
-for(const key of ['fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
-const choices={handType:['Fist','Fingers']};
+for(const key of ['toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
+for(const key of ['footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
+const choices={handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
-for(let index=1;index<=5;index++) for(const field of individualFields('finger',index)) {
+for(const kind of ['finger','toe']) for(let index=1;index<=5;index++) for(const field of individualFields(kind,index)) {
   fields.set(field.key,field);
   if(/(Curl|Spread|Turn)$/.test(field.key)) unscaled.add(field.key);
 }
 export function setBodyChoice(recipe,key,value,side='L') {
   if(!choices[key]?.includes(value)) return recipe;
-  return setParamValue(recipe,key,value,side);
+  const next=setParamValue(recipe,key,value,side);
+  return key==='footType' && value!==partParams(recipe,side).footType ? setParamValue(next,'toeCount',value==='Talon'?2:5,side) : next;
 }
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur'];
 featureOrder.push('fist',...detailNames);
 for(const side of ['L','R']) for(let n=2;n<=5;n++) featureOrder.push('fingers'+n+side);
-for(const side of ['L','R']) for(let n=1;n<=3;n++) featureOrder.push('handMesh'+n+side);
+for(const side of ['L','R']) {
+  featureOrder.push('split'+side,'backToe'+side,'talon'+side);
+  for(let n=2;n<=5;n++) featureOrder.push('toes'+n+side);
+  for(let n=1;n<=3;n++) featureOrder.push('handMesh'+n+side,'footMesh'+n+side);
+}
 featureOrder.push('horn2','horn3','tusk2','tusk3');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
@@ -117,10 +123,11 @@ export function normalizeRecipe(input = {}) {
   for(const [key,allowed] of Object.entries(choices))
     if(allowed.includes(input.params?.[key])) params[key]=input.params[key];
   for(const [key,value] of Object.entries(input.params || {})) {
-    if(!/^finger\d+(Length|Thickness|Spread|Curl|Turn)$/.test(key) || !fields.has(key) || !Number.isFinite(value)) continue;
+    if(!/^(?:finger|toe)\d+(Length|Thickness|Spread|Curl|Turn)$/.test(key) || !fields.has(key) || !Number.isFinite(value)) continue;
     const field=fields.get(key);
     params[key]=clamp(value,field.min,field.max);
   }
+  if(params.footType==='Talon') params.toeCount=clamp(Math.round(input.params?.toeCount ?? 2),2,4);
   // Before version 4 every detailed face was the fine one.
   const old = input.version < 4;
   if (old && params.face === 1) params.face = 2;
@@ -146,11 +153,11 @@ export function normalizeRecipe(input = {}) {
   const right={};
   for (const [key,value] of Object.entries(input.sides?.R || {})) {
     const field=fields.get(key);
-    if(mirror[sidePart(key)]===false && value===null && /^finger\d/.test(key) && fields.has(key)) {right[key]=null;continue;}
+    if(mirror[sidePart(key)]===false && value===null && /^(?:finger|toe)\d/.test(key) && fields.has(key)) {right[key]=null;continue;}
     if(mirror[sidePart(key)]===false && choices[key]?.includes(value)) {right[key]=value;continue;}
     if (!field || mirror[sidePart(key)]!==false || !Number.isFinite(value)) continue;
     const divisor=percent(key) ? 100 : 1;
-    right[key]=clamp(value,field.min/divisor,field.max/divisor);
+    right[key]=key==='toeCount' && (input.sides.R.footType ?? params.footType)==='Talon' ? clamp(Math.round(value),2,4) : clamp(value,field.min/divisor,field.max/divisor);
   }
   return { schema: 'mdlxl-body', version: 5, mirror,sides:{R:right}, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
@@ -186,7 +193,8 @@ export function sliderValues(recipe, field, height, body) {
 }
 
 export function setBodyParam(recipe, key, displayValue, height, side='L') {
-  const { min, max } = sliderValues(recipe, fields.get(key), height);
+  const field=fields.get(key), ownParams=partParams(recipe,side);
+  const { min, max } = sliderValues(recipe,key==='toeCount' && ownParams.footType==='Talon'?{...field,min:2,max:4}:field,height);
   const value = clamp(displayValue, min, max);
   if (key === 'height') return { ...recipe, scale: recipe.scale * value / height };
   const unit = percent(key) ? 100 : unscaled.has(key) ? 1 : recipe.scale;

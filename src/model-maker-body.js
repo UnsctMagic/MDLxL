@@ -112,8 +112,15 @@ export function bodyFeatures(params,right,polygons={}) {
   }
   flags.fist=true;
   flags.fingers=params.handType==='Fingers';
+  flags.block=!params.footType || params.footType==='Block';
+  flags.talon=params.footType==='Talon'; flags.toes=flags.talon || params.footType==='Toes';
   for(const side of ['L','R']) {
     const value=side==='L'?params:{...params,...right};
+    if(value.footType==='Talon' || value.footType==='Toes') {
+      flags['toes'+value.toeCount+side]=true;
+      if(value.footType==='Talon') {flags['talon'+side]=true; if(value.backToe) flags['backToe'+side]=true;}
+      if(polygons.foot) flags['footMesh'+polygons.foot+side]=true;
+    } else if(value.footSplit>0) flags['split'+side]=true;
     if(value.handType==='Fingers') {
       flags['fingers'+(value.fingerCount ?? 5)+side]=true;
       if(polygons.hand) flags['handMesh'+polygons.hand+side]=true;
@@ -124,6 +131,8 @@ export function bodyFeatures(params,right,polygons={}) {
 function fingersOn(features,side) {
   return [2,3,4,5].find(n=>features['fingers'+n+side]) || 0;
 }
+function toesOn(features,side) {return [2,3,4,5].find(n=>features['toes'+n+side]) || 0;}
+function footMesh(features,side) {return [1,2,3].find(n=>features['footMesh'+n+side]) || 0;}
 function handMesh(features,side) {
   return [1,2,3].find(n=>features['handMesh'+n+side]) || 0;
 }
@@ -140,7 +149,7 @@ export function buildTopology(detail, features = {}) {
     ...(features.ears ? ['earMid'] : []),'claws','toeClaws','spikes','mane','armFur','legFur'].filter(key => features[key]);
   const head = features.face ? HEADS[features.fine ? 'fine' : 'plain'] : null, mouth = !!head && !!features.mouth;
   const JAW = jawBone(features.tail);
-  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.endsWith('Only') || k.includes('Detail') || /^(fist|fingers\d[LR]|handMesh\d[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
+  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
@@ -243,16 +252,35 @@ export function buildTopology(detail, features = {}) {
     });
     rings['sole'+side] = [vertex('foot',[first+2])];
   });
+  const hoofAngles={};
+  pairedRows(side=>{
+    const added={};
+    if(!features['split'+side]) return added;
+    const regular=Array.from({length:G},(_,i)=>i*2*Math.PI/G);
+    const angles=[...new Set([...regular,...[.35,.5,.65].map(f=>f*Math.PI)].map(a=>+a.toFixed(9)))].sort((a,b)=>a-b);
+    hoofAngles[side]=angles;
+    for(const name of ['Ft1','Ft2']) {
+      const row=rings[name+side];
+      rings[name+side]=angles.map(a=>{
+        const i=regular.findIndex(r=>Math.abs(a-r)<1e-8);
+        if(i>=0) return row[i];
+        const v=vertex('foot',[sided(LEG_L,side)+2]);
+        added[name+a]=[v];return v;
+      });
+    }
+    return added;
+  });
   const bodyVertices = group.length;
   const digitRings=[];
-  pairedRows(side=>{
-    const made={}, count=fingersOn(features,side), level=handMesh(features,side);
+  for(const [kind,part,bone] of [['finger','hand',ARM_L+2],['toe','foot',LEG_L+2]]) pairedRows(side=>{
+    const made={}, count=kind==='finger'?fingersOn(features,side):toesOn(features,side)+Number(!!features['backToe'+side]);
+    const level=kind==='finger'?handMesh(features,side):footMesh(features,side);
     for(let i=1;i<=count;i++) {
-      const key='finger'+i, layout=digitSections(level), bones=[sided(ARM_L,side)+2];
+      const key=kind+i, layout=digitSections(level), bones=[sided(bone,side)];
       const names=layout.map((_,j)=>key+'Ring'+j);
       for(const [j,name] of [...names,key+'Tip'].entries())
-        made[name]=rings[name+side]=Array.from({length:layout[j] || 1},()=>vertex('hand',bones));
-      digitRings.push({part:'hand',kind:'finger',index:i,side,rows:names.map(n=>made[n]),tip:made[key+'Tip'][0]});
+        made[name]=rings[name+side]=Array.from({length:layout[j] || 1},()=>vertex(part,bones));
+      digitRings.push({part,kind,index:i,side,rows:names.map(n=>made[n]),tip:made[key+'Tip'][0]});
     }
     return made;
   });
@@ -300,7 +328,7 @@ export function buildTopology(detail, features = {}) {
       if(features[flag+(side==='L'?'R':'L')+'Only']) return made;
       const level=pieceLevel(features,prefix,side);
       const sides=Math.round(3+(level-1)*2/3), rows=Math.round(1+(level-1)*2/3);
-      const tips=prefix==='claw' ? fingersOn(features,side) || count : count;
+      const tips=prefix==='claw' ? fingersOn(features,side) || count : (toesOn(features,side)+Number(!!features['backToe'+side])) || count;
       for(let i=0;i<tips;i++) {
         const key=prefix+i, allocate=(name,n)=>made[name]=rings[name+side]=Array.from({length:n},()=>vertex(part,[sided(bone,side)]));
         allocate(key,sides+1);
@@ -428,12 +456,17 @@ export function buildTopology(detail, features = {}) {
       lower = upper;
     }
     const lastPart = spans.at(-1)[1];
-    lower.forEach((v,i) => add(v,lower[(i+1)%lower.length],tip,lastPart));
+    if(tip!=null) lower.forEach((v,i) => add(v,lower[(i+1)%lower.length],tip,lastPart));
   }
   const spans = (names, parts) => names.map((name,i) => [rings[name+'L'],parts[i]]);
   limbLoft(rings.A0L,spans(ARM,ARM_PARTS),rings.handTipL[0],true);
   if(rings.thumbBaseL) limbLoft(rings.thumbBaseL,[[rings.thumbMiddleL,'hand']],rings.thumbTipL[0],false);
-  limbLoft(rings.L0L,spans(LEG,LEG_PARTS),rings.soleL[0],true);
+  if(!features.splitL && !features.splitR) limbLoft(rings.L0L,spans(LEG,LEG_PARTS),rings.soleL[0],true);
+  else {
+    limbLoft(rings.L0L,spans(LEG.slice(0,4),LEG_PARTS),null,true);
+    for(const side of ['L','R']) pieceLoft(side==='L'?'R':'L',
+      ['L4','Ft1','Ft2'].map(k=>rings[k+side]),rings['sole'+side][0],'foot');
+  }
   function pieceLoft(side,rows,tip,part) {
     const add=side==='L' ? (a,b,c)=>face(a,b,c,part) : (a,b,c)=>face(c,b,a,part);
     const last=rows.at(-1);
@@ -510,7 +543,7 @@ export function buildTopology(detail, features = {}) {
     rows.at(-1).forEach((v,i,last)=>emit(v,last[(i+1)%last.length],tip));
   }
   const vertices = group.length, triangles = indices.length/3;
-  const result = { rings, crown, crotch, mirror, unpaired, faceDigit,  groups, vertexGroup: Uint8Array.from(group), vertexPart, facePart,
+  const result = { rings, hoofAngles, crown, crotch, mirror, unpaired, faceDigit,  groups, vertexGroup: Uint8Array.from(group), vertexPart, facePart,
     faces: Uint16Array.from(indices), bodyVertices, tail: !!features.tail, counts: { vertices, triangles },
     // Mouth points are part of the face, not a piece standing on it.
     ...(mouth && { twin: Uint16Array.from(twin), mouthVertices: vertices-beforeMouth, jaw: JAW }) };
@@ -966,9 +999,45 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   legRows.forEach(([center,axis,given,exponent,slope],i) => {
     const radii=deeper(given,LEG_PARTS[i]);
     const u=ringU(axis), w=positiveW(axis,u,Y);
-    ellipse(rings[LEG[i]+'L'],center,axis,u,w,radii,1.5*Math.PI,exponent,slope);
+    if(i<4 || (!features.splitL && !features.splitR))
+      ellipse(rings[LEG[i]+'L'],center,axis,u,w,radii,1.5*Math.PI,exponent,slope);
   });
   cap(rings.soleL[0],footMid,Z,X);
+  function footPoint(pt,settings) {
+    const [x,y,z]=pt, reach=Math.max(0,Math.min(1,(x-heel)/FL)), lateral=(y-ankleL[1])/(FW*.5);
+    const split=settings.footType==='Block' ? settings.footSplit || 0 : 0;
+    const taper=settings.footType==='Block' ? settings.footTaper || 0 : .35;
+    const lift=settings.footType==='Block' ? settings.footLift || 0 : 0;
+    return [x-.24*FL*split*Math.max(0,(reach-.55)/.45)*(1-Math.min(1,Math.abs(lateral)*3)),
+      ankleL[1]+(y-ankleL[1])*(1-.52*taper*reach*reach),z+lift*.62*FL*(1-reach)**1.5];
+  }
+  for(const side of ['L','R']) {
+    const settings=side==='L'?p:rightParams, count=toesOn(features,side), back=!!features['backToe'+side];
+    if(!count && !settings.footTaper && !settings.footLift && !settings.footSplit && !features.splitL && !features.splitR) continue;
+    writingSide=side;
+    for(const i of [4,5]) {
+      const [center,,radii,exponent,slope]=legRows[i], ring=rings[LEG[i]+side];
+      const angles=topology.hoofAngles[side] || ring.map((_,k)=>2*Math.PI*k/ring.length);
+      ring.forEach((v,k)=>{
+        const a=1.5*Math.PI+angles[k], dx=signedPower(Math.cos(a),exponent)*radii[0], dy=signedPower(Math.sin(a),exponent)*radii[2];
+        sample(v,...footPoint([center[0]+dx,center[1]+dy,center[2]+(slope||0)*dx],settings),center,Z,X);
+      });
+    }
+    cap(rings['sole'+side][0],footPoint(footMid,settings),Z,X);
+    for(let i=1;i<=count+Number(back);i++) {
+      const rear=i>count, f=rear?0:2*(i-1)/Math.max(1,count-1)-1;
+      const root=[heel+(rear?.12:.87)*FL,ankleL[1]+.32*FW*f,.26*AH];
+      const axis=unit([rear?-1:1,.26*f,0]);
+      const digit=digitPath({kind:'toe',index:i,count,thumb:false,params:settings,root,forward:axis,across:Y,
+        inward:[0,0,-1],level:footMesh(features,side)});
+      const key='toe'+i;
+      digit.rings.forEach((row,j)=>row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],pt[0],pt[1],Math.max(0,pt[2]),root,axis,Y)));
+      digit.tip[2]=Math.max(0,digit.tip[2]);
+      cap(rings[key+'Tip'+side][0],digit.tip,axis,Y);
+      digitTips[key+side]=digit;
+    }
+    writingSide=null;
+  }
 
   // ------------------------------------------------------------ optional pieces
   // Move a root along the actual head mesh. A horizontal ray through the chosen height
@@ -1125,6 +1194,18 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       const angle=2*Math.PI*k/count;
       sample(ring[k],...move(move(base,t,long*Math.cos(angle)),s,wide*Math.sin(angle)),base,axis,u);
     }
+    if(clawKey) {
+      const p=writingSide==='L'?recipe.params:rightParams,foot=clawKey.startsWith('toe'),prefix=foot?'toeClaw':'claw';
+      const index=Number(clawKey.slice(prefix.length));
+      const count=foot?toesOn(features,writingSide)+Number(!!features['backToe'+writingSide]) || TOE_CLAWS:fingersOn(features,writingSide) || FINGER_CLAWS;
+      const fan=count<=1?0:2*index/(count-1)-1;
+      const turn=radians(p[prefix+'Turn']||0)+(p[prefix+'Spread']||0)*fan*Math.PI/2, tilt=radians(p[prefix+'Tilt']||0);
+      if(turn || tilt) {
+        const d=unit(way), across=unit(move(foot?Y:t,d,-dot(foot?Y:t,d))), up=unit(cross(d,across));
+        const yaw=move(d.map(q=>q*Math.cos(turn)),across,Math.sin(turn));
+        way=move(yaw.map(q=>q*Math.cos(tilt)),up,Math.sin(tilt));
+      }
+    }
     const tip=move(c,unit(way),length);
     const end=[tip[0],tip[1],Math.max(tip[2],.02*length)];
     cap(ring[count],end,axis,u);
@@ -1161,9 +1242,15 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   }
   if (rings['toeClaw0'+side]) {
     const size=clawParams.toeClaws, r=Math.min(.14*FW,.10*size+.5), z=.20*AH;
-    for (let i=0;i<TOE_CLAWS;i++) {
+    const count=toesOn(features,side)+Number(!!features['backToe'+side]);
+    for (let i=0;i<(count || TOE_CLAWS);i++) {
+      if(count) {
+        const digit=digitTips['toe'+(i+1)+side];
+        spike(rings['toeClaw'+i+side],digit.tip,digit.direction,digit.across,r,r,digit.direction,size,Z,X,'toeClaw'+i);
+        continue;
+      }
       const o=i-(TOE_CLAWS-1)/2;
-      spike(rings['toeClaw'+i+side],[heel+.94*FL,ankleL[1]+.30*o*FW,z],X,Z,r,r,[1,.18*o,-Math.min(.10,.6*z/Math.max(size,1e-3))],size,Z,X,'toeClaw'+i);
+      spike(rings['toeClaw'+i+side],footPoint([heel+.94*FL,ankleL[1]+.30*o*FW,z],clawParams),X,Z,r,r,[1,.18*o,-Math.min(.10,.6*z/Math.max(size,1e-3))],size,Z,X,'toeClaw'+i);
     }
   }
   }

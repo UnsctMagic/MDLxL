@@ -1,7 +1,21 @@
 // Ring layouts from the Great Unclean One's simple digits and the Lord of Change's jointed digits.
 export const digitKeys=['Length','Thickness','Spread','Curl','Turn'];
-export const digitDefaults={handType:'Fist',fingerCount:5,fingerLength:10.571,fingerThickness:5.237,fingerSpread:0,fingerCurl:42.68};
+export const digitDefaults={handType:'Fist',fingerCount:5,fingerLength:10.571,fingerThickness:5.237,fingerSpread:0,fingerCurl:42.68,
+  footType:'Block',toeCount:5,backToe:1,toeLength:11,toeThickness:6,toeSpread:0,toeCurl:0,
+  footTaper:0,footLift:0,footSplit:0,clawTurn:0,clawTilt:0,clawSpread:0,toeClawTurn:0,toeClawTilt:0,toeClawSpread:0};
 export const digitFields=[
+  ['foot','toeCount','Toes',3,5,1,undefined,'toes'],
+  ['foot','backToe','Back toe',0,1,1,undefined,'talon'],
+  ['foot','toeLength','Toe length',2,21,.25,undefined,'toes'],
+  ['foot','toeThickness','Toe thickness',1,14,.25,undefined,'toes'],
+  ['foot','toeSpread','Spread',-45,45,1,undefined,'toes'],
+  ['foot','toeCurl','Curl',0,100,1,undefined,'toes'],
+  ['foot','footTaper','Front taper',0,100,5,undefined,'block'],
+  ['foot','footLift','Heel lift',0,100,5,undefined,'block'],
+  ['foot','footSplit','Split',0,100,5,undefined,'block'],
+  ...[['hand','claw','claws'],['foot','toeClaw','toeClaws']].flatMap(([part,prefix,needs])=>
+    [['Turn','Claw turn',-90,90,2],['Tilt','Claw tilt',-90,90,2],['Spread','Claw spread',-100,100,5]]
+      .map(([suffix,label,min,max,step])=>[part,prefix+suffix,label,min,max,step,undefined,needs])),
   ['hand','fingerCount','Fingers',2,5,1,undefined,'fingers'],
   ['hand','fingerLength','Finger length',8.457,22.678,.1,undefined,'fingers'],
   ['hand','fingerThickness','Finger thickness',4.19,18.197,.1,undefined,'fingers'],

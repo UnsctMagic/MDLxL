@@ -210,7 +210,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const panelRecipe=side==='R' ? {...active,params:partParams(active,side)} : active;
   const features = bodyFeatures(panelRecipe.params);
-  const digit=pickedDigit && part===pickedDigit.part && features.fingers && pickedDigit.index<=panelRecipe.params.fingerCount ? pickedDigit : null;
+  const toeTotal=(features.toes?panelRecipe.params.toeCount:0)+(features.talon?panelRecipe.params.backToe:0);
+  const digit=pickedDigit && part===pickedDigit.part && pickedDigit.index<=(part==='foot'?toeTotal:features.fingers?panelRecipe.params.fingerCount:0) ? pickedDigit : null;
+  const digitLabel=digit?.kind==='toe' ? 'Toe '+digit.index : digit?.index===panelRecipe.params.fingerCount ? 'Thumb' : 'Finger '+digit?.index;
   const faceDetail = on => {
     setRecipe(previous => ({ ...previous, cuts:normalizedCuts(previous.cuts,on), params: { ...previous.params, face: on ? 1 : 0 } }));
     if (!on && part === 'face') setPart('head');
@@ -336,7 +338,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
             onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
         </> : <>
-        <h3>{digit ? digit.index===panelRecipe.params.fingerCount ? 'Thumb' : 'Finger '+digit.index : BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        <h3>{digit ? digitLabel : BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
         {['head','hand','foot'].includes(part) && <>
           <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
             checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
@@ -344,6 +346,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
               onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}</div>}
         </>}
+        {part==='foot' && !digit && <div><span>Foot</span> {['Block','Toes','Talon'].map(type=>
+          <button key={type} {...manual('foot-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.footType===type}
+            onClick={()=>setRecipe(setBodyChoice(recipe,'footType',type,side))}>{type}</button>)}</div>}
         {part==='hand' && !digit && <div><span>Hand</span> {['Fist','Fingers'].map(type=>
           <button key={type} {...manual('hand-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.handType===type}
             onClick={()=>setRecipe(setBodyChoice(recipe,'handType',type,side))}>{type}</button>)}</div>}
@@ -357,7 +362,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             if (!features.mouth) setPart('face');
           }}>Mouth</button>}
         {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs]))).map(field =>
-          <BodySlider key={field.key} field={field}
+          <BodySlider key={field.key} field={field.key==='toeCount' && features.talon?{...field,min:2,max:4,label:'Toes in front'}:field}
             recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
         {!digit && <><BodySlider field={part === 'face' ? facePolygonField : polygonField}
           range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
