@@ -449,6 +449,89 @@ test('Knight SD arm native solve, atomic Undo/Redo and MDX reopen preserve all o
 });
 
 const nativeFixture = process.env.MDLXL_POSE_FIXTURE || testModel('pose/Footman.mdx');
+test('bracketed body edit keeps both Footman feet on the original Stand - 1 motion', t => {
+  const doc = openDocument(fs.readFileSync(testModel('pose/Footman.mdx')), 'Footman.mdx');
+  const original = structuredClone(doc.model), sequence = 0, time = 500;
+  assert.equal(original.Sequences[sequence].Name, 'Stand - 1');
+  assert.deepEqual(Array.from(original.Sequences[sequence].Interval), [167, 1667]);
+  const legs = [{ root: 27, middle: 28, end: 29 }, { root: 30, middle: 31, end: 32 }];
+  doc.apply('Lower body', ['Nodes'], model => {
+    const result = solvePoseBody(model, 26, legs.map(chain => ({ chain })), time, sequence, [0, 0, -4]);
+    return applyMovementPose(model, result.changes, time, sequence);
+  });
+  const frames = new Set([time, 900]);
+  for (let frame = 167; frame <= 1667; frame += 5) frames.add(frame);
+  const peaks = legs.map(() => ({ distance: 0, frame: 0 })), outside = [0, 0];
+  for (const frame of frames) {
+    const before = sampleNodeMatrices(original, frame, sequence), after = sampleNodeMatrices(doc.model, frame, sequence);
+    legs.forEach(({ end }, i) => {
+      const pivot = new Vector3().fromArray(original.PivotPoints[end]);
+      const distance = pivot.clone().applyMatrix4(before.get(end)).distanceTo(pivot.applyMatrix4(after.get(end)));
+      if (distance > peaks[i].distance) peaks[i] = { distance, frame };
+      if (frame < 467 || frame > 900) outside[i] = Math.max(outside[i], distance);
+    });
+  }
+  t.diagnostic(JSON.stringify({ feet: legs.map(leg => leg.end), peaks, outside }));
+  assert.ok(peaks.every(peak => peak.distance <= .2), JSON.stringify(peaks));
+  assert.deepEqual(outside, [0, 0]);
+  const body = allNodes(doc.model).find(node => node.ObjectId === 26);
+  assert.deepEqual(body.Translation.Keys.filter(key => key.Frame >= 167 && key.Frame <= 1667).map(key => key.Frame), [167, 467, 500, 900, 1667]);
+  assert.ok(doc.undo());
+  assert.deepEqual(doc.model, original);
+  assert.equal(doc.undo(), false);
+});
+
+test('a body edit keys the driver and every compensating limb at one shared bracket from the original motion', () => {
+  const model = fixture(), body = model.Bones[0], left = model.Bones[leg1.middle], right = model.Bones[leg2.middle];
+  body.Translation = track([100, [0, 0, -1]], [350, [0, 0, -2]], [1000, [0, 0, -1]], [2200, [0, 0, 5]]);
+  const identity = [0, 0, 0, 1], bent = [0, 0, Math.sin(.2), Math.cos(.2)];
+  left.Rotation = track(...[200, 300, 500, 620, 830, 2100].map((frame, i) => [frame, i % 2 ? bent : identity]));
+  right.Rotation = track(...[110, 350, 720, 990].map((frame, i) => [frame, i % 2 ? bent : identity]));
+  model.GlobalSequences = [1000];
+  right.Scaling = { ...track([499, [1, 1, 1]], [501, [1, 1, 1]]), GlobalSeqId: 0 };
+  const original = structuredClone(model);
+  const result = solvePoseBody(model, 0, [leg1, leg2].map(chain => ({ chain })), 500, 0, [0, 0, -1]);
+  // The nearest stored keys among all written tracks: 350 before (body, right leg), 620 after (left leg).
+  assert.ok(result.changes.every(item => JSON.stringify(item.bracketFrames) === '[350,620]'), JSON.stringify(result.changes.map(item => item.bracketFrames)));
+  // A guard in an overlapping clip must abort the complete gesture.
+  const overlapping = structuredClone(original);
+  overlapping.Sequences.push({ Name: 'Shared', Interval: [619, 621] });
+  const untouched = structuredClone(overlapping);
+  assert.throws(() => apply(overlapping, result), /shared/);
+  assert.deepEqual(overlapping, untouched);
+  assert.throws(() => applyMovementPose(model, result.changes, 500, 0, { translation: true }), /restricted/);
+  assert.deepEqual(model, original);
+  apply(model, result);
+  assert.deepEqual(right.Scaling, original.Bones[leg2.middle].Scaling);
+  assert.deepEqual(body.Translation.Keys.map(key => key.Frame), [100, 350, 500, 620, 1000, 2200]);
+  assert.deepEqual(left.Rotation.Keys.map(key => key.Frame), [200, 300, 350, 500, 620, 830, 2100]);
+  assert.deepEqual(right.Rotation.Keys.map(key => key.Frame), [110, 350, 500, 620, 720, 990]);
+  for (const key of original.Bones[0].Translation.Keys) assert.deepEqual(body.Translation.Keys.find(k => k.Frame === key.Frame), key);
+  vectorNear(Array.from(body.Translation.Keys.find(k => k.Frame === 620).Vector), sampleMovement(original, original.Bones[0], 'Translation', 620, 0), 1e-6);
+  vectorNear(Array.from(left.Rotation.Keys.find(k => k.Frame === 350).Vector), sampleMovement(original, original.Bones[leg1.middle], 'Rotation', 350, 0), 1e-6);
+  vectorNear(Array.from(right.Rotation.Keys.find(k => k.Frame === 620).Vector), sampleMovement(original, original.Bones[leg2.middle], 'Rotation', 620, 0), 1e-6);
+  // Every written track is back on the original motion at both bracket times.
+  for (const frame of [350, 620]) {
+    const before = sampleNodeMatrices(original, frame, 0), after = sampleNodeMatrices(model, frame, 0);
+    for (const id of [0, leg1.end, leg2.end]) assert.ok(before.get(id).equals(after.get(id)) || before.get(id).elements.every((value, i) => Math.abs(value - after.get(id).elements[i]) < 1e-5), `${id} at ${frame}`);
+  }
+});
+
+test('Footman body drag with arms and legs compensating, as in the app, keeps the feet no worse than before the bracket', () => {
+  const doc = openDocument(fs.readFileSync(testModel('pose/Footman.mdx')), 'Footman.mdx'), original = structuredClone(doc.model);
+  const rig = suggestPoseRig(doc.model, 500, 0), legs = rig.chains.filter(chain => chain.kind === 'leg');
+  assert.ok(rig.chains.some(chain => chain.kind === 'arm') && legs.length === 2);
+  doc.apply('Lower body', ['Nodes'], model => applyMovementPose(model, solvePoseBody(model, rig.body, rig.chains.map(chain => ({ chain })), 500, 0, [0, 0, -4]).changes, 500, 0));
+  let peak = 0;
+  for (let frame = 167; frame <= 1667; frame += 5) {
+    const before = sampleNodeMatrices(original, frame, 0), after = sampleNodeMatrices(doc.model, frame, 0);
+    for (const { end } of legs) { const pivot = new Vector3().fromArray(original.PivotPoints[end]); peak = Math.max(peak, pivot.clone().applyMatrix4(before.get(end)).distanceTo(pivot.applyMatrix4(after.get(end)))); }
+  }
+  // 0.573 before the bracket existed (peak inside 467-500, between keys); 0.807 with a
+  // driver-only bracket that let an arm key end the body edit before the legs' next key.
+  assert.ok(peak < .575, String(peak));
+});
+
 test('native SD Footman limb/body preserves both foot pins and all other data through MDL and MDX', { skip: !fs.existsSync(nativeFixture) }, () => {
   const bytes = fs.readFileSync(nativeFixture), hash = createHash('sha256').update(bytes).digest('hex'), doc = openDocument(bytes, 'Footman.mdx'), original = structuredClone(doc.model);
   const arm = { root: 36, middle: 37, end: 38 }, legs = [{ root: 27, middle: 28, end: 29 }, { root: 30, middle: 31, end: 32 }];

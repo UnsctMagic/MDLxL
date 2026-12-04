@@ -14,9 +14,9 @@ async function bundle(file) {
   const result = await build({ entryPoints: [new URL('../app/' + file, import.meta.url).pathname.replace(/^\/(\w:)/, '$1')], bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', loader: { '.css': 'empty', '.js': 'jsx' }, jsx: 'automatic', logLevel: 'silent' });
   return result.outputFiles[0].text;
 }
-function load(text, react = React) {
+function load(text, react = React, view = globalThis.window) {
   const module = { exports: {} }, require = createRequire(import.meta.url);
-  new Function('require', 'module', 'exports', text)(id => id === 'react' ? react : require(id), module, module.exports);
+  new Function('require', 'module', 'exports', 'window', text)(id => id === 'react' ? react : require(id), module, module.exports, view);
   return module.exports;
 }
 function hookRunner() {
@@ -115,8 +115,8 @@ function rangeField(props) {
   return {
     get range() { return runner.render(useRangeCommit, current); },
     rerender(next) { current = { ...current, ...next }; range = runner.render(useRangeCommit, current); },
-    move(value) { range.onChange({ target: { value: String(value) } }); },
-    release() { listeners.change?.(); },
+    move(value, nativeEvent) { range.onChange({ target: { value: String(value) }, nativeEvent }); },
+    release(event) { listeners.change?.(event); },
     key(key) { const event = { key, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } }; range.onKeyDown(event); return event; },
     blur() { range.onBlur(); },
   };
@@ -143,6 +143,17 @@ test('Escape drops a slider draft without committing and keeps the key from clos
   slider.release();
   assert.deepEqual(commits, []);
   assert.equal(slider.key('Escape').stopped, false, 'without a drag Escape still reaches the window');
+});
+
+test('React passing the release on to onChange starts no new draft', () => {
+  const commits = [], drafts = [], slider = rangeField({ value: 10, onCommit: value => commits.push(value), onDraft: value => drafts.push(value) });
+  const release = { type: 'change' };
+  slider.move(20); slider.release(release);
+  slider.move(20, release);
+  assert.deepEqual(drafts, [20, null]);
+  assert.deepEqual(commits, [20]);
+  slider.move(25, { type: 'input' });
+  assert.deepEqual(drafts, [20, null, 25], 'the next drag still moves');
 });
 
 test('a slider released at its old value commits nothing; leaving it commits the drag', () => {
@@ -216,7 +227,7 @@ test('tool windows share one shell: backdrop, movable window, close key and Tab 
   assert.match(html, /^<div class="mdlxl-overlay smm-overlay"><section tabindex="-1" class="mdlxl-window smm-window" data-hotkey-prefix="Sort My Mess" data-hotkey-scope="sort-my-mess" role="dialog" aria-modal="true" aria-label="Sort My Mess">/);
   assert.match(html, /<header style="cursor:move[^"]*"><span>Sort My Mess<\/span><button data-hotkey="close" aria-label="Close Sort My Mess">×<\/button><\/header>body<\/section><\/div><aside>over<\/aside>$/);
   const source = name => readFileSync(new URL('../app/' + name, import.meta.url), 'utf8');
-  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
+  for (const [file, feature] of [['ResourceEditors.jsx', 're-window'], ['ModelMaker.jsx', 're-window model-maker-window'], ['ParticleEditor.jsx', 're-window pe-window'], ['SortMyMess.jsx', 'smm-window'], ['Attachemator.jsx', 'atm-window'], ['AutoCorpse.jsx', 'atm-window acp-window']]) {
     assert.match(source(file), new RegExp(`<ToolWindow [^\\n]*className=\\{?[\`"]${feature}`), file + ' renders through ToolWindow and keeps its class');
     assert.doesNotMatch(source(file), /useMovableWindow|trapTab/, file + ' leaves moving and Tab to ToolWindow');
   }
@@ -287,4 +298,96 @@ test('Showcase numeric controls defer typing, restore on Escape and keep negativ
   assert.deepEqual(extra, []);
   timing.key('Enter');
   assert.deepEqual(extra, [-2.5], 'Extra Time remains unbounded and accepts negative values');
+});
+
+const [poseControlsSource, reelSource] = await Promise.all([bundle('PoseControls.jsx'), bundle('KeyframeTimeline.jsx')]);
+const poseLimb = { root: 1, middle: 2, end: 3, kind: 'arm', key: 'hand' };
+function posePanel(source, initial) {
+  const runner = hookRunner();
+  runner.react.useMemo = read => read();
+  runner.react.useSyncExternalStore = (_, read) => read();
+  const component = load(source, runner.react, new EventTarget()).default;
+  let props = initial;
+  return (patch = {}) => { props = { ...props, ...patch }; return runner.render(component, props); };
+}
+function hotkeyButton(element, key) {
+  if (!React.isValidElement(element)) return undefined;
+  if (element.props['data-hotkey'] === key) return element.props;
+  return React.Children.toArray(element.props.children).map(child => hotkeyButton(child, key)).find(Boolean);
+}
+function poseToggle(config, callbacks = {}) {
+  const panel = posePanel(poseControlsSource, { model: { Bones: [], Sequences: [] }, selectedNodeIds: [], sequence: 0, frame: 0, ...callbacks });
+  return () => hotkeyButton(panel({ config, onChange: next => { config = next; } }), 'pose:mode').onClick();
+}
+
+test('first POSE enable picks Move and re-entry keeps the animator’s tool', () => {
+  let tool = 'rotate';
+  const toggle = poseToggle({ enabled: false, chains: [], pins: [] }, { onTransformMode: next => { tool = next; } });
+  toggle(); assert.equal(tool, 'move');
+  toggle(); tool = 'scale'; toggle();
+  assert.equal(tool, 'scale');
+});
+
+test('turning POSE off hands an endpoint or bend to its real end bone', () => {
+  for (const kind of ['endpoint', 'bend']) {
+    let selected = [];
+    const toggle = poseToggle({ enabled: true, initialized: true, chains: [poseLimb], pins: [], target: { kind, key: 'hand' } },
+      { onSelectNodes: ids => { selected = ids; } });
+    toggle(); assert.deepEqual(selected, [3], kind);
+  }
+});
+
+function poseReel() {
+  const rotation = { LineType: 1, Keys: [{ Frame: 100, Vector: new Float32Array([0, 0, 0, 1]) }] };
+  const bones = [0, 1, 2, 3].map(ObjectId => ({ ObjectId, Name: 'Bone ' + ObjectId, Rotation: structuredClone(rotation) }));
+  const model = { Bones: bones, Sequences: [{ Name: 'Stand', Interval: [0, 1000] }] };
+  const config = { enabled: true, chains: [poseLimb], pins: [], body: 0, target: { kind: 'endpoint', key: 'hand' } };
+  let commands, status;
+  const render = posePanel(reelSource, { model, sequenceIndex: 0, time: 100, activeController: 'rotate', poseEnabled: true,
+    poseConfig: config, poseScope: [{ id: 3, property: 'Rotation' }], highlightKeyframes: true,
+    onCommands: value => { commands = value; }, onStatus: message => { status = message; }, onEdit: (_, __, apply) => apply(model) });
+  return { render, bones, config, get commands() { return commands; }, get status() { return status; } };
+}
+
+test('timeline Copy uses the virtual highlight while Delete requires a real selection', () => {
+  const reel = poseReel(), view = { innerWidth: 1000, innerHeight: 700 };
+  reel.render().props.onContextMenu({ target: { closest: () => null }, preventDefault() {}, currentTarget: { ownerDocument: { defaultView: view } }, clientX: 20, clientY: 20 });
+  const menu = reel.render(), copy = hotkeyButton(menu, 'keyframe:copy'), remove = hotkeyButton(menu, 'keyframe:delete');
+  assert.equal(copy.disabled, false);
+  assert.equal(remove.disabled, true);
+  copy.onClick(); assert.equal(reel.status, '1 stored keys copied.');
+  reel.commands.delete();
+  assert.ok(reel.bones.every(bone => bone.Rotation.Keys.length === 1));
+  reel.render({ poseConfig: { ...reel.config, target: null }, poseScope: null, selectedNodeIds: [0, 1, 2, 3], time: 200 });
+  reel.commands.paste();
+  assert.deepEqual(reel.bones.filter(bone => bone.Rotation.Keys.some(key => key.Frame === 200)).map(bone => bone.ObjectId), [3]);
+});
+
+test('stored keys copied from a virtual handle paste back while it stays selected', () => {
+  const reel = poseReel();
+  reel.render();
+  reel.commands.copy(); assert.equal(reel.status, '1 stored keys copied.');
+  reel.render({ time: 300 });
+  reel.commands.paste();
+  assert.equal(reel.status, 'Paste keyframes');
+  assert.deepEqual(reel.bones.filter(bone => bone.Rotation.Keys.some(key => key.Frame === 300)).map(bone => bone.ObjectId), [3]);
+});
+
+test('sampled POSE shortcut copies just the selected chain and the full pose with no handle', () => {
+  const all = [0, 1, 2, 3], limb = [1, 2, 3];
+  for (const [target, selectedHandle, expected] of [
+    [{ kind: 'endpoint', key: 'hand' }, true, limb], [{ kind: 'bend', key: 'hand' }, true, limb],
+    [{ kind: 'body' }, true, [0]], [null, true, all], [{ kind: 'node', id: 2, marker: true }, true, all],
+    [{ kind: 'endpoint', key: 'hand' }, false, all], // Explicit Copy Pose in the timeline menu.
+  ]) {
+    const reel = poseReel();
+    reel.render({ poseConfig: { ...reel.config, target }, time: 150 });
+    reel.commands.copyPose({ selectedHandle });
+    reel.render({ poseConfig: { ...reel.config, target: null }, time: 250 });
+    reel.commands.paste();
+    for (const property of ['Translation', 'Rotation', 'Scaling']) {
+      const written = reel.bones.filter(bone => bone[property]?.Keys?.some(key => key.Frame === 250));
+      assert.deepEqual(written.map(bone => bone.ObjectId), expected, JSON.stringify(target) + ' ' + property);
+    }
+  }
 });

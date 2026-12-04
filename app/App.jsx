@@ -103,6 +103,7 @@ import { prepareClipboardPaste } from '../src/clipboard-paste.js';
 import { captureUVSelection } from '../src/uv-selection.js';
 import { allGeosets, chooseGeosets, initialGeosetSelection, filterVertexSelection } from '../src/classic-selection.js';
 import { createEmptyDocument } from '../src/starter-model.js';
+import { applyBodyAnimations, bodyToDocument } from '../src/model-maker-commit.js';
 import { bindDropdownWheel } from '../src/dropdown-wheel.js';
 import { prepareModelSaveAsync } from './model-save.js';
 import { clearEditorData, EDITOR_DATA_SECTIONS } from '../src/editor-data.js';
@@ -317,7 +318,8 @@ export default function App() {
   };
   const revealPose = id => { const config = session.pose || poseConfig; if ((config.hidden || []).includes(id)) changePose({ ...config, hidden: config.hidden.filter(value => value !== id) }); };
   const selectPose = target => { poseSelectionOnly.current = true; setSelectedNodeIdsState(target?.kind === 'node' ? [target.id] : target?.kind === 'body' ? [session.pose.body] : []); changePose({ ...(session.pose || poseConfig), target, ...(session.pose?.picking ? { pickSerial: (session.pose.pickSerial || 0) + 1 } : {}) }); };
-  const setSelectedNodeIds = value => {
+  const setSelectedNodeIds = (value, { record = true } = {}) => {
+    if (!record) poseSelectionOnly.current = true;
     if (session.pose?.enabled && value.length === 1) {
       const id = value[0], chain = session.pose.chains.find(item => item.end === id);
       if (session.pose.picking) { poseSelectionOnly.current = true; session.pose = { ...session.pose, pickSerial: (session.pose.pickSerial || 0) + 1 }; }
@@ -734,6 +736,13 @@ export default function App() {
     if (next === 'uv') { setUVWindow({ minimized: false, expanded: true, position: null }); setGlobalSeqId(null); setSequence(-1); setTime(0); }
     if (next === 'animation' && mode !== next && sequence < 0 && globalSeqId === null && model.Sequences.length) { setSequence(0); setTime(model.Sequences[0].Interval[0]); }
   };
+  // A body made by the Model Maker's Edit UV: its tab shows with that piece selected, then the UV Wrapper opens on it.
+  const openUVOnInstall = useRef(null);
+  useEffect(() => {
+    if (!openUVOnInstall.current || openUVOnInstall.current !== session) return;
+    openUVOnInstall.current = null;
+    selectMode('uv');
+  });
   const selectAnimationPanel = async panel => {
     if (bitReplacement) return;
     if (panel === 'animations' && !(mode === 'animation' && animationPanel === 'animations')) parkNodeSelection();
@@ -1369,7 +1378,7 @@ export default function App() {
   }
   function copy() {
     if(mode==='paint')return window.dispatchEvent(new CustomEvent('mdlxl-paint-command',{detail:'copy'}));
-    if (mode === 'animation') return poseViewActive && globalSeqId === null ? timelineCommands.current.copyPose?.() : timelineCommands.current.copy?.();
+    if (mode === 'animation') return poseViewActive && globalSeqId === null ? timelineCommands.current.copyPose?.({ selectedHandle: true }) : timelineCommands.current.copy?.();
     if ((mode === 'bones' || visUI) && selectedNodeIds.length) {
       const captured = captureNodeSelection(model, selectedNodeIds);
       if (!captured.nodeIds.length) { say('Select nodes to copy.', true); return; }
@@ -1436,6 +1445,24 @@ export default function App() {
     } catch (error) { say(error.message, true); }
   }
   function showHistory() { setHistoryMB(Math.round(doc.historyStats.budgetBytes / 1048576)); setHistorySteps(doc.historyStats.maxSteps); setDialog({ type: 'history' }); }
+  async function createBody(recipe, body, extras = {}) {
+    const document = bodyToDocument(body, {version: preferences.newModelVersion, name: recipe.name + ' body', recipe, mouthInside: true, pieces: extras.pieces});
+    if (extras.staged) applyBodyAnimations(document, extras.staged);
+    const created = newSession(document);
+    created.viewState.renderMode = 'textured';
+    created.viewState.selection = Object.fromEntries(document.model.Geosets.map((g,i) => [i,Array.from({length:g.Vertices.length/3},(_,v)=>v)]));
+    // Edit UV in the Model Maker: the named piece alone, opened in the UV Wrapper once its tab shows.
+    const uvGeoset = extras.uvPiece ? document.model.Geosets.findIndex(g => g.Name === extras.uvPiece) : -1;
+    if (uvGeoset >= 0) {
+      created.viewState.selection = { [uvGeoset]: created.viewState.selection[uvGeoset] };
+      created.viewState.selectable = new Set([uvGeoset]);
+      created.viewState.activeGeoset = uvGeoset;
+      openUVOnInstall.current = created;
+    }
+    install(created);
+    requestAnimationFrame(() => frame(false));
+    if(extras.assets?.length) await loadTextures(extras.assets,created,{source:'library'});
+  }
   async function forgeItem({mesh,name,items}) {
     const {commitForge}=await import('../src/forge.js');
     if(latest.current.session!==session || savingRef.current)return false;
@@ -1583,7 +1610,7 @@ export default function App() {
     vertexAnimated: () => changeVertexAnimation(),
     launcher: () => setLauncherQuery(''), toolbarCycle: () => changePreferences(previous => ({ ...previous, toolbarMode: nextToolbarMode(previous.toolbarMode) })),
     showcase: () => selectMode('showcase'), autoCorpse: () => setAutoCorpseOpen(true), visToggle: () => setVisUI(value => !value),
-    forge:()=>setDialog({type:'forge'}), optimizeModel:()=>openOptimizeXL(), bitsAndParts:()=>setDialog({type:'bitsAndParts'}), particles:()=>openParticles(), surfaceEffects:()=>setDialog({type:'surfaceEffects'}), transfer:()=>setDialog({type:'transfer'}),
+    modelMaker:()=>setDialog({type:'modelMaker'}), forge:()=>setDialog({type:'forge'}), optimizeModel:()=>openOptimizeXL(), bitsAndParts:()=>setDialog({type:'bitsAndParts'}), particles:()=>openParticles(), surfaceEffects:()=>setDialog({type:'surfaceEffects'}), transfer:()=>setDialog({type:'transfer'}),
     ...Object.fromEntries(SHAPE_TOOLS.map(tool=>['shape:'+tool.toLowerCase(),()=>setDialog({type:'shape',tool})])),
     ...Object.fromEntries(['set','copy','paste','copyPose','delete','clear','selectAll','previous','next'].map(id=>['keyframe:'+id,()=>timelineCommands.current[id]?.()])),
     addons: () => setAddonsOpen(true), exit: () => window.desktop?.close?.(), settings: () => setSettingsTab('mouse'), hotkeys: () => setSettingsTab('hotkeys'), graphics: () => setSettingsTab('graphics'), appearanceSettings: () => setSettingsTab('visuals'), configurationSettings: () => setSettingsTab('configuration'), gridSettings: () => setSettingsTab('grid'), gameDataSettings: () => setSettingsTab('gameData'),
@@ -1637,6 +1664,7 @@ export default function App() {
     'ai:open': () => document.querySelector('[data-hotkey="ai:open"]')?.click(),
   };
   function commandEnabled(id) {
+    if (id === 'modelMaker') return !saving && !bitReplacement && mode !== 'showcase';
     if (!doc) {
       if (id === 'exit') return !!window.desktop;
       if (id === 'undo' || id === 'redo') return mode === 'showcase' && showcaseHistoryState[id];
@@ -2207,7 +2235,7 @@ export default function App() {
     <Live store={clock}>{time => <AppDialogs {...{
       visUI, activeGeoset, anchor, changeGameDataSource, changeOverlay, changePreferences, chooseSets,
       clearGameData, clearRecent, completePortraitSetup, context, convertToSD, dialog, doc, edit, editable,
-      forgeItem, gameData, gameDataPath, gameDataSources, geosetTab, grabThrough, historyMB, historySteps,
+      createBody, forgeItem, gameData, gameDataPath, gameDataSources, geosetTab, grabThrough, historyMB, historySteps,
       importPart, stageBitReplacement, finishBitReplacement, latest, leaveGeosetVisible, hideGeoset, hidePose, hiddenByUser, meshAction, mode, model, normalAngle, notice,
       openLibrary, openOptimizeXL, openParticles, openRecent, paste, preferences, quadView, recentFiles, recoveries, refresh,
       removeSession, resolveGeosetMerge, restoreRecovery, save, saveDataChoice, saveSessionWork, saving, say,

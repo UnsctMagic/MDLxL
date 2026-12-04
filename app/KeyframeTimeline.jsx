@@ -6,6 +6,7 @@ import { holdGestureKey } from './gesture-keys.js';
 import { createFrameCoalescer } from './viewport-performance.js';
 import { classicTimelineDomain, classicTimelineTargets, classicPoseTargets, classicPaste, unrestrictedTimelineTargets } from '../src/classic-keyframes.js';
 import { timelineTracks, timelineKeys, timelineSections, copyTimelineKeys, copyTimelinePose, setTimelineKeys, clearTimelineKeys } from '../src/keyframe-timeline.js';
+import { poseChainIds, poseNodeControl } from '../src/pose-ik.js';
 import { animationMarkerTimes } from '../src/animation-markers.js';
 import { animationTrackId } from '../src/animation-tracks.js';
 import { downstreamBoneIds } from '../src/node-hierarchy.js';
@@ -17,7 +18,7 @@ import './KeyframeTimeline.css';
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 /** The original compact reel: time selection, with authoring in the controllers. */
-export default function KeyframeTimeline({ objectKeys = false, model, revision, sequenceIndex = -1, globalSeqId = null, time = 0, selectedNodeIds = [], selectedGeosets = [], activeController = 'rotate', highlightKeyframes = true, highlightChain = false, poseScope = null, poseEnabled = false, playbackSpeed = 100, onPlaybackSpeedChange, playing = false, onPlayingChange, onEdit, onSeek, onCommands, onStatus, disabled = false, restrictions = {}, motionFindings = [], motionActive = null, motionControls = null, onMotionFinding, onKeyClick, children }) {
+export default function KeyframeTimeline({ objectKeys = false, model, revision, sequenceIndex = -1, globalSeqId = null, time = 0, selectedNodeIds = [], selectedGeosets = [], activeController = 'rotate', highlightKeyframes = true, highlightChain = false, poseScope = null, poseEnabled = false, poseConfig = null, playbackSpeed = 100, onPlaybackSpeedChange, playing = false, onPlayingChange, onEdit, onSeek, onCommands, onStatus, disabled = false, restrictions = {}, motionFindings = [], motionActive = null, motionControls = null, onMotionFinding, onKeyClick, children }) {
   const [range, setRange] = useState(null), [context, setContext] = useState(null), [draftTime, setDraftTime] = useState('0'), [draftSpeed, setDraftSpeed] = useState(String(playbackSpeed));
   const [keySelection, setKeySelection] = useState(null);
   const [, refreshClipboard] = useState(0);
@@ -33,8 +34,10 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
   const domain = timing.domain, domainStamp = `${sequenceIndex}:${globalSeqId}:${domain?.start}:${domain?.end}`;
   const wholePoseTargets = useMemo(() => domain ? classicPoseTargets(model, domain, tracks) : [], [model, tracks, domain]);
   const scopedNodeIds = useMemo(() => highlightKeyframes && highlightChain ? [...new Set([...selectedNodeIds, ...downstreamBoneIds(model, selectedNodeIds)])] : selectedNodeIds, [model, revision, selectedNodeIds.join(','), highlightKeyframes, highlightChain]);
+  const target = poseConfig?.target;
+  const virtualHandle = poseEnabled && target && !target.marker && (target.kind !== 'node' || poseConfig.nodes?.includes(target.id)) ? target : null;
   const selectionStamp = `${scopedNodeIds.join(',')}|${selectedGeosets.join(',')}`;
-  const { targets, copyTargets, poseTargets, keys, copyKeysInDomain, times, timeSet } = useMemo(() => {
+  const { targets, copyTargets, selectedBoneTargets, poseTargets, keys, copyKeysInDomain, times, timeSet } = useMemo(() => {
     const options = { tracks, nodeIds: scopedNodeIds, geosetIds: selectedGeosets, activeController, highlightKeyframes, domain };
     const authored = domain ? classicTimelineTargets(model, { ...options, highlightKeyframes: false }) : [];
     const selectedTargets = domain ? classicTimelineTargets(model, { ...options, highlightKeyframes: true }) : [];
@@ -43,21 +46,20 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
     const selectedBoneTargets = (['animations', 'nodeVisibility'].includes(activeController) || activeController.startsWith('materialVisibility:')) ? selectedTargets : domain ? ['move', 'rotate', 'scale'].flatMap(controller => classicTimelineTargets(model, { ...options, activeController: controller, highlightKeyframes: true })) : [];
     if (activeController === 'select') selectedBoneTargets.push(...emitterVisibilityTargets);
     const targets = !highlightKeyframes ? authored : activeController === 'select' ? selectedBoneTargets : selectedTargets;
-    const copyTargets = highlightKeyframes ? [...new Map(selectedBoneTargets.map(target => [target.trackId, target])).values()] : authored;
-    const poseTargets = [...new Map((highlightKeyframes ? copyTargets : [...authored, ...selectedTargets]).map(target => [target.trackId, target])).values()];
+    const displayTargets = poseScope && domain ? tracks.filter(track => track.kind === 'node' && track.globalSeqId === domain.globalSeqId && poseScope.some(item => item.id === track.id && item.property === track.property)) : null;
+    const copyTargets = highlightKeyframes ? [...new Map((virtualHandle && displayTargets ? displayTargets : selectedBoneTargets).map(target => [target.trackId, target])).values()] : authored;
+    const poseTargets = [...new Map((highlightKeyframes ? selectedBoneTargets : [...authored, ...selectedTargets]).map(target => [target.trackId, target])).values()];
     const keys = domain ? timelineKeys(model, targets, domain) : [];
     const copyKeysInDomain = domain ? timelineKeys(model, copyTargets, domain) : [];
     // Emitter visibility remains visible beside the active transform keys;
     // Select includes it in key edits, while transform tools keep their channel.
     // Highlight KF shows the keys that the active Movement scope can edit.
     // Virtual controls reveal the actual Rotation/Translation channels only.
-    // Copy/delete/controller edits keep their explicit real-node selection;
-    // highlighting a chain never silently becomes a multi-track edit.
-    const displayTargets = poseScope && domain ? tracks.filter(track => track.kind === 'node' && track.globalSeqId === domain.globalSeqId && poseScope.some(item => item.id === track.id && item.property === track.property)) : null;
+    // A virtual highlight can be copied. Deletion still uses the real selection.
     const displayKeys = displayTargets ? timelineKeys(model, displayTargets, domain) : [...keys, ...(domain ? timelineKeys(model, emitterVisibilityTargets, domain) : [])];
     const timeSet = new Set(highlightKeyframes ? displayKeys.map(key => key.frame) : domain ? animationMarkerTimes(model, domain, tracks) : []);
-    return { targets, copyTargets, poseTargets, keys, copyKeysInDomain, times: [...timeSet].sort((a, b) => a - b), timeSet };
-  }, [model, revision, tracks, domain, selectionStamp, activeController, highlightKeyframes, JSON.stringify(poseScope)]);
+    return { targets, copyTargets, selectedBoneTargets, poseTargets, keys, copyKeysInDomain, times: [...timeSet].sort((a, b) => a - b), timeSet };
+  }, [model, revision, tracks, domain, selectionStamp, activeController, highlightKeyframes, !!virtualHandle, JSON.stringify(poseScope)]);
   const frame = domain ? Math.round(clamp(time, domain.start, domain.end)) : 0;
   const span = Math.max(1, (domain?.end || 0) - (domain?.start || 0));
   const percent = value => (value - (domain?.start || 0)) / span * 100;
@@ -88,7 +90,9 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
   const mutationTrackIds = new Set(mutationTargets.map(target => target.trackId));
   const mutationBlocked = disabled || !domain || !mutationTargets.length;
   const frameTargets = poseEnabled ? wholePoseTargets : poseTargets;
-  const pasteTargets = unrestrictedTimelineTargets(clipboard.current?.wholePose ? wholePoseTargets : highlightKeyframes ? copyTargets : targets, restrictions);
+  // Stored keys copied from a virtual handle paste back onto its highlighted tracks.
+  const keyPasteTargets = highlightKeyframes && virtualHandle ? copyTargets.filter(target => !target.readOnly) : highlightKeyframes ? selectedBoneTargets : targets;
+  const pasteTargets = unrestrictedTimelineTargets(clipboard.current?.skeletalPose ? wholePoseTargets : keyPasteTargets, restrictions);
   const pasteBlocked = disabled || !domain || !pasteTargets.length;
   // MDLxL look: the clicked emitter, light, attachment, event or sound shows EMTR's diamonds on the reel.
   const diamonds = useReelDiamonds({ model, selectedNodeIds: objectKeys ? selectedNodeIds : [], domain, frame, disabled, onEdit, onSeek: value => seek(value), onStatus });
@@ -138,16 +142,30 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
   function copyKeys() {
     if (!domain || !copyTargets.length) { clipboard.current = null; refreshClipboard(value => value + 1); onStatus?.('No stored keys here.'); return; }
     report(() => {
-      const selected = selectedKeysById ? selectedKeys() : copyKeysInDomain.filter(key => key.frame >= bounds[0] && key.frame <= bounds[1]);
+      const selected = copyKeysInDomain.filter(key => selectedKeysById ? key.trackId === selectedKeysById.trackId && selectedKeysById.frames.has(key.frame) : key.frame >= bounds[0] && key.frame <= bounds[1]);
       clipboard.current = copyTimelineKeys(model, copyTargets, selected, domain, bounds[0]); refreshClipboard(value => value + 1);
       onStatus?.(clipboard.current.count ? `${clipboard.current.count} stored keys copied.` : 'No stored keys here.');
     });
   }
-  function copyFrame() {
-    if (!domain || !frameTargets.length) { onStatus?.('Select an object and controller.', true); return; }
+  function copyFrame({ selectedHandle = false } = {}) {
+    let sources = frameTargets;
+    const handle = selectedHandle && virtualHandle;
+    if (handle) {
+      let ids;
+      if (handle.kind === 'body' || handle.kind === 'node') {
+        const id = handle.kind === 'body' ? poseConfig.body : handle.id;
+        const control = poseNodeControl(model, poseConfig, handle, 'move');
+        ids = new Set([id, control.driver, ...control.joints]);
+      } else {
+        const chain = poseConfig.chains.find(item => item.key === handle.key);
+        ids = new Set(chain ? poseChainIds(chain) : []);
+      }
+      sources = wholePoseTargets.filter(track => ids.has(track.id));
+    }
+    if (!domain || !sources.length) { onStatus?.('Select an object and controller.', true); return; }
     report(() => {
-      clipboard.current = { ...copyTimelinePose(model, frameTargets, frame, domain), wholePose: poseEnabled }; refreshClipboard(value => value + 1);
-      onStatus?.(poseEnabled ? 'Pose copied.' : 'Current frame copied.');
+      clipboard.current = { ...copyTimelinePose(model, sources, frame, domain), skeletalPose: poseEnabled }; refreshClipboard(value => value + 1);
+      onStatus?.(handle ? 'Handle pose copied.' : poseEnabled ? 'Pose copied.' : 'Current frame copied.');
     });
   }
   function previous(extend = false) { const value = times.findLast(value => value < frame); if (value !== undefined) seek(value, extend, selectionAnchor()); }
@@ -157,12 +175,12 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
     copy: copyKeys, copyPose: copyFrame,
     paste: () => {
       // Read the clipboard at invocation: Copy and Paste can run before a render.
-      const destinations = unrestrictedTimelineTargets(clipboard.current?.wholePose ? wholePoseTargets : highlightKeyframes ? copyTargets : targets, restrictions);
+      const destinations = unrestrictedTimelineTargets(clipboard.current?.skeletalPose ? wholePoseTargets : keyPasteTargets, restrictions);
       if (disabled || !domain || !destinations.length) { onStatus?.('Select an object and controller.', true); return; }
       report(() => {
         onPlayingChange?.(false);
         let failure, count = 0;
-        const label = clipboard.current?.wholePose ? 'Paste pose' : 'Paste keyframes';
+        const label = clipboard.current?.skeletalPose ? 'Paste pose' : 'Paste keyframes';
         const result = onEdit?.(label, timelineSections, current => { try { count = classicPaste(current, destinations, clipboard.current, frame, domain); return count; } catch (error) { failure = error; throw error; } });
         if (failure) throw failure;
         if (result !== false && result !== undefined) onStatus?.(count ? label : 'No keyframes changed.');
@@ -249,8 +267,10 @@ export default function KeyframeTimeline({ objectKeys = false, model, revision, 
     setContext({ x: clamp(event.clientX, 0, Math.max(0, ownerWindow.innerWidth - 230)), y: clamp(event.clientY, 0, Math.max(0, ownerWindow.innerHeight - (motionControls ? 265 : 165))) });
   }
   const divisions = Array.from({ length: 11 }, (_, index) => Math.round((domain?.start || 0) + span * index / 10)).filter((value, index, values) => value <= (domain?.end || 0) && values.indexOf(value) === index);
+  const copyHighlighted = highlightKeyframes && !!virtualHandle;
+  const canCopy = copyHighlighted ? copyKeysInDomain.length > 0 : keys.length > 0;
   const canPaste = !!clipboard.current && (clipboard.current.kind === 'pose' || clipboard.current.count > 0);
-  const menuItems = context ? [['copy', 'Copy', !keys.length], ['copyPose', poseEnabled ? 'Copy Pose' : 'Copy Frame', !frameTargets.length], ['paste', 'Paste', pasteBlocked || !canPaste], ['delete', 'Delete', mutationBlocked || !editableKeys().length, 'Delete unlocked keys at the current frame or in the selected interval.'], ['clear', 'Clear', mutationBlocked || !keys.some(key => mutationTrackIds.has(key.trackId)), 'Clear unlocked keys in the selected interval, or the whole animation interval when no range is selected.']] : [];
+  const menuItems = context ? [['copy', 'Copy', !canCopy, copyHighlighted ? 'Copy stored keys on the highlighted tracks.' : undefined], ['copyPose', poseEnabled ? 'Copy Pose' : 'Copy Frame', !frameTargets.length], ['paste', 'Paste', pasteBlocked || !canPaste], ['delete', 'Delete', mutationBlocked || !editableKeys().length, 'Delete unlocked keys at the current frame or in the selected interval.'], ['clear', 'Clear', mutationBlocked || !keys.some(key => mutationTrackIds.has(key.trackId)), 'Clear unlocked keys in the selected interval, or the whole animation interval when no range is selected.']] : [];
 
   return <section ref={panel} tabIndex="0" className="keyframe-timeline classic-keyframe-reel" aria-label="Keyframe timeline" data-hotkey-category="Keyframes" onKeyDown={keyboard} onContextMenu={openContext}>
     <button type="button" data-playback-control className="classic-reel-play" aria-label={playing ? 'Stop' : 'Play'} title={playing ? 'Stop' : 'Play'} disabled={!domain} onClick={() => onPlayingChange?.(!playing)}>{playing ? '■' : '▶'}</button>
