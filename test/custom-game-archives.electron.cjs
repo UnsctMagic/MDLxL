@@ -123,7 +123,7 @@ function archive(name, bytes) {
     await page.getByLabel('Render mode', { exact: true }).selectOption('textured');
     await page.locator('.game-preview-root').waitFor();
     await page.evaluate(() => {
-      window.archivePreview = ()=>{const host=document.querySelector('.game-preview-root');const props=findFiberProps('.game-preview-root',p=>p.model?.Geosets&&p.textureAssets);if(!props)throw Error('Archive preview owner was not found.');          const camera=findFiberState(host,s=>s?.controls,{current:true,last:true})?.controls.object.matrixWorld.elements;
+      window.archivePreview = ()=>{const host=document.querySelector('.game-preview-root');const props=findFiberProps('.game-preview-root',p=>p.model?.Geosets&&p.textureAssets);if(!props)throw Error('Archive preview owner was not found.');          const camera=mdlxlProbe(host.matches('.game-preview-root')?host:host.querySelector('.game-preview-root')||host).runtime?.controls.object.matrixWorld.elements;
           const asset = props.textureAssets.get('textures\\mdlxlcustomarchiveproof.png');
           return { camera: camera && Array.from(camera), texturePath: props.model.Textures[0].Image, asset: asset && Array.from(asset.bytes), assetKeys: [...props.textureAssets.keys()] };
 };
