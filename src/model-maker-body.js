@@ -1052,6 +1052,38 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     writingSide=null;
   }
 
+  // Fit each authored cross-section in its own plane. Restoring its two measured spans
+  // keeps armour from inflating a ring whose sample angles miss the principal axes.
+  function plate(ring,amount,u,w) {
+    if(!amount) return;
+    const points=ring.map(v=>Array.from(positions.subarray(3*v,3*v+3)));
+    const local=points.map(pt=>[dot(pt,u),dot(pt,w)]);
+    const bounds=values=>[0,1].map(k=>[Math.min(...values.map(p=>p[k])),Math.max(...values.map(p=>p[k]))]);
+    const old=bounds(local), half=old.map(([lo,hi])=>(hi-lo)/2), mid=old.map(([lo,hi])=>(lo+hi)/2);
+    if(half.some(n=>n<1e-8)) return;
+    const targets=local.map(pt=>{
+      const [x,y]=pt.map((v,k)=>(v-mid[k])/half[k]), norm=(Math.abs(x)**2.525+Math.abs(y)**2.525)**(1/2.525);
+      return norm ? [x/norm,y/norm] : [x,y];
+    });
+    const targetBounds=bounds(targets);
+    ring.forEach((v,i)=>{
+      const d=targets[i].map((n,k)=>{
+        const [lo,hi]=targetBounds[k];
+        return amount*(old[k][0]+2*half[k]*(n-lo)/(hi-lo)-local[i][k]);
+      });
+      positions.set(move(move(points[i],u,d[0]),w,d[1]),3*v);
+    });
+  }
+  for(const [part,names] of [['hips',['T0','T1']],['waist',['T2']],['chest',['TB','T3','T4','T5']]]) {
+    if(p[part+'Armour']) for(const name of names) if(rings[name]) plate(rings[name],p[part+'Armour'],X,Y);
+  }
+  for(const [part,names,axis] of [['forearm',['A4','A5'],fore],['shin',['L3'],shin],['shin',['L4'],Z],['foot',['Ft1','Ft2'],Z]]) {
+    if(p[part+'Armour']) for(const side of ['L','R']) for(const name of names) {
+      const a=side==='L'?axis:reflect(axis),u=ringU(a);
+      plate(rings[name+side],p[part+'Armour'],u,cross(a,u));
+    }
+  }
+
   // ------------------------------------------------------------ optional pieces
   // Move a root along the actual head mesh. A horizontal ray through the chosen height
   // finds the skin on its way out, preserving the piece's original inset into that skin.

@@ -34,7 +34,7 @@ export function setPartMirror(recipe,part,on,side) {
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
 for(const key of ['toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
-for(const key of ['footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
+for(const key of ['chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','clawSpread','toeClawSpread']) percents.add(key);
 const choices={handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));

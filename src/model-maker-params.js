@@ -81,6 +81,7 @@ export const BODY_PARAMS = [
   ['neck', 'headForward', 'Head forward', -10, 60, 0.5, "How far the head sits in front of the shoulders."],
   ['neck', 'mane', 'Mane', 0, 40, 0.5, "Tufts down the back of the head and neck. At zero the body has none."],
   ['chest', 'shoulderJointWidth', 'Shoulder width', 14, 200, 0.5],
+  ...['chest','waist','hips','forearm','shin','foot'].map(part=>[part,part+'Armour','Armour',0,100,5,'Makes this part flatter and harder, like a plate of armour. Its shape and polygons stay.']),
   ['chest', 'chestWidth', 'Chest width', 8, 150, 0.5],
   ['chest', 'chestDepth', 'Chest depth', 6, 120, 0.5],
   ['chest', 'torsoLength', 'Torso length', 12, 140, 0.5],
@@ -138,7 +139,7 @@ export const BODY_PARAMS = [
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
-export const PIECE_DEFAULTS = {...digitDefaults,hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
+export const PIECE_DEFAULTS = {...digitDefaults,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
   .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))
   .map(({key}) => [key,0]))};
 
