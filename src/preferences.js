@@ -1,4 +1,5 @@
 import { DEFAULT_ROTATION, normalizeRotationPreferences } from './rotation-drag.js';
+export { SIMPLIFIED_ROTATION } from './rotation-drag.js';
 import { normalizePreviewLighting } from './preview-lighting.js';
 import { treeAppearanceForTheme } from './tree-appearance.js';
 import { controllerAppearanceForTheme } from './controller-appearance.js';

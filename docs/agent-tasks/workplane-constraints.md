@@ -673,3 +673,11 @@ mouse's direction picks the axis; a facing or reassigned axis turns the way the
 grabbed tip moves (`leverStraightTangents`). The checkbox is gone. New installs
 start with Left and right for both (`electron/main.cjs`, fresh install);
 existing settings are kept. Other modes are unchanged.
+
+**Owner, 4 Dec (settings tidy-up).** New installs, Restore and the MDLxL rotate
+preset give Simplified for handles and workplanes (`SIMPLIFIED_ROTATION`); the
+stored fallback stays Swing / Follow the arrow, so untouched older profiles keep
+dragging as before (they read Custom in the preset list). Handles' Swing is now
+labelled "Circle around the centre"; the drag tooltips say what each choice does;
+"Dragging away from handles (Workplane off)"; Handle speed shows only after
+ticking "Separate handle speed".

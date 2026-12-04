@@ -791,7 +791,7 @@ if(singleInstanceLock)app.whenReady().then(async()=>{
   if (freshInstall) {
     // Owner 4 Dec: new installs rotate with Left and right (straight left/right or up/down) on handles and workplanes.
     settings = await settingsStore.configure({ preferences: { uvRightUpDefault: true, uvDrag: { ...settings.preferences.uvDrag, zoomStyle: 'rightUp' },
-      rotation: { ...settings.preferences.rotation, handleDrag: 'leftRight', workplaneDrag: 'leftRight' } } });
+      rotation: { ...settings.preferences.rotation, ...preferences.SIMPLIFIED_ROTATION } } });
   }
   if(await require('./software-rendering.cjs').restartWithSoftwareRendering(require('electron')))return;
   updater=new Updater({currentVersion:app.getVersion(),installRoot:path.dirname(process.execPath),profile,packaged:app.isPackaged,onStatus:status=>sendToEditor('updates:status',status),

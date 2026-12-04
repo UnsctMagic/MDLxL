@@ -11,8 +11,11 @@ export const ROTATION_CHOICES = Object.freeze({
 export const ROTATION_LIMITS = Object.freeze({ leverPick: Object.freeze({ min: 2, max: 30 }), centerZone: Object.freeze({ min: 0, max: 100 }) });
 /** Every key a built-in writes, so its result never depends on what was set before. */
 const everyKey = changes => Object.freeze({ sensitivity: 1, precision: .1, ...DEFAULT_ROTATION_BEHAVIOR, ...changes });
+/** Owner 4 Dec: new installs, Restore and the MDLxL built-in drag Simplified (stored as leftRight). Saved
+ * settings from before keep what they had: the sparse fallback above stays Swing and Follow the arrow. */
+export const SIMPLIFIED_ROTATION = Object.freeze({ handleDrag: 'leftRight', workplaneDrag: 'leftRight' });
 export const ROTATION_PRESETS = Object.freeze({
-  mdlxl: everyKey({}),
+  mdlxl: everyKey(SIMPLIFIED_ROTATION),
   mdlvis: everyKey({ precision: 1, workplaneDrag: 'leftRight', handleDrag: 'ring', linePick: 'axis', faceOn: 'arrow', useDPI: false, centerZone: 0 }),
   freeform: everyKey({ precision: .03, workplaneDrag: 'circle', linePick: 'axis', useDPI: false, centerZone: 0, snap: 5 }),
   manipulator: everyKey({ linePick: 'axis', useDPI: false, snap: 15 }),

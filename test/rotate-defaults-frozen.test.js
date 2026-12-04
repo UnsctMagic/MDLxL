@@ -113,7 +113,7 @@ test('an untouched profile drags exactly as the frozen rule, on every camera, pl
 });
 
 test('explicit default values, global and per editor, drag exactly as the frozen rule too', () => {
-  const global = runProfile('explicit global', (sensitivity, precision) => ({ ...ROTATION_PRESETS.mdlxl, sensitivity, precision, editors: {} }));
+  const global = runProfile('explicit global', (sensitivity, precision) => ({ ...DEFAULT_ROTATION_BEHAVIOR, sensitivity, precision, editors: {} }));
   const perEditor = runProfile('explicit per editor', (sensitivity, precision, editor) => ({ sensitivity, precision, editors: { [editor]: { ...DEFAULT_ROTATION_BEHAVIOR } } }));
   assert.ok(global >= 2000 && perEditor >= 2000);
 });
@@ -156,7 +156,8 @@ test('default preferences gain no new keys anywhere', () => {
   assert.deepStrictEqual(normalizeRotationPreferences({}), { sensitivity: 1, precision: .1, editors: {} });
   assert.deepStrictEqual(normalizeRotationPreferences(undefined), { ...DEFAULT_ROTATION, editors: {} });
   assert.deepStrictEqual(normalizePreferences({}).rotation, { sensitivity: 1, precision: .1, editors: {} });
-  assert.deepStrictEqual(normalizeRotationPreferences({ ...ROTATION_PRESETS.mdlxl, editors: {} }), { sensitivity: 1, precision: .1, editors: {} }, 'an explicit default is not written');
+  assert.deepStrictEqual(normalizeRotationPreferences({ ...DEFAULT_ROTATION_BEHAVIOR, sensitivity: 1, precision: .1, editors: {} }), { sensitivity: 1, precision: .1, editors: {} }, 'an explicit default is not written');
+  assert.deepStrictEqual(normalizeRotationPreferences({ ...ROTATION_PRESETS.mdlxl, editors: {} }), { sensitivity: 1, precision: .1, editors: {}, handleDrag: 'leftRight', workplaneDrag: 'leftRight' }, 'the MDLxL built-in writes Simplified (owner 4 Dec)');
   assert.deepStrictEqual(rotationOptions({}, 'vertices'), { sensitivity: 1, precision: .1 });
   assert.deepStrictEqual(rotationOptions({ rotation: { handleDrag: 'ring', snap: 15, editors: { forge: { faceOn: 'arrow', sensitivity: .5 } } } }, 'forge'), { sensitivity: .5, precision: .1 }, 'rotationOptions stays speed only');
 });

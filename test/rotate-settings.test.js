@@ -60,7 +60,7 @@ test('rotationBehavior: the editor over the global over the default', () => {
 
 test('built-in presets write every key, with the agreed values', () => {
   const table = {
-    sensitivity: [1, 1, 1, 1], precision: [.1, 1, .03, .1], workplaneDrag: ['arrow', 'leftRight', 'circle', 'arrow'], handleDrag: ['swing', 'ring', 'swing', 'swing'], linePick: ['lever', 'axis', 'axis', 'axis'], leverPick: [6, 6, 6, 6], offHandle: ['wheel', 'wheel', 'wheel', 'wheel'], faceOn: ['circle', 'arrow', 'circle', 'circle'],
+    sensitivity: [1, 1, 1, 1], precision: [.1, 1, .03, .1], workplaneDrag: ['leftRight', 'leftRight', 'circle', 'arrow'], handleDrag: ['leftRight', 'ring', 'swing', 'swing'], linePick: ['lever', 'axis', 'axis', 'axis'], leverPick: [6, 6, 6, 6], offHandle: ['wheel', 'wheel', 'wheel', 'wheel'], faceOn: ['circle', 'arrow', 'circle', 'circle'],
     reverse: [false, false, false, false], handleSensitivity: [null, null, null, null], useDPI: [true, false, false, false], centerZone: [8, 0, 0, 8], bigSelections: [false, false, false, false], shift: ['slow', 'slow', 'slow', 'slow'], snap: [0, 0, 5, 15],
   };
   assert.deepEqual(Object.keys(ROTATION_PRESETS), ['mdlxl', 'mdlvis', 'freeform', 'manipulator']);
@@ -69,7 +69,8 @@ test('built-in presets write every key, with the agreed values', () => {
 });
 
 test('rotationPresetId names the built-in, at any level and whatever was stored before', () => {
-  assert.equal(rotationPresetId({}), 'mdlxl'); assert.equal(rotationPresetId(undefined), 'mdlxl');
+  // Owner 4 Dec: MDLxL is Simplified; an untouched older profile (Swing, Follow the arrow) is no built-in.
+  assert.equal(rotationPresetId({}), 'custom'); assert.equal(rotationPresetId(undefined), 'custom'); assert.equal(rotationPresetId({ handleDrag: 'leftRight', workplaneDrag: 'leftRight' }), 'mdlxl');
   for (const [id, preset] of Object.entries(ROTATION_PRESETS)) {
     assert.equal(rotationPresetId(preset), id);
     assert.equal(rotationPresetId(normalizeRotationPreferences(preset)), id, 'after normalizing');
@@ -288,20 +289,21 @@ test('samples each carry their own keys through a coalesced batch', () => {
 const presetDrag = (id, options = {}, style) => drag({ ...ROTATION_PRESETS[id] }, options, style);
 test('presets on sample drags: a plane facing the camera', () => {
   const on = { workplaneEnabled: true, workplane: 'xy', x: 600, y: 300 };
-  for (const id of ['mdlxl', 'freeform', 'manipulator']) { const d = presetDrag(id, on); assert.equal(d.circle, true, id); close(Math.abs(around(d, 100, 90)), 90, id); }
+  const xlFacing = presetDrag('mdlxl', on); assert.equal(xlFacing.circle, false, 'MDLxL is Simplified: never circles'); close(rotationDragDegrees(xlFacing, 40, 0, 3), 120, 'MDLxL: right, DPI applies');
+  for (const id of ['freeform', 'manipulator']) { const d = presetDrag(id, on); assert.equal(d.circle, true, id); close(Math.abs(around(d, 100, 90)), 90, id); }
   const vis = presetDrag('mdlvis', on); assert.equal(vis.circle, false); close(rotationDragDegrees(vis, 40, 0, 3), 40, 'MDLVis: right, no DPI'); close(rotationDragDegrees(vis, 40, 150, 3), 40, 'vertical never read');
 });
 test('presets on sample drags: a tilted plane', () => {
   const on = { camera: perspective(), workplaneEnabled: true, workplane: 'xy', x: 470, y: 250 };
   const xl = presetDrag('mdlxl', on); close(rotationDragDegrees(xl, xl.tangent.x * 40, xl.tangent.y * 40, 2), 80, 'MDLxL: the arrow, DPI applies');
   const man = presetDrag('manipulator', on); close(rotationDragDegrees(man, man.tangent.x * 40, man.tangent.y * 40, 2), 40, 'Manipulator: the arrow, no DPI');
-  assert.deepEqual(man.tangent, xl.tangent);
+  assert.ok(!xl.tangent.x !== !xl.tangent.y, 'MDLxL: a straight left/right or up/down arrow');
   const vis = presetDrag('mdlvis', on); close(rotationDragDegrees(vis, 40, 0, 2), 40, 'MDLVis left/right');
   const free = presetDrag('freeform', on); assert.equal(free.circle, true); assert.equal(free.ringRadius, undefined);
 });
 test('presets on sample drags: a Lines handle', () => {
   const on = { x: 668, y: 300, handle: handle('X') };
-  const xl = presetDrag('mdlxl', on, 'lines'); assert.equal(xl.lever, 'X'); assert.equal(xl.ringRadius, 68);
+  const xl = presetDrag('mdlxl', on, 'lines'); assert.equal(xl.lever, 'X'); assert.equal(xl.ringRadius, undefined); assert.ok(xl.straightTangents, 'Simplified Lines: the mouse direction picks');
   const vis = presetDrag('mdlvis', on, 'lines'); assert.equal(vis.lever, null); assert.equal(vis.axisName, 'X'); assert.equal(vis.ringRadius, undefined); close(Math.hypot(vis.tangent.x, vis.tangent.y), 1, 'tangent');
   const free = presetDrag('freeform', on, 'lines'); assert.equal(free.lever, null); assert.equal(free.ringRadius, 0, 'no rim');
   const man = presetDrag('manipulator', on, 'lines'); assert.equal(man.lever, null); assert.equal(man.ringRadius, 68, 'keeps the rim');
