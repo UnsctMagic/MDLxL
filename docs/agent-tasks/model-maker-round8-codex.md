@@ -203,6 +203,14 @@ The same Mirror checkbox and Left/Right row appear on the Hand and Foot parts fo
     "Toes" 3…5, default 5.
   - `Talon`: toes in front and one behind, like a bird or demon foot. `toeCount` "Toes in front"
     2…4, default 2; `backToe` "Back toe" 0…1, default 1.
+- **Block stays shapeable** (owner, 4 Dec: "blocks should remain shapable, i should be able to make
+  hooves etc."). `Block` keeps every control it has today (Length, Width, Height, Claws, Polygons,
+  handles, brushes) and gets three more sliders, shown only on `Block`, each 0 = today:
+  `footTaper` "Front taper" 0…100 (narrows and rounds the front of the foot, from a box to a round
+  hoof front), `footLift` "Heel lift" 0…100 (stands the foot up on its front, heel raised, as a
+  hoof stands), `footSplit` "Split" 0…100 (splits the front into two halves, a cloven hoof).
+  Pass check: from the Tauren mold, a Block foot can be shaped into a hoof that matches the SD
+  Tauren's hoof outline (front and side pictures in the report).
 - Toes work like fingers in item 4: `toeLength`, `toeThickness`, `toeSpread`, `toeCurl` foot-wide,
   and each toe can be clicked and shaped alone, following the foot-wide value until moved.
 - Claws (`toeClaws`): one per toe tip on `Toes` and `Talon`; on `Block` they stay where they are

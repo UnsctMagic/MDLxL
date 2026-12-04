@@ -113,6 +113,13 @@ Reading:
   Then shape the chosen foot further with sliders.
 Part of #2 and #5: plan the hand, foot, finger, toe and claw work as one piece.
 
+Added the same day, on the draft contract's foot types (Block, Toes, Talon):
+
+> blocks should remain shapable, i should be able to make hooves etc.
+
+Reading: the simple Block foot keeps all its shaping and gains enough to make hooves and similar
+feet (in the contract: Front taper, Heel lift, Split).
+
 ### 8. Belly: one control for a big belly without growing the whole body (4 Dec)
 
 Said over a screenshot of the Orc mold with the Hips part picked (sliders Width, Depth, Length,
