@@ -11,7 +11,9 @@
 @media (prefers-reduced-motion: reduce) { .classic-reel-key.ai-replay-key { animation-name:none; opacity:.8; } }
 .classic-reel-key.motion-key-selected { background:#2877c6; width:3px; box-shadow:0 0 0 2px #2877c666; }
 .motion-reel-interval { position:absolute; inset-block:0; background:#f3ac303b; pointer-events:none; }
-.classic-keyframe-reel .motion-reel-warning { position:absolute; top:22px; transform:translateX(-50%); z-index:2; width:14px; min-width:14px; height:23px; min-height:23px; padding:0; border:0; background:transparent!important; box-shadow:none; color:var(--ui-text,#161616); font-size:10px; line-height:10px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:3px; }
+/* A warning is only a thin amber dash in the reel's bottom strip, below the ruler numbers,
+   so clicks on and around keys keep seeking and scrubbing normally. */
+.classic-keyframe-reel .motion-reel-warning { position:absolute; bottom:0; transform:translateX(-50%); z-index:2; width:14px; min-width:14px; height:7px; min-height:7px; padding:0; border:0; background:transparent!important; box-shadow:none; display:flex; align-items:flex-end; justify-content:center; cursor:pointer; }
 .motion-warning-underline { display:block; width:12px; height:4px; border-radius:1px; background:#df8b00; }
 .motion-reel-desired .motion-warning-underline { background:#54956b; }
 .classic-keyframe-reel .motion-reel-warning:hover .motion-warning-underline { outline:1px solid currentColor; }
