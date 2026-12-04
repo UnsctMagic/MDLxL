@@ -40,7 +40,8 @@ Claude Code if something is unclear.
    [Owner change: constrained Rotate follows the plane](#owner-change-constrained-rotate-follows-the-plane-2-nov).**
    The mouse direction follows how the plane looks on screen, and yellow arrows
    show exactly which way to move. The old rule (left/right only, MDLVis sign,
-   `↔` in the label) is replaced. No handles.
+   `↔` in the label) is replaced. No handles: **changed by the owner on 4 Dec, see
+   [Owner change C: the workplane's own handle](#owner-change-c-the-workplanes-own-handle-4-dec).**
 3. **Workplane Constraints off, Rotate**: handles in the chosen Rotate style
    (item 9). Lines works as levers: grab an X/Y/Z ball and swing it; the first few
    pixels pick which of the other two axes it swings around; the turn follows the
@@ -641,3 +642,42 @@ Ready to test; ready for review; awaiting merge approval. Full release suite,
 Warcraft III playback, and owner feel remain untested.
 
 Owner accepted the gizmo changes and approved PR #504 for merge. The quad Move handle now commits the final preview. Free gizmo Rotate uses rim strength through the centre.
+
+## Owner change C: the workplane's own handle (4 Dec)
+
+Owner, 4 Dec 2026: with Workplane Constraints on he could only ever get the arrow
+and could not choose rings, and he hates left/right turning the other way when the
+camera is on the other side.
+
+- **Workplane on, Rotate** also shows the one Rotate handle of the plane's own
+  axis (XY: Z, ZX: Y, YZ: X), in the Settings → Appearance → Controllers → Rotate
+  handles style (Lines, Rings, Arcs). Move and Scale still show no handles.
+  Grabbing it drags as a handle (Mouse → Rotation → Handles: how you drag) but
+  always about that axis: a Lines handle never swings to another axis. Dragging
+  anywhere else keeps the workplane drag above. Every 3D editor: Vertices and
+  Forge (`Viewport.jsx`), Movement and POSE (`GamePreview.jsx`); the handle is
+  chosen by `workplaneRotateHandles` and started with `beginGizmoRotation`'s
+  `workplaneGrip` in [movement-overlay.js](../../app/movement-overlay.js).
+- ~~Left and right ignores the camera~~ (`fixedLeftRight`): replaced the same day,
+  see below.
+
+**Owner change, 4 Dec (later): Left and right becomes "Simplified", the simple straight mode** (shown as Simplified; stored as `leftRight`). In
+both Handles and Workplane drag, Left and right is a straight drag and never a
+circle (a workplane facing the viewer no longer shows the half-ring arrow). A
+ring that looks wide on screen turns with left/right (`AXIS_SIGN`, the MDLVis
+sign), one that looks tall with up/down (`AXIS_UP_SIGN`), one facing the viewer
+with left/right; the turn never flips with the camera's side
+(`straightRotationTangent` in [rotation-drag.js](../../src/rotation-drag.js)).
+Lines handles give the two axes the lever can pick different directions, so the
+mouse's direction picks the axis; a facing or reassigned axis turns the way the
+grabbed tip moves (`leverStraightTangents`). The checkbox is gone. New installs
+start with Left and right for both (`electron/main.cjs`, fresh install);
+existing settings are kept. Other modes are unchanged.
+
+**Owner, 4 Dec (settings tidy-up).** New installs, Restore and the MDLxL rotate
+preset give Simplified for handles and workplanes (`SIMPLIFIED_ROTATION`); the
+stored fallback stays Swing / Follow the arrow, so untouched older profiles keep
+dragging as before (they read Custom in the preset list). Handles' Swing is now
+labelled "Circle around the centre"; the drag tooltips say what each choice does;
+"Dragging away from handles (Workplane off)"; Handle speed shows only after
+ticking "Separate handle speed".

@@ -257,7 +257,7 @@ test('appearance scenes read each setting where it is stored', () => {
   assert.notEqual(html('graphics:pause-when-hidden', { graphics: { ...base.graphics, pauseWhenHidden: false } }), html('graphics:pause-when-hidden', { graphics: { ...base.graphics, pauseWhenHidden: true } }), 'Pause rendering');
 });
 test('controls that lacked a scene have one, and a control with none shows the page default', () => {
-  for (const key of ['preset:mouse:select', 'Use Rotation sensitivity', 'Use default: Rotation sensitivity', 'Use default: Deadzone near centre', 'graphics:pause-when-hidden']) assert.ok(preview.previewEntry(key), key);
+  for (const key of ['preset:mouse:select', 'Separate handle speed', 'Use default: Rotation sensitivity', 'Use default: Deadzone near centre', 'graphics:pause-when-hidden']) assert.ok(preview.previewEntry(key), key);
   const hook = readFileSync(new URL('../app/settings-preview/use-target.js', import.meta.url), 'utf8');
   assert.match(hook, /if \(event\.target\?\.closest\?\.\(HOST\)\) setTarget\(previous => previous\.id === pageDefault\.current \? previous : \{ id: pageDefault\.current,/);
 });

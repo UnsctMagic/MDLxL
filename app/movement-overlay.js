@@ -1,6 +1,6 @@
 import { rigTypeVisible } from '../src/display-overlays.js';
 import { solveGizmoMove } from '../src/shift-lock.js';
-import { beginRotationDrag, rotationDragDegrees, rotationBehavior, rotationRim, rotationRingTangent, facingAxis, MDLVIS_SIGN, NORMAL } from '../src/rotation-drag.js';
+import { beginRotationDrag, rotationDragDegrees, rotationBehavior, rotationRim, rotationRingTangent, straightRotationTangent, leverStraightTangents, facingAxis, NORMAL } from '../src/rotation-drag.js';
 import { Quaternion, Vector3 } from 'three';
 import { allNodes, nodePivot, sampleNodeMatrices, sampleTrack } from '../src/animation.js';
 import { movementNodeCategories } from './preview-overlays.js';
@@ -472,8 +472,16 @@ export function constrainedRotationTangent({ world, camera, width, height, norma
   const tx = tip.x - pivot.x, ty = tip.y - pivot.y, length = Math.hypot(tx, ty);
   return { mode: 'line', x: tx / length, y: ty / length };
 }
-/** Capture the actual world/local axes, camera and speed once for every editor. */
-export function beginGizmoRotation({ x, y, world, camera, width, height, handle, rotation, space = 'world', workplaneEnabled = false, workplane = 'xy', preferences, editor = 'vertices', ctrl = false, reach }) {
+/** With Workplane Constraints on, Rotate keeps only the handle of the axis the workplane turns about. */
+export function workplaneRotateHandles(handles, workplane = 'xy') {
+  const axis = NORMAL[String(workplane).toLowerCase()] || 'Z';
+  return handles.filter(handle => handle.axis === axis);
+}
+/** Capture the actual world/local axes, camera and speed once for every editor. `workplaneGrip`: the
+ * workplane's own handle, grabbed with Workplane Constraints on; it drags as a handle about that axis only. */
+export function beginGizmoRotation({ x, y, world, camera, width, height, handle, rotation, space = 'world', workplaneEnabled = false, workplane = 'xy', preferences, editor = 'vertices', ctrl = false, reach, workplaneGrip = null }) {
+  const grip = !!(workplaneEnabled && workplaneGrip && !workplaneGrip.free && !workplaneGrip.offHandle);
+  if (grip) { handle = workplaneGrip; workplaneEnabled = false; }
   const pivot = projectGizmo(world, camera, width, height), directions = {}, facings = {}, tangents = {};
   const unit = camera.isOrthographicCamera ? (camera.top - camera.bottom) / camera.zoom / height : 2 * world.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360) / camera.zoom / height;
   for (const axis of Object.keys(AXES)) {
@@ -483,7 +491,8 @@ export function beginGizmoRotation({ x, y, world, camera, width, height, handle,
   }
   const style = viewportAppearanceOptions(preferences).controllers.rotateHandles, how = rotationBehavior(preferences, editor);
   const onHandle = !workplaneEnabled && handle && !handle.free && !handle.offHandle, handleDrag = onHandle ? how.handleDrag : 'swing';
-  const lever = onHandle && style === 'lines' && how.linePick === 'lever' ? handle.axis : null;
+  // The workplane's handle never swings to another axis: the workplane decides which one turns.
+  const lever = onHandle && !grip && style === 'lines' && how.linePick === 'lever' ? handle.axis : null;
   const defaultAxis = facingAxis(Object.keys(AXES).map(axis => facings[axis]));
   const axisName = workplaneEnabled ? NORMAL[workplane] : lever ? null : handle && !handle.free && !handle.offHandle ? handle.axis : defaultAxis;
   if (lever) {
@@ -493,17 +502,23 @@ export function beginGizmoRotation({ x, y, world, camera, width, height, handle,
       tangents[axis] = [end.x - at.x, end.y - at.y];
     }
   }
-  const ringTangent = () => ({ mode: 'line', ...rotationRingTangent({ x: x - pivot.x, y: y - pivot.y }, directions[axisName].clone().transformDirection(camera.matrixWorldInverse).toArray()) });
-  let tangent;
+  const viewAxis = axis => directions[axis].clone().transformDirection(camera.matrixWorldInverse).toArray();
+  const ringTangent = () => ({ mode: 'line', ...rotationRingTangent({ x: x - pivot.x, y: y - pivot.y }, viewAxis(axisName)) });
+  const straightTangent = axis => ({ mode: 'line', ...straightRotationTangent(axis, viewAxis(axis)) });
+  let tangent, straightTangents;
   if (workplaneEnabled) {
-    tangent = constrainedRotationTangent({ world, camera, width, height, normal: directions[axisName], faceOn: how.faceOn });
-    if (tangent.mode === 'line') {
-      if (how.workplaneDrag === 'circle') tangent = { mode: 'circle' };
-      else if (how.workplaneDrag === 'leftRight') tangent = { mode: 'line', x: MDLVIS_SIGN[workplane] ?? 1, y: 0 };
-      else if (how.workplaneDrag === 'ring') tangent = ringTangent();
+    // Left and right is always a straight drag: a workplane facing the viewer does not circle.
+    if (how.workplaneDrag === 'leftRight') tangent = straightTangent(axisName);
+    else {
+      tangent = constrainedRotationTangent({ world, camera, width, height, normal: directions[axisName], faceOn: how.faceOn });
+      if (tangent.mode === 'line') {
+        if (how.workplaneDrag === 'circle') tangent = { mode: 'circle' };
+        else if (how.workplaneDrag === 'ring') tangent = ringTangent();
+      }
     }
-  } else if (handleDrag !== 'swing' && !lever) tangent = handleDrag === 'ring' ? ringTangent() : { mode: 'line', x: facings[axisName] > 0 ? -1 : 1, y: 0 };
-  const drag = beginRotationDrag({ ...how, sensitivity: onHandle && how.handleSensitivity !== null ? how.handleSensitivity : how.sensitivity, x, y, pivot, constrained: workplaneEnabled, straight: workplaneEnabled || !!tangent, plane: workplane, axisName, lever, leverDrag: lever && handleDrag !== 'swing' ? handleDrag : undefined, tangents, facings, tangent: tangent?.mode === 'line' ? tangent : undefined, circle: tangent?.mode === 'circle', axis: axisName ? [0, 0, facings[axisName]] : undefined, ctrl, reach: how.bigSelections && reach ? reach(pivot) : 0 });
+  } else if (handleDrag === 'leftRight' && lever) straightTangents = leverStraightTangents(lever, Object.fromEntries(Object.keys(AXES).map(axis => [axis, viewAxis(axis)])), tangents);
+  else if (handleDrag !== 'swing' && !lever) tangent = handleDrag === 'ring' ? ringTangent() : straightTangent(axisName);
+  const drag = beginRotationDrag({ ...how, sensitivity: onHandle && how.handleSensitivity !== null ? how.handleSensitivity : how.sensitivity, x, y, pivot, constrained: workplaneEnabled, straight: workplaneEnabled || !!tangent, plane: workplane, axisName, lever, leverDrag: lever && handleDrag !== 'swing' ? handleDrag : undefined, tangents, facings, straightTangents, tangent: tangent?.mode === 'line' ? tangent : undefined, circle: tangent?.mode === 'circle', axis: axisName ? [0, 0, facings[axisName]] : undefined, ctrl, reach: how.bigSelections && reach ? reach(pivot) : 0 });
   const normal = axisName ? directions[axisName] : directions[defaultAxis];
   const [u, v] = rotationBasis(normal), su = projectGizmo(world.clone().addScaledVector(u, unit * 68), camera, width, height), sv = projectGizmo(world.clone().addScaledVector(v, unit * 68), camera, width, height);
   const ax = su.x - pivot.x, ay = su.y - pivot.y, bx = sv.x - pivot.x, by = sv.y - pivot.y, gx = x - pivot.x, gy = y - pivot.y;

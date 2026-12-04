@@ -89,6 +89,7 @@
 .settings-rotation-speed>:is(.settings-number,.settings-select){display:contents}
 .settings-rotation-speed>.settings-toggle{grid-column:1/3}
 .settings-rotation-speed>.settings-rotation-option{grid-column:2;grid-row:2;margin-bottom:6px}
+.settings-rotation-speed>.settings-follow{grid-column:1/3;grid-row:1;margin-bottom:0}
 .settings-rotation-speed>.settings-use-default{grid-column:3;grid-row:1}
 .settings-rotation-option{display:flex;align-items:center;gap:4px;font-size:11px}
 .settings-rotation-option input{margin:0}
