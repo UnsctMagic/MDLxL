@@ -6,7 +6,7 @@ import { refineTopology } from './model-maker-refine.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const percents = new Set(['jaw','bulk','frame','legs','crouch','hornCurl','mouthOpen','hornBend','hornTwist','hornTip','hornPlace','earHeight','earTip',
+const percents = new Set(['tuskCurl','tuskTip','faceWidth','faceLength','faceDepth','mouthCorners','mouthDepth','jaw','bulk','frame','legs','crouch','hornCurl','mouthOpen','hornBend','hornTwist','hornTip','hornPlace','earHeight','earTip',
   'earThickness','waistLength','hipsLength','upperArmDepth','forearmDepth','thighDepth','shinDepth']);
 const percent = key => percents.has(key);
 const angles = new Set(['hunch','headTilt','earAngle','hornAngle','armAngle','bow','earSweep','tuskSpread','tailLift','earDroop']);
@@ -132,6 +132,9 @@ export function normalizeRecipe(input = {}) {
   const old = input.version < 4;
   if (old && params.face === 1) params.face = 2;
   params.face = Math.round(params.face); params.mouth = Math.round(params.mouth);
+  // A model's mouth is always made shut, as every native one is; its jaw bone opens it. Opening
+  // it on the stage is a look only, so an older recipe's saved opening is dropped.
+  params.mouthOpen = 0;
   const polygons = normalizedPolygons(input.polygons);
   // The plain face has no finer steps of its own: its next step is the fine face.
   if (params.face < 2) polygons.face = 0;

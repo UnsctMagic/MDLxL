@@ -10,6 +10,8 @@ import { normalDragTranslation, screenPlaneTranslation } from './viewport-math.j
 import Viewport from './Viewport.jsx';
 
 const GOLD = '#ffd166', PALE = '#f6f1e9';
+// The shut lips' line: dark, as a mouth reads on clay.
+const MOUTH_LINE = '#3a1d14';
 
 function hitAt(body, { x, y, width, height }, camera) {
   const near = new Vector3(2*x/width - 1, 1 - 2*y/height, -1).unproject(camera);
@@ -124,7 +126,7 @@ export function useStageBodyModel(body,recipe,version) {
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ seam, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -178,9 +180,10 @@ export default function ModelMakerStage({ model, textureAssets, tool, brush, out
       points: handles.map(({ key, label, position }) => ({ id: key, position, color: GOLD,
         label: dragging === key || !dragging && hover?.handle === key ? label : '' })),
       lines: [...selectedLoops,
+        ...(seam?.length ? [{ points: seam, color: MOUTH_LINE, dashed: false }] : []),
         ...(hover?.part && hover.part !== part && !dragging ? outline(hover.part, PALE, true) : [])],
     };
-  }, [body, handles, part, digit, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror, outlining, guide, marks]);
+  }, [body, handles, part, digit, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror, outlining, guide, marks, seam]);
   const pickHandle = (at, camera) => {
     const { body, part, digit, side } = live.current;
     if(digit) return null;

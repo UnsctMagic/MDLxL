@@ -28,8 +28,8 @@ export const BODY_PARAMS = [
   ['head', 'headHeight', 'Height', 0.5, 96.5, 0.5],
   ['head', 'headWidth', 'Width', 8, 90, 0.5],
   ['head', 'headDepth', 'Depth', 8, 90, 0.5],
-  ['head', 'jaw', 'Jaw', 50, 130, 2, "Width of the lower face compared with the head."],
-  ['head', 'chin', 'Chin', 0, 20, 0.25],
+  ['head', 'jaw', 'Jaw', 30, 140, 2, "Width of the lower face compared with the head."],
+  ['head', 'chin', 'Chin', -10, 12, 0.25, "Drops the chin, or raises it below zero."],
   ['head', 'snout', 'Snout', 0, 50, 0.5, "Pushes the mouth and nose forward, for muzzles."],
   ['head', 'brow', 'Brow', 0, 12, 0.25],
   ['head', 'headTilt', 'Tilt', -10, 45, 1, "Tips the head forward."],
@@ -44,6 +44,8 @@ export const BODY_PARAMS = [
   ['head', 'tusks', 'Tusks', 0, 30, 0.5, "Length of the tusks. At zero the body has none."],
   ['head', 'tuskThickness', 'Tusk thickness', 0.4, 10, 0.1, undefined, 'tusks'],
   ['head', 'tuskSpread', 'Tusk spread', 0, 60, 1, "Leans the tusks outward.", 'tusks'],
+  ['head', 'tuskCurl', 'Tusk curl', -100, 200, 5, "Curls the tusks back toward the face, or forward below zero.", 'tusks'],
+  ['head', 'tuskTip', 'Tusk tip', 20, 200, 5, "How thick the tusks stay toward the tip.", 'tusks'],
   ['head', 'horns', 'Horns', 0, 80, 0.5, "Length of the horns. At zero the body has none."],
   ['head', 'hornAngle', 'Horn angle', 0, 90, 2, "Turns the horns from sideways to upright.", 'horns'],
   ['head', 'hornThickness', 'Horn thickness', 0.5, 16, 0.1, undefined, 'horns'],
@@ -64,16 +66,22 @@ export const BODY_PARAMS = [
     ['Turn','Turn',-90,90,2,'Turns them to point more forward or more back.'],
     ['Tilt','Tilt',-90,90,2,'Tips them up or down.'],
   ].map(([suffix,label,min,max,step,tip]) => ['head',piece+suffix,label,min,max,step,tip,piece+'s'])),
-  ['face', 'noseLength', 'Nose', 0, 20, 0.1, "How far the nose stands out."],
-  ['face', 'noseWidth', 'Nose width', 1, 24, 0.1],
-  ['face', 'noseBridge', 'Nose bridge', 0, 10, 0.1, "Brings the top of the nose forward, between the eyes."],
+  ['face', 'faceWidth', 'Width', 40, 160, 1, "Narrows or widens the face below the brow. The back of the skull stays."],
+  ['face', 'faceLength', 'Length', 40, 160, 1, "Makes the face below the eyes shorter or longer."],
+  ['face', 'faceDepth', 'Depth', 40, 160, 1, "How far the face stands out in front of the skull."],
+  ['face', 'jaw', 'Jaw', 30, 140, 2, "Width of the lower face compared with the head."],
+  ['face', 'chin', 'Chin', -10, 12, 0.25, "Drops the chin, or raises it below zero."],
+  ['face', 'noseLength', 'Nose', -8, 12, 0.1, "How far the nose stands out, or sinks in below zero."],
+  ['face', 'noseWidth', 'Nose width', 0.5, 12, 0.1],
+  ['face', 'noseBridge', 'Nose bridge', -6, 8, 0.1, "Brings the top of the nose forward between the eyes, or back below zero."],
   ['face', 'noseTip', 'Nose tip', -8, 8, 0.1, "Moves the tip of the nose up or down."],
-  ['face', 'eyeDepth', 'Eye sockets', 0, 10, 0.1, "How deep the eyes sit under the brow."],
-  ['face', 'cheekbones', 'Cheekbones', 0, 10, 0.1],
-  ['face', 'cheeks', 'Cheeks', -6, 8, 0.1, "Hollow or full cheeks."],
-  ['face', 'mouthWidth', 'Mouth width', 2, 32, 0.1],
-  ['face', 'lips', 'Lips', 0, 8, 0.1, "How far the lower lip stands out."],
-  ['face', 'mouthOpen', 'Mouth open', 0, 100, 5, "Opens the mouth. The body is created as shown, and its jaw bone can shut it again.", 'mouth'],
+  ['face', 'eyeDepth', 'Eye sockets', -6, 8, 0.1, "How deep the eyes sit under the brow; below zero they stand out."],
+  ['face', 'cheekbones', 'Cheekbones', -8, 10, 0.1, "Raises the cheekbones, or sinks them below zero, as on a skull."],
+  ['face', 'cheeks', 'Cheeks', -8, 8, 0.1, "Hollow or full cheeks."],
+  ['face', 'mouthWidth', 'Mouth width', 1, 13, 0.1],
+  ['face', 'lips', 'Lips', -6, 8, 0.1, "How far the lower lip stands out, or sits back below zero."],
+  ['face', 'mouthCorners', 'Mouth corners', -100, 100, 5, "Raises the corners of the mouth, or lowers them below zero.", 'mouth'],
+  ['face', 'mouthDepth', 'Mouth inside', 30, 200, 5, "How deep the inside of the mouth goes. It shows while the mouth is open.", 'mouth'],
   ['face', 'forehead', 'Forehead', -8, 8, 0.1, "Slopes the forehead back or pushes it forward."],
   ['neck', 'neckLength', 'Length', 0, 40, 0.5],
   ['neck', 'neckWidth', 'Thickness', 3, 60, 0.5],
@@ -164,7 +172,7 @@ export function bodySliderHotkeyLabel(field) {
 }
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
-export const PIECE_DEFAULTS = {...digitDefaults,beard:0,beardWidth:1,moustache:0,moustacheDroop:0,beardStyle:'Full',tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
+export const PIECE_DEFAULTS = {...digitDefaults,faceWidth:1,faceLength:1,faceDepth:1,mouthCorners:0,mouthDepth:1,tuskCurl:0,tuskTip:1,beard:0,beardWidth:1,moustache:0,moustacheDroop:0,beardStyle:'Full',tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS
   .filter(field => /^(ear|tusk|horn)(Raise|Apart|Turn|Tilt)$/.test(field.key))
   .map(({key}) => [key,0]))};
 

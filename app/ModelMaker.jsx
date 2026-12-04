@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { bodyFeatures, bodyNormals, closedMouthRecipe, mouthTestModel } from '../src/model-maker-body.js';
+import { bodyFeatures, bodyNormals, closedMouthRecipe, mouthSeam, mouthTestModel } from '../src/model-maker-body.js';
 import { MOUTH_TEXTURE, bodyToModel, modelPieces, stagePieceColours } from '../src/model-maker-commit.js';
 import { clearSculpt } from '../src/model-maker-sculpt.js';
 import { bodyPieces } from '../src/model-maker-pieces.js';
@@ -53,7 +53,8 @@ const percent=value=>value+'%';
 const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
 const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
-const mouthTip = 'Lets the mouth open: the lips part and a jaw bone moves the chin, for talking portraits.';
+const mouthTip = 'Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.';
+const mouthPeekField = { key:'mouth-peek', label:'Open', tooltip:'Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.' };
 const STAND = Symbol('stand');
 const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
 const showNumber = n => Number(n.toFixed(2));
@@ -152,15 +153,20 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
   const [playing,setPlaying]=useState(false), [clip,setClip]=useState(null);
-  const [testingMouth,setTestingMouth]=useState(false);
+  const [testingMouth,setTestingMouth]=useState(false), [mouthPeek,setMouthPeek]=useState(0);
   const wanted=clip!=null && playing;
-  const mouthPreview=testingMouth && part==='face' && bodyFeatures(active.params).mouth && !wanted && tool==='Parts';
+  const hasOpening=bodyFeatures(active.params).mouth && !wanted && tool==='Parts';
+  const mouthPreview=testingMouth && part==='face' && hasOpening;
   useEffect(()=>{ if(!mouthPreview) setTestingMouth(false); },[mouthPreview]);
-  // The slider bakes the opening into the mesh. Rebuild the closed lips, lining and normals
-  // for the test, leaving the shaped body available for editing, saving and Create.
-  const stageRecipe=useMemo(()=>mouthPreview ? closedMouthRecipe(active) : active,[mouthPreview,active]);
+  // The body is always made with the lips shut. Open shows it opened on the stage alone; Test
+  // mouth plays the jaw on the shut body. Editing, saving and Create keep the shut body.
+  const peek=hasOpening && part==='face' && !mouthPreview ? mouthPeek : 0;
+  const stageRecipe=useMemo(()=>peek ? {...active,params:{...active.params,mouthOpen:peek/100}} : active,[peek,active]);
   const stageBody=useMemo(()=>stageRecipe===active ? body : makeBody(stageRecipe),[active,body,stageRecipe]);
   const stageModel=useStageBodyModel(stageBody,stageRecipe,preferences.newModelVersion);
+  // The lip line shows on the head and the face, so it is clear the mouth is there while it is shut.
+  const seam=useMemo(()=>hasOpening && (part==='face' || part==='head') && !mouthPreview
+    ? mouthSeam(stageBody).map(v=>Array.from(stageBody.positions.subarray(3*v,3*v+3))) : null,[hasOpening,part,mouthPreview,stageBody]);
   // Simplify: the body as Create will make it, worked out a moment after the body comes to rest.
   // The stage shows that look; a slider or a brush in use shows the whole body again.
   const [simplifyDraft,setSimplifyDraft]=useState(null);
@@ -364,7 +370,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage outlineKey={outlineKey} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage seam={seam} outlineKey={outlineKey} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
@@ -415,6 +421,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         {part==='face' && features.mouth && <button {...manual('test-mouth','Test mouth')} aria-pressed={mouthPreview}
           title="Opens and shuts the mouth on the body, to show which parts move with the jaw."
           onClick={()=>{still();setTestingMouth(value=>!value);}}>Test mouth</button>}
+        {part==='face' && features.mouth && <BodySlider field={mouthPeekField} range={{min:0,max:100,step:5,value:mouthPeek}} output={percent}
+          preview={(_,value)=>{if(value!=null) setMouthPeek(value);}} commit={(_,value)=>setMouthPeek(value)}/>}
         {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && !(part==='head' && features.face && /^(beard|moustache)/.test(field.key)) && (!field.needs || features[field.needs]))).map(field =>
           <BodySlider key={field.key} field={field.key==='toeCount' && features.talon?{...field,min:2,max:4,label:'Toes in front'}:field}
             recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
