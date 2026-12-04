@@ -11,6 +11,7 @@ test('every module icon keeps its action and carries a visible short label',()=>
   for(const [action,className,label] of [
     ['textureLibrary','library-tool','LIBR'],
     ['forge','forge-tool','FRG'],
+    ['modelMaker','maker-tool','MAKE'],
     ['bitsAndParts','bits-tool','BITZ'],
     ['optimizeModel','optimizer-tool','OPXL'],
     ['transfer','transfer-tool','XFER'],
@@ -28,6 +29,7 @@ test('every module icon keeps its action and carries a visible short label',()=>
 test('classic (VIS) labels keep their transparent, distinct high-contrast colors',()=>{
   assert.match(css,/\.classic-modules \.library-tool \.module-icon-badge\{color:#ffc928\}/);
   assert.match(css,/\.classic-modules \.forge-tool \.module-icon-badge\{color:#54c8ff\}/);
+  assert.match(css,/\.classic-modules \.maker-tool \.module-icon-badge\{color:#e2b48c\}/);
   assert.match(css,/\.classic-modules \.bits-tool \.module-icon-badge\{color:#f0f3f5\}/);
   assert.match(css,/\.classic-modules \.optimizer-tool \.module-icon-badge\{color:#72ef66\}/);
   assert.match(css,/\.classic-modules \.transfer-tool \.module-icon-badge\{color:#8c9bff\}/);
@@ -52,6 +54,7 @@ test('new-look dock follows docs/TOOLBAR-DOCK.md: one frame, one label style, on
     ['.ai-tool .module-icon-badge','#c9a2ff'],
     ['.library-tool .module-icon-badge','#ffbf47'],
     ['.forge-tool .module-icon-badge','#7cc4ff'],
+    ['.maker-tool .module-icon-badge','#e2b48c'],
     ['.bits-tool .module-icon-badge','#ece8de'],
     ['.optimizer-tool .module-icon-badge','#8fe07f'],
     ['.emitter-tool .module-icon-badge','#5fe0cf'],

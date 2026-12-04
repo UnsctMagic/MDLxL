@@ -1,0 +1,374 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
+import { BODY_MOLDS } from '../src/model-maker-molds.js';
+import { bodyFeatures, bodyNormals } from '../src/model-maker-body.js';
+import { MOUTH_TEXTURE, bodyToModel, modelPieces } from '../src/model-maker-commit.js';
+import { clearSculpt } from '../src/model-maker-sculpt.js';
+import { bodyPieces } from '../src/model-maker-pieces.js';
+import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
+import { makeBody } from '../src/model-maker-make.js';
+import { readStored } from '../src/local-store.js';
+import { createRecipeHistory, normalizeRecipe, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
+import { windowCommandActions } from '../src/commands.js';
+import { useWindowHotkeys } from './Hotkeys.jsx';
+import { RangeField } from './Fields.jsx';
+import { createFrameCoalescer } from './viewport-performance.js';
+import useStoredState from './useStoredState.js';
+import Dialog from './Dialog.jsx';
+import ToolWindow from './ToolWindow.jsx';
+import TextureLibrary from './TextureLibrary.jsx';
+import { previewAssets } from './GameFileBrowser.jsx';
+import { resolveGameFiles } from './desktop.js';
+import { gamePathKey } from '../src/game-path.js';
+import ModelMakerStage, { useStageBodyModel } from './ModelMakerStage.jsx';
+import TransferLibraryPicker from './TransferLibraryPicker.jsx';
+import { useBodyAnimations } from './model-maker-animations.js';
+import './resource-editors.css';
+import './model-maker.css';
+
+const recipeKey = 'mdlxl-model-maker-recipe-3';
+const initialRecipe = readStored(recipeKey,null) == null
+  ? readStored('mdlxl-model-maker-recipe-2', normalizeRecipe(), normalizeRecipe) : normalizeRecipe();
+const polygonTip = 'Adds points to this part so it can hold more shape. Each step turns one triangle into four.';
+const polygonField = { key:'polygons', part:'body', label:'Polygons', tooltip:polygonTip };
+// The face starts plain. Its first step brings the fine face, about twice the triangles.
+const facePolygonField = { ...polygonField, tooltip:'Adds points to the face. The first step brings the fine face; each further step turns one triangle into four.' };
+const faceTimes = step => '×' + (step ? 2*4**(step-1) : 1);
+const tools = {
+  Parts:'Click a body part, then drag its handles or sliders.',
+  Pull:'Drag the surface to move it.', Bulge:'Rub the surface to raise it.',
+  Dent:'Rub the surface to press it in.', Smooth:'Rub the surface to even it out.',
+  Cut:'Click a ring to cut the body into separate pieces there, or to join them again.',
+};
+const textureRepeatField={key:'texture-repeat',label:'Repeat',tooltip:'How many times the picture goes around the part. At 1 the whole picture lies on it once.'};
+const simplifyField={key:'simplify',label:'Simplify',tooltip:'Removes triangles where the shape barely changes. The body is created that way; here it stays whole, so it can still be shaped.'};
+const editUVTip="Finishes shaping and opens this piece in the UV Wrapper.";
+const finishTip='Makes the body a model and opens it in Vertices, with every vertex tool. The sliders do not come with it.';
+const sizeField={key:'size',label:'Size',tooltip:'How wide the brush reaches.'};
+const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub changes.'};
+const percent=value=>value+'%';
+const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
+const detailTip = "How many points the body has. Low matches Blizzard's own units.";
+const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
+const mouthTip = 'Lets the mouth open: the lips part and a jaw bone moves the chin, for talking portraits.';
+const STAND = Symbol('stand');
+const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
+const showNumber = n => Number(n.toFixed(2));
+// A body's frame is another word than an animation's in most languages: its own catalog entry.
+const shownLabel = { frame: 'body\u0004Frame' };
+
+function BodySlider({ field, recipe, height, body, preview, commit, range, output = showNumber }) {
+  const part = BODY_PARTS.find(item => item.id === field.part)?.name;
+  const label = !part || field.key === 'polygons' ? field.label : part + ' ' + field.label;
+  // RangeField owns its step buttons. Give those same buttons bindable IDs
+  // once at mount, keeping their step, repeat and keyboard behaviour shared.
+  const steps = React.useCallback(row => {
+    if (!row) return;
+    for (const [direction, word] of [['down','Decrease'],['up','Increase']]) {
+      const button = row.querySelector('.range-step-' + direction);
+      const attrs = manual(field.key + '-' + direction, word + ' ' + label);
+      for (const [key,value] of Object.entries(attrs)) button.setAttribute(key,value);
+    }
+  }, [field, label]);
+  return <div ref={steps}>
+    <RangeField {...(range || sliderValues(recipe,field,height,body))} label={shownLabel[field.key] || field.label} title={field.tooltip}
+      output={output} inputProps={manual('slider-' + field.key, label)}
+      onDraft={value => preview(field.key,value)} onCommit={value => commit(field.key,value)}/>
+  </div>;
+}
+
+// A picture goes on the picked part alone, which makes it a piece of its own; with the whole
+// body picked it goes on every part.
+function textureParts(recipe,part) {
+  return part ? [part] : bodyPieces({...recipe,textures:{}}).flatMap(p=>p.parts);
+}
+function pickedTexture(recipe,part) {
+  if(part) return recipe.textures[part];
+  const parts=textureParts(recipe,null), first=recipe.textures[parts[0]];
+  return first && parts.every(id=>recipe.textures[id]?.path===first.path && recipe.textures[id]?.repeat===first.repeat) ? first : null;
+}
+function withTexture(recipe,part,texture) {
+  const textures={...recipe.textures};
+  for(const id of textureParts(recipe,part)) {
+    if(texture) textures[id]=texture;
+    else delete textures[id];
+  }
+  return {...recipe,textures};
+}
+
+export default function ModelMaker({preferences, modelPath, onClose, onCreate}) {
+  // The key carries the recipe version: a body saved by the first build has other proportions.
+  const [recipe,storeRecipe] = useStoredState(recipeKey,initialRecipe,normalizeRecipe);
+  // No part picked shows the whole-body sliders. A part is picked by clicking it on the body.
+  const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
+  // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
+  const [fit,setFit] = useState(0);
+  const history = useRef(null);
+  if (!history.current) history.current = createRecipeHistory(recipe);
+  // Every finished change is one Undo step; Undo and Redo never touch the open model.
+  const current = useRef(recipe);
+  current.current = recipe;
+  const setRecipe = next => {
+    const value = typeof next === 'function' ? next(current.current) : next;
+    if (value === current.current) return;
+    history.current.push(value); current.current = value; storeRecipe(value);
+  };
+  const step = name => { frame.current.cancel(); pending.current = null; setDraft(null); storeRecipe(history.current[name]()); };
+  useWindowHotkeys('model-maker',windowCommandActions('model-maker','Model Maker',{ undo: () => step('undo'), redo: () => step('redo') }));
+  const opened = useRef(recipe), pending = useRef(null), frame = useRef(null), handled = useRef(false);
+  const [tool,setTool]=useState('Parts');
+  const [size,setSize]=useStoredState('mdlxl-model-maker-brush-size',12);
+  const [strength,setStrength]=useStoredState('mdlxl-model-maker-brush-strength',50);
+  const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
+  const [strokeBody,setStrokeBody]=useState(null);
+  const active = draft || recipe;
+  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.polygons,active.sculpt]);
+  const body = strokeBody || built;
+  const committedBody = useRef(body);
+  if (!draft) committedBody.current = built;
+  const stageModel=useStageBodyModel(body,active,preferences.newModelVersion);
+  // Simplify: the body as Create will make it, worked out a moment after the body comes to rest.
+  // The stage shows that look; a slider or a brush in use shows the whole body again.
+  const [simple,setSimple]=useState(null), [simplifyDraft,setSimplifyDraft]=useState(null);
+  const simplify=simplifyDraft ?? recipe.simplify, resting=!draft && !strokeBody;
+  useEffect(()=>{
+    if(!simplify || !resting) return undefined;
+    let closed=false;
+    const timer=setTimeout(()=>simplifyPieces(modelPieces(built,recipe,true),built.groups,simplify,built.height).then(pieces=>{
+      if(!closed) setSimple({body:built,recipe,percent:simplify,pieces});
+    },()=>{}),120);
+    return ()=>{closed=true;clearTimeout(timer);};
+  },[built,recipe,simplify,resting]);
+  const settled=simple && simple.body===committedBody.current && simple.recipe===recipe ? simple : null;
+  const createPieces=recipe.simplify>0 && settled?.percent===recipe.simplify ? settled.pieces : null;
+  const look=resting && simplify>0 && settled?.percent===simplify ? settled : null;
+  const simpleModel=useMemo(()=>look ? bodyToModel(look.body,{version:preferences.newModelVersion,recipe:look.recipe,mouthInside:true,pieces:look.pieces}) : null,
+    [look,preferences.newModelVersion]);
+  const [images,setImages]=useState(()=>new Map());
+  const [pickingImage,setPickingImage]=useState(false);
+  const [textureAssets,setTextureAssets]=useState(null);
+  useEffect(()=>{
+    const preview=previewAssets([...images.values()]);
+    setTextureAssets(preview.assets);
+    return preview.release;
+  },[images]);
+  // Game pictures the body names: its saved textures, and the dark inside of a mouth that opens.
+  const hasMouth=bodyFeatures(recipe.params).mouth;
+  useEffect(()=>{
+    let closed=false;
+    const paths=[...new Set([...Object.values(opened.current.textures).map(t=>t.path),...(hasMouth ? [MOUTH_TEXTURE] : [])])];
+    if(paths.length) resolveGameFiles(paths,modelPath).then(records=>{
+      if(closed) return;
+      setImages(previous=>{
+        const next=new Map(previous);
+        for(const record of records) {
+          const name=record.logicalName || record.texturePath || record.name, key=gamePathKey(name);
+          if(record.bytes && !next.has(key)) next.set(key,{name,bytes:record.bytes});
+        }
+        return next.size===previous.size ? previous : next;
+      });
+    }).catch(()=>{}); // Unavailable saved pictures keep their path and use the viewport checker.
+    return ()=>{closed=true;};
+  },[modelPath,hasMouth]);
+  function pickTexture(asset) {
+    const name=asset.name, record={name,bytes:asset.bytes};
+    setImages(previous=>new Map(previous).set(gamePathKey(name),record));
+    setRecipe(previous=>withTexture(previous,part,{path:name,repeat:pickedTexture(previous,part)?.repeat || 1}));
+    setPickingImage(false);
+  }
+  const createWithTextures=(r,b,extras)=>{
+    const paths=new Set(Object.values(r.textures).map(t=>gamePathKey(t.path)));
+    if(bodyFeatures(r.params).mouth) paths.add(gamePathKey(MOUTH_TEXTURE));
+    const assets=[...images].filter(([key])=>paths.has(key)).map(([,record])=>record);
+    onCreate(r,b,{...extras,assets,pieces:createPieces});
+  };
+  const animations = useBodyAnimations(recipe,committedBody.current,preferences.newModelVersion,createWithTextures,createPieces);
+  const [picker,setPicker] = useState(false);
+  // No chosen animation is Still: the body in the pose it is shaped in, with its handles. A chosen
+  // one shows on the body, moving while Play is on and held on its frame while it is paused.
+  // Play from Still asks for the Stand animation, by this mark: the animations may still be on
+  // their way (a donor just chosen, a slider just moved), and the body starts moving when they arrive.
+  const [playing,setPlaying] = useState(false), [clip,setClip] = useState(null);
+  const sequences = animations.ready?.model?.Sequences || [];
+  const stand = Math.max(0,sequences.findIndex(seq => seq.Name.toLowerCase() === 'stand'));
+  const sequenceIndex = clip == null || !sequences.length ? -1 : clip === STAND ? stand : sequences.findIndex(seq => seq.Name === clip);
+  const shown = sequenceIndex >= 0, wanted = clip != null && playing;
+  const still = () => { setPlaying(false); setClip(null); };
+  const clearAnimations = () => { animations.clear(); still(); };
+  // Another unit's animations start Still: the animation picked before may not exist among them.
+  useEffect(still,[animations.donor]);
+  function togglePlay() {
+    if (clip != null) setPlaying(value => !value);
+    else { setClip(STAND); setPlaying(true); }
+  }
+  const features = bodyFeatures(active.params);
+  const faceDetail = on => {
+    setRecipe(previous => ({ ...previous, cuts:normalizedCuts(previous.cuts,on), params: { ...previous.params, face: on ? 1 : 0 } }));
+    if (!on && part === 'face') setPart('head');
+  };
+  const measured = useRef(body.height), lastPreview = useRef(null);
+  if (!draft) measured.current = body.height;
+  const height = measured.current;
+  if (!frame.current) frame.current = createFrameCoalescer(() => {
+    const change = pending.current;
+    if (!change) { setDraft(null); return; }
+    if (change.stroke) {
+      const positions=change.stroke.positions().slice();
+      setStrokeBody({...change.body,positions,brushHit:change.hit,normals:bodyNormals(positions,change.body.faces,change.body.twin)});
+      return;
+    }
+    const last = lastPreview.current;
+    const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.value === change.value;
+    let next;
+    if (same) next = last.next;
+    else if(change.key==='texture-repeat') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),repeat:change.value});
+    else if (change.key === 'polygons') next = setPolygonStep(change.recipe,change.part,change.value);
+    else next = setBodyParam(change.recipe,change.key,change.value,change.height);
+    lastPreview.current = { ...change, next };
+    // A release of the displayed value adopts the very same recipe. The
+    // body memo and Viewport do no second geometry update for that release.
+    if (change.commit) { setRecipe(next); setDraft(null); }
+    else setDraft(next);
+  });
+  useEffect(() => () => frame.current.cancel(),[]);
+  function preview(key,value) {
+    pending.current = value == null ? null : { recipe, key, value, height, part };
+    frame.current.schedule();
+  }
+  function commit(key,value) {
+    pending.current = { recipe, key, value, height, part, commit: true };
+    frame.current.schedule();
+    frame.current.flush();
+  }
+  function previewStroke(body,stroke,hit) {
+    pending.current={body,stroke,hit}; frame.current.schedule();
+  }
+  function endStroke(stroke) {
+    frame.current.cancel(); pending.current=null; setStrokeBody(null);
+    if (!stroke || stroke.positions().every((n,i)=>n===built.positions[i])) return;
+    setRecipe(normalizeRecipe({...recipe,sculpt:{...sculptMesh(recipe),deltas:stroke.deltas()}}));
+  }
+  // A handle on the body is a second view of a slider: while one is dragged its slider follows it.
+  const handle = {
+    preview: (key,value) => { handled.current = value != null; preview(key,value); },
+    commit: (key,value) => { handled.current = false; commit(key,value); },
+  };
+  const texture=useMemo(()=>pickedTexture(recipe,part),[recipe,part]);
+  // Edit UV finishes shaping: the body becomes a model and this piece opens in the UV Wrapper.
+  const uvPieceName=texture && part ? bodyPieces(recipe,body).find(piece=>piece.parts.includes(part))?.name : null;
+  const following = handled.current && draft;
+  function toggleCut(id) {
+    setRecipe(previous=>{
+      const face=previous.params.face>0, ring=normalizedCuts([id],face);
+      const old=normalizedCuts(previous.cuts,face);
+      const cuts=old.includes(id)?old.filter(seam=>!ring.includes(seam)):[...old,...ring];
+      return {...previous,cuts:normalizedCuts(cuts,face)};
+    });
+  }
+  const mold = BODY_MOLDS.find(item => item.name === recipe.name);
+  function chooseMold(next) {
+    if (recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
+      setReplace(next);
+    else acceptMold(next);
+  }
+  function acceptMold(next) {
+    frame.current.cancel(); setDraft(null); setRecipe(normalizeRecipe(next));
+    setPart(null); setReplace(null); still(); setFit(count => count + 1);
+  }
+
+  return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
+    overlayClass="resource-editor model-maker" onClose={onClose} sectionProps={{ 'data-hotkey-scope': 'model-maker' }}
+    unapplied={JSON.stringify(recipe) !== JSON.stringify(opened.current)}
+    after={pickingImage ? <TextureLibrary model={stageModel} modelPath={modelPath} onClose={()=>setPickingImage(false)} onSelectTexture={pickTexture} selectLabel="Use texture"/> : picker ? <TransferLibraryPicker onPick={animations.pick} onClose={() => setPicker(false)}/> : replace && <Dialog title="Replace the current body?" overlayClass="model-maker-confirm"
+      onClose={() => setReplace(null)} onSubmit={() => acceptMold(replace)}/>}>
+    <div className="model-maker-detail">
+      <span title={detailTip}>Detail</span>
+      {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
+        <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
+          onClick={() => setRecipe(previous => previous.detail === id ? previous : {...previous,detail:id})}>{name}</button>)}
+      <span>Tool</span>
+      {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
+        aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}
+      {animations.donor && <>
+        <button {...manual('play','Play')} aria-pressed={wanted} onClick={togglePlay}
+          title={playTip}>{wanted ? 'Pause' : 'Play'}</button>
+        <select {...manual('animation','Animation')} aria-label="Animation" title={playTip} value={shown ? sequences[sequenceIndex].Name : ''}
+          onChange={event => { if (event.target.value) { setClip(event.target.value); setPlaying(true); } else still(); }}>
+          <option value="">Still</option>
+          {sequences.map((seq,i) => <option key={i} value={seq.Name}>{seq.Name}</option>)}
+        </select>
+      </>}
+      <span className="model-maker-counts">{body.counts.triangles} <span>triangles</span> · {body.counts.vertices} <span>vertices</span></span>
+    </div>
+    <div className="model-maker-body">
+      <div className="model-maker-molds">
+        {BODY_MOLDS.map(item => <button key={item.id} {...manual('mold-' + item.id,item.name)}
+          aria-pressed={recipe.name === item.name} onClick={() => chooseMold(item)}>{item.name}</button>)}
+        <span>Animations</span>
+        {animations.donor && <button {...manual('animations-chosen','Animations')} aria-pressed="true">{animations.donor.name.replace(/\.(mdx|mdl)$/i,'')}</button>}
+        <button {...manual('animations-none','None')} aria-pressed={!animations.donor} onClick={clearAnimations}
+          title="A still body with its own bones.">None</button>
+        <button {...manual('animations-library','Library...')} aria-pressed="false" onClick={() => setPicker(true)}
+          title="Use the skeleton and animations of a Warcraft III unit.">Library...</button>
+        <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
+          title="Use the skeleton and animations of a model file.">Open file...</button>
+      </div>
+      <ModelMakerStage model={simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={shown} playing={playing} animatedModel={animations.ready?.model} sequenceIndex={sequenceIndex} body={body} recipe={recipe} height={height} part={part} onPart={setPart} fit={fit}
+        preview={handle.preview} commit={handle.commit} preferences={preferences}/>
+      <div className="model-maker-controls" data-part={part || 'body'}>
+        {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
+          <h3>{tool}</h3>
+          <BodySlider field={sizeField} range={{min:2,max:40,step:1,value:size}} output={percent}
+            preview={()=>{}} commit={(_,value)=>setSize(value)}/>
+          {tool!=='Pull' && <BodySlider field={strengthField} range={{min:5,max:100,step:5,value:strength}} output={percent}
+            preview={()=>{}} commit={(_,value)=>setStrength(value)}/>}
+          <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror','Mirror')}
+            checked={mirror} onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
+          {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
+            onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
+        </> : <>
+        <h3>{BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
+          title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
+        {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
+          title={mouthTip} aria-pressed={features.mouth}
+          onClick={() => {
+            setRecipe(previous => ({ ...previous, params: { ...previous.params, mouth: features.mouth ? 0 : 1 } }));
+            // Its slider, Mouth open, is one of the face's.
+            if (!features.mouth) setPart('face');
+          }}>Mouth</button>}
+        {BODY_PARAMS.filter(field => field.part === (part || 'body') && (!field.needs || features[field.needs])).map(field =>
+          <BodySlider key={field.key} field={field}
+            recipe={following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
+        <BodySlider field={part === 'face' ? facePolygonField : polygonField}
+          range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
+          output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>
+        <div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
+          title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
+          {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
+          {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}
+            onClick={()=>animations.create({uvPiece:uvPieceName})}>Edit UV</button>}
+        </div>
+        {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
+          preview={preview} commit={commit}/>}
+        </>}
+      </div>
+    </div>
+    <footer className="model-maker-footer">
+      <div className="model-maker-simplify">
+        <BodySlider field={simplifyField} range={{min:0,max:100,step:5,value:recipe.simplify}} output={percent}
+          preview={(_,value)=>setSimplifyDraft(value)} commit={(_,value)=>{
+            // What was worked out while the slider moved is the same body: it stays on the stage.
+            const next={...recipe,simplify:value};
+            setSimple(previous=>previous && previous.recipe===recipe && previous.percent===value ? {...previous,recipe:next} : previous);
+            setSimplifyDraft(null); setRecipe(next);
+          }}/>
+        {simplify>0 && <span className="model-maker-simplified" role="status">{look ? pieceTriangles(look.pieces) : '…'} <span>triangles</span></span>}
+      </div>
+      {animations.message && <span role="status">{animations.message}</span>}
+      <button disabled={animations.waiting} data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
+      <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" title={finishTip}
+        disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={()=>animations.create()}>Finish shaping</button>
+    </footer>
+  </ToolWindow>;
+}
