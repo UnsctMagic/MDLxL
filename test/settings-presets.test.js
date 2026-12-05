@@ -127,7 +127,9 @@ test('appearance built-ins go through the existing change', () => {
 });
 test('an untouched profile reads as the first built-in of each domain', () => {
   assert.equal(activePreset('mouse', fresh()), 'classic');
-  assert.equal(activePreset('rotate', fresh()), 'mdlxl');
+  // Owner 4 Dec: MDLxL rotate is Simplified, which new installs write; a profile from before that never chose reads Custom.
+  assert.equal(activePreset('rotate', fresh({ rotation: { handleDrag: 'leftRight', workplaneDrag: 'leftRight' } })), 'mdlxl');
+  assert.equal(activePreset('rotate', fresh()), CUSTOM_PRESET);
   assert.equal(activePreset('uv', fresh()), 'mdlxl');
   assert.equal(activePreset('hotkeys', fresh()), 'default');
   assert.equal(activePreset('appearance', fresh()), DEFAULT_PREFERENCES.viewportPreset);

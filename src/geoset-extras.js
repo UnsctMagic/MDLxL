@@ -32,13 +32,17 @@ export function corpseAndBackgroundGeosets(model) {
 export const geosetMaterialLayers = (model, geoset) => model.Materials?.[geoset.MaterialID]?.Layers || [];
 export const isAdditiveLayer = layer => layer.FilterMode === 3 || layer.FilterMode === 4;
 export const hasOnlyAdditiveLayers = layers => layers.length > 0 && layers.every(isAdditiveLayer);
+// Custom effects often put a see-through Blend layer under their glow layers (a wraith slash: ice plus lightning).
+// With no solid and no Modulate layer that is still an effect; no Blizzard SD model has such a part-time geoset.
+const isEffectMaterial = layers => hasOnlyAdditiveLayers(layers)
+  || layers.some(isAdditiveLayer) && layers.every(layer => layer.FilterMode === 2 || isAdditiveLayer(layer));
 
 /** Everything Hide extras takes out of the work area: corpses and backgrounds, hero glow, and part-time effects. */
 export function geosetsHiddenByExtras(model) {
   const geosets = model.Geosets || [], everyday = everydaySequences(model), extras = new Set(corpseAndBackgroundGeosets(model));
   geosets.forEach((geoset, index) => {
     const track = geosetAlphaTrack(model, index);
-    if (isGlowGeoset(model, geoset) || hasOnlyAdditiveLayers(geosetMaterialLayers(model, geoset)) && !isGlobalTrack(track) && everyday.some(sequence => !geosetVisibleIn(model, track, sequence))) extras.add(index);
+    if (isGlowGeoset(model, geoset) || isEffectMaterial(geosetMaterialLayers(model, geoset)) && !isGlobalTrack(track) && everyday.some(sequence => !geosetVisibleIn(model, track, sequence))) extras.add(index);
   });
   // Never empty the work area.
   return extras.size === geosets.length ? new Set() : extras;
