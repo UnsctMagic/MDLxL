@@ -2,8 +2,9 @@
 // the user can bind), so Settings lists windows never opened on this PC.
 // Usage: node scripts/hotkey-manifest.mjs   (test/hotkey-default-overlaps.test.js fails when it is stale)
 import { individualFields } from '../src/model-maker-digits.js';
-import { BODY_DETAILS, BODY_PARAMS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
+import { PIECE_MAP, partName } from '../src/model-maker-panel.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +49,7 @@ export function buildManifest(root = repoRoot) {
     const source = fs.readFileSync(path.join(dir, file), 'utf8');
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
     // The picked piece's tools on the stage use the same Model Maker ids.
-    if (file === 'ModelMaker.jsx' || file === 'ModelMakerPieceTools.jsx')
+    if (file === 'ModelMaker.jsx' || file === 'ModelMakerPieceTools.jsx' || file === 'ModelMakerPanel.jsx')
       for (const match of source.matchAll(/\bmanual\('([^']+)','([^']+)'\)/g)) add('model-maker:'+match[1],match[2]);
     if (file === 'ModelMaker.jsx') {
       for (const label of ['Move','Rotate','Size']) add('model-maker:piece-'+label.toLowerCase(),label);
@@ -68,6 +69,10 @@ export function buildManifest(root = repoRoot) {
         add('model-maker:animations-'+id,label);
       for (const [id,{name}] of Object.entries(BODY_DETAILS)) add('model-maker:detail-' + id,name);
       for (const {id,name} of BODY_MOLDS) add('model-maker:mold-' + id,name);
+      // The panel heading and the whole body's map pick parts and open pieces.
+      for (const {id,name} of BODY_PARTS) add('model-maker:go-' + id,name);
+      for (const part of ['hand','foot']) add('model-maker:back-' + part,partName(part));
+      for (const piece of PIECE_MAP) for (const part of piece.parts) add('model-maker:where-' + piece.id + '-' + part,piece.title + ': ' + partName(part));
       const digits = ['finger','toe'].flatMap(kind => [1,2,3,4,5].flatMap(index => individualFields(kind,index)));
       for (const field of [...BODY_PARAMS, ...digits, {key:'polygons',label:'Polygons'}, {key:'size',label:'Size'}, {key:'strength',label:'Strength'}, {key:'texture-repeat',label:'Repeat'}, {key:'simplify',label:'Simplify'}]) {
         const label = bodySliderHotkeyLabel(field);

@@ -1459,3 +1459,52 @@ Reset, Polygons picking, save/undo round trip, no-edit byte identity) and
 `test/model-maker.electron.cjs` has `verifyPieceTools` (also `--pieces`): pick a horn copy with the
 mouse, drag an arrow, a square, a ring and the size handle, Undo/Redo, Mirror off, Reset, Escape.
 Not yet run packaged.
+
+## Round 11: one tidy right panel (5 December 2026, Claude Code, branch `claude/mm-panel`)
+
+The owner: "for ALL menus and controls ITS A MESS!! finding stuff takes ages, where do I add claws?
+ok, where do I move and edit claws? where is the leg itself?". Built from the plan shown to him
+(`D:\Claude\research\model-maker-layout\plan.md`, `inventory.md`, `mockup.html`).
+
+What changed:
+
+- **Sorting is data.** `src/model-maker-panel.js` gives every slider key a section and a short word
+  (`PANEL`); `panelSections(part, features)` returns the sections in the fixed order Shape, Pose, one
+  per piece in body order. Texture (and on the whole body Parts and Pieces) are the window's own.
+  A key the table does not name falls back by name: a bend, angle, curl, spread, splay, gap... to
+  Pose, a piece's own slider (`needs`) to that piece, the rest to Shape. The hand's coming bend
+  sliders are listed in Pose by guessed key (`fingerKnuckleBend`, `fingerMiddleBend`,
+  `fingerTipBend`, `thumbBend`, `thumbAcross`, `fingerSplay`, `gripGap`); fix the names at merge.
+- **Limb pose everywhere** (owner-pending, built on): `LIMB_POSE_EVERYWHERE` in the same file. Arm
+  angle shows in the Pose of upper arm, forearm and hand; Knee bend, Bow legs, Stance in thigh, shin
+  and foot. Set it to false to show each only on its own part.
+- **Heading.** `app/ModelMakerPanel.jsx`: "Body › Leg: Thigh · Shin · Foot", each a button calling
+  the same `pickPart` as a click on the body (ids `go-<part>`), then the part's name with Mirror (and
+  Left / Right) beside it. A finger or toe reads "Hand › Finger 2" (`back-hand` / `back-foot`).
+- **Sections** are the shared `Section` from `app/Fields.jsx` (now with `onToggle` and extra props).
+  A folded section builds no sliders. Open or folded is stored per part and section in
+  `mdlxl-model-maker-sections` ("hand/claws"). They start: Shape open, Pose open when the part has
+  its own pose rows, a piece open when the body has it, Texture and the Parts map folded. A folded
+  heading keeps a note (`none`, `2 each side`, the tail end, the beard style, claw count, `clay`).
+- **Pieces hold everything of theirs**: Length (the slider that adds it) first, count, look, then
+  "Placement (both sides)" for horns, tusks and ears. Beard style and Tail end buttons sit under
+  their Length. Mouth holds Width, Lips, Corners, Inside, Open and Test mouth.
+- **Clicking a horn, tusk or ear on the body** opens its section and scrolls it into view
+  (`copySection`). The body map's Pieces ("Claws: Hand · Foot") picks that part and opens the piece.
+- **Pull together** moved to the top bar after Detail.
+- **Words.** Short words in sections (Length, Each side, Upright, Lean out, Base, Round, Ankle
+  height, Blend...). The slider's own label is now the full name for the hotkey list and screen
+  reader ("Horn raise", "Ear base", "Claw length"); no "Head Raise" twice any more. Keys, ranges and
+  values are unchanged. 60 new strings in all five catalogs; ambiguous words carry a `maker\u0004`
+  context. Six sliders got tooltips (Detail rows, Tail tip, finger and toe Spread, Split).
+
+Verified: `test/model-maker-panel.test.js` (every slider in exactly one section, fixed order,
+fallback, limb pose switch, unique words, translations, heading and map buttons executed, fold
+memory). Source suites: 690 pass. Hidden packaged click-through (`test/model-maker.electron.cjs`):
+pass, zero page errors, 161 slider drags, 322 steps, 45 handle drags; it now opens folded sections
+with real clicks (`openSections`), checks the heading, fold memory, the body map and Pull together in
+the top bar (`verifyPanel`), that a picked horn opens Horns, and with `MDLXL_MODEL_MAKER_PANEL_SHOTS`
+saves `built_<part>.png` panel pictures. It also puts down an ear or tusk copy that a head pick lands on
+(Round 10 hides the head handles then), which made the first run fail. The piece tools passed packaged.
+
+Known: on 260 px the heading of Head and Arm wraps its last part name onto a second line.

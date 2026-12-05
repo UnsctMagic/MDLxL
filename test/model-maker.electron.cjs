@@ -160,6 +160,35 @@ async function checkLayout(app, page) {
   return { normal, narrow, restored };
 }
 
+// Folded panel sections build no sliders: open every one with a real click on its heading, as the user does.
+async function openSections(page) {
+  for (let round = 0; round < 40; round++) {
+    const shut = page.locator('.model-maker-controls details.model-maker-section:not([open]) > summary').first();
+    if (!await shut.count()) return;
+    const section = await shut.evaluateHandle(summary => summary.parentElement);
+    await click(page, shut);
+    await page.waitForFunction(element => element.open && element.querySelector('.section-body').childElementCount > 0, section);
+  }
+  assert.fail('Panel sections did not stay open');
+}
+
+// The right panel as the owner sees it, top first; a long panel gets a second picture scrolled to its end.
+async function capturePanel(page, name) {
+  const dir = process.env.MDLXL_MODEL_MAKER_PANEL_SHOTS;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  const panel = page.locator('.model-maker-controls');
+  await panel.evaluate(element => { element.scrollTop = 0; });
+  await sleep(150);
+  await panel.screenshot({ path: path.join(dir, 'built_' + name + '.png') });
+  if (await panel.evaluate(element => element.scrollHeight > element.clientHeight + 4)) {
+    await panel.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await sleep(150);
+    await panel.screenshot({ path: path.join(dir, 'built_' + name + '_end.png') });
+    await panel.evaluate(element => { element.scrollTop = 0; });
+  }
+}
+
 async function click(page, locator) {
   await locator.waitFor();
   await locator.scrollIntoViewIfNeeded();
@@ -187,7 +216,7 @@ async function selectChest(page) {
     await page.mouse.move(x,y);
     if (!await until(page,picked,read => read.hover === 'chest',300)) continue;
     await page.mouse.click(x,y);
-    if (await until(page,picked,read => read.part === 'chest',500)) return;
+    if (await until(page,picked,read => read.part === 'chest',500)) { await openSections(page); return; }
   }
   assert.fail('A visible chest face must be selectable');
 }
@@ -434,7 +463,7 @@ async function pickVisiblePart(page,id) {
     await page.mouse.move(x,y);
     if(!await until(page,picked,s=>s.hover===id,400)) continue;
     await page.mouse.click(x,y);
-    if(await until(page,picked,s=>s.part===id,500)) return;
+    if(await until(page,picked,s=>s.part===id,500)) { await openSections(page); return; }
   }
   assert.fail('No visible '+id+' part');
 }
@@ -548,6 +577,7 @@ function textureState(){
     })};
 }
 async function verifyTextures(page,maker,action) {
+  await openSections(page);
   assert.equal(await action('texture-choose').count(),1,'Parts must offer the Texture picker');
   const ids=await ringIds(), dock=page.locator('button[data-hotkey="modelMaker"]');
   async function pickImage(index) {
@@ -834,6 +864,7 @@ async function verifyPieceTools(page, maker, action) {
     if (id) break;
   }
   assert.ok(id, 'A visible horn copy must be pickable on the stage');
+  assert.equal(await maker.locator('.model-maker-controls [data-section="horns"][open]').count(), 1, 'Picking a horn opens Horns in the panel');
   const twin = id.slice(0, -1) + 'R', others = Object.keys((await page.evaluate(pieceState)).copies).filter(copy => copy !== id && copy !== twin);
   assert.equal((await page.evaluate(pieceState)).tool, 'Move', 'Move is the first piece tool');
   for (const name of ['piece-move', 'piece-rotate', 'piece-size', 'piece-mirror', 'piece-reset']) assert.equal(await action(name).count(), 1, name);
@@ -1159,6 +1190,12 @@ async function main() {
           // A click on a finger or toe picks that one: the whole hand or foot is a click on the palm or sole.
           if (/^(Finger|Thumb|Toe) /.test(now.heading) || now.heading === 'Thumb') { seen.push(now.heading); continue; }
           assert.equal(now.heading, partNames[part]);
+          // A click on the head may land on an ear, horn or tusk and pick that copy (its tools hide the
+          // head's gold handles); Escape puts the copy down and keeps the head.
+          if (await page.evaluate(() => document.querySelector('.model-maker-stage').dataset.piece)) {
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(() => !document.querySelector('.model-maker-stage').dataset.piece);
+          }
           await sameCamera('Picking the ' + part);
           return;
         }
@@ -1250,6 +1287,53 @@ async function main() {
     assert.deepEqual(dragged, requiredHandles, 'Every handle must be dragged');
     await chooseMold('mold-orc');
     assert.equal(await page.getByRole('dialog', { name: 'Replace the current body?', exact: true }).count(), 0, 'Undone handle drags left the body edited');
+    await verifyPanel();
+    // The panel: every part keeps one order of folding sections; the heading leads to the rest of the
+    // limb; the whole body lists where each piece lives. Nothing here moves the camera.
+    async function verifyPanel() {
+      assert.equal(await maker.locator('.model-maker-detail [data-hotkey="model-maker:joined"]').count(), 1, 'Pull together sits in the top bar');
+      await wholeBody();
+      await capturePanel(page, 'body');
+      const sectionState = () => [...document.querySelectorAll('.model-maker-controls details.model-maker-section')].map(element => element.dataset.section + (element.open ? '+' : '-'));
+      const sections = () => page.evaluate(sectionState);
+      assert.deepEqual(await sections(), ['shape+', 'parts-', 'pieces+', 'texture-'], 'Body panel sections');
+      for (const part of ['head', 'hand', 'foot']) {
+        await pickPart(part);
+        await capturePanel(page, part);
+      }
+      // Orc foot: Shape, the leg's Pose folded, no toes (Block), claws missing and folded, Texture folded.
+      assert.deepEqual(await sections(), ['shape+', 'pose-', 'claws-', 'texture-'], 'Foot panel sections');
+      const crumbs = await maker.locator('.model-maker-crumbs button').evaluateAll(list => list.map(button => button.textContent));
+      assert.deepEqual(crumbs, ['Body', 'Thigh', 'Shin', 'Foot']);
+      for (const [id, name] of [['thigh', 'Thigh'], ['shin', 'Shin'], ['foot', 'Foot']]) {
+        await click(page, action('go-' + id));
+        await result(page, picked, value => value.part === id && value.heading === name, 'The heading did not pick the ' + id);
+        await sameCamera('Heading ' + id);
+      }
+      // A folded section stays folded on the way back.
+      const shape = maker.locator('[data-section="shape"] > summary');
+      await click(page, shape);
+      await result(page, sectionState, list => list[0] === 'shape-', 'Shape did not fold');
+      await click(page, action('go-shin'));
+      await result(page, picked, value => value.part === 'shin', 'Shin');
+      await click(page, action('go-foot'));
+      await result(page, picked, value => value.part === 'foot', 'Foot');
+      assert.equal((await sections())[0], 'shape-', 'The foot forgot that Shape was folded');
+      await click(page, shape);
+      await sameCamera('Folding');
+      // The body map: Claws on the foot picks the foot and opens its Claws in view.
+      await click(page, action('go-body'));
+      await result(page, picked, value => value.part === 'body', 'Body');
+      await click(page, action('where-claws-foot'));
+      await result(page, picked, value => value.part === 'foot', 'Claws: Foot did not pick the foot');
+      await result(page, () => {
+        const box = document.querySelector('.model-maker-controls'), claws = box.querySelector('[data-section="claws"]');
+        const at = claws?.getBoundingClientRect(), view = box.getBoundingClientRect();
+        return claws?.open && at.top >= view.top - 1 && at.top < view.bottom;
+      }, open => open, 'Claws did not open in view');
+      await sameCamera('Body map');
+      await wholeBody();
+    }
     let sliders = 0;
     const exercised = new Set();
     // Drags every slider of these parts that has not had its turn, and clicks its two step buttons.
@@ -1259,6 +1343,7 @@ async function main() {
         if (id === 'body') await wholeBody(); else await pickPart(id);
         let seen = 0;
         for (;;) {
+          await openSections(page);
           // Polygons and Simplify have their own turns: neither is a slider of a part.
           const shown = (await ids('slider-')).filter(key => key !== 'slider-polygons' && key !== 'slider-simplify');
           assert.ok(shown.length, id + ' shows no sliders');

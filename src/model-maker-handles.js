@@ -84,7 +84,7 @@ const HANDLES = [
   ['shin', 'calfThickness', 'Calf', far('L3L', BACK)],
   ['foot', 'footLength', 'Length', far('Ft2L', X)],
   ['foot', 'footWidth', 'Width', far('Ft2L', Y)],
-  ['foot', 'ankleHeight', 'Height', far('L4L', X)],
+  ['foot', 'ankleHeight', 'Ankle height', far('L4L', X)],
 ].map(([part, key, label, where]) => ({ part, key, label, where }));
 
 function place(body, anchor) {

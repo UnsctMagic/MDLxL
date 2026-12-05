@@ -18,6 +18,7 @@
 .model-maker-tool-options > div { width: 180px; }
 .model-maker-tool-hint { font-weight: 600; }
 .model-maker-counts { margin-left: auto; }
+.model-maker-joined { display: inline-flex; align-items: center; white-space: nowrap; }
 .model-maker-body {
   display: grid;
   grid-template-columns: 190px minmax(240px, 1fr) 260px;
@@ -30,6 +31,25 @@
 .model-maker-molds button { text-align: left; }
 .model-maker-controls { gap: 8px; padding: 0 3px; }
 .model-maker-controls h3 { margin: 4px 0; font-size: 14px; }
+/* The panel heading: the part's group, each part one click away, then the part's name and Mirror. */
+.model-maker-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.model-maker-crumbs button, .model-maker-heading > button, .model-maker-where button { min-height: 18px; padding: 0 5px; }
+.model-maker-heading { display: flex; align-items: center; gap: 4px; }
+.model-maker-heading h3 { margin: 2px 0; }
+.model-maker-mirror { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.model-maker-mirror label { display: inline-flex; align-items: center; }
+.model-maker-mirror button { min-height: 18px; padding: 0 5px; }
+.model-maker-type { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+/* Folding sections in a fixed order. The window hides icons, so the fold mark is text. */
+.model-maker-controls .model-maker-section { margin: 0; }
+.model-maker-controls .model-maker-section > summary { list-style: none; }
+.model-maker-controls .model-maker-section > summary::-webkit-details-marker { display: none; }
+.model-maker-controls .model-maker-section > summary::before { content: '\25B8'; width: 10px; flex: none; text-align: center; }
+.model-maker-controls .model-maker-section[open] > summary::before { content: '\25BE'; }
+.model-maker-controls .model-maker-section > .section-body { display: flex; flex-direction: column; gap: 8px; padding-top: 5px; }
+.model-maker-placement { font-size: 10px; border-top: 1px solid var(--ui-border); padding-top: 3px; color: var(--ui-muted, inherit); }
+.model-maker-where { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.model-maker-where > span { min-width: 72px; }
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }
 .model-maker-stage { min-width: 0; overflow: hidden; position: relative; border: 1px solid var(--ui-border); }
 /* A picked horn, tusk or ear copy: its tools in the stage's top-right corner, and the main
