@@ -202,7 +202,7 @@ const sse = (res, value) => res.write('data: ' + JSON.stringify(value) + '\n\n')
   // browser launch is intercepted, so this never opens a window on the desktop.
   fs.writeFileSync(path.join(out, 'package.json'), '{"type":"commonjs"}');
   const authScript = path.join(out, 'auth-fixture.js'),
-    authExecutable = path.join(out, 'auth-bin', 'codex.cmd'),
+    authExecutable = path.join(out, 'auth-bin', process.platform === 'win32' ? 'codex.cmd' : 'codex'),
     authDirectory = path.join(profile, 'ai');
   fs.writeFileSync(
     authScript,
@@ -230,7 +230,9 @@ require('node:readline').createInterface({input:process.stdin}).on('line',async 
   );
   fs.mkdirSync(path.dirname(authExecutable), { recursive: true });
   // Run the stand-in with this Node, not whatever program .js files open with on this PC.
-  fs.writeFileSync(authExecutable, `@"${process.execPath}" "%~dp0\\..\\auth-fixture.js" %*\r\n`);
+  // Windows: an npm-style codex.cmd launcher. Elsewhere: a POSIX `codex` script.
+  if (process.platform === 'win32') fs.writeFileSync(authExecutable, `@"${process.execPath}" "%~dp0\\..\\auth-fixture.js" %*\r\n`);
+  else fs.writeFileSync(authExecutable, `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/../auth-fixture.js" "$@"\n`, { mode: 0o755 });
   await page.evaluate(
     executable => window.desktop.aiConfigure({ provider: 'codex', executable }),
     authExecutable,

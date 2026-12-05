@@ -16,8 +16,10 @@ let app, page, profile, claudeProfile;
   fs.mkdirSync(ai, { recursive: true }); fs.mkdirSync(path.join(out, 'temp'), { recursive: true });
   fs.mkdirSync(path.join(out, 'bin'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, './fixtures/ai-question-agent.cjs'), path.join(out, 'agent.js'));
-  const executable = path.join(out, 'bin/codex.cmd');
-  fs.writeFileSync(executable, '@"%dp0%\\..\\agent.js" %*\r\n');
+  // Windows: an npm-style codex.cmd launcher. Elsewhere: a POSIX `codex` script running the same agent with this Node.
+  const windows = process.platform === 'win32', executable = path.join(out, windows ? 'bin/codex.cmd' : 'bin/codex');
+  if (windows) fs.writeFileSync(executable, '@"%dp0%\\..\\agent.js" %*\r\n');
+  else fs.writeFileSync(executable, `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/../agent.js" "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(ai, 'connections.json'), JSON.stringify({ provider: 'codex', providers: { codex: { executable, model: 'fixture-model' } } }));
   const { createStarterDocument } = await import('../src/starter-model.js');
   const model = createStarterDocument(), fixture = path.join(out, 'Question.mdx');

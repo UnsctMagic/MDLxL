@@ -36,6 +36,8 @@ const loadPlaywright = () => require(process.env.MDLXL_PLAYWRIGHT_MODULE || 'pla
 // show: 'inactive' shows the window without focus (default), 'hide' keeps it hidden.
 // settings: optional settings.json written into the new profile before start.
 // entry: a DEV_ONLY wrapper; profile/errors: retain a harness's seeded fixture profile and error collection.
+// Windows Chromium keeps WebGL on software rendering under --disable-gpu; on a Mac that flag leaves no WebGL, so ask for SwiftShader instead.
+const macArgs = args => args.flatMap(arg => arg === '--disable-gpu' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [arg]);
 async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profile: seededProfile, errors = [], args = [], env = {}, playwright, settings, bounds = { x: -3000, y: 0, width: 1280, height: 920 }, show = 'inactive', timeout = 60000, pageTimeout = 20000 } = {}) {
   if (!out) throw Error('launchApp needs an out folder for its profile');
   const { _electron } = playwright || loadPlaywright();
@@ -46,7 +48,7 @@ async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profi
   if (settings) fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings));
   const app = await _electron.launch({
     executablePath: target.executablePath, cwd,
-    args: [...(entry ? [entry] : target.args), ...(fixture ? [fixture] : []), '--disable-backgrounding-occluded-windows', ...args],
+    args: [...(entry ? [entry] : target.args), ...(fixture ? [fixture] : []), '--disable-backgrounding-occluded-windows', ...(process.platform === 'darwin' ? macArgs(args) : args)],
     env: { ...process.env, MDLVIS_HEADLESS: '1', MDLXL_TEST_HOOK: '1', MDLXL_PROFILE: profile, ...env },
     timeout,
   });
@@ -125,10 +127,11 @@ async function closeApp(app, { keepProfile = false } = {}) {
   }
   if (profile && !keepProfile) {
     // Particle fixtures can contain junctions to read-only source libraries. Remove links before the tree.
+    // Windows removes a junction with rmdir; a Mac folder link is a file link and is removed with unlink.
     const unlink = directory => {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         const file = path.join(directory, entry.name);
-        if (entry.isSymbolicLink()) { if (fs.statSync(file).isDirectory()) fs.rmdirSync(file); else fs.unlinkSync(file); }
+        if (entry.isSymbolicLink()) { if (process.platform === 'win32' && fs.statSync(file).isDirectory()) fs.rmdirSync(file); else fs.unlinkSync(file); }
         else if (entry.isDirectory()) unlink(file);
       }
     };

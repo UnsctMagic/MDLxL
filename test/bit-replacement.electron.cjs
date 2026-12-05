@@ -15,12 +15,16 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     model.GeosetAnims = [{ GeosetId: 0, Flags: 2, Color: Float32Array.of(1, 0, 0), Alpha: 1 }];
   });
   const donorBytes = Buffer.from(bit.serialize('mdx'));
-  const bank = path.join(path.dirname(target.executablePath), 'BitsAndParts');
+  // A packaged Mac app keeps BitsAndParts beside its test profile (electron/main.cjs macFolder), seeded from the
+  // bundled Contents/Resources/BitsAndParts when that folder is missing; the bucket goes there before launch.
+  const mac = process.platform === 'darwin', profile = path.join(out, `profile-${Date.now()}-${process.pid}`);
+  const bank = path.join(mac ? out : path.dirname(target.executablePath), 'BitsAndParts');
+  if (mac && !fs.existsSync(bank)) fs.cpSync(path.join(path.dirname(target.executablePath), '../Resources/BitsAndParts'), bank, { recursive: true });
   const bucket = fs.mkdtempSync(path.join(bank, 'Bitz test ')), bucketName = path.basename(bucket);
   fs.writeFileSync(path.join(bucket, 'Test Bit.mdx'), donorBytes);
   fs.writeFileSync(path.join(bucket, 'Notes.txt'), 'Bitz fixture');
   const errors = [];
-  const { app, page } = await launchApp({ fixture: fixturePath('citadel-footman'), out, errors, pageTimeout: 30000 });
+  const { app, page } = await launchApp({ fixture: fixturePath('citadel-footman'), out, ...(mac ? { profile } : {}), errors, pageTimeout: 30000 });
   const dialog = page.getByRole('dialog', { name: 'BitsAndParts', exact: true });
   const button = name => dialog.getByRole('button', { name, exact: true });
   const viewport = page.locator('.classic-view [aria-label="3D model viewport"]');

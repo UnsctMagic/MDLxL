@@ -407,6 +407,9 @@ async function saveModel(payload){
 // destination is refused before any texture or temporary file is written.
 async function writeModelFile(destination,bytes,forgeAssets=[],{overwrite=true}={}){
   if(!overwrite&&await fs.access(destination).then(()=>true,()=>false))throw new Error('A file already exists at '+destination+'.');
+  // Windows refuses to replace a read-only file, but a Mac renames the temporary file over it, so ask the file
+  // first there: a read-only original gets the same "Save model as" instead of being silently replaced.
+  if(overwrite&&process.platform!=='win32')await fs.access(destination,require('node:fs').constants.W_OK).catch(error=>{if(error.code!=='ENOENT')throw error;});
   await saveForgeAssets(destination,forgeAssets);
   if(overwrite)return writeFileAtomic(destination,bytes,{verify:true});
   const temporary=destination+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';

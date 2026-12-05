@@ -25,7 +25,7 @@ const path = require('node:path');
   const bytes = fs.readFileSync(source), initial = openDocument(bytes, path.basename(source)).model;
   const profile = fs.mkdtempSync(path.join(output, 'profile-'));
   const packaged = process.env.MDLXL_TEST_PACKAGE;
-  const { app, page } = await launchApp({ out: path.dirname(profile), profile: profile, cwd: packaged || root, target: packaged ? { executablePath: path.join(packaged, 'MDLxL.exe'), args: [], packaged: true } : appTarget(), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: source , pageTimeout: 15000 });
+  const { app, page } = await launchApp({ out: path.dirname(profile), profile: profile, cwd: packaged || root, target: packaged ? { executablePath: process.platform === 'darwin' ? path.join(packaged, 'MDLxL.app/Contents/MacOS/MDLxL') : path.join(packaged, 'MDLxL.exe'), args: [], packaged: true } : appTarget(), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: source , pageTimeout: 15000 });
 
   try {
 
