@@ -282,10 +282,11 @@ export function tuneAim(model,sources,tune,key,time,point,{scope='whole'} = {}) 
   let pose = evaluate();
   const bounded = v => { const c = Math.max(-90,Math.min(90,v)); if (Math.abs(v-c)>1e-6) clamped=true; return c; };
   if (scope === 'whole' && pose.middle) {
-    const middle = transferWorldPosition(model,ref,tuneInnerJoints(part)[0]);
-    const a = transferWorldPosition(model,ref,part.joints[0]).distanceTo(middle);
-    const b = (part.tip || transferWorldPosition(model,ref,part.marker)).distanceTo(middle);
-    for (let pass=0; pass<2 && a*b>1e-9; pass++) {
+    // Segment lengths at this moment, not at the reference pose: an animation that moves or scales
+    // a joint changes them (Footman left arm at 450 ms: upper arm 17.12 against 18.08 at rest).
+    for (let pass=0; pass<2; pass++) {
+      const a = pose.root.distanceTo(pose.middle), b = pose.middle.distanceTo(pose.end);
+      if (a*b <= 1e-9) break;
       const d = pose.root.distanceTo(target);
       if (Math.abs(d-pose.root.distanceTo(pose.end)) <= .02*part.length) break;
       const wanted = 180-Math.acos(Math.max(-1,Math.min(1,(a*a+b*b-d*d)/(2*a*b))))/radians;

@@ -88,14 +88,9 @@ for (const key of ['armR', 'armL']) {
     t.diagnostic(JSON.stringify(results));
     for (const { time, wanted, actual, angle: error, elbow, fold } of results) {
       assert.ok(elbow > 0, 'expected a positive elbow at ' + time);
-      if (key === 'armL' && time === 450) {
-        // Authored segment length differs from the reference. The original reach gate stays in qa/item6-left-450-check.mjs.
-        const cosine = Math.max(-1, Math.min(1, (a * a + b * b - wanted * wanted) / (2 * a * b)));
-        const expectedFold = 180 - Math.acos(cosine) * 180 / Math.PI;
-        assert.ok(Math.abs(fold - expectedFold) <= 0.01, 'reference-length fold at ' + time);
-      } else {
-        assert.ok(Math.abs(wanted - actual) <= 0.02 * part.length, 'reach at ' + time + ': wanted ' + wanted + ', got ' + actual);
-      }
+      // Every time, both arms: the reach lands within 2% of the limb (the Footman's left arm at 450 ms
+      // has an upper arm shorter than at rest, so the reach step uses the lengths at that moment).
+      assert.ok(Math.abs(wanted - actual) <= 0.02 * part.length, 'reach at ' + time + ': wanted ' + wanted + ', got ' + actual);
       assert.ok(error <= 1.5, 'direction at ' + time + ': ' + error + ' degrees');
     }
   });
