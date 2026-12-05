@@ -1,6 +1,6 @@
 # XFER no-bloat and graded fixes
 
-Branch `claude/xfer-no-bloat` (local, not online). Claude Code.
+**Completed** (owner said "merge", 5 Dec 2026): branch `claude/xfer-no-bloat`, merged through its PR. Claude Code.
 
 ## Done on the branch
 
@@ -36,8 +36,8 @@ Branch `claude/xfer-no-bloat` (local, not online). Claude Code.
 - Its bones move exactly like the Footman's (foot path 1.0×, the same joint turns).
 - The Footman's own Walk turns its foot about 20° in one frame at each step. The hoof copies that; the Bestigor's own
   walk turns it at most about 14°.
-- Sheet with the Satyr (Blizzard goat legs) beside the Footman: `TestBuilds\_START HERE\GRADE - XFER bestigor legs.cmd`.
-  Waiting for the owner's grade.
+- Sheet with the Satyr (Blizzard goat legs) beside the Footman: the owner graded both 10 on this branch's build, so
+  the earlier 0 no longer shows. No leg fix was needed.
 
 ## Checks
 
