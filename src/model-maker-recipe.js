@@ -79,6 +79,8 @@ featureOrder.push('handArch');
 featureOrder.push('footArch');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 for(const side of ['L','R']) for(const n of [1,2,4,5]) featureOrder.push('clawCount'+n+side,'toeClawCount'+n+side);
+// A thumb seated low on the palm and digits that taper (before it, the thumb stood out at the side).
+featureOrder.push('thumbTaper');
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 

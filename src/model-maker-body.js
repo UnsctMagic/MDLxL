@@ -171,6 +171,9 @@ export function bodyFeatures(params,right,polygons={}) {
       flags['fingers'+(value.fingerCount ?? 5)+side]=true;
       // Jointed fingers on an arched knuckle line; saved shaping from before it keeps its own hand.
       flags.handArch=true;
+      // The thumb seated low on the palm, pointing along the fingers, and digits that taper into
+      // their tips and claws; saved shaping from before it keeps its own hand.
+      flags.thumbTaper=true;
       if(polygons.hand) flags['handMesh'+polygons.hand+side]=true;
       if(value.handUnchunk>0) flags['handWeb'+side]=true;
     }
@@ -1326,7 +1329,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     // where a finger meets the palm, the handle or another finger.
     const jointed=arch && archedHand({wrist:wristL,F:fore,U:handU,I:inward,HL,HWd,HT,WT,count,params,level:handMesh(features,side),
       claw:features.claws && !features[side==='L'?'clawsROnly':'clawsLOnly'] ? params.claws || 0 : 0,clawRows:pieceLevel(features,'claw',side),
-      web:web && {centers:webCenters,socketWidth,fit:unchunk,ringPhase:winding>0?Math.PI/4:3*Math.PI/4,ringWinding:winding}});
+      web:web && {centers:webCenters,socketWidth,fit:unchunk,ringPhase:winding>0?Math.PI/4:3*Math.PI/4,ringWinding:winding},seat:!!features.thumbTaper});
     if(jointed) gripHandles[side]=jointed.handle;
     for(let i=1;i<=count;i++) {
       if(jointed) {
@@ -1923,7 +1926,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     if(turn) d=unit(move(d.map(q=>q*Math.cos(turn)),side,Math.sin(turn)));
     if(tilt) d=unit(move(d.map(q=>q*Math.cos(tilt)),inward,Math.sin(tilt)));
     inward=unit(move(inward,d,-dot(inward,d)));
-    const base=move(centre,d,.25*reach), hook=radians(40);
+    const base=move(centre,d,(digit.clawBase ?? .25)*reach), hook=radians(40);
     const along=t=>Math.abs(hook)<1e-6 ? move(base,d,length*t)
       : move(move(base,d,length*Math.sin(hook*t)/hook),inward,length*(1-Math.cos(hook*t))/hook);
     const way=t=>unit(move(d.map(q=>q*Math.cos(hook*t)),inward,Math.sin(hook*t)));
