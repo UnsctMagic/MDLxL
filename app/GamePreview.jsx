@@ -35,7 +35,7 @@ import { movementBoneVertexCenter } from '../src/movement-selection.js';
 import { dragKeys, isModifierKey, modifierHeld, selectionKeys } from '../src/modifier-bindings.js';
 import { holdGestureKey } from './gesture-keys.js';
 import { boneDisplayOptions } from './bone-display.js';
-import { beginGizmoRotation, gizmoMoveTranslation, drawGizmoRotationFeedback, rotationDisplayHandles, drawAttachGuide, drawBoneConnectors, drawMovementGizmo, drawPivotCrosses, drawMovementOverlay, movementAxisHandles, movementDragAmount, movementRotationSpace, movementRotationAmount, movementViewRotationHandle, movementFreeScaleValues, movementNodeSelection, movementPinPosition, movementWorkplaneHandle, pickMovementHandle, pickMovementNode, projectMovementNodes } from './movement-overlay.js';
+import { beginGizmoRotation, gizmoMoveTranslation, drawGizmoRotationFeedback, rotationDisplayHandles, drawAttachGuide, drawBoneConnectors, drawMovementGizmo, drawPivotCrosses, drawMovementOverlay, movementAxisHandles, workplaneRotateHandles, movementDragAmount, movementRotationSpace, movementRotationAmount, movementViewRotationHandle, movementFreeScaleValues, movementNodeSelection, movementPinPosition, movementWorkplaneHandle, pickMovementHandle, pickMovementNode, projectMovementNodes } from './movement-overlay.js';
 import { getLanguage, translate } from '../src/localization.js';
 import { drawPoseOverlay, pickPoseHandle, poseHandleKey, poseHandleTarget, posePinPath, poseSymbolName, poseSkeletonHighlights, projectPoseHandles, projectPoseSkeleton } from './pose-overlay.js';
 import { isPoseMaskSet, poseSymbolLayers } from '../src/pose-symbol-sets.js';
@@ -516,7 +516,7 @@ export default function GamePreview(inputProps) {
       // Big selections: how far the bones that turn reach on screen from the pivot.
       const reach = pivot => { const ids = new Set(turning()); return projectedNodePoints.reduce((most, point) => ids.has(point.node.ObjectId) ? Math.max(most, Math.hypot(point.x - pivot.x, point.y - pivot.y)) : most, 0); };
       gesture.rotationDrag = beginGizmoRotation({ x: gesture.x, y: gesture.y, world: gesture.origin, camera, width: rect.width, height: rect.height, handle: gesture.handle,
-        rotation, space: movementRotationSpace(gesture), workplaneEnabled: gesture.workplaneEnabled, workplane: gesture.workplane, preferences: p.preferences, editor, ctrl: dragKeys(event, 'rotate', p.preferences).ctrlKey, reach });
+        rotation, space: movementRotationSpace(gesture), workplaneEnabled: gesture.workplaneEnabled, workplane: gesture.workplane, workplaneGrip: gesture.workplaneGrip, preferences: p.preferences, editor, ctrl: dragKeys(event, 'rotate', p.preferences).ctrlKey, reach });
     };
     /** The two flags this gesture's math reads, from the keys the user has bound. */
     const gestureKeys = (event, gesture) => dragKeys(event, gesture.mode === 'scale' && !gesture.pose && !gesture.freeScaleDrag ? 'scale-handle' : gesture.mode, latest.current.preferences);
@@ -543,9 +543,11 @@ export default function GamePreview(inputProps) {
       // The visible gizmo belongs to the selected control, even when a
       // different object's marker happens to sit beneath it.
       const tip = !p.workplaneEnabled && active && p.transformMode !== 'select' ? pickMovementHandle(nodeHandles, x, y, p.transformMode === 'move' ? 'move' : 'tip') : null;
-      const picked = tip ? null : pickPoseHandle(poseHandles, x, y, p.poseConfig.target, nodePoints, p.transformMode !== 'select');
+      // Workplane on: the workplane's own Rotate handle, over any control beneath it.
+      const grip = p.workplaneEnabled && active && p.transformMode === 'rotate' ? pickMovementHandle(nodeHandles, x, y, 'rotate') : null;
+      const picked = tip || grip ? null : pickPoseHandle(poseHandles, x, y, p.poseConfig.target, nodePoints, p.transformMode !== 'select');
       const axis = tip || (!picked && !p.workplaneEnabled && active ? pickMovementHandle(nodeHandles, x, y, p.transformMode) : null);
-      const handle = picked || (axis || active && !realPicked && (p.workplaneEnabled || p.transformMode === 'rotate') ? active : null);
+      const handle = picked || (axis || active && (grip || !realPicked) && (p.workplaneEnabled || p.transformMode === 'rotate') ? active : null);
       if (!handle) return false;
       const target = poseHandleTarget(handle);
       const next = picked && poseTargetStamp(target) === poseTargetStamp(p.poseConfig.target) ? pickPoseHandle(poseHandles, x, y, p.poseConfig.target, nodePoints) : null;
@@ -567,7 +569,7 @@ export default function GamePreview(inputProps) {
         const gesture = { pose: true, id: event.pointerId, x, y, target, baseline, config, configStamp: poseStamp(config), inputTime: Math.round(p.time), inputSequence: p.sequenceIndex,
           model: p.poseDocumentModel || p.model, previewModel: p.model, revision: p.revision, tool: p.transformMode, space: p.transformSpace, cameraMode: p.cameraMode, mode: p.transformMode, handle: axis ? { ...axis } : movementWorkplaneHandle(p.workplane || 'xy', handle.unitsPerPixel),
           camera: camera.clone(), width: rect.width, height: rect.height, origin: (handle.kind === 'bend' && p.transformMode === 'rotate' && handle.joint?.world || handle.world).clone(), snapshots, frame, sequence, globalTime: globalClock, workplaneEnabled: !!p.workplaneEnabled, workplane: p.workplane,
-          restrictionsStamp: JSON.stringify(p.restrictions), rotateOnOwnAxis: p.rotateOnOwnAxis, moved: false, changes: null, clickSelection: p.transformMode === 'rotate' && !Object.values(selectionKeys(event, p.preferences)).some(Boolean) && !axis && !picked ? [] : null, clickTarget: next ? poseHandleTarget(next) : null };
+          workplaneGrip: grip, restrictionsStamp: JSON.stringify(p.restrictions), rotateOnOwnAxis: p.rotateOnOwnAxis, moved: false, changes: null, clickSelection: p.transformMode === 'rotate' && !Object.values(selectionKeys(event, p.preferences)).some(Boolean) && !axis && !picked && !grip ? [] : null, clickTarget: next ? poseHandleTarget(next) : null };
         if (!axis && !p.workplaneEnabled) gesture.handle = { axis: 'XYZ', free: true, dx: 1, dy: -1, unitsPerPixel: handle.unitsPerPixel };
         gesture.latch = shiftDragLatch({ x: 0, y: 0 }, dragKeys(event, 'move', p.preferences).shiftKey);
         beginRotationDrag(gesture, handle.rotation, event, !axis && !picked && !p.workplaneEnabled, () => scope.map(item => item.id));
@@ -757,8 +759,10 @@ export default function GamePreview(inputProps) {
       if (event.button === 0 && work && (moveClickSelection || !(select.ctrl && p.onInspectGeoset)) && pickable.length) {
         const rect = canvas.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top;
         const editSequence = nodeEditSequence(p, Math.round(native.getFrame()));
-        const picked = pickMovementNode(pickable, x, y, p.selectedNodeIds,13,p.transformMode==='move');
         const selected = pickable.find(point => point.node.ObjectId === p.selectedNodeIds?.at(-1));
+        // Workplane on: the workplane's own Rotate handle wins over a bone marker beneath it.
+        const grip = selected && p.workplaneEnabled && p.transformMode === 'rotate' ? pickMovementHandle(nodeHandles, x, y, 'rotate') : null;
+        const picked = grip ? null : pickMovementNode(pickable, x, y, p.selectedNodeIds,13,p.transformMode==='move');
         const gizmo = selected && !p.workplaneEnabled ? pickMovementHandle(nodeHandles, x, y, p.transformMode) : null;
         const markerRotate = p.transformMode === 'rotate' && picked && !gizmo && !select.shift && !select.ctrl;
         const active = (p.transformMode==='move'||markerRotate)&&picked&&!gizmo?picked:selected;
@@ -776,13 +780,13 @@ export default function GamePreview(inputProps) {
           const ids = (directMove||markerRotate)&&!p.selectedNodeIds?.includes(picked.node.ObjectId)?[picked.node.ObjectId]:[...(p.selectedNodeIds || [])], snapshots = new Map();
           if((directMove && !moveClickSelection)||markerRotate)p.onSelectNodes?.(ids, { record: !markerRotate });
           for (const node of allNodes(ownedModel)) if (ids.includes(node.ObjectId)) snapshots.set(node.ObjectId, structuredClone({ Translation: node.Translation, Rotation: node.Rotation, Scaling: node.Scaling, PivotPoint: node.PivotPoint }));
-          nodeGesture = { id: event.pointerId, x, y, handle: { ...handle, offHandle: !!directRotate }, clickSelection: p.transformMode === 'rotate' && !select.shift && !select.ctrl && !axisHandle ? (picked ? [picked.node.ObjectId] : []) : null, camera: camera.clone(), width: rect.width, height: rect.height, ids, snapshots, frame: Math.round(native.getFrame()), sequence: editSequence, mode: p.transformMode || 'rotate', space: p.transformSpace || 'world', rotateOnOwnAxis: !!p.rotateOnOwnAxis, amount: p.transformMode === 'scale' ? 1 : 0, moved: false };
+          nodeGesture = { id: event.pointerId, x, y, handle: { ...handle, offHandle: !!directRotate }, clickSelection: p.transformMode === 'rotate' && !select.shift && !select.ctrl && !axisHandle && !grip ? (picked ? [picked.node.ObjectId] : []) : null, camera: camera.clone(), width: rect.width, height: rect.height, ids, snapshots, frame: Math.round(native.getFrame()), sequence: editSequence, mode: p.transformMode || 'rotate', space: p.transformSpace || 'world', rotateOnOwnAxis: !!p.rotateOnOwnAxis, amount: p.transformMode === 'scale' ? 1 : 0, moved: false };
           if (moveClickSelection) {
             nodeGesture.clickSelection = moveClickSelection;
             nodeGesture.selectOnMove = directMove;
           }
           posedGeometryCache = null;
-          Object.assign(nodeGesture, { restPose: !!p.restPose, workplaneEnabled: !!p.workplaneEnabled, workplane: p.workplane, pivotPoints: structuredClone(ownedModel.PivotPoints), origin: active.world.clone() });
+          Object.assign(nodeGesture, { restPose: !!p.restPose, workplaneEnabled: !!p.workplaneEnabled, workplane: p.workplane, workplaneGrip: grip, pivotPoints: structuredClone(ownedModel.PivotPoints), origin: active.world.clone() });
           if (p.transformMode === 'move' || p.transformMode === 'scale') nodeGesture.space = 'world';
           if (directRotate) nodeGesture.space = 'world';
           nodeGesture.freeScaleDrag = freeScaleDrag;nodeGesture.screenMove=screenMove;nodeGesture.latch=shiftDragLatch({x:0,y:0},dragKeys(event,'move',p.preferences).shiftKey);
@@ -1895,7 +1899,7 @@ export default function GamePreview(inputProps) {
         if (marks) for (const handle of poseHandles) { handle.mark = handle.kind === 'endpoint' ? marks[handle.key] : undefined; if (p.poseConfig.dotsOnly && handle.kind === 'bend') handle.quiet = true; }
         const activePose = poseHandles.find(handle => handle.selected);
         const active = activePose || nodePoints.find(point => point.node.ObjectId === p.selectedNodeIds?.at(-1));
-        const handleMode = p.transformMode || 'rotate', workplaneHidesHandles = p.workplaneEnabled && ['move', 'rotate', 'scale'].includes(handleMode);
+        const handleMode = p.transformMode || 'rotate', workplaneHidesHandles = p.workplaneEnabled && ['move', 'scale'].includes(handleMode);
         // An elbow/knee turns about its joint, so its rings sit there.
         let handleAnchor = activePose?.kind === 'bend' && handleMode === 'rotate' && activePose.joint?.world ? { ...activePose, ...activePose.joint, unitsPerPixel: activePose.unitsPerPixel } : active;
         if (active && !activePose && handleMode === 'rotate' && p.rotateOnOwnAxis) {
@@ -1907,6 +1911,8 @@ export default function GamePreview(inputProps) {
         }
         const handleRestricted = activePose ? activePose.kind === 'bend' && handleMode === 'scale' || movementRestricted((activePose.kind === 'endpoint' || poseNodeControl(markerModel, p.poseConfig, poseHandleTarget(activePose), handleMode).joints.length > 0) && handleMode === 'move' || activePose.kind === 'bend' ? 'rotate' : handleMode, p.restrictions) : movementRestricted(handleMode, p.restrictions);
         nodeHandles = (activePose ? p.onPoseCommit : p.onNodeTransform) && (activePose || p.vanilla || p.restPose || !active || movementKindEditable(active.overlayKind)) && (!p.restPose || handleMode === 'move') && !workplaneHidesHandles && !handleRestricted && ['move', 'rotate', 'scale'].includes(handleMode) && (p.restPose || (activePose ? movementSequence : nodeEditSequence)(p, Math.round(native.getFrame())) >= 0) ? movementAxisHandles(handleAnchor, camera, width, height, radius, handleMode === 'rotate' ? p.transformSpace || 'world' : 'world', handleMode, controllerAppearance) : [];
+        // Workplane on: Rotate keeps the one handle of the workplane's own axis.
+        if (p.workplaneEnabled && handleMode === 'rotate') nodeHandles = workplaneRotateHandles(nodeHandles, p.workplane);
         if (pinButton && limb && !pinButton.hidden) {
           // Hold still under the pointer. Keyboard focus keeps the same side
           // of the limb, while still following camera pan/zoom.

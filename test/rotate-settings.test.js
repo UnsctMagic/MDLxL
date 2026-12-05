@@ -60,7 +60,7 @@ test('rotationBehavior: the editor over the global over the default', () => {
 
 test('built-in presets write every key, with the agreed values', () => {
   const table = {
-    sensitivity: [1, 1, 1, 1], precision: [.1, 1, .03, .1], workplaneDrag: ['arrow', 'leftRight', 'circle', 'arrow'], handleDrag: ['swing', 'ring', 'swing', 'swing'], linePick: ['lever', 'axis', 'axis', 'axis'], leverPick: [6, 6, 6, 6], offHandle: ['wheel', 'wheel', 'wheel', 'wheel'], faceOn: ['circle', 'arrow', 'circle', 'circle'],
+    sensitivity: [1, 1, 1, 1], precision: [.1, 1, .03, .1], workplaneDrag: ['leftRight', 'leftRight', 'circle', 'arrow'], handleDrag: ['leftRight', 'ring', 'swing', 'swing'], linePick: ['lever', 'axis', 'axis', 'axis'], leverPick: [6, 6, 6, 6], offHandle: ['wheel', 'wheel', 'wheel', 'wheel'], faceOn: ['circle', 'arrow', 'circle', 'circle'],
     reverse: [false, false, false, false], handleSensitivity: [null, null, null, null], useDPI: [true, false, false, false], centerZone: [8, 0, 0, 8], bigSelections: [false, false, false, false], shift: ['slow', 'slow', 'slow', 'slow'], snap: [0, 0, 5, 15],
   };
   assert.deepEqual(Object.keys(ROTATION_PRESETS), ['mdlxl', 'mdlvis', 'freeform', 'manipulator']);
@@ -69,7 +69,8 @@ test('built-in presets write every key, with the agreed values', () => {
 });
 
 test('rotationPresetId names the built-in, at any level and whatever was stored before', () => {
-  assert.equal(rotationPresetId({}), 'mdlxl'); assert.equal(rotationPresetId(undefined), 'mdlxl');
+  // Owner 4 Dec: MDLxL is Simplified; an untouched older profile (Swing, Follow the arrow) is no built-in.
+  assert.equal(rotationPresetId({}), 'custom'); assert.equal(rotationPresetId(undefined), 'custom'); assert.equal(rotationPresetId({ handleDrag: 'leftRight', workplaneDrag: 'leftRight' }), 'mdlxl');
   for (const [id, preset] of Object.entries(ROTATION_PRESETS)) {
     assert.equal(rotationPresetId(preset), id);
     assert.equal(rotationPresetId(normalizeRotationPreferences(preset)), id, 'after normalizing');
@@ -108,12 +109,19 @@ test('rotationSettingApplies with the current choices hides what they make moot'
   assert.equal(rotationSettingApplies('eachPiece', 'movement', how({})), false, 'the matrix still comes first');
 });
 
-for (const plane of ['xy', 'xz', 'zx', 'yz']) test(`workplane leftRight, ${plane}: one degree per pixel to the right with the MDLVis sign, at any camera and press point`, () => {
-  for (const camera of [perspective(), TOP(), ortho([500, 0, 0], [0, 0, 1]), ortho([0, -500, 0], [0, 0, 1])]) for (const [x, y] of [[500, 300], [400, 300], [410, 120]]) {
-    const d = drag({ workplaneDrag: 'leftRight', faceOn: 'arrow' }, { camera, x, y, workplaneEnabled: true, workplane: plane });
-    assert.deepEqual([d.tangent.x, d.tangent.y], [MDLVIS_SIGN[plane], 0]); assert.equal(d.circle, false);
-    close(rotationDragDegrees(d, 40, 0), 40 * MDLVIS_SIGN[plane], 'right'); close(rotationDragDegrees(d, 40, 200), 40 * MDLVIS_SIGN[plane], 'vertical ignored'); close(rotationDragDegrees(d, -25, 0), -25 * MDLVIS_SIGN[plane], 'left');
+// Owner 4 Dec: Left and right is a straight drag. A ring that looks wide turns with left/right (the MDLVis
+// sign), one that looks tall with up/down, one facing the viewer with left/right; never circles, and the
+// same from either side. Rows: camera pairs seen from opposite sides, then what each plane expects.
+const SIDES = { front: [[500, 0, 0], [-500, 0, 0]], side: [[0, -500, 0], [0, 500, 0]], top: [[0, 0, 500], [0, 0, 500]] };
+const STRAIGHT = { xy: { front: [1, 0], side: [1, 0], top: [1, 0] }, yz: { front: [1, 0], side: [0, -1], top: [0, -1] }, xz: { front: [0, 1], side: [-1, 0], top: [-1, 0] }, zx: { front: [0, 1], side: [-1, 0], top: [-1, 0] } };
+for (const plane of ['xy', 'xz', 'zx', 'yz']) test(`workplane leftRight, ${plane}: left/right or up/down from how the ring looks, the same from either side`, () => {
+  for (const [view, pair] of Object.entries(SIDES)) for (const position of pair) for (const [x, y] of [[500, 300], [400, 300], [410, 120]]) for (const faceOn of ['circle', 'arrow']) {
+    const camera = ortho(position, view === 'top' ? [0, 1, 0] : [0, 0, 1]), [tx, ty] = STRAIGHT[plane][view];
+    const d = drag({ workplaneDrag: 'leftRight', faceOn }, { camera, x, y, workplaneEnabled: true, workplane: plane });
+    assert.deepEqual([d.tangent.x, d.tangent.y], [tx, ty], `${view} from ${position}`); assert.equal(d.circle, false, 'never circles');
+    close(rotationDragDegrees(d, 40 * tx, 40 * ty), 40, 'along the arrow'); close(rotationDragDegrees(d, 40 * tx + 200 * ty, 40 * ty + 200 * tx), 40, 'across ignored');
   }
+  if (plane !== 'xz' && plane !== 'zx') assert.equal(STRAIGHT[plane].top[0] || STRAIGHT[plane].front[0], MDLVIS_SIGN[plane], 'left/right keeps the MDLVis sign');
 });
 
 test('MDLVis signs match the source: XY +1, ZX -1, YZ +1', () => assert.deepEqual({ ...MDLVIS_SIGN }, { xy: 1, xz: -1, zx: -1, yz: 1 }));
@@ -143,7 +151,8 @@ test('Front/Top/Side arrow: the plane facing the camera gets a press-independent
   for (const [x, y] of [[460, 300], [540, 300], [500, 220], [500, 380]]) { const d = drag({ faceOn: 'arrow' }, { camera, x, y, workplaneEnabled: true, workplane: 'xy' }); assert.equal(d.circle, false); close(d.tangent.x, 1, 'same arrow for every press'); close(rotationDragDegrees(d, 40, 0), 40, 'turns'); }
   const steered = drag({ faceOn: 'arrow', workplaneDrag: 'ring' }, { camera, x: 600, y: 300, workplaneEnabled: true, workplane: 'xy' }); close(steered.tangent.y, -1, 'the ring rule supplies the arrow');
   const circled = drag({ faceOn: 'arrow', workplaneDrag: 'circle' }, { camera, workplaneEnabled: true, workplane: 'xy' }); assert.equal(circled.circle, true, 'circle beats the arrow');
-  const stays = drag({ workplaneDrag: 'leftRight' }, { camera, workplaneEnabled: true, workplane: 'xy' }); assert.equal(stays.circle, true, 'faceOn circle keeps the facing plane circling');
+  const stays = drag({ workplaneDrag: 'arrow' }, { camera, workplaneEnabled: true, workplane: 'xy' }); assert.equal(stays.circle, true, 'faceOn circle keeps the facing plane circling');
+  const straight = drag({ workplaneDrag: 'leftRight' }, { camera, workplaneEnabled: true, workplane: 'xy' }); assert.equal(straight.circle, false, 'Left and right never circles'); assert.deepEqual([straight.tangent.x, straight.tangent.y], [1, 0]);
 });
 
 test('handle ring: Rings use the tangent at the grab, Lines the swing direction once picked', () => {
@@ -155,10 +164,26 @@ test('handle ring: Rings use the tangent at the grab, Lines the swing direction 
   close(rotationDragDegrees(line, 0, -40), 40, 'swinging up turns positively about Z'); assert.equal(line.axisName, 'Z'); close(line.tangent.y, -1, 'aimed along the swing');
 });
 
-test('handle leftRight: right turns one way from the handle facing, for Rings and Lines', () => {
-  const ring = drag({ handleDrag: 'leftRight' }, { x: 600, y: 300, handle: handle('Z') }, 'rings'); assert.deepEqual(ring.tangent, { mode: 'line', x: -1, y: 0 });
-  close(rotationDragDegrees(ring, 40, 0), -40, 'axis faces the viewer'); close(rotationDragDegrees(ring, 40, 900), -40, 'vertical ignored');
-  const line = drag({ handleDrag: 'leftRight' }, { x: 668, y: 300, handle: handle('X') }, 'lines'); close(rotationDragDegrees(line, 20, -40), -20, 'sign known once the lever picks'); assert.equal(line.axisName, 'Z');
+test('handle leftRight: Rings drag left/right or up/down from how the ring looks, the same from either side', () => {
+  const ring = drag({ handleDrag: 'leftRight' }, { x: 600, y: 300, handle: handle('Z') }, 'rings'); assert.deepEqual(ring.tangent, { mode: 'line', x: 1, y: 0 });
+  close(rotationDragDegrees(ring, 40, 0), 40, 'facing ring: left/right'); close(rotationDragDegrees(ring, 40, 900), 40, 'vertical ignored');
+  for (const position of [[500, 0, 0], [-500, 0, 0]]) {
+    const camera = ortho(position, [0, 0, 1]);
+    const tall = drag({ handleDrag: 'leftRight' }, { camera, x: 600, y: 300, handle: handle('Y') }, 'rings'); assert.deepEqual([tall.tangent.x, tall.tangent.y], [0, 1], 'Y looks tall from the front and back: up/down');
+    close(rotationDragDegrees(tall, 900, -40), -40, 'up turns Y negatively, sideways ignored');
+    const wide = drag({ handleDrag: 'leftRight' }, { camera, x: 600, y: 300, handle: handle('Z') }, 'rings'); assert.deepEqual([wide.tangent.x, wide.tangent.y], [1, 0], 'Z looks wide: left/right');
+  }
+});
+
+test('handle leftRight, Lines: the two axes the lever can pick get different directions and the mouse picks', () => {
+  const up = drag({ handleDrag: 'leftRight' }, { x: 668, y: 300, handle: handle('X') }, 'lines');
+  assert.equal(rotationDragDegrees(up, 0, -3), 0, 'waits for the lever'); close(rotationDragDegrees(up, 10, -40), 40, 'up picks the facing Z and turns the tip up'); assert.equal(up.axisName, 'Z');
+  const side = drag({ handleDrag: 'leftRight' }, { x: 668, y: 300, handle: handle('X') }, 'lines'); close(rotationDragDegrees(side, 40, 10), -40, 'right picks the wide Y'); assert.equal(side.axisName, 'Y');
+  for (const position of [[500, 0, 0], [-500, 0, 0]]) {
+    const camera = ortho(position, [0, 0, 1]), press = beginGizmoRotation({ x: 0, y: 0, world: new Vector3(), camera, width: 800, height: 600, handle: handle('Z'), preferences: { rotation: { handleDrag: 'leftRight' } }, editor: 'vertices' });
+    assert.equal(press.straightTangents.Y.x, 0, 'Y looks tall: up/down'); assert.equal(press.straightTangents.X.y, 0, 'X faces the viewer: left/right');
+    assert.deepEqual(press.straightTangents.Y, { x: 0, y: 1 }, 'up/down keeps its sign from either side');
+  }
 });
 
 test('linePick axis: a Lines handle turns around its own axis, with no lever', () => {
@@ -264,20 +289,21 @@ test('samples each carry their own keys through a coalesced batch', () => {
 const presetDrag = (id, options = {}, style) => drag({ ...ROTATION_PRESETS[id] }, options, style);
 test('presets on sample drags: a plane facing the camera', () => {
   const on = { workplaneEnabled: true, workplane: 'xy', x: 600, y: 300 };
-  for (const id of ['mdlxl', 'freeform', 'manipulator']) { const d = presetDrag(id, on); assert.equal(d.circle, true, id); close(Math.abs(around(d, 100, 90)), 90, id); }
+  const xlFacing = presetDrag('mdlxl', on); assert.equal(xlFacing.circle, false, 'MDLxL is Simplified: never circles'); close(rotationDragDegrees(xlFacing, 40, 0, 3), 120, 'MDLxL: right, DPI applies');
+  for (const id of ['freeform', 'manipulator']) { const d = presetDrag(id, on); assert.equal(d.circle, true, id); close(Math.abs(around(d, 100, 90)), 90, id); }
   const vis = presetDrag('mdlvis', on); assert.equal(vis.circle, false); close(rotationDragDegrees(vis, 40, 0, 3), 40, 'MDLVis: right, no DPI'); close(rotationDragDegrees(vis, 40, 150, 3), 40, 'vertical never read');
 });
 test('presets on sample drags: a tilted plane', () => {
   const on = { camera: perspective(), workplaneEnabled: true, workplane: 'xy', x: 470, y: 250 };
   const xl = presetDrag('mdlxl', on); close(rotationDragDegrees(xl, xl.tangent.x * 40, xl.tangent.y * 40, 2), 80, 'MDLxL: the arrow, DPI applies');
   const man = presetDrag('manipulator', on); close(rotationDragDegrees(man, man.tangent.x * 40, man.tangent.y * 40, 2), 40, 'Manipulator: the arrow, no DPI');
-  assert.deepEqual(man.tangent, xl.tangent);
+  assert.ok(!xl.tangent.x !== !xl.tangent.y, 'MDLxL: a straight left/right or up/down arrow');
   const vis = presetDrag('mdlvis', on); close(rotationDragDegrees(vis, 40, 0, 2), 40, 'MDLVis left/right');
   const free = presetDrag('freeform', on); assert.equal(free.circle, true); assert.equal(free.ringRadius, undefined);
 });
 test('presets on sample drags: a Lines handle', () => {
   const on = { x: 668, y: 300, handle: handle('X') };
-  const xl = presetDrag('mdlxl', on, 'lines'); assert.equal(xl.lever, 'X'); assert.equal(xl.ringRadius, 68);
+  const xl = presetDrag('mdlxl', on, 'lines'); assert.equal(xl.lever, 'X'); assert.equal(xl.ringRadius, undefined); assert.ok(xl.straightTangents, 'Simplified Lines: the mouse direction picks');
   const vis = presetDrag('mdlvis', on, 'lines'); assert.equal(vis.lever, null); assert.equal(vis.axisName, 'X'); assert.equal(vis.ringRadius, undefined); close(Math.hypot(vis.tangent.x, vis.tangent.y), 1, 'tangent');
   const free = presetDrag('freeform', on, 'lines'); assert.equal(free.lever, null); assert.equal(free.ringRadius, 0, 'no rim');
   const man = presetDrag('manipulator', on, 'lines'); assert.equal(man.lever, null); assert.equal(man.ringRadius, 68, 'keeps the rim');

@@ -193,7 +193,7 @@ export const withPose = (part, kind, value) => ({ ...part, [poseKey(kind)]: valu
  * Each lane: { id, index, keys, source, sequence, start, speed, blend, clip, full, span, looping, fixes }
  * where index is the position in the parts' chains (0 = first clip), clip the trim ([from, to] ms in
  * the donor animation, or null), full the untrimmed length, span the clip's length in the result,
- * and fixes [{ key, index, time }] in result ms (first clips only). First clips come first. */
+ * and fixes [{ key, index, time, width }] in result ms (first clips only). First clips come first. */
 export function clipLanes(parts, clipOf, order = Object.keys(parts || {})) {
   const lanes = new Map(), depth = Math.max(0, ...order.map(key => partClips(parts?.[key]).length));
   for (let index = 0; index < depth; index++) for (const key of order) {
@@ -209,7 +209,7 @@ export function clipLanes(parts, clipOf, order = Object.keys(parts || {})) {
     }
     lane.keys.push(key);
     lane.blend = Math.max(lane.blend, Number(clip.blend) || 0);
-    if (index === 0) (clip.fixes || []).forEach((fix, i) => { if (Number.isFinite(fix?.time)) lane.fixes.push({ key, index: i, time: fix.time }); });
+    if (index === 0) (clip.fixes || []).forEach((fix, i) => { if (Number.isFinite(fix?.time)) lane.fixes.push({ key, index: i, time: fix.time, ...(fix.width > 0 ? { width: fix.width } : {}) }); });
   }
   return [...lanes.values()];
 }

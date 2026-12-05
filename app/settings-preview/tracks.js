@@ -155,7 +155,7 @@ export function gizmoTrack(preferences, { editor = 'all', mode = 'workplane', vi
   let start = script ? script(0) : pressWorld ? basis.project(pressWorld) : polar(70, 145), drag = begin(...start);
   const offInert = mode === 'off' && how.offHandle === 'none';
   const straight = drag.leverDrag || (drag.straight && !drag.circle && drag.tangent);
-  const direction = drag.tangent ? [drag.tangent.x, drag.tangent.y] : drag.leverDrag && drag.tangents ? (() => { const [tx, ty] = drag.tangents.Z, size = Math.hypot(tx, ty) || 1; return [tx / size, ty / size]; })() : [1, 0];
+  const direction = drag.tangent ? [drag.tangent.x, drag.tangent.y] : drag.straightTangents ? [drag.straightTangents.Z.x, drag.straightTangents.Z.y] : drag.leverDrag && drag.tangents ? (() => { const [tx, ty] = drag.tangents.Z, size = Math.hypot(tx, ty) || 1; return [tx / size, ty / size]; })() : [1, 0];
   if (straight && !pressWorld && !script) {
     // Ride a line under the part. The press decides a Ring rule's direction, so press again there.
     const below = direction[0] >= 0 ? [-direction[1], direction[0]] : [direction[1], -direction[0]];

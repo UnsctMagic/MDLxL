@@ -1,4 +1,4 @@
-import { DEFAULT_ROTATION } from '../src/rotation-drag.js';
+import { DEFAULT_ROTATION, SIMPLIFIED_ROTATION } from '../src/rotation-drag.js';
 import { defaultUVDrag, normalizeUVDrag } from '../src/uv-drag-settings.js';
 import { exportConfiguration, importConfiguration } from '../src/portable-settings.js';
 import { DEFAULT_PAINT_APPEARANCE } from '../src/paint-appearance.js';
@@ -394,7 +394,7 @@ export default function Settings({ preferences, onChange, onClose, visUI = false
         <Toggle id="mouse:right-scroll-adjust" label="Hold right mouse button + scroll to adjust sensitivity" checked={prefs.rightScrollAdjust} onChange={rightScrollAdjust => commit({ rightScrollAdjust })} description="Wheel up increases sensitivity; wheel down decreases it. Release the right button and the next wheel movement uses the new value. The value stays until you change it."/><Numeric id="mouse:fine" label="Fine control multiplier" value={prefs.fineSensitivity} min={0.01} max={1} step={0.01} unit="×" onChange={fineSensitivity => commit({ fineSensitivity })}/></section>}
           {mousePage === 'UV' && <section className="settings-card"><h3>UV transforms</h3><Numeric id="mouse:uv" label="UV transform sensitivity" value={prefs.uvSensitivity} min={0.01} max={4} step={0.01} unit="×" onChange={uvSensitivity => commit({ uvSensitivity })}/>        <p className="settings-hint">UV movement is measured relative to the displayed texture. At 1×, UV vertices follow your pointer. Changing camera DPI leaves UV movement, rotation, and scale unchanged.</p>{uvStartFine && <p className="settings-hint">{`For fine control, hold ${uvStartFine} when starting a UV drag or Shift while navigating the 3D camera.`}</p>}</section>}
           {mousePage === 'UV' && <UVDragSettings value={normalizeUVDrag(prefs.uvDrag)} preferences={prefs} onChange={change => commit({ uvDrag: { ...normalizeUVDrag(prefs.uvDrag), ...change } })}/>}
-          <button data-hotkey="mouse:reset" onClick={() => commit({ ...CAMERA_PRESETS.classic, uvSensitivity: DEFAULT_PREFERENCES.uvSensitivity, rotation: { ...DEFAULT_ROTATION, ...(prefs.rotation.eachPiece && { eachPiece: true }) }, uvDrag: defaultUVDrag(prefs) })}>Restore mouse defaults</button>
+          <button data-hotkey="mouse:reset" onClick={() => commit({ ...CAMERA_PRESETS.classic, uvSensitivity: DEFAULT_PREFERENCES.uvSensitivity, rotation: { ...DEFAULT_ROTATION, ...SIMPLIFIED_ROTATION, ...(prefs.rotation.eachPiece && { eachPiece: true }) }, uvDrag: defaultUVDrag(prefs) })}>Restore mouse defaults</button>
         </SettingsSplit></div>
       </div>}
       {tab === 'hotkeys' && <div className="settings-page hotkeys-page">

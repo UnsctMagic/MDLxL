@@ -16,7 +16,7 @@ import { createPreviewPlatform } from './preview-platform.js';
 import { drawPreviewGeometryOverlay, drawPresentationOverlay, HIDDEN_LINE_DASH, HIDDEN_LINE_FADE } from './preview-overlays.js';
 import { previewBillboarding, previewPresentationProps, previewOverlaySettings } from './preview-presentation.js';
 import { isUVOnlyPreviewChange } from './game-preview-data.js';
-import { drawMovementGizmo, drawGizmoRotationFeedback, rotationDisplayHandles, beginGizmoRotation, gizmoMoveTranslation, drawMovementOverlay, movementAxisHandles, projectMovementNodes, pickMovementHandle, pickMovementNode, movementNodeSelection } from './movement-overlay.js';
+import { drawMovementGizmo, drawGizmoRotationFeedback, rotationDisplayHandles, beginGizmoRotation, gizmoMoveTranslation, drawMovementOverlay, movementAxisHandles, workplaneRotateHandles, projectMovementNodes, pickMovementHandle, pickMovementNode, movementNodeSelection } from './movement-overlay.js';
 import {drawPoseOverlay} from './pose-overlay.js';
 import {translate} from '../src/localization.js';
 import { visibleMovementPoints } from './preview-overlays.js';
@@ -627,7 +627,7 @@ export default function Viewport({ children, ...inputProps }) {
         if (rotationBehavior(p.preferences, editor).offHandle === 'none' && !constrained && !gizmoHandle) return;
         if (p.rotateEachPiece && !p.constrainTransform && p.preferences?.rotation?.eachPiece === true) rotatePieces = Object.fromEntries(Object.entries(selectedMap).map(([key, indices]) => [key, rotationPieces(state.entries[key].geoset.Faces || [], indices, snapshots[key])]));
         down.rotationDrag = beginGizmoRotation({ x: down.x, y: down.y, world: viewPivot, camera, width: start.width, height: start.height, handle: gizmoHandle,
-          workplaneEnabled: constrained, workplane: dragPlane, preferences: p.preferences, editor, ctrl: dragKeys(event, 'rotate', p.preferences).ctrlKey, reach: screenPivot => selectionReach(selectedMap, animated ? null : snapshots, animated ? null : rotatePieces, screenPivot, start) });
+          workplaneEnabled: constrained, workplane: dragPlane, workplaneGrip: constrained ? gizmoHandle : null, preferences: p.preferences, editor, ctrl: dragKeys(event, 'rotate', p.preferences).ctrlKey, reach: screenPivot => selectionReach(selectedMap, animated ? null : snapshots, animated ? null : rotatePieces, screenPivot, start) });
       }
       state.drag = { ...down, paneId: boundPane.id, selections: selectedMap, snapshots, pivot, viewPivot, editedPose, animatedWorldEdit, poseInverses: posedSelection && poseInvertible ? poseInverses : null, workplane: dragPlane, workplaneEnabled: constrained, moveWorkplaneOnShift: p.moveWorkplaneOnShift, handle: gizmoHandle, payload: null, latch: shiftDragLatch(start, dragKeys(event, 'translate', p.preferences).shiftKey), rotatePieces };
       if (down.rotationDrag?.straight) invalidate();
@@ -1238,7 +1238,10 @@ export default function Viewport({ children, ...inputProps }) {
         }
         const gizmoAt = gizmoPivot(p), gizmoScreen = gizmoAt?.clone().project(camera), locked = !!currentLockedPlane() || (quad ? boundPane.constraints !== false : p.workplaneEnabled !== false);
         const appearance = viewportAppearanceOptions(p.preferences).controllers;
-        boundPane.gizmoHandles = gizmoScreen && !locked ? movementAxisHandles({ world: gizmoAt, x: (gizmoScreen.x + 1) * surface.clientWidth / 2, y: (1 - gizmoScreen.y) * surface.clientHeight / 2, visible: gizmoScreen.z >= -1 && gizmoScreen.z <= 1 }, camera, surface.clientWidth, surface.clientHeight, state.radius, 'world', p.transformMode === 'rotate' ? 'rotate' : 'move', appearance) : [];
+        const lockedPlane = currentLockedPlane() || (quad ? boundPane.constraintPlane || p.workplane : p.workplane), turning = p.transformMode === 'rotate';
+        // Workplane on: Rotate keeps the one handle of the workplane's own axis; Move has none.
+        const handles = gizmoScreen && (!locked || turning) ? movementAxisHandles({ world: gizmoAt, x: (gizmoScreen.x + 1) * surface.clientWidth / 2, y: (1 - gizmoScreen.y) * surface.clientHeight / 2, visible: gizmoScreen.z >= -1 && gizmoScreen.z <= 1 }, camera, surface.clientWidth, surface.clientHeight, state.radius, 'world', turning ? 'rotate' : 'move', appearance) : [];
+        boundPane.gizmoHandles = locked ? workplaneRotateHandles(handles, lockedPlane) : handles;
         state.gizmoHandles = boundPane.gizmoHandles;
         const feedback = state.drag?.rotationDrag && state.drag.paneId === boundPane.id ? state.drag.rotationDrag : null;
         if (boundPane.gizmoHandles.length || feedback) {

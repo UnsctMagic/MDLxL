@@ -1,11 +1,9 @@
 # Transfer
 
-Transfer gives the open model movement from another model, or from another of its own
-animations, one body part at a time. The result is added as a new animation. The open model
-keeps its bones, mesh and every animation it already has; one Undo removes the new one.
+Transfer can put the open model on a donor skeleton, add a new animation from selected donor parts, or fine-tune an animation already on the model. One editor Undo restores the previous model after applying any of the three modes.
 
 Open it with the **XFER** module button, Modules → Transfer…, or F11. It opens in Transplant mode
-(see [Transplant mode](#transplant-mode)); click **Retarget** in its title bar for the part-by-part tools below.
+(see [Transplant mode](#transplant-mode)); click **Retarget** for the part-by-part tools below or **Tune** to edit an existing animation.
 
 ## The window
 
@@ -21,7 +19,7 @@ with the playback controls under them, the parts on the right, the buttons at th
 | Mirror | On the donor view's caption: swaps left and right for the whole donor. It switches itself on when the two models hold their weapon in opposite hands. |
 | Both / Rider / Mount | On a view's caption when its model is two creatures (a rider on a mount). **Both** reads the rider's upper body on the mount's legs, **Rider** the rider alone with its own hips and legs, **Mount** the mount alone. On the donor it chooses what you take from; on the result it chooses which parts of this model are listed. Taken parts the new choice reads from the other creature (or lacks) are removed and named. One Undo step. |
 | Timeline | Under the views: the time and a ruler to click or drag through the new animation. Below it one lane for the body animation (its loops drawn as repeats) and one lane for each clip group: parts whose clip comes from the same animation with the same Delay, Speed and trim share a lane, named animation first, like `Attack - 1 - Grunt` (point at it for the full name and its parts). Clips added with **Add after** get lanes of their own below the first ones. Drag a clip sideways to change when it starts (Delay). Drag either edge to trim it, like a video editor: the part you keep stays where it is in time; a cut end is drawn dashed; double-click an edge to put that end back. The slopes at its ends are its Ease. Click a lane's name to select that clip of its part (a lane of several parts selects All taken parts); the sliders then edit that clip. A lane added with Add after has a small × that removes that clip; Delete does the same while its lane is selected. Yellow diamonds are moment fixes: click one to go there, Delete removes it. |
-| Drag the hand or foot | With a taken arm, leg, wing or tail selected (its first clip), drag its hand or foot handle on the result to where it should be at the moment shown. **Whole movement** turns the whole movement (it sets Raise, Turn and, if needed, Roll); **This moment** fixes only that moment, fading in and out around it, and shows a diamond on the timeline. **Clear fixes** removes the part's moment fixes. |
+| Drag the hand or foot | With a taken arm, leg, wing or tail selected (its first clip), drag its hand or foot handle on the result to where it should be at the moment shown. **Whole movement** turns the whole movement (it sets Raise, Turn and, if needed, Roll); **This moment** fixes only that moment, fading in and out around it, and shows a diamond on the timeline. The selected part's diamonds also show a band for how long the fix lasts (250 ms either side to start); drag either band edge to make it last longer or shorter, and double-click an edge to put it back. **Clear fixes** removes the part's moment fixes. |
 | Weapon switches | On an arm that holds a weapon: **Both hands on the weapon** (shown when the model holds it with two hands; the other arm's row then says it holds the weapon), **Keep weapon above the ground**, and **Point weapon like theirs** (when the donor's arm holds a weapon too). |
 | Save as… / Load from… | At the top of the parts column. Save as… keeps the taken parts with all their settings (switches, trims and clips added with Add after) as a setup under a name, or writes it to a file to share. Load from… uses a saved setup or a setup file on the open model: its donor models open again by their file or game path (one that cannot be found is asked for once) and the From list shows the donor and animation the parts use, parts and animations are matched by name, and what the model lacks is left out and named. With Add all, one setup gives a whole warband the same animation set. |
 | Body animation | The open model's own animation under everything. Parts that are not taken keep moving as it does. |
@@ -65,6 +63,27 @@ camera stays. Retarget keeps its taken parts while Transplant is shown.
 | Keep | One box per loose piece of the model (a belt, a weapon). On: the piece stays on its own bone instead of the donor's. Off at first. |
 | Transplant / Cancel | Transplant makes the open model the result, in place (no new tab), as one Undo step. The window stays open and says Transplanted; Transplant is then off until a setting or the donor changes (or Undo restores the model). Cancel closes. |
 | Ctrl+Z / Ctrl+Y | Do nothing inside the window in Transplant mode (its settings have no Undo); the editor's Undo removes an applied Transplant. |
+
+## Tune mode
+
+Choose **Tune** to edit an animation on the open model. The same controls work on its original animations and on animations added by Retarget or Transplant.
+
+| Control | What it does |
+|---|---|
+| Result view | Choose the animation to edit in the dropdown. Tune starts on the last animation added in XFER, or the one the result view was showing. Switching animations or modes keeps the edits for each animation. |
+| Left view | The comparison: always this model's own animation as it is before Save, with the same handles, selected ring and hand or foot path as the result. Click a handle to select the part. Its menu picks the animation to edit, like the result's. **From**, **Animations**, **Mirror**, and **Both / Rider / Mount** only choose what **Take from** borrows; they never change this view. Drag empty space to turn both views. Both views play on one clock: either strip's Play, time bar and Speed move both, so they always show the same moment. |
+| Parts and handles | Click a result handle or a part name to select it. **Edited** marks an own-motion edit. **From** shows the donor animation. The path shows where the selected limb travels. |
+| Motion | At 100% the part keeps its motion. Lower it for smaller movements, raise it (up to 500%) for larger movements, or set it to 0% to hold the average pose. It scales the part's own movement, not what the body carries it through, so a calm Stand arm needs a high value to show. |
+| Sync, Follow All, All parts | **Sync** puts a part on the body's beat: the chest's rise and fall (the hips' when there is no chest). Plus swings the part between its own two furthest poses in time with that beat, keeping whichever way it already leans (with the chest or against it); +100% is fully on the beat. Minus moves the part's own movement early or late, up to a quarter of the animation; parts spread both ways. 0 leaves it as it is. **All parts** at the top of the list sets Sync for every own part whose **Follow All** is ticked; untick it to keep a part's own Sync. Borrowed parts are not changed. |
+| Raise, Turn, Roll | Turn a limb’s movement up or down, around the vertical, or about its own length. The corresponding body controls are **Lean**, **Tilt**, and **Turn**. Double-click a slider to restore its default. |
+| Elbow, Knee, Bend | Fold an inner joint with a positive value or open it with a negative value. Each inner joint has its own slider. |
+| Whole movement, This moment, Clear fixes | Drag the selected hand or foot. **Whole movement** can bend the limb to reach a nearer or farther target and turns the whole movement. **This moment** adds a local correction; drag the edges of its band on the timeline to make it last longer or shorter, as in Retarget. **Clear fixes** removes that part’s corrections. |
+| Copy to the other side | Shown for an arm or leg whose counterpart on the other side is not taken from a donor. Copies this part's changes there, mirrored: Raise, Bend, Motion, moment fixes and Keep foot on the ground as they are, Turn and Roll turned the other way. That part's own changes are replaced; its Both hands on the weapon choice stays. |
+| Take from, Use own motion | Take the part from the animation playing in the donor view. The clip has Retarget’s **Strength**, **Pose**, rotation, **Timing**, side, range, avoidance and weapon settings. Its Bend sliders work on top. **Use own motion** drops the clip. |
+| Keep foot on the ground, Both hands on the weapon | Preserve a planted foot while rotating the trunk, or let the other hand follow a two-handed weapon as in Retarget. |
+| Reset part | Discard all edits to the selected part. |
+| Timeline | The first lane spans the chosen animation. Click a fix diamond to select its part and time. Delete removes it. Donor lanes underneath keep Retarget’s delay, trim and ease controls. |
+| Save, Cancel, Undo | **Save** overwrites the chosen animation and leaves Tune open. The editor’s Undo restores the previous animation. Before saving, Ctrl+Z and Ctrl+Y step through Tune edits for this animation. **Cancel** closes the window. |
 
 ## A rider on a mount
 

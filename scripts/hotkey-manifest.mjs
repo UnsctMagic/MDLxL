@@ -3,6 +3,7 @@
 // Usage: node scripts/hotkey-manifest.mjs   (test/hotkey-default-overlaps.test.js fails when it is stale)
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
+import { TRANSFER_PART_LABELS } from '../src/anim-transfer.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { PIECE_MAP, partName } from '../src/model-maker-panel.js';
 import fs from 'node:fs';
@@ -51,6 +52,9 @@ export function buildManifest(root = repoRoot) {
     // The picked piece's tools on the stage use the same Model Maker ids.
     if (file === 'ModelMaker.jsx' || file === 'ModelMakerPieceTools.jsx' || file === 'ModelMakerPanel.jsx')
       for (const match of source.matchAll(/\bmanual\('([^']+)','([^']+)'\)/g)) add('model-maker:'+match[1],match[2]);
+    if (file === 'Transfer.jsx') {
+      for (const [part,label] of Object.entries(TRANSFER_PART_LABELS)) add('transfer:tune-part-' + part, label);
+    }
     if (file === 'ModelMaker.jsx') {
       for (const label of ['Move','Rotate','Size']) add('model-maker:piece-'+label.toLowerCase(),label);
       for (const [prefix,values] of Object.entries({beard:['Full','Pointed','Forked'],'tail-end':['Point','Spade','Tuft','Club'],foot:['Block','Toes','Talon'],hand:['Fist','Fingers']})) {
