@@ -9384,5 +9384,18 @@
   "Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.": "Даёт лицу рот: линию губ, которую открывает кость челюсти, для говорящих портретов. Модель создаётся с сомкнутыми губами.",
   "Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.": "Открывает рот только здесь, чтобы видеть губы и рот изнутри при лепке. Модель всегда создаётся с закрытым ртом; его открывает кость челюсти.",
   "Click points along an edge.": "Щёлкайте точки вдоль края.",
-  "Click more points, or drag a gold point.": "Щёлкните ещё точки или перетащите золотую точку."
+  "Click more points, or drag a gold point.": "Щёлкните ещё точки или перетащите золотую точку.",
+  "Move X": "Перемещение X",
+  "Move Y": "Перемещение Y",
+  "Move Z": "Перемещение Z",
+  "Move XY": "Перемещение XY",
+  "Move XZ": "Перемещение XZ",
+  "Move YZ": "Перемещение YZ",
+  "Shows arrows on the picked piece. Drag an arrow or a square to move it.": "Показывает стрелки на выбранной детали. Перетащите стрелку или квадрат, чтобы переместить её.",
+  "Shows rings on the picked piece. Drag a ring to turn it about its base.": "Показывает кольца на выбранной детали. Перетащите кольцо, чтобы повернуть её вокруг основания.",
+  "Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.": "Показывает маркер на выбранной детали. Перетащите его вправо или вверх, чтобы увеличить деталь, влево или вниз — чтобы уменьшить.",
+  "The same piece on the other side follows, mirrored.": "Такая же деталь на другой стороне следует за ней зеркально.",
+  "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "Отменяет собственное перемещение, поворот и размер этой детали. При включённом «Отразить» — и на другой стороне. Значения ползунков сохраняются.",
+  "Piece tools": "Инструменты детали",
+  "Piece handles": "Маркеры детали"
 }

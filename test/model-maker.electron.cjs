@@ -725,6 +725,179 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,whol
   console.log('PASS Polygons: Orc chest ×16, whole body ×4, Undo and camera.');
 }
 
+// A horn copy's own tools: what the stage shows picked, the copies' points and everything else.
+function pieceState() {
+  const stage = document.querySelector('.model-maker-stage');
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const rows = id => {
+    const key = id.slice(0, -1), side = id.slice(-1), rings = body.rings, out = [];
+    if (!rings[key + 'Tip' + side]) return null;
+    for (let i = 0; rings[key + i + side]; i++) out.push(...rings[key + i + side]);
+    return [...out, ...rings[key + 'Tip' + side]];
+  };
+  const copies = {};
+  for (const id of ['hornL', 'horn2L', 'horn3L', 'hornR', 'horn2R', 'horn3R']) {
+    const ids = rows(id);
+    if (ids) copies[id] = ids.flatMap(v => [0, 1, 2].map(k => body.positions[3 * v + k]));
+  }
+  const own = new Set(Object.keys(copies).flatMap(rows));
+  const rest = [];
+  for (let v = 0; v < body.positions.length / 3; v++) if (!own.has(v)) rest.push(body.positions[3 * v], body.positions[3 * v + 1], body.positions[3 * v + 2]);
+  const tools = document.querySelector('.model-maker-piece-tools');
+  return { piece: stage.dataset.piece, hover: stage.dataset.hoverPiece, tools: !!tools,
+    tool: tools?.querySelector('button[aria-pressed="true"]')?.textContent || null, copies, rest };
+}
+
+// Screen points of one copy's faces, nearest first, read from the stage's own camera.
+function pieceScreenPoints(id) {
+  const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
+  const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const key = id.slice(0, -1), side = id.slice(-1), own = new Set();
+  for (let i = 0; body.rings[key + i + side]; i++) body.rings[key + i + side].forEach(v => own.add(v));
+  (body.rings[key + 'Tip' + side] || []).forEach(v => own.add(v));
+  const points = [];
+  for (let face = 0; face < body.faces.length / 3; face++) {
+    if (!own.has(body.faces[3 * face])) continue;
+    const centre = [0, 1, 2].map(k => [0, 1, 2].reduce((sum, corner) => sum + body.positions[3 * body.faces[3 * face + corner] + k], 0) / 3);
+    const p = runtime.camera.position.clone().set(...centre).project(runtime.camera);
+    const x = rect.left + (p.x + 1) / 2 * rect.width, y = rect.top + (1 - p.y) / 2 * rect.height;
+    if (p.z > -1 && p.z < 1 && x > rect.left + 4 && x < rect.right - 4 && y > rect.top + 4 && y < rect.bottom - 4) points.push([x, y, p.z]);
+  }
+  return points.sort((a, b) => a[2] - b[2]).slice(0, 30);
+}
+
+// Where the piece handles are on screen: for each, a point to press and a direction to drag.
+function pieceHandles() {
+  const svg = document.querySelector('svg.model-maker-piece-gizmo');
+  if (!svg) return null;
+  const box = svg.getBoundingClientRect(), view = svg.viewBox.baseVal;
+  const at = (x, y) => [box.left + x * box.width / view.width, box.top + y * box.height / view.height];
+  const handles = {};
+  for (const g of svg.querySelectorAll('[role=slider]')) {
+    const line = g.querySelector('line'), ring = g.querySelector('polyline'), grip = g.querySelector('circle:not(.model-maker-piece-grab)');
+    const number = (element, name) => element.getAttribute(name) * 1;
+    // size: how much room the handle has on screen, so the test can take the clearest one.
+    let press, toward, size = 0;
+    if (g.getAttribute('aria-label') === 'Size') {
+      press = at(number(grip, 'cx'), number(grip, 'cy')); toward = [1, -0.6];
+    } else if (ring) {
+      const points = ring.getAttribute('points').split(' ').map(pair => pair.split(',').map(Number));
+      // Press where the ring is widest across the screen and follow it from there.
+      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+      size = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const i = points.reduce((best, p, j) => p[0] > points[best][0] ? j : best, 0), a = points[i], b = points[i + 6 < points.length ? i + 6 : i - 6];
+      press = at(...a); toward = [b[0] - a[0], b[1] - a[1]];
+    } else if (line) {
+      const x1 = number(line, 'x1'), y1 = number(line, 'y1'), x2 = number(line, 'x2'), y2 = number(line, 'y2');
+      // Rotate lines are turned across their length; Move arrows are pulled along it.
+      const rotate = g.getAttribute('aria-label').startsWith('Rotate');
+      size = Math.hypot(x2 - x1, y2 - y1);
+      press = at(x1 + .75 * (x2 - x1), y1 + .75 * (y2 - y1)); toward = rotate ? [y1 - y2, x2 - x1] : [x2 - x1, y2 - y1];
+    } else {
+      const points = g.querySelector('polygon').getAttribute('points').split(' ').map(pair => pair.split(',').map(Number));
+      const middle = [0, 1].map(k => points.reduce((sum, p) => sum + p[k], 0) / points.length);
+      press = at(...middle); toward = [1, 1];
+    }
+    const length = Math.hypot(...toward) || 1;
+    handles[g.getAttribute('aria-label')] = { press, toward: toward.map(n => n / length), size };
+  }
+  return handles;
+}
+
+async function verifyPieceTools(page, maker, action) {
+  const same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+  await click(page, action('tool-parts'));
+  await click(page, action('mold-demon'));
+  const replace = page.locator('.model-maker-confirm');
+  if (await replace.count()) { await click(page, replace.getByRole('button', { name: 'OK', exact: true })); await replace.waitFor({ state: 'hidden' }); }
+  await settledPreview(page);
+  await pickVisiblePart(page, 'head');
+  // Three horns a side, so there is more than one copy to tell apart.
+  for (let i = 0; i < 2; i++) await click(page, action('hornCount-up'));
+  await result(page, pieceState, s => Object.keys(s.copies).length === 6, 'Three horns a side');
+  // Nothing picked, no piece tools.
+  assert.equal((await page.evaluate(pieceState)).tools, false, 'Piece tools show with no copy picked');
+  // A real click on a horn picks that one copy.
+  let id = null;
+  for (const copy of ['hornL', 'horn2L', 'horn3L']) {
+    for (const [x, y] of await page.evaluate(pieceScreenPoints, copy)) {
+      await page.mouse.move(x, y);
+      if (!await until(page, pieceState, s => s.hover === copy, 300)) continue;
+      await page.mouse.click(x, y);
+      if (await until(page, pieceState, s => s.piece === copy && s.tools, 600)) { id = copy; break; }
+    }
+    if (id) break;
+  }
+  assert.ok(id, 'A visible horn copy must be pickable on the stage');
+  const twin = id.slice(0, -1) + 'R', others = Object.keys((await page.evaluate(pieceState)).copies).filter(copy => copy !== id && copy !== twin);
+  assert.equal((await page.evaluate(pieceState)).tool, 'Move', 'Move is the first piece tool');
+  for (const name of ['piece-move', 'piece-rotate', 'piece-size', 'piece-mirror', 'piece-reset']) assert.equal(await action(name).count(), 1, name);
+  assert.equal(await action('piece-mirror').isChecked(), true, 'Mirror starts on');
+  const camera = (await settledPreview(page)).camera;
+  const sameView = async label => assert.deepEqual((await settledPreview(page)).camera, camera, label + ' moved the camera');
+  const start = await page.evaluate(pieceState);
+  // Drag a handle with the real mouse; it must change this copy (and the twin with Mirror) only.
+  async function dragHandle(label, name, mirrored) {
+    const before = await page.evaluate(pieceState);
+    const handles = await result(page, pieceHandles, h => h && h[name], 'No ' + name + ' handle');
+    const { press: [x, y], toward: [dx, dy] } = handles[name];
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
+    const after = await result(page, pieceState, s => !same(s.copies[id], before.copies[id]), label + ' did not change the picked copy');
+    assert.ok(same(after.rest, before.rest), label + ' changed the body');
+    for (const copy of others) assert.ok(same(after.copies[copy], before.copies[copy]), label + ' changed ' + copy);
+    assert.equal(!same(after.copies[twin], before.copies[twin]), mirrored, label + (mirrored ? ' did not mirror' : ' moved the other side'));
+    await sameView(label);
+    return after;
+  }
+  // The clearest handle of a kind: the longest arrow, the widest ring.
+  const clearest = async pattern => {
+    const handles = await result(page, pieceHandles, h => h && Object.keys(h).some(name => pattern.test(name)), 'No handle ' + pattern);
+    return Object.entries(handles).filter(([name]) => pattern.test(name)).sort((a, b) => b[1].size - a[1].size)[0][0];
+  };
+  const moved = await dragHandle('Move arrow', await clearest(/^Move [XYZ]$/), true);
+  // One drag is one Undo step.
+  await page.keyboard.press('Control+z');
+  await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), 'Undo of the move');
+  await page.keyboard.press('Control+y');
+  await result(page, pieceState, s => same(s.copies[id], moved.copies[id]), 'Redo of the move');
+  const squares = Object.keys(await page.evaluate(pieceHandles)).filter(name => /^Move [XYZ]{2}$/.test(name));
+  if (squares.length) await dragHandle('Move square', squares[0], true);
+  await click(page, action('piece-rotate'));
+  await result(page, pieceState, s => s.tool === 'Rotate', 'Rotate tool');
+  await dragHandle('Rotate ring', await clearest(/^Rotate [XYZ]$/), true);
+  await click(page, action('piece-size'));
+  await result(page, pieceState, s => s.tool === 'Size', 'Size tool');
+  await dragHandle('Size handle', 'Size', true);
+  // Mirror off: the other side stays.
+  await click(page, action('piece-mirror'));
+  assert.equal(await action('piece-mirror').isChecked(), false);
+  await click(page, action('piece-move'));
+  await dragHandle('Move arrow without Mirror', await clearest(/^Move [XYZ]$/), false);
+  // Reset takes back this copy's own edit: the copy is where the sliders put it.
+  const edited = await page.evaluate(pieceState);
+  await click(page, action('piece-reset'));
+  await result(page, pieceState, s => same(s.copies[id], start.copies[id]), 'Reset did not restore the copy');
+  assert.ok(same((await page.evaluate(pieceState)).copies[twin], edited.copies[twin]), 'Reset without Mirror changed the other side');
+  await page.keyboard.press('Control+z');
+  await result(page, pieceState, s => same(s.copies[id], edited.copies[id]), 'Undo of Reset');
+  await click(page, action('piece-mirror'));
+  await click(page, action('piece-reset'));
+  await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), 'Reset with Mirror');
+  await sameView('Piece tools');
+  // A drag away from the handles still turns the view.
+  const stage = await maker.locator('.model-maker-stage canvas').first().boundingBox();
+  await page.mouse.move(stage.x + 30, stage.y + stage.height - 30); await page.mouse.down();
+  await page.mouse.move(stage.x + 110, stage.y + stage.height - 60, { steps: 8 }); await page.mouse.up();
+  await result(page, preview, s => difference(s.camera.slice(0, 4), camera.slice(0, 4)), 'The view must still turn with a copy picked');
+  // Escape puts the copy down; the tools go.
+  await page.keyboard.press('Escape');
+  await result(page, pieceState, s => !s.piece && !s.tools, 'Escape did not put the copy down');
+  assert.equal(await maker.count(), 1, 'Escape closed Model Maker');
+  for (let i = 0; i < 2; i++) await click(page, action('hornCount-down'));
+}
+
 async function main() {
   const started = Date.now();
   const target = appTarget();
@@ -826,6 +999,10 @@ async function main() {
       assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
+    if (process.argv.includes('--pieces')) {
+      await settledPreview(page); await verifyPieceTools(page,maker,action);
+      assert.deepEqual(errors,[]); console.log('PASS piece tools and zero page errors'); return;
+    }
     if (process.argv.includes('--brushes')) {
       await verifyBrushes(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
@@ -1319,6 +1496,11 @@ async function main() {
     await settledPreview(startup.page);
     await verifyTextures(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
     await verifyUVAndSimplify(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
+    // Edit UV closed Model Maker: open it again for the piece tools on a picked horn.
+    await click(startup.page, startup.page.locator('button[data-hotkey="modelMaker"]'));
+    await settledPreview(startup.page);
+    await verifyPieceTools(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
+    console.log('PASS piece tools: pick a horn, Move, Rotate, Size, Mirror, Reset, Undo, Escape');
     assert.deepEqual(startup.errors, []);
     for (const name of ['look', 'polygons', 'sculpt', 'pieces', 'play', 'details', 'uv', 'simplify']) {
       assert.ok(fs.statSync(path.join(out, name + '.png')).mtimeMs >= started, 'Missing current ' + name + ' capture');

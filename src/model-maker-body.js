@@ -1,6 +1,7 @@
 import { digitPath, digitSections } from './model-maker-digits.js';
 import { recalculateNormals } from './editor-document.js';
 import { BODY_DETAILS } from './model-maker-params.js';
+import { applyPieceEdits } from './model-maker-piece-edit.js';
 
 // Rings bottom to top. T4 and T5 give their side points to the armhole; H1-H4 are the head.
 const TRUNK = ['T0','T1','T2','T3','T4','T5','T6','T7','H1','H2','H3','H4'];
@@ -1461,6 +1462,8 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   }
   }
   writingSide=null;
+  // A copy's own move, turn and size (the stage's piece tools) go on top of the sliders' placement.
+  applyPieceEdits(positions,frames,rings,recipe.pieces,scale);
   let tailPivots=null;
   if (rings.tail0) {
     const size=p.tail, r=p.tailThickness;

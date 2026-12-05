@@ -9394,5 +9394,18 @@
   "Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.": "Da a la cara una boca: una línea de labios que abre un hueso de mandíbula, para retratos que hablan. El modelo se crea con los labios cerrados.",
   "Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.": "Abre la boca solo aquí, para ver los labios y el interior mientras les das forma. El modelo siempre se crea con la boca cerrada; su hueso de mandíbula la abre.",
   "Click points along an edge.": "Haz clic en puntos a lo largo de un borde.",
-  "Click more points, or drag a gold point.": "Haz clic en más puntos, o arrastra un punto dorado."
+  "Click more points, or drag a gold point.": "Haz clic en más puntos, o arrastra un punto dorado.",
+  "Move X": "Mover X",
+  "Move Y": "Mover Y",
+  "Move Z": "Mover Z",
+  "Move XY": "Mover XY",
+  "Move XZ": "Mover XZ",
+  "Move YZ": "Mover YZ",
+  "Shows arrows on the picked piece. Drag an arrow or a square to move it.": "Muestra flechas en la pieza elegida. Arrastra una flecha o un cuadrado para moverla.",
+  "Shows rings on the picked piece. Drag a ring to turn it about its base.": "Muestra anillos en la pieza elegida. Arrastra un anillo para girarla sobre su base.",
+  "Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.": "Muestra un tirador en la pieza elegida. Arrástralo a la derecha o hacia arriba para agrandar la pieza, a la izquierda o hacia abajo para achicarla.",
+  "The same piece on the other side follows, mirrored.": "La misma pieza del otro lado la sigue, reflejada.",
+  "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "Deshace el movimiento, el giro y el tamaño propios de esta pieza. Con Reflejar activado, también los del otro lado. Conserva los deslizadores.",
+  "Piece tools": "Herramientas de pieza",
+  "Piece handles": "Tiradores de pieza"
 }

@@ -3,6 +3,7 @@ import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
 import { buildTopology, bodyFeatures, detailNames } from './model-maker-body.js';
 import { refineTopology } from './model-maker-refine.js';
+import { normalizePieceEdits } from './model-maker-piece-edit.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -152,6 +153,7 @@ export function normalizeRecipe(input = {}) {
   }
   // Simplify: how much the shape may change, 0 to 100, for the triangles the body loses when it is created.
   const simplify = Number.isFinite(input.simplify) ? clamp(Math.round(input.simplify),0,100) : 0;
+  const pieces=normalizePieceEdits(input.pieces);
   const mirror=Object.fromEntries(['head','hand','foot'].map(part=>[part,input.mirror?.[part]!==false]));
   const right={};
   for (const [key,value] of Object.entries(input.sides?.R || {})) {
@@ -164,7 +166,9 @@ export function normalizeRecipe(input = {}) {
   }
   return { schema: 'mdlxl-body', version: 5, joined:input.joined===true, mirror,sides:{R:right}, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
-    cuts, textures, simplify, sculpt: sculptBlock(input.sculpt,old) };
+    cuts, textures, simplify, sculpt: sculptBlock(input.sculpt,old),
+    // A horn, tusk or ear copy's own move, turn and size; absent when no copy has one.
+    ...(Object.keys(pieces).length && { pieces }) };
 }
 
 /** The Polygons step a part shows. The face has one step more than it has finer meshes: its

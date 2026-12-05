@@ -9290,5 +9290,18 @@
   "Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.": "给脸加上嘴：一条由下颌骨打开的唇线，用于会说话的头像。模型生成时嘴唇闭合。",
   "Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.": "仅在此处张开嘴，方便塑形时查看嘴唇和内部。模型生成时嘴总是闭合的，由下颌骨打开。",
   "Click points along an edge.": "沿边缘点击各点。",
-  "Click more points, or drag a gold point.": "继续点击更多点，或拖动金色点。"
+  "Click more points, or drag a gold point.": "继续点击更多点，或拖动金色点。",
+  "Move X": "移动 X",
+  "Move Y": "移动 Y",
+  "Move Z": "移动 Z",
+  "Move XY": "移动 XY",
+  "Move XZ": "移动 XZ",
+  "Move YZ": "移动 YZ",
+  "Shows arrows on the picked piece. Drag an arrow or a square to move it.": "在所选部件上显示箭头。拖动箭头或方块即可移动它。",
+  "Shows rings on the picked piece. Drag a ring to turn it about its base.": "在所选部件上显示圆环。拖动圆环即可绕其底部旋转它。",
+  "Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.": "在所选部件上显示一个手柄。向右或向上拖动使部件变大，向左或向下拖动使其变小。",
+  "The same piece on the other side follows, mirrored.": "另一侧的同一部件会镜像跟随。",
+  "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "撤销此部件自身的移动、旋转和大小。开启镜像时，另一侧的也一并撤销。保留滑块设置。",
+  "Piece tools": "部件工具",
+  "Piece handles": "部件手柄"
 }
