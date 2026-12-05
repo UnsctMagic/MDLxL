@@ -149,6 +149,8 @@ export function bodyFeatures(params,right,polygons={}) {
   flags.fingers=params.handType==='Fingers';
   flags.block=!params.footType || params.footType==='Block';
   flags.talon=params.footType==='Talon'; flags.toes=flags.talon || params.footType==='Toes';
+  // The Claw count slider shows while a fist or a block foot has claws.
+  flags.fistClaws=flags.claws && !flags.fingers; flags.blockClaws=flags.toeClaws && flags.block;
   for(const side of ['L','R']) {
     const value=side==='L'?params:{...params,...right};
     if(value.footType==='Talon' || value.footType==='Toes') {
@@ -161,6 +163,11 @@ export function bodyFeatures(params,right,polygons={}) {
       if(polygons.hand) flags['handMesh'+polygons.hand+side]=true;
       if(value.handUnchunk>0) flags['handWeb'+side]=true;
     }
+    // A fist or a block foot has three claws unless Claw count says otherwise.
+    for(const [prefix,flag,digits] of [['claw','claws',value.handType==='Fingers'],['toeClaw','toeClaws',value.footType==='Talon' || value.footType==='Toes']]) {
+      const count=Math.round(value[prefix+'Count'] ?? CLAW_ROW);
+      if(!digits && value[flag]>0 && count!==CLAW_ROW && count>=1 && count<=5) flags[prefix+'Count'+count+side]=true;
+    }
   }
   return flags;
 }
@@ -168,6 +175,14 @@ function fingersOn(features,side) {
   return [2,3,4,5].find(n=>features['fingers'+n+side]) || 0;
 }
 function toesOn(features,side) {return [2,3,4,5].find(n=>features['toes'+n+side]) || 0;}
+// How many claws a fist or a block foot has on this side.
+function clawRow(features,prefix,side) {return [1,2,4,5].find(n=>features[prefix+'Count'+n+side]) || CLAW_ROW;}
+// Where claw i of a row of n sits across the front, in steps of the three-claw row, and how wide
+// its base may be: more than three share the same width, so they sit closer and get thinner.
+function clawPlace(i,n) {
+  const fit=n>CLAW_ROW ? (CLAW_ROW-1)/(n-1) : 1;
+  return {o:(i-(n-1)/2)*fit,size:n>CLAW_ROW ? .9*fit : 1};
+}
 function footMesh(features,side) {return [1,2,3].find(n=>features['footMesh'+n+side]) || 0;}
 function handMesh(features,side) {
   return [1,2,3].find(n=>features['handMesh'+n+side]) || 0;
@@ -176,7 +191,7 @@ function handMesh(features,side) {
 // Small pieces. Claws: three on the fingers and one on the thumb, three on the toes. Spikes stand
 // on these rings of the trunk, down the middle of the back; a mane has four tufts, two on the
 // neck and two on the back of the head; fur is three tufts down the back of a forearm or a shin.
-const FINGER_CLAWS = 3, TOE_CLAWS = 3, TUFTS = 3;
+const CLAW_ROW = 3, TUFTS = 3;
 const SPIKE_ROWS = [1,2,3,4,5], SPIKE_SIZES = [.6,.85,1,.9,.7];
 const MANE_PARTS = ['neck','neck','head','head'], MANE_SIZES = [.8,1,1,.8];
 
@@ -188,7 +203,7 @@ export function buildTopology(detail, features = {}) {
   const tailLevel=[2,3,4].find(n=>features['tailDetail'+n]) || 1;
   const tailRows=Array.from({length:3+2*(tailLevel-1)},(_,i)=>'tail'+i);
   if(features.tailClub || features.tailSpade) tailRows.push('tailEnd0','tailEnd1');
-  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
+  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes|clawCount|toeClawCount)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
@@ -375,7 +390,7 @@ export function buildTopology(detail, features = {}) {
     for(let j=1;rings[key+'Ring'+j+side];j++) rows.push(rings[key+'Ring'+j+side]);
     return {rows,tip:ring.at(-1)};
   }
-  for (const [prefix,flag,part,bone,count] of [['claw','claws','hand',ARM_L+2,FINGER_CLAWS+(features.fist?0:1)],['toeClaw','toeClaws','foot',LEG_L+2,TOE_CLAWS]]) {
+  for (const [prefix,flag,part,bone] of [['claw','claws','hand',ARM_L+2],['toeClaw','toeClaws','foot',LEG_L+2]]) {
     if(!features[flag]) continue;
     pairedRows(side=>{
       const made={};
@@ -384,7 +399,7 @@ export function buildTopology(detail, features = {}) {
       // A claw on a finger or toe grows out of its tip: its rings have the digit's last ring's four
       // points, and Claw detail adds rings along its curve.
       const [rows,sides]=clawDigits(prefix,side) ? [level,4] : [[1,3],[2,4],[2,5],[3,5]][level-1];
-      const tips=prefix==='claw' ? fingersOn(features,side) || count : (toesOn(features,side)+Number(!!features['backToe'+side])) || count;
+      const tips=clawDigits(prefix,side) || clawRow(features,prefix,side)+(prefix==='claw' && !features.fist ? 1 : 0);
       for(let i=0;i<tips;i++) {
         const key=prefix+i, allocate=(name,n)=>made[name]=rings[name+side]=Array.from({length:n},()=>vertex(part,[sided(bone,side)]));
         allocate(key,sides+1);
@@ -1521,7 +1536,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     if(clawKey) {
       const p=writingSide==='L'?recipe.params:rightParams,foot=clawKey.startsWith('toe'),prefix=foot?'toeClaw':'claw';
       const index=Number(clawKey.slice(prefix.length));
-      const count=foot?toesOn(features,writingSide)+Number(!!features['backToe'+writingSide]) || TOE_CLAWS:fingersOn(features,writingSide) || FINGER_CLAWS;
+      const count=(foot?toesOn(features,writingSide)+Number(!!features['backToe'+writingSide]):fingersOn(features,writingSide)) || clawRow(features,prefix,writingSide);
       const fan=count<=1?0:2*index/(count-1)-1;
       const turn=radians(p[prefix+'Turn']||0)+(p[prefix+'Spread']||0)*fan*Math.PI/2, tilt=radians(p[prefix+'Tilt']||0);
       if(turn || tilt) {
@@ -1588,28 +1603,28 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   writingSide=side;
   const clawParams=side==='L'?p:rightParams;
   if (rings['claw0'+side]) {
-    const size=clawParams.claws, r=Math.min(.15*HWd,.10*size+.5), end=move(wristL,fore,.90*HL);
-    const count=fingersOn(features,side);
-    for (let i=0;i<(count || FINGER_CLAWS);i++) {
+    const size=clawParams.claws, end=move(wristL,fore,.90*HL);
+    const count=fingersOn(features,side), row=clawRow(features,'claw',side);
+    for (let i=0;i<(count || row);i++) {
       if(count) {
         placeDigitClaw('claw'+i,digitTips['finger'+(i+1)+side],size,clawParams,'claw',i,count,fore,handU);
         continue;
       }
-      const o=i-(FINGER_CLAWS-1)/2;
+      const {o,size:fit}=clawPlace(i,row), r=Math.min(.15*fit*HWd,.10*size+.5);
       // Claws curve toward the palm, which faces the body.
       spike(rings['claw'+i+side],move(end,handU,.30*o*HWd),fore,handU,r,r,move(move(fore,handU,.30*o),armW,-.30),size,fore,handU,'claw'+i);
     }
-    if(!features.fist) spike(rings['claw'+FINGER_CLAWS+side],move(thumbAt,thumbAxis,.34*HL),thumbAxis,thumbU,.6*thumbR,.6*thumbR,thumbAxis,.7*size,fore,handU,'claw'+FINGER_CLAWS);
+    if(!features.fist) spike(rings['claw'+row+side],move(thumbAt,thumbAxis,.34*HL),thumbAxis,thumbU,.6*thumbR,.6*thumbR,thumbAxis,.7*size,fore,handU,'claw'+row);
   }
   if (rings['toeClaw0'+side]) {
-    const size=clawParams.toeClaws, r=Math.min(.14*FW,.10*size+.5), z=.20*AH;
-    const count=toesOn(features,side)+Number(!!features['backToe'+side]);
-    for (let i=0;i<(count || TOE_CLAWS);i++) {
+    const size=clawParams.toeClaws, z=.20*AH;
+    const count=toesOn(features,side)+Number(!!features['backToe'+side]), row=clawRow(features,'toeClaw',side);
+    for (let i=0;i<(count || row);i++) {
       if(count) {
         placeDigitClaw('toeClaw'+i,digitTips['toe'+(i+1)+side],size,clawParams,'toeClaw',i,count,Z,X);
         continue;
       }
-      const o=i-(TOE_CLAWS-1)/2;
+      const {o,size:fit}=clawPlace(i,row), r=Math.min(.14*fit*FW,.10*size+.5);
       spike(rings['toeClaw'+i+side],footPoint([heel+.94*FL,ankleL[1]+.30*o*FW,z],clawParams),X,Z,r,r,[1,.18*o,-Math.min(.10,.6*z/Math.max(size,1e-3))],size,Z,X,'toeClaw'+i);
     }
   }

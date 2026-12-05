@@ -1140,6 +1140,9 @@ async function main() {
     const humanHead = await ids('slider-');
     for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
     await exerciseSliders(Object.keys(partNames));
+    // Claws dragged on above bring Claw count to the fist and the block foot; its drag and steps
+    // change how many claws there are.
+    for (const key of ['clawCount', 'toeClawCount']) assert.ok(exercised.has('slider-' + key), key + ' must show on a fist and a block foot with claws');
     // Finger and toe sliders show once the hand has fingers and the foot toes (the back toe with a
     // talon). The claws left on above now grow out of the fingertips and toes.
     for (const [part, types] of [['hand', ['fingers']], ['foot', ['toes', 'talon']]]) for (const type of types) {
@@ -1148,6 +1151,8 @@ async function main() {
       await expectChange(part + ' ' + type);
       await exerciseSliders([part]);
     }
+    // Toes and talons carry one claw each: Claw count is the block foot's only.
+    assert.ok(!(await ids('slider-')).includes('slider-toeClawCount'), 'Claw count shows on a talon foot');
     // The sliders above left claws, spikes, a mane and fur on the body. It now fills the stage, so
     // there is no room beside it to click: the picture is taken with the last part still picked.
     await sleep(300);
