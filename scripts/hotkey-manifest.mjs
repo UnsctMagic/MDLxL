@@ -47,8 +47,11 @@ export function buildManifest(root = repoRoot) {
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.jsx')).sort()) {
     const source = fs.readFileSync(path.join(dir, file), 'utf8');
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
-    if (file === 'ModelMaker.jsx') {
+    // The picked piece's tools on the stage use the same Model Maker ids.
+    if (file === 'ModelMaker.jsx' || file === 'ModelMakerPieceTools.jsx')
       for (const match of source.matchAll(/\bmanual\('([^']+)','([^']+)'\)/g)) add('model-maker:'+match[1],match[2]);
+    if (file === 'ModelMaker.jsx') {
+      for (const label of ['Move','Rotate','Size']) add('model-maker:piece-'+label.toLowerCase(),label);
       for (const [prefix,values] of Object.entries({beard:['Full','Pointed','Forked'],'tail-end':['Point','Spade','Tuft','Club'],foot:['Block','Toes','Talon'],hand:['Fist','Fingers']})) {
         for (const value of values) add('model-maker:'+prefix+'-'+value.toLowerCase(),value);
       }

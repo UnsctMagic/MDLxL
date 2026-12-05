@@ -32,6 +32,20 @@
 .model-maker-controls h3 { margin: 4px 0; font-size: 14px; }
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }
 .model-maker-stage { min-width: 0; overflow: hidden; position: relative; border: 1px solid var(--ui-border); }
+/* A picked horn, tusk or ear copy: its tools in the stage's top-right corner, and the main
+   editor's handles drawn over the body (the rotate rings use the shared .pe-rotate-* classes). */
+.model-maker-piece-tools { position: absolute; top: 6px; right: 6px; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--ui-panel); color: var(--ui-text); border: 1px solid var(--ui-border); }
+.model-maker-piece-tools label { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; }
+.model-maker-stage .pe-rotate-gizmo, canvas.model-maker-piece-gizmo { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+svg.model-maker-piece-gizmo { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.model-maker-piece-gizmo line, .model-maker-piece-gizmo polyline { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: grab; }
+.model-maker-piece-gizmo polygon { fill: transparent; stroke: none; pointer-events: fill; cursor: grab; }
+.model-maker-piece-gizmo .pe-rotate-handle circle { fill: transparent; stroke: none; pointer-events: all; cursor: grab; }
+.model-maker-piece-gizmo [role=slider]:focus { outline: none; }
+.model-maker-piece-size line { stroke: #ffd166; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.model-maker-piece-size circle { fill: #ffd166; stroke: #3f311c; stroke-width: 1.5; pointer-events: all; cursor: nesw-resize; }
+.model-maker-piece-size circle.model-maker-piece-grab { fill: transparent; stroke: none; }
+.model-maker-piece-size:focus circle:not(.model-maker-piece-grab) { stroke: var(--ui-accent, #71b5f3); stroke-width: 3; }
 .model-maker-footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); }
 .model-maker-simplify { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .model-maker-simplify > div { width: 220px; }

@@ -1420,3 +1420,42 @@ Test build: `D:\Claude\MDLxL\TestBuilds\model-maker-14` (`Open Model Maker Test.
 
 Known: Fist and Block claws are still the old spikes. Per-finger panels (a click on one finger) were
 not part of the click-through.
+
+## Round 10: piece tools for one horn, tusk or ear copy (5 December 2026, Claude Code, branch `claude/mm-piece-tools`)
+
+The owner: "If I cannot take and move the horns what is it good to have multiple items? [...] I want
+to click and move stuff, but I want accurate moves - so a small toolset where I put the green box
+[top-right corner of the 3D stage]". Then: "Keep some sliders for mirrored quick moves, but give full
+control with editing tools".
+
+What changed:
+
+- **Edits per copy.** `src/model-maker-piece-edit.js`: each copy (`earL/R`, `hornL`, `horn2L`,
+  `horn3L`, `tuskL`, `tusk2L`, `tusk3L` and the R ones) can have `{move, turn (quaternion), size}`
+  in `recipe.pieces`. `buildBody` applies them right after the placement loop
+  (`applyPieceEdits`, one line after `writingSide=null`), about the copy's base ring centre, so the
+  base stays sunk where it was; positions and point frames turn together. The placement sliders
+  (Raise, Apart, Turn, Tilt, Horn place) are untouched and still move every copy; an edit rides on
+  top. `normalizeRecipe` keeps only real edits and leaves `pieces` out when there are none, so
+  recipes without edits build byte-identical bodies (pinned hashes unchanged).
+- **Picking.** In Parts, a click on a horn, tusk or ear picks that copy (`pieceCopyAt`, which also
+  climbs Polygons midpoints to their cage points). The copy is outlined in the theme accent
+  (`--ui-accent`); a hovered copy shows dashed. The gold head handles hide while a copy is picked.
+  Escape or a click on empty space puts it down.
+- **Tools.** `app/ModelMakerPieceTools.jsx`, top-right of the stage: Move (the main editor's
+  arrows and plane squares, `movementAxisHandles` + `gizmoMoveTranslation`, Shift keeps one
+  direction), Rotate (`useStageRotate`, Vertices rotate settings, degree readout, Shift fine),
+  Size (free-size handle at the tip, `movementFreeScaleValues`, % readout), Mirror (on by default:
+  the twin gets the mirrored edit) and Reset (this copy's edit; with Mirror its twin's too). Arrow
+  keys nudge a focused handle. Drags are coalesced per frame, one Undo step each.
+- **Camera to the overlay.** `Viewport` reports its camera through `onStageCamera` once per drawn
+  frame and only when it changed; the stage hands it to the tools through a small feed so the stage
+  does not re-render while the view turns.
+- 13 new strings in all five catalogs; hotkey manifest lists the five tool controls.
+
+Verified: source tests `test/model-maker-piece-edit.test.js` (per-copy move/turn/size, Mirror,
+Reset, Polygons picking, save/undo round trip, no-edit byte identity) and
+`test/model-maker-piece-tools.test.js` (renders the real component for Move, Rotate and Size).
+`test/model-maker.electron.cjs` has `verifyPieceTools` (also `--pieces`): pick a horn copy with the
+mouse, drag an arrow, a square, a ring and the size handle, Undo/Redo, Mirror off, Reset, Escape.
+Not yet run packaged.

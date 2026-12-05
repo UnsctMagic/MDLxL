@@ -12,7 +12,8 @@ import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, normalizeRecipe, partParams, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
-import { useWindowHotkeys } from './Hotkeys.jsx';
+import { useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
+import { pieceCopyRows } from '../src/model-maker-piece-edit.js';
 import { RangeField } from './Fields.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
 import useStoredState from './useStoredState.js';
@@ -122,9 +123,13 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
   // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
   const [sides,setSides]=useState({}), [pickedDigit,setPickedDigit]=useState(null);
-  function pickPart(part,digit=null) {
-    setPart(part); setPickedDigit(digit);
+  // A horn, tusk or ear copy picked on the stage has its own Move, Rotate and Size tools there.
+  const [piece,setPiece]=useState(null), [pieceTool,setPieceTool]=useState('Move');
+  const [pieceMirror,setPieceMirror]=useStoredState('mdlxl-model-maker-piece-mirror',true);
+  function pickPart(part,digit=null,copy=null) {
+    setPart(part); setPickedDigit(digit); setPiece(copy);
     if(digit) setSides(previous=>({...previous,[part]:digit.side}));
+    if(copy) setSides(previous=>({...previous,[part]:copy.slice(-1)}));
   }
   const side=recipe.mirror?.[part]===false ? sides[part] || 'L' : 'L';
   const [fit,setFit] = useState(0);
@@ -148,7 +153,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
   const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
-  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.joined,active.polygons,active.sculpt]);
+  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.joined,active.polygons,active.sculpt,active.pieces]);
   const body = strokeBody || built;
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
@@ -309,6 +314,16 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     preview: (key,value) => { handled.current = value != null; preview(key,value); },
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
+  // The piece tools show while the copy is on the body and its head is the picked part.
+  const pickedPiece=tool==='Parts' && part==='head' && piece && pieceCopyRows(body.rings,piece) ? piece : null;
+  const pieceTools={recipe,tool:pieceTool,setTool:setPieceTool,mirror:pieceMirror,setMirror:setPieceMirror,
+    // A piece drag shows its draft once per frame (the tools coalesce it) and is one Undo step at release.
+    draft:next=>{frame.current.cancel(); pending.current=null; setDraft(next);},
+    commit:next=>{frame.current.cancel(); pending.current=null; setDraft(null); setRecipe(normalizeRecipe(next));}};
+  useWindowKeyClaim(({event})=>{
+    if(event.key!=='Escape' || !pickedPiece || pickingImage || picker || replace) return false;
+    setPiece(null); return true;
+  },5);
   const texture=useMemo(()=>pickedTexture(recipe,part),[recipe,part]);
   // Edit UV finishes shaping: the body becomes a model and this piece opens in the UV Wrapper.
   const uvPieceName=texture && part ? bodyPieces(recipe,body).find(piece=>piece.parts.includes(part))?.name : null;
@@ -323,7 +338,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (recipe.joined || Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (recipe.joined || recipe.pieces || Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
@@ -387,7 +402,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage piece={pickedPiece} pieceTools={pieceTools} seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" data-part={part || 'body'}>
         <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}

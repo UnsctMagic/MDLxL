@@ -9386,5 +9386,18 @@
   "Click points along an edge.": "Щёлкайте точки вдоль края.",
   "Click more points, or drag a gold point.": "Щёлкните ещё точки или перетащите золотую точку.",
   "Claw count": "Число когтей",
-  "How many claws grow out of the front, spread evenly.": "Сколько когтей растёт спереди, на равном расстоянии друг от друга."
+  "How many claws grow out of the front, spread evenly.": "Сколько когтей растёт спереди, на равном расстоянии друг от друга.",
+  "Move X": "Перемещение X",
+  "Move Y": "Перемещение Y",
+  "Move Z": "Перемещение Z",
+  "Move XY": "Перемещение XY",
+  "Move XZ": "Перемещение XZ",
+  "Move YZ": "Перемещение YZ",
+  "Shows arrows on the picked piece. Drag an arrow or a square to move it.": "Показывает стрелки на выбранной детали. Перетащите стрелку или квадрат, чтобы переместить её.",
+  "Shows rings on the picked piece. Drag a ring to turn it about its base.": "Показывает кольца на выбранной детали. Перетащите кольцо, чтобы повернуть её вокруг основания.",
+  "Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.": "Показывает маркер на выбранной детали. Перетащите его вправо или вверх, чтобы увеличить деталь, влево или вниз — чтобы уменьшить.",
+  "The same piece on the other side follows, mirrored.": "Такая же деталь на другой стороне следует за ней зеркально.",
+  "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "Отменяет собственное перемещение, поворот и размер этой детали. При включённом «Отразить» — и на другой стороне. Значения ползунков сохраняются.",
+  "Piece tools": "Инструменты детали",
+  "Piece handles": "Маркеры детали"
 }
