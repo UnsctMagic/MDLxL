@@ -9339,7 +9339,7 @@
   "How thick the tail stays toward the tip.": "尾巴靠近尖端时保持的粗细。",
   "Fans the toes apart, or draws them together below zero.": "让脚趾张开，低于零时并拢。",
   "Fans the fingers apart, or draws them together below zero.": "让手指张开，低于零时并拢。",
-  "Splits the front of the foot in two, like a hoof.": "把脚的前部分成两半，像蹄子一样。",
+  "Splits the front of the foot in two, like a hoof. Past 100 the two toes also part at the bottom.": "把脚的前部分成两半，像蹄子一样。超过 100 时两个趾在底部也分开。",
   "Ear length": "耳朵长度",
   "Ear upright": "耳朵竖起",
   "Ear base": "耳根",
@@ -9391,5 +9391,7 @@
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "在脚趾与脚掌相接处弯曲脚趾。大于零时脚趾拱起、趾尖下压；小于零时抬起。",
   "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "弯曲脚趾的最后一个关节。大于零时趾尖下压；小于零时抬起。",
   "Smooth armpits and hips": "平滑腋下和臀部",
-  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "让上臂与胸部、大腿与臀部在中间相接，使腋下和臀部没有台阶。"
+  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "让上臂与胸部、大腿与臀部在中间相接，使腋下和臀部没有台阶。",
+  "Hoof slope": "蹄壁斜度",
+  "Straightens the foot from the ankle down to the ground, like the sloping wall of a hoof.": "让脚从脚踝到地面成一条直线，像蹄子倾斜的蹄壁。"
 }

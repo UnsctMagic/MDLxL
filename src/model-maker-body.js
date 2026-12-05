@@ -1381,15 +1381,20 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   cap(rings.soleL[0],footMid,Z,X);
   function footPoint(pt,settings) {
     const [x,y,z]=pt, reach=Math.max(0,Math.min(1,(x-heel)/FL)), lateral=(y-ankleL[1])/(FW*.5);
-    const split=settings.footType==='Block' ? settings.footSplit || 0 : 0;
-    const taper=settings.footType==='Block' ? settings.footTaper || 0 : .35;
-    const lift=settings.footType==='Block' ? settings.footLift || 0 : 0;
-    return [x-.24*FL*split*Math.max(0,(reach-.55)/.45)*(1-Math.min(1,Math.abs(lateral)*3)),
+    const block=settings.footType==='Block';
+    const split=block ? settings.footSplit || 0 : 0;
+    const taper=block ? settings.footTaper || 0 : .35;
+    const lift=block ? settings.footLift || 0 : 0;
+    const middle=1-Math.min(1,Math.abs(lateral)*3), front=Math.max(0,(reach-.55)/.45);
+    const out=[x-.24*FL*split*front*middle,
       ankleL[1]+(y-ankleL[1])*(1-.52*taper*reach*reach),z+lift*.62*FL*(1-reach)**1.5];
+    // Past a whole split the two toes also part at the ground, so the gap shows from the front.
+    if(split>1) out[2]+=(split-1)*front*middle*.3*AH*Math.max(0,1-z/(.5*AH));
+    return out;
   }
   for(const side of ['L','R']) {
     const settings=side==='L'?p:rightParams, count=toesOn(features,side), back=!!features['backToe'+side];
-    if(!count && !settings.footTaper && !settings.footLift && !settings.footSplit && !features.splitL && !features.splitR) continue;
+    if(!count && !settings.footTaper && !settings.footLift && !settings.footSplit && !settings.footSlope && !features.splitL && !features.splitR) continue;
     writingSide=side;
     if(features.footArch && count) {
       // A heel, arch and ball (or a talon's mound), and toes that leave its front.
@@ -1416,23 +1421,39 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       writingSide=null;
       continue;
     }
-    for(const i of [4,5]) {
+    const angles=topology.hoofAngles[side] || rings['Ft1'+side].map((_,k)=>2*Math.PI*k/rings['Ft1'+side].length);
+    const made=[4,5].map(i=>{
       const [center,,radii,exponent,slope]=legRows[i], ring=rings[LEG[i]+side];
       const canonical=BODY_DETAILS[detail].columns+3;
-      const angles=topology.hoofAngles[side] || ring.map((_,k)=>2*Math.PI*k/ring.length);
-      ring.forEach((v,k)=>{
+      return ring.map((v,k)=>{
         const offset=angles[k],a=1.5*Math.PI+offset;
         let dx=signedPower(Math.cos(a),exponent)*radii[0], dy=signedPower(Math.sin(a),exponent)*radii[2];
         if(topology.hoofAngles[side]) {
           // A newly inserted cleft point starts on the old straight polygon edge.
           const step=2*Math.PI/canonical, pos=offset/step, low=Math.floor(pos), ratio=pos-low;
-          const angle=1.5*Math.PI+step*low, s=settings.footSplit || 0;
+          const angle=1.5*Math.PI+step*low, s=Math.min(1,settings.footSplit || 0);
           const edge=(fn,r)=>r*((1-ratio)*signedPower(fn(angle),exponent)+ratio*signedPower(fn(angle+step),exponent));
           dx=s*dx+(1-s)*edge(Math.cos,radii[0]); dy=s*dy+(1-s)*edge(Math.sin,radii[2]);
         }
-        sample(v,...footPoint([center[0]+dx,center[1]+dy,center[2]+(slope||0)*dx],settings),center,Z,X);
+        return footPoint([center[0]+dx,center[1]+dy,center[2]+(slope||0)*dx],settings);
+      });
+    });
+    // Hoof slope straightens the walls, as a hoof's are: the middle ring moves onto the straight line
+    // from the ankle down to the sole, all round. At full the foot runs straight from the ankle to
+    // the ground.
+    const hoof=settings.footType==='Block' ? settings.footSlope || 0 : 0;
+    if(hoof) {
+      const ankle=rings.L4L.map(v=>[0,1,2].map(k=>positions[3*v+k]/scale));
+      const ankleAt=offset=>{
+        const at=offset/(2*Math.PI)*ankle.length, i=Math.floor(at)%ankle.length, f=at-Math.floor(at), a=ankle[i], b=ankle[(i+1)%ankle.length];
+        return [0,1,2].map(n=>a[n]+(b[n]-a[n])*f);
+      };
+      made[0]=made[0].map((pt,k)=>{
+        const top=ankleAt(angles[k]), bottom=made[1][k], h=Math.min(1,Math.max(0,(pt[2]-bottom[2])/((top[2]-bottom[2]) || 1)));
+        return pt.map((n,m)=>n+hoof*(bottom[m]+(top[m]-bottom[m])*h-n));
       });
     }
+    [4,5].forEach((i,n)=>rings[LEG[i]+side].forEach((v,k)=>sample(v,...made[n][k],legRows[i][0],Z,X)));
     cap(rings['sole'+side][0],footPoint(footMid,settings),Z,X);
     for(let i=1;i<=count+Number(back);i++) {
       const rear=i>count, f=rear?0:2*(i-1)/Math.max(1,count-1)-1;

@@ -6,7 +6,7 @@ export const toeKeys=[...digitKeys,'Knuckle','Tip'];
 export const digitDefaults={handType:'Fist',fingerCount:5,fingerLength:10.571,fingerThickness:5.237,fingerSpread:0,fingerCurl:42.68,handUnchunk:0,
   fingerKnuckle:0,fingerMiddle:0,fingerTip:0,thumbBend:0,thumbAcross:0,gripGap:.45,
   footType:'Block',toeCount:5,backToe:1,toeLength:11,toeThickness:6,toeSpread:0,toeCurl:0,toeKnuckle:0,toeTip:0,
-  footTaper:0,footLift:0,footSplit:0,clawTurn:0,clawTilt:0,clawSpread:0,toeClawTurn:0,toeClawTilt:0,toeClawSpread:0};
+  footTaper:0,footLift:0,footSplit:0,footSlope:0,clawTurn:0,clawTilt:0,clawSpread:0,toeClawTurn:0,toeClawTilt:0,toeClawSpread:0};
 export const digitFields=[
   ['foot','toeCount','Toes',3,5,1,undefined,'toes'],
   ['foot','backToe','Back toe',0,1,1,undefined,'talon'],
@@ -19,7 +19,8 @@ export const digitFields=[
   ['foot','toeTip','Tip bend',-90,90,1,'Bends the last joint of the toes. Above zero the tips press down; below zero they lift.','toes'],
   ['foot','footTaper','Front taper',0,100,5,undefined,'block'],
   ['foot','footLift','Heel lift',0,100,5,undefined,'block'],
-  ['foot','footSplit','Split',0,100,5,'Splits the front of the foot in two, like a hoof.','block'],
+  ['foot','footSplit','Split',0,200,5,'Splits the front of the foot in two, like a hoof. Past 100 the two toes also part at the bottom.','block'],
+  ['foot','footSlope','Hoof slope',0,100,5,'Straightens the foot from the ankle down to the ground, like the sloping wall of a hoof.','block'],
   ...[['hand','claw','claws'],['foot','toeClaw','toeClaws']].flatMap(([part,prefix,needs])=>
     [['Turn','Claw turn',-90,90,2],['Tilt','Claw tilt',-90,90,2],['Spread','Claw spread',-100,100,5]]
       .map(([suffix,label,min,max,step])=>[part,prefix+suffix,label,min,max,step,undefined,needs])),

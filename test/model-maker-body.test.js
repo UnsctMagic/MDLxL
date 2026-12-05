@@ -22,7 +22,7 @@ const percent = new Set(['tuskCurl', 'tuskTip', 'faceWidth', 'faceLength', 'face
   'hornApart','hornRaise','tuskApart','tuskRaise','earApart','earThickness', 'waistLength', 'hipsLength', 'upperArmDepth', 'forearmDepth', 'thighDepth', 'shinDepth',
   'bellyDrop', 'tailCurl', 'tailSway', 'tailTip', 'beardWidth', 'moustacheDroop',
   'chestArmour', 'waistArmour', 'hipsArmour', 'forearmArmour', 'shinArmour', 'footArmour',
-  'footTaper', 'footLift', 'footSplit', 'handUnchunk', 'clawSpread', 'toeClawSpread']);
+  'footTaper', 'footLift', 'footSplit', 'footSlope', 'handUnchunk', 'clawSpread', 'toeClawSpread']);
 const autoSize = new Set(['bustWidth', 'bustHeight', 'bellyWidth', 'bellyHeight']);
 const facialHair = new Set(['beard', 'beardWidth', 'moustache', 'moustacheDroop']);
 // The fine head: six whole rings of 14 points and four face rows of 9, in place of the simple
@@ -456,7 +456,7 @@ test('facial hair, digit, hoof and claw sliders move only their own surfaces', (
     { keys: ['gripGap'], setup: { handType: 'Fingers', fingerMiddle: 85, fingerTip: 85, fingerCurl: 0 }, rings: /^finger\d+(?:Ring\d+|Tip)[LR]$/ },
     { keys: ['toeLength', 'toeThickness', 'toeSpread', 'toeCurl'],
       setup: { footType: 'Toes' }, rings: /^toe\d+(?:Ring\d+|Tip)[LR]$/ },
-    { keys: ['footTaper', 'footLift'], setup: { footType: 'Block' }, rings: /^(?:Ft[12]|sole)[LR]$/ },
+    { keys: ['footTaper', 'footLift', 'footSlope'], setup: { footType: 'Block' }, rings: /^(?:Ft[12]|sole)[LR]$/ },
     { keys: ['footSplit'], setup: { footType: 'Block', footSplit: .05 }, rings: /^(?:Ft[12]|sole)[LR]$/ },
     { keys: ['clawTurn', 'clawTilt', 'clawSpread'], setup: { claws: 6 }, rings: /^claw\d+(?:Ring\d+)?[LR]$/ },
     { keys: ['toeClawTurn', 'toeClawTilt', 'toeClawSpread'], setup: { toeClaws: 6 }, rings: /^toeClaw\d+(?:Ring\d+)?[LR]$/ },

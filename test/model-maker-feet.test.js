@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { makeBody } from '../src/model-maker-make.js';
 import { normalizeRecipe, sculptMesh } from '../src/model-maker-recipe.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
@@ -121,4 +122,64 @@ test('the toed foot is its own saved mesh: shaping saved on the old foot still o
   assert.ok(saved.sculpt, 'old shaping kept');
   assert.equal(saved.sculpt.features, old.join(','));
   assert.equal(normalizeRecipe({ ...recipe, sculpt: { detail: recipe.detail, features: features.join(','), polygons: recipe.polygons, deltas: new Array(count(old)).fill(0) } }).sculpt, null);
+});
+
+// Hooves (round 15c). Blizzard's satyr and demon hooves and the reference beastmen's run in straight
+// walls from the top of the hoof down to a flat sole, with the toe at the front on the ground. Hoof
+// slope straightens the Block foot that way; Split past 100 also parts the two toes at the bottom, so
+// the cleft shows from the front.
+const ring = (body, name) => body.rings[name].map(v => point(body, v));
+const block = (name, params = {}, polygons = 0) => foot(name, { footType: 'Block', ...params }, polygons);
+// How far the middle of the foot stands off the straight line from the ankle down to the sole, at
+// its furthest, against the ankle's height.
+function offLine(body, ankleHeight) {
+  const top = ring(body, 'L4L'), middle = ring(body, 'Ft1L'), bottom = ring(body, 'Ft2L');
+  assert.equal(middle.length, top.length);
+  return Math.max(...middle.map((p, k) => {
+    const a = top[k], b = bottom[k], d = [0, 1, 2].map(n => b[n] - a[n]);
+    const t = Math.min(1, Math.max(0, [0, 1, 2].reduce((s, n) => s + (p[n] - a[n]) * d[n], 0) / [0, 1, 2].reduce((s, n) => s + d[n] * d[n], 0)));
+    return Math.hypot(...[0, 1, 2].map(n => p[n] - a[n] - d[n] * t));
+  })) / ankleHeight;
+}
+
+test('Hoof slope straightens a Block foot from the ankle down to the ground all round, like a hoof', () => {
+  for (const { name, params } of BODY_MOLDS) {
+    const scale = normalizeRecipe({ name }).scale, rest = block(name), half = block(name, { footSlope: .5 }), full = block(name, { footSlope: 1 });
+    const off = body => offLine(body, params.ankleHeight * scale);
+    assert.ok(off(rest) > .03, name + ' the plain Block bulges out ' + off(rest).toFixed(3));
+    assert.ok(off(full) < 1e-3, name + ' at 100 the foot is straight ' + off(full).toFixed(4));
+    assert.ok(off(half) < off(rest) && off(half) > off(full), name + ' halfway');
+    // The ankle and the sole stay where they were; the toe stays on the ground at the front.
+    for (const key of ['L4L', 'Ft2L', 'soleL']) assert.deepEqual(ring(full, key), ring(rest, key), name + ' ' + key);
+  }
+});
+
+test('Split past 100 parts the two toes at the bottom, so the cleft shows from the front', () => {
+  for (const { name, params } of BODY_MOLDS) {
+    const scale = normalizeRecipe({ name }).scale;
+    const at = split => {
+      const body = block(name, { footSplit: split }), sole = ring(body, 'Ft2L'), y = body.joints.ankleL[1];
+      const front = Math.max(...sole.map(p => p[0]));
+      // The middle of the front, between the two toes, and the two toe tips either side of it.
+      const middle = sole.filter(p => Math.abs(p[1] - y) < .02 * params.footWidth * scale).sort((a, b) => b[0] - a[0])[0];
+      const tips = sole.filter(p => p[0] > front - .05 * params.footLength * scale);
+      return { gap: middle[2] / (params.ankleHeight * scale), back: (front - middle[0]) / (params.footLength * scale), tips: Math.max(...tips.map(p => Math.abs(p[2]))) };
+    };
+    const whole = at(1), past = at(1.5), most = at(2);
+    assert.ok(whole.gap < 1e-6, name + ' at 100 the middle stays on the ground');
+    assert.ok(past.gap > .08 && most.gap > past.gap, name + ' past 100 the toes part at the bottom ' + past.gap.toFixed(3) + ' ' + most.gap.toFixed(3));
+    assert.ok(most.back > whole.back, name + ' and the cleft runs deeper');
+    for (const shape of [whole, past, most]) assert.ok(shape.tips < 1e-6, name + ' the toe tips stay on the ground');
+  }
+});
+
+test('a Block foot saved before Hoof slope keeps every point', () => {
+  // The owner's build-16 foot (Front taper 20, Split 50), its points hashed on the code before Hoof
+  // slope and the longer Split (a57b7057), at Polygons x1 and x4.
+  const pinned = ['38:80a6932983b21448b0a4d8e81cab252c8f13bba636ccc091bcd6adead74d4a14', '158:f4451b36e36682465f90bcbcd526ec2a97d42123f97bf56104f195cbde3de2ef'];
+  [0, 1].forEach((polygons, n) => {
+    const body = foot('Human', { footLength: 19, footWidth: 16.5, ankleHeight: 18.5, footTaper: .2, footSplit: .5 }, polygons), points = [];
+    for (let v = 0; v < body.positions.length / 3; v++) if (body.vertexPart[v] === 'foot') points.push(...point(body, v));
+    assert.equal(points.length / 3 + ':' + createHash('sha256').update(new Uint8Array(Float32Array.from(points).buffer)).digest('hex'), pinned[n]);
+  });
 });

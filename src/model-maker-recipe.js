@@ -20,7 +20,7 @@ for (const {key} of placementKeys) {
   else angles.add(key);
 }
 const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
-  /^(claw|finger|thumb|grip|handType|handUnchunk)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
+  /^(claw|finger|thumb|grip|handType|handUnchunk)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit|footSlope)/.test(key) ? 'foot' : null;
 export function partParams(recipe,side) {
   return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
 }
@@ -35,7 +35,7 @@ export function setPartMirror(recipe,part,on,side) {
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail','clawCount','toeClawCount']);
 for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl','fingerKnuckle','fingerMiddle','fingerTip','thumbBend']) unscaled.add(key);
-for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','handUnchunk','clawSpread','toeClawSpread','thumbAcross','gripGap']) percents.add(key);
+for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','footSlope','handUnchunk','clawSpread','toeClawSpread','thumbAcross','gripGap']) percents.add(key);
 // Claws on a fist or a block foot: a whole number of them, written only when not the usual three.
 const clawRows=UNSAVED_DEFAULTS;
 const choices={beardStyle:['Full','Pointed','Forked'],tailEnd:['Point','Spade','Tuft','Club'],handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};

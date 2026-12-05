@@ -9443,7 +9443,7 @@
   "How thick the tail stays toward the tip.": "Qué tan gruesa sigue la cola hacia la punta.",
   "Fans the toes apart, or draws them together below zero.": "Abre los dedos del pie en abanico, o los junta por debajo de cero.",
   "Fans the fingers apart, or draws them together below zero.": "Abre los dedos en abanico, o los junta por debajo de cero.",
-  "Splits the front of the foot in two, like a hoof.": "Divide la parte delantera del pie en dos, como una pezuña.",
+  "Splits the front of the foot in two, like a hoof. Past 100 the two toes also part at the bottom.": "Divide la parte delantera del pie en dos, como una pezuña. Por encima de 100 los dos dedos también se separan abajo.",
   "Ear length": "Largo de las orejas",
   "Ear upright": "Orejas erguidas",
   "Ear base": "Base de las orejas",
@@ -9495,5 +9495,7 @@
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Dobla los dedos del pie donde salen del pie. Por encima de cero se arquean y apoyan las puntas; por debajo de cero se levantan.",
   "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Dobla la última articulación de los dedos del pie. Por encima de cero las puntas se apoyan; por debajo de cero se levantan.",
   "Smooth armpits and hips": "Suavizar axilas y caderas",
-  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "Hace que el brazo se una al pecho, y el muslo a la cadera, a medio camino, para que no haya escalón en la axila ni en la cadera."
+  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "Hace que el brazo se una al pecho, y el muslo a la cadera, a medio camino, para que no haya escalón en la axila ni en la cadera.",
+  "Hoof slope": "Inclinación de la pezuña",
+  "Straightens the foot from the ankle down to the ground, like the sloping wall of a hoof.": "Endereza el pie desde el tobillo hasta el suelo, como la pared inclinada de una pezuña."
 }
