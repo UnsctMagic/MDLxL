@@ -1,12 +1,24 @@
-# XFER Tune: Codex work order (round 1)
+# XFER Tune: Codex work order (round 2)
 
-Status: work order written, not started. Design: Claude Code. Build: Codex ("Astra"). Polish and
-review: Claude Code. Updated: 5 Dec 2026.
+Status: round 1 stopped every item with zero feature commits (report kept at
+`D:\Codex\xfer-tune\qa\round1\`); this round-2 order corrects the four specification faults it
+measured. Design: Claude Code. Build: Codex ("Astra"). Polish and review: Claude Code.
+Updated: 5 Dec 2026.
 
 Everything below is decided. Build it as written, not an alternative. If an item cannot be built
 as written, stop **that item**, write why in the report with the numbers you measured, and go on
 with the next item. Do not fill a gap with your own design. Do not add controls, text, panels or
-options that are not listed here.
+options that are not listed here. An item is **not** stopped only because an earlier item stopped:
+build every part of it that does not need the stopped piece, and stop only the part that does.
+
+## What changed after round 1
+
+| Round-1 stop | Decision (binding) | Where |
+| --- | --- | --- |
+| Feel: `poses` and `grip` were hard-wired, so ported tests that set `poses: 0 / 100`, `grip: false` or `retime` failed | The engine keeps every non-death, non-sound input of `ANIMXL_DEFAULTS` with its old default. **Tune** never exposes `poses`, `grip`, `feet`, `retime`, `flinchBehind`, `bodyId`, `footIds`, `stiffIds`, `range` or `only`: it passes only its rows, so those stay at their defaults (`poses` 50, `grip` and `feet` on). Every non-death, non-preset old test ports unchanged. | Item 1 |
+| Bend: on the Footman's sword arm (`Bone_Arm1_R > Bone_Arm2_R`, marker `Bone_Arm2_R`, ending in the `Hand Right Ref` tip) the rule found no elbow; the fixed hinge grows the angle by less than the full amount when the forearm is twisted | The limb's **end point** is its `tip` when it has one, else its marker. Inner joints are the joints between the first joint and the end point (the marker counts when a tip follows it). The fixed hinge stays; the test measures the exact amount on the reference pose and only direction and an upper bound on the clip. The hand drag reaches with the end point and corrects its bend in a second pass. | Items 2, 3, 6 |
+| Save: recomputing the tuned animation's bounds changed 147 bytes the byte test did not allow | Save may change exactly: the driven tracks' keys inside T's interval, new tracks for newly driven joints, T's own sequence bounds, and every geoset's bounds entry for T. Nothing else. | Rule 9, item 4 |
+| The existing Transplant click test asserts exactly two mode buttons | That one assertion gets the third entry appended; nothing else in it changes. It is the only existing test this order allows editing. | Rule 9, item 5 |
 
 ## The owner's order (his words, 5 Dec 2026)
 
@@ -102,10 +114,19 @@ window, a new panel or a new column.
 ## Where to work
 
 - Worktree `D:\Codex\xfer-tune`, branch `codex/xfer-tune` cut from `claude/xfer-tune`.
+  Round 2: it already exists with zero commits of its own; first move the round-1 `report.md` and
+  `qa\*` into `D:\Codex\xfer-tune\qa\round1\` (untracked, kept as evidence), then
+  `git merge --ff-only claude/xfer-tune` to take this order. The round-1 starting-commit source
+  failure list (`qa\round1\source-before.txt`, 20 names) stays the baseline if `main` has not moved;
+  otherwise run it again on the new starting commit.
   Everything on D:. `pnpm install --frozen-lockfile --prefer-offline`; never junction
-  `node_modules`. Copy the FFmpeg `*.exe` and `*.dll` from `D:\Claude\MDLxL\electron\ffmpeg` into
-  the worktree's `electron\ffmpeg` (untracked, never committed).
-- Never open a window on the owner's screen. Every Electron run goes through
+  `node_modules`. Use the locally cached pnpm with Corepack networking off
+  (`COREPACK_ENABLE_NETWORK=0`). Copy the FFmpeg `*.exe` and `*.dll` from
+  `D:\Claude\MDLxL\electron\ffmpeg` into the worktree's `electron\ffmpeg` (untracked, never
+  committed).
+- Never open a window on the owner's screen. Run scripts as `node <file>` or through `pnpm`, never
+  by opening a `.js` / `.cjs` file through Windows file association (round 1 opened VS Code that
+  way). Every Electron run goes through
   `scripts\hidden-run.ps1` (at most 2 workers, low priority). The click test needs
   `MDLXL_TEST_EXE` (the packaged `MDLxL.exe`) and
   `MDLXL_PLAYWRIGHT_MODULE=D:\Claude\tools\node_modules\playwright-core`.
@@ -134,8 +155,10 @@ window, a new panel or a new column.
    or anything else. It only replaces keys inside the tuned animation's interval.
 9. **Other things stay byte-identical.** After Save: every other animation's keys, every key outside
    the tuned interval, every node Tune did not change, the sequence list (count, order, names,
-   intervals, flags, rarity, move speed) are byte-identical. Retarget and Transplant behave exactly
-   as before: their existing tests pass unchanged and no existing test is edited to pass.
+   intervals, flags, rarity, move speed) are byte-identical. The only bytes Save may change are
+   listed in item 4. Retarget and Transplant behave exactly as before: their existing tests pass
+   unchanged and no existing test is edited to pass, with **one** exception: the mode-switch
+   assertion named in item 5.
 10. **Localization.** Every new visible string goes into `src/locales/es.json`, `ru.json`,
     `zh.json`, `fr.json`, `de.json`. `fr.json` and `de.json` are CRLF and keep their keys in the
     order es → ru → zh → additions. Raise the sizes in `test/localization-catalogs.test.js` by the
@@ -188,14 +211,28 @@ Port the deleted ANIM engine from `4a3a620d^:src/anim-xl.js` into `src/anim-feel
   settings, every inline collapse branch in the build (wantsBody, loop-closing skip, the
   machine / standing / fallFrom / deathStyle block and its second `solveLimbs` pass, `deathStyle`
   and `shortFall` in the result), all presets and `ANIMXL_PRESET_KEYS`. No preset survives.
-- Settings that remain: `ease`, `overlap`, `settle`, `weight`, `heavy`, `loose`, `steps`,
-  `anticipation`, `exaggerate`, `life`, `thunk`, `flinch`, `thunks`, `flinches`, `poses` (fixed
-  50), `feet` (true), `grip` (true), `heavyIds`, `looseIds`, `tolerance`. No sound fields.
-- Tests: port every non-death test of the three old test files (the list is in the old files;
-  drop "collapse drops a standing figure", "collapse below Full sags", "Auto picks a death type",
-  "death types pose with feet planted", "each foot stays on its own spot", "a fall with little
-  time skips the posing", and the "Collapse Full retains baseline" part). Add one test: the module
-  exports nothing whose name contains `death`, `collapse` or `fall` (case-insensitive).
+- Inputs: `FEEL_DEFAULTS` is `ANIMXL_DEFAULTS` without `collapse`, `collapseAt`, `collapseDir`,
+  `collapseStyle`, `bounce`, `thunkSound` and `flinchSound`; every other input keeps its old name,
+  default and behaviour (`ease`, `overlap`, `settle`, `weight`, `poses` 50, `feet` true, `grip`
+  true, `anticipation`, `exaggerate`, `life`, `heavy`, `heavyIds`, `loose`, `looseIds`, `steps`,
+  `thunk`, `thunks`, `flinch`, `flinches`, `flinchBehind` false, `retime` {}, `bodyId`, `footIds`,
+  `stiffIds`, `range`, `only`, `tolerance`). Do not change any of them (no per-hit direction
+  field: `flinchBehind` stays one setting). **Tune's settings are fixed** by what it passes: only
+  the eleven row values and `thunks` / `flinches` from item 7, plus `heavyIds` / `looseIds` from
+  `suggestFeelBones`. It never passes the others, so Tune always runs with `poses` 50, `grip` and
+  `feet` on, no retiming and front flinches.
+- Tests: port every test of the three old files **unchanged** (same inputs, same pass marks,
+  including `poses: 0 / 100`, `grip` off and `retime`), with only the import and function names
+  renamed, except these, which are dropped: "collapse drops a standing figure", "collapse below
+  Full sags", "Auto picks a death type", "death types pose with feet planted", "each foot stays on
+  its own spot", "a fall with too little time left skips the posing", and "every rescaled Overlap
+  preset retains its exact internal value and baseline tracks" (presets are gone). In "Overlap 100
+  and Collapse Full retain the exact baseline output" keep only the baseline cases whose settings
+  contain no `collapse*` key; their hashes stay the old ones. Add one test: the module exports
+  nothing whose name contains `death`, `collapse`, `fall` or `preset` (case-insensitive). Add one
+  Tune-settings test: the settings object Tune builds from a state with every row on (item 7's
+  helper) has `poses`, `grip`, `feet`, `retime` and `flinchBehind` absent or equal to
+  `FEEL_DEFAULTS`.
 
 ### Item 2: `src/anim-tune.js` (no UI)
 
@@ -239,13 +276,29 @@ Per sample, for each edited part (rig from `transferRig(model, { sequence: T, ac
   `buildTransfer` composes `offset` (`mul(frameB, offset, ...)`), so the whole part turns rigidly
   about its top joint and a value means the same as in Retarget. For a donor part the offset is the
   donor part's own `offset` (Retarget's field; Stage A already applied it) and Stage B adds none.
-- **Bend.** Inner joints of a limb are `part.joints` without the first and without `part.marker`
-  (an arm `[shoulder, elbow, hand]` has one: the elbow). For inner joint `j` at the rig's reference
-  frame: `u` = direction from the joint before `j` to `j`, `v` = direction from `j` to the joint
-  after it, hinge = `normalize(u × v)` expressed in `j`'s local space. If the angle between `u` and
-  `v` is under 5°, the hinge is the part's raise axis (the `raiseAxis` of `partOffset`) in `j`'s
-  local space. New local rotation of `j` = `q(t) · axisAngle(hinge, bend[i])`. Positive Bend folds
-  the joint further (the angle between `u` and `v` grows); test it. Bend works on donor parts too.
+- **End point and points of a limb.** `transferRig` gives some limbs a `tip` (non-enumerable: an
+  end attachment such as `Hand Right Ref` below the last joint; it is a position at the rig's
+  reference pose `rig.reference`). The limb's **points** are the pivots of `part.joints` in order,
+  then the tip when there is one. The **end point** is the last point. At a sample with world
+  matrices `W`, a joint's point is its pivot through `W(joint)`, and the tip is carried rigidly by
+  the marker: `E(t) = W_t(marker) · W_ref(marker)⁻¹ · tip`, where `W_ref` is the marker's world
+  matrix at `rig.reference`. Measured on the Footman (`Attack - 1` rig): `armR` is
+  `Bone_Arm1_R > Bone_Arm2_R`, marker `Bone_Arm2_R`, with a tip (rig length 39.28); `armL` is
+  `Bone_Arm1_L > Bone_Arm2_L > Bone_Hand_R`, marker `Bone_Hand_R`, no tip; both legs
+  `Leg1 > Leg2 > Foot`, no tip.
+- **Bend.** The **inner joints** are the joints whose point has a point before it and a point after
+  it: `part.joints` without the first, and also without the marker when the limb has no tip. So
+  the Footman's `armR` has one inner joint (`Bone_Arm2_R`, its elbow, before the tip), `armL` one
+  (`Bone_Arm2_L`), each leg one (`Leg2`, the knee). For inner joint `j`, at `rig.reference`:
+  `u` = direction from the point before `j` to `j`'s point, `v` = direction from `j`'s point to the
+  point after it, hinge = `normalize(u × v)` expressed in `j`'s local space. If the angle between
+  `u` and `v` is under 5°, the hinge is the part's raise axis (the `raiseAxis` of `partOffset`) in
+  `j`'s local space. The hinge is computed once per joint and stays fixed in `j`'s local space for
+  every sample (no per-sample hinge: it would flip when the arm passes straight). New local
+  rotation of `j` = `q(t) · axisAngle(hinge, bend[i])`. Positive Bend folds the joint further.
+  Bend works on donor parts too. On a sample where the animation has twisted the joint away from
+  its reference plane, the fold is the full amount about the joint's own hinge, so the measured
+  angle between `u` and `v` grows by less than `bend[i]`; that is intended.
 - **Moment fixes.** Retarget's fixes and weights (`smooth(1 − |t − time| / width)`, wrapping on
   loops), applied as an extra Raise / Turn / Roll at those moments, exactly as Retarget does.
 - **Keep foot on the ground** (legs, default on). The moments a foot is planted in T are
@@ -259,14 +312,22 @@ Per sample, for each edited part (rig from `transferRig(model, { sequence: T, ac
 
 Tests (on dense samples, before any key reduction):
 - An empty `parts` and every Feel row off returns no driven joints.
-- Footman `Attack - 1`, right arm Raise 30: at every sample, the hand's position relative to the
-  shoulder, taken back through the anchor's movement at that sample (`frameB⁻¹`), equals the
+- Footman `Attack - 1`, right arm Raise 30: at every sample, the end point's position `E(t)`
+  relative to the shoulder, taken back through the anchor's movement at that sample (`frameB⁻¹`), equals the
   original's taken back the same way and turned by the `partOffset` rotation (difference < 1e-4 of
   the arm length); every joint outside the arm is unchanged.
 - Motion 0 on the right arm: every arm joint's local rotation is the same at every sample (within
   1e-4 rad). Motion 2: each joint's angle from its mean is twice the original (within 1e-3 rad).
-- Bend +30 on the right elbow: the elbow angle grows by 30° at every sample (within 0.5°);
-  shoulder unchanged; hand follows.
+- Bend +30 on the Footman's right elbow (`armR`, inner joint 0, ending in its tip), and the same on
+  `armL` and on `legR`'s knee. "Elbow angle" = angle between `u` and `v` as defined under Bend,
+  measured from the points of the sampled pose (the tip through `E(t)`):
+  - On the reference pose (`rig.reference` sampled, Bend applied the same way): the angle grows by
+    30° within 0.01°.
+  - On every sample of `Attack - 1` (`Walk` for the leg, with Keep foot on the ground off): the angle
+    grows by more than 0° and by no more than 30.5°. Report the smallest and largest growth per limb (round 1 measured 25.89°–30.00°
+    on `armR`).
+  - The first joint's world position and rotation are unchanged (1e-4); the end point's distance
+    from `j`'s point is unchanged (1e-4 of the part length); joints outside the limb are unchanged.
 - Hips Lean 20 on `Walk`: over the planted moments, the feet move less from their original world
   positions with Keep foot on the ground on than off (report both measured averages; this pass
   mark is only "less", no number).
@@ -284,7 +345,8 @@ Tests (on dense samples, before any key reduction):
 - Bend, Keep foot on the ground and moment fixes of Stage B still apply on top.
 - Test: Footman `Attack - 1` with the Grunt's `Attack - 1` right arm taken: the donor arm's Stage A
   tracks are identical to `buildTransfer` with the same Retarget recipe (same function, compared
-  element by element); adding Bend +20 changes only that arm's inner joint and the joints below it.
+  element by element); adding Bend +20 changes only the Footman arm's inner joint
+  (`Bone_Arm2_R`, found through the rule in item 2, not by name) and the nodes below it.
 
 ### Item 4: Save writes into T
 
@@ -295,12 +357,34 @@ Tests (on dense samples, before any key reduction):
   key at each end of the other animations' intervals that holds its static value, exactly as
   `transferNodeTracks` does for a new sequence.
 - Do not call `createSequence`, `deleteSequence` or `copyBodyAnimation`. The sequence keeps its
-  index, name, interval and every field. Recompute its extents only if the model already stores
-  extents for it (the `'ifPresent'` rule `applyTransfer` uses).
-- Tests: Footman `Attack - 1` with Raise 30 on the right arm, saved: rule 9 holds (compare the
-  model's MDX bytes before and after with the interval keys of driven joints masked); the saved
-  animation sampled every 33 ms matches the built samples within the writer's own tolerances; one
-  `doc.apply` Undo returns the model's MDX bytes exactly.
+  index, name, interval, flags, rarity and move speed.
+- **Bounds.** After writing the keys, recompute T's bounds with `newSequenceExtents(model, T)`,
+  the function new animations get, and write them where the model already stores them for T (the
+  `'ifPresent'` rule `applyTransfer` uses): T's sequence `BoundsRadius`, `MinimumExtent`,
+  `MaximumExtent`, and in every geoset that has an animation-extents entry at index T, that
+  entry's three fields. A model that stores none for T gets none. The model's own extents, every
+  geoset's own extents and every other index's entries are not touched. This replaces the
+  hand-authored bounds of T even after a small edit (round 1 measured the Footman `Attack - 1`
+  radius 90.35 → 129.29 after Raise 30, and 128.90 for the unedited clip recomputed): the game
+  then keeps the swung parts on screen; the editor's view does not change.
+- **Exactly what Save may change**, nothing else: (1) keys of each driven node's driven property
+  inside T's closed interval; (2) for a node that had no track for that property: the new track
+  (its `LineType` 1 header and its static keys at the other animations' ends, as above); (3) T's
+  sequence bounds (radius, minimum, maximum); (4) each geoset's animation-extents entry at index
+  T (radius, minimum, maximum), only where it already existed.
+- Tests: Footman `Attack - 1` with Raise 30 on the right arm, saved:
+  - **Masked bytes.** Clone the model before and after Save. In both clones: for every driven node
+    and property remove the keys inside T's closed interval, and remove a track the after-model
+    gained; set T's sequence bounds and every geoset's entry at index T to zero radius and zero
+    vectors. The two clones' MDX bytes are identical (round 1: 0 bytes differ with this mask). The
+    same comparison with the bounds left unmasked must find a difference only inside those bounds
+    records (report the count; round 1: 147 bytes, 22 in `SEQS`, 125 in `GEOS`).
+  - Every other sequence's record, the model's extents and every geoset's own extents are equal
+    field by field before and after.
+  - The saved animation sampled every 33 ms matches the built samples within the writer's own
+    tolerances (round 1: worst 0.479° on a 0.5° tolerance).
+  - One `doc.apply` Undo returns the model's MDX bytes exactly.
+  - A newly driven joint holds its original rotation at the ends of every other animation.
 
 ## B. The window
 
@@ -355,22 +439,54 @@ Tests (on dense samples, before any key reduction):
   once per frame). The preview model is T's own model (no new sequence is created for the
   preview); the swapped tracks are T's interval.
 - Tests (`test/transfer-window.test.js` style for pure helpers; the click test in item 9).
+- **The one existing-test edit** (rule 9's exception). In `test/transfer.electron.cjs`, the
+  Transplant session's assertion
+  `assert.deepEqual(order, ['transplant:Transplant Whole skeleton', 'retarget:Retarget Pick parts'], 'transplant: the caption bar holds Transplant then Retarget with their sub-labels')`
+  (line 1472 at `b6f2a976`) becomes
+  `assert.deepEqual(order, ['transplant:Transplant Whole skeleton', 'retarget:Retarget Pick parts', 'tune:Tune Edit an animation'], 'transplant: the caption bar holds Transplant, Retarget, then Tune with their sub-labels')`.
+  The two existing entries, their order and the selector stay exactly as they are, and the two
+  `aria-pressed` assertions above it stay. Add one line after it:
+  `assert.equal(await dialog.locator('button[data-mode="tune"]').getAttribute('aria-pressed'), 'false', 'transplant: Tune is not pressed')`.
+  Nothing else in any existing test changes. Seen to fail first: the edited assertion fails on
+  the starting build (two buttons), then passes with item 5.
 
 ### Item 6: dragging the hand or foot in Tune
 
 - Retarget's aim drag works on any selected limb in Tune (`aimable` true for every limb part, not
   only taken ones), with **Whole movement** / **This moment** / **Clear fixes** as in Retarget.
-- Whole movement: first, if the goal's distance from the limb's top joint differs from the hand's
-  current distance by more than 2% of the limb's length, the first inner joint's `bend` changes so
-  the reach matches (two-bone rule with the reference-frame bone lengths of the joints before and
-  after it; clamped to −90..90). Then `transferAim` solves Raise / Turn / Roll as today, using the
-  new bend. This moment: as Retarget (a fix; no bend change).
-- `transferAim` must be called with a build that includes the Stage B edits (pass the tune state
-  through `evaluateMoment`'s build or wrap it; do not change Retarget's results).
-- Tests: Footman right arm, Whole movement drag to a point reachable without bending: the hand at
-  that moment lands where Retarget's aim test demands. Drag to a point 20% nearer the shoulder:
-  `Elbow` becomes positive and the hand's distance to the shoulder at that moment matches the goal
-  distance within 2% of the arm length.
+- **What is dragged.** In Tune the hand or foot is the limb's end point `E` (item 2): the tip when
+  the limb has one, else the marker. The handle the user drags is POSE's end handle for that
+  limb, which sits there already. Tune's moment evaluation returns `{ root, end: E(t), anchor }`;
+  for a limb without a tip that is exactly Retarget's `evaluateMoment` result. Tune does not change
+  Retarget's `evaluateMoment` or `transferAim` (Retarget keeps aiming at its marker; see the
+  note at the end of this item).
+- **Whole movement**, in this order, at the moment shown (time `t`):
+  1. Reach. Let `d` = distance from the first joint's point to the goal and `r` = distance from it
+     to `E(t)` with the current edits. If `|d − r|` is more than 2% of `part.length` and the limb
+     has an inner joint, change the **first** inner joint's bend. Two-bone rule on that joint: `a`
+     = distance from the point before it to its point, `b` = distance from its point to `E`, both
+     on the reference pose; the wanted fold `φ = 180° − acos(clamp((a² + b² − d²) / (2ab), −1, 1))`
+     against the current fold `φ_now` measured at `t` (angle between `u` and `v` there); add
+     `φ − φ_now` to the bend. Then a second pass: re-evaluate `r` at `t` with the new bend and, if
+     `|d − r|` is still over 2%, repeat the same step once from the measured `φ_now`. Clamp the bend
+     to −90..90 after each pass.
+  2. Direction. Solve Raise / Turn / Roll with Retarget's own `aimAngles` steps (the two passes and
+     clamp of `transferAim`), using Tune's evaluation with the new bend, so `E(t)` points at the goal.
+  This moment: as Retarget (a fix; no bend change), with `E` as the end.
+- Tests, on Footman `Attack - 1`, `armR` (which ends in its tip), at 200, 450 and 700 ms:
+  - Drag to the current `E(t)` moved by Retarget's N5b shifts `[10, −10, 0]`, `[−8, 12, −10]`,
+    `[6, 6, 8]`: the direction from the shoulder to `E(t)` is within 1.5° of the goal direction
+    (Retarget's N5b pass mark).
+  - Drag to the point on the shoulder-to-`E(t)` line 20% nearer the shoulder: `Elbow` becomes
+    positive, `|E(t) − shoulder(t)|` is within 2% of `part.length` of the goal distance, and the
+    direction is within 1.5°. Report the distances measured. If the bend clamps at 90 before
+    reaching, report it as a stop for that time only.
+  - The same two drags on `armL` (no tip, end = marker) pass the same marks, and the first one
+    (reach within 2%) leaves `Elbow` at exactly 0.
+- **Note, not to fix in this order.** Retarget's `evaluateMoment` uses the marker as the hand. On
+  a limb that ends in a tip (the Footman's `armR`: marker = elbow pivot) Retarget aims the elbow
+  direction, not the hand handle the user drags. Report whether Retarget's N5b checks would pass
+  on `armR` (run them read-only; do not change Retarget). Claude Code decides with the owner.
 
 ### Item 7: Feel
 
@@ -463,26 +579,30 @@ the owner bins.
 ## Paste-ready prompt
 
 ```text
-Codex: XFER Tune, round 1. Work order: docs/agent-tasks/xfer-tune.md on the local branch
-claude/xfer-tune (D:/Claude/MDLxL/.claude/worktrees/xfer-tune). Make your worktree
-D:/Codex/xfer-tune on a new branch codex/xfer-tune cut from claude/xfer-tune.
+Codex: XFER Tune, round 2. Work order: docs/agent-tasks/xfer-tune.md on the local branch
+claude/xfer-tune (D:/Claude/MDLxL/.claude/worktrees/xfer-tune). Continue in your worktree
+D:/Codex/xfer-tune on codex/xfer-tune: move the round-1 report.md and qa/* into qa/round1/, then
+git merge --ff-only claude/xfer-tune.
 
-Read the work order in full, then AGENTS.md, docs/TESTING-RULES.md, docs/ARCHITECTURE.md and
-docs/TRANSFER.md. Build items 1 to 9 in order, one commit each, exactly as written. The design is
-decided; do not substitute your own, and add no controls, text or options it does not list. If an
-item cannot be built as written, stop that item, write why in the report with the measured
-numbers, and continue with the next.
+Read the work order in full, starting with "What changed after round 1", then AGENTS.md,
+docs/TESTING-RULES.md, docs/ARCHITECTURE.md and docs/TRANSFER.md. Build items 1 to 9 in order, one
+commit each, exactly as written. The design is decided; do not substitute your own, and add no
+controls, text or options it does not list. If part of an item cannot be built as written, stop
+that part, write why in the report with the measured numbers, and build the rest; an item is not
+stopped only because an earlier one stopped.
 
 Rules: everything on D:, every Electron run hidden through scripts/hidden-run.ps1 (at most 2
-workers), never a window on screen, no paid AI or API calls, never modify
-D:/Claude/MDLxL-TestModels, Retarget and Transplant behave exactly as before (no existing test
-edited to pass), nothing online.
+workers), never a window on screen (run scripts with node or pnpm, never by file association),
+Corepack networking off, no paid AI or API calls, never modify D:/Claude/MDLxL-TestModels,
+Retarget and Transplant behave exactly as before. The only existing test you may edit is the
+mode-switch assertion named in item 5, exactly as written there. Nothing online.
 
-Done means: items 1 to 9 committed (or reported as stopped), every item's tests seen to fail before
-and pass after, pnpm test green, pnpm run test:source with no failing name that does not also fail
-on the starting commit, the hidden real-mouse click-through of item 9 passing on the packaged build
-in D:/Claude/MDLxL/TestBuilds/xfer-tune-01 (test model TEST XFER TUNE 01.mdx) with zero page errors
-and no camera change, and D:/Codex/xfer-tune/report.md with qa/tune-window.png and qa/tune-feel.png.
+Done means: items 1 to 9 committed (or the stopped parts reported), every item's tests seen to fail
+before and pass after, pnpm test green, pnpm run test:source with no failing name that does not also
+fail on the starting commit, the hidden real-mouse click-through of item 9 passing on the packaged
+build in D:/Claude/MDLxL/TestBuilds/xfer-tune-01 (test model TEST XFER TUNE 01.mdx) with zero page
+errors and no camera change, and D:/Codex/xfer-tune/report.md with qa/tune-window.png and
+qa/tune-feel.png, plus the measured numbers items 2, 4 and 6 ask you to report.
 
 Hand back to Claude Code with the branch, the last commit and the report path.
 No merge, no release, nothing online.
