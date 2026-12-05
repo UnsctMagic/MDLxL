@@ -9394,5 +9394,8 @@
   "Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.": "Da a la cara una boca: una línea de labios que abre un hueso de mandíbula, para retratos que hablan. El modelo se crea con los labios cerrados.",
   "Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.": "Abre la boca solo aquí, para ver los labios y el interior mientras les das forma. El modelo siempre se crea con la boca cerrada; su hueso de mandíbula la abre.",
   "Click points along an edge.": "Haz clic en puntos a lo largo de un borde.",
-  "Click more points, or drag a gold point.": "Haz clic en más puntos, o arrastra un punto dorado."
+  "Click more points, or drag a gold point.": "Haz clic en más puntos, o arrastra un punto dorado.",
+  "Horn detail": "Detalle de los cuernos",
+  "Tusk detail": "Detalle de los colmillos",
+  "Tail detail": "Detalle de la cola"
 }

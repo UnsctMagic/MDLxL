@@ -9384,5 +9384,8 @@
   "Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.": "Даёт лицу рот: линию губ, которую открывает кость челюсти, для говорящих портретов. Модель создаётся с сомкнутыми губами.",
   "Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.": "Открывает рот только здесь, чтобы видеть губы и рот изнутри при лепке. Модель всегда создаётся с закрытым ртом; его открывает кость челюсти.",
   "Click points along an edge.": "Щёлкайте точки вдоль края.",
-  "Click more points, or drag a gold point.": "Щёлкните ещё точки или перетащите золотую точку."
+  "Click more points, or drag a gold point.": "Щёлкните ещё точки или перетащите золотую точку.",
+  "Horn detail": "Детализация рогов",
+  "Tusk detail": "Детализация клыков",
+  "Tail detail": "Детализация хвоста"
 }

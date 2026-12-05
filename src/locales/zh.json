@@ -9290,5 +9290,8 @@
   "Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.": "给脸加上嘴：一条由下颌骨打开的唇线，用于会说话的头像。模型生成时嘴唇闭合。",
   "Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.": "仅在此处张开嘴，方便塑形时查看嘴唇和内部。模型生成时嘴总是闭合的，由下颌骨打开。",
   "Click points along an edge.": "沿边缘点击各点。",
-  "Click more points, or drag a gold point.": "继续点击更多点，或拖动金色点。"
+  "Click more points, or drag a gold point.": "继续点击更多点，或拖动金色点。",
+  "Horn detail": "角部细节",
+  "Tusk detail": "獠牙细节",
+  "Tail detail": "尾部细节"
 }
