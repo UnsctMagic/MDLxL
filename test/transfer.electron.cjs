@@ -1469,7 +1469,8 @@ async function transplantStory() {
     assert.equal(await dialog.locator('button[data-mode="transplant"]').getAttribute('aria-pressed'), 'true', 'transplant: the window opens in Transplant');
     assert.equal(await dialog.locator('button[data-mode="retarget"]').getAttribute('aria-pressed'), 'false', 'transplant: Retarget is not pressed');
     const order = await dialog.locator('header .xf-mode-switch button').evaluateAll(list => list.map(b => b.dataset.mode + ':' + b.innerText.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(order, ['transplant:Transplant Whole skeleton', 'retarget:Retarget Pick parts'], 'transplant: the caption bar holds Transplant then Retarget with their sub-labels');
+    assert.deepEqual(order, ['transplant:Transplant Whole skeleton', 'retarget:Retarget Pick parts', 'tune:Tune Edit an animation'], 'transplant: the caption bar holds Transplant, Retarget, then Tune with their sub-labels');
+  assert.equal(await dialog.locator('button[data-mode="tune"]').getAttribute('aria-pressed'), 'false', 'transplant: Tune is not pressed');
     assert.equal(await s.parts().count(), 0, 'transplant: the parts column is replaced');
     assert.equal(await dialog.locator('.xt-lane').count(), 0, 'transplant: no clip timeline');
     for (const name of ['Add animation', 'Add all', 'Take whole body']) assert.equal(await dialog.getByRole('button', { name, exact: true }).count(), 0, `transplant: no ${name}`);

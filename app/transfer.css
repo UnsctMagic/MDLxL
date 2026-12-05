@@ -226,3 +226,6 @@
 .transfer-xl .xf-warn-list{left:0;right:auto;min-width:220px;font-size:11px}
 .transfer-xl .xf-method-switch .xf-more{margin-left:0}
 .transfer-xl .xf-method-switch>button,.transfer-xl .xf-chip-row>button,.transfer-xl .xf-method-scope>button{white-space:nowrap}
+/* How long the selected part's moment fix lasts: a faint band; its edges drag like a clip's. */
+.transfer-xl .xt-fix-span{position:absolute;top:1px;bottom:1px;background:rgba(255,210,63,.4);border:1px solid #6b4e00;box-sizing:border-box;z-index:3;pointer-events:none}
+.transfer-xl .xt-fix-span>.xt-edge{pointer-events:auto}
