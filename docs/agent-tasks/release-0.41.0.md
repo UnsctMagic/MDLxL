@@ -41,13 +41,13 @@ Updated: 5 Dec 2026
       sweep footman (one chain: `D:/Claude/tmp/rel041/run-suite.ps1`, progress `out/qa-chain.log`,
       per-step logs `out/qa-*.log`; resume a stopped step with `SUITE_RESUME=1`); flail regression
 - [ ] Classify non-passes against a 0.40.4 build (`.claude/worktrees/v0-40-4-check/out/pkg`)
-- [ ] Six-language notes `docs/RELEASE-0.41.0*.md` (EN written: body 3,783 of 4,096 with both guides)
-- [ ] Guides `MDLxL-0.41.0-Tune-Guide-<LANG>.pdf` (14 pages; last three = Bone names on hover) and
+- [x] Six-language notes `docs/RELEASE-0.41.0*.md` (EN written: body 3,783 of 4,096 with both guides)
+- [x] Guides `MDLxL-0.41.0-Tune-Guide-<LANG>.pdf` (14 pages; last three = Bone names on hover) and
       `MDLxL-0.41.0-Make-Guide-<LANG>.pdf`. Pictures: `D:/Claude/tmp/rel041/shots/{tune,make}/<lang>`
       (scripts `tune-shots.cjs`, `make/make-shots.cjs`, run hidden by `run-tune.ps1`); text
       `D:/Claude/tmp/rel041/guides/text/<guide>.<lang>.json`; PDF `guides/build-guide.cjs <guide> <lang> <out.pdf>`.
       `scripts/release-material.mjs` knows Tune-Guide and Make-Guide titles
-- [ ] `node scripts/release-material.mjs 0.41.0 D:/Claude/tmp/rel041/material`
+- [x] `node scripts/release-material.mjs 0.41.0 D:/Claude/tmp/rel041/material`
 - [ ] Release PR, CI green, merge, verify on main
 - [ ] Tag v0.41.0, draft workflow, FFmpeg source zip, body links, test CI ZIP
 - [ ] LowPolyWorks `dist/mdlxl/releases/0.41.0.json` on main + `mdlxl/releases/` on gh-pages
@@ -57,6 +57,9 @@ Updated: 5 Dec 2026
 ## Findings and decisions
 
 - PR #724 already on main at start; parent session: ship it.
+- Updater gate skipped: since v0.40.4 only `scripts/package.mjs` changed, and only for Mac builds (Windows layout, updater and installer unchanged). `electron/ffmpeg` unchanged: reuse the v0.40.4 FFmpeg source ZIP.
+- Guides: 14-page Tune guide (pages 12-14 = Bone names on hover toggle), 10-page Model Maker guide, six languages each; release body 3,805 of 4,096 characters. Guide builder and texts: `D:/Claude/tmp/rel041/guides`.
+- Next release items marked done (shipping in 0.41.0); README row removed.
 
 ## Release standard
 
