@@ -19,6 +19,9 @@ import { PresetNameRow, writePresetFile } from './PresetBar.jsx';
 import { sanitizePresetName } from '../src/settings-presets.js';
 import { suggestPoseRig } from '../src/pose-ik.js';
 import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
+import { allNodes } from '../src/animation.js';
+import { applyTune, buildTune, tuneInnerJoints } from '../src/anim-tune.js';
+import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
 import { transplantSkeleton } from '../src/skeleton-transplant.js';
@@ -92,7 +95,7 @@ const FIELDS = [
  * redraws while it plays. The dropdown is the same choice as the Animations list. The selected
  * part's hand or foot path is drawn over it, with a dot at the donor's own moment. The camera turns
  * with the result view's (turnCamera). `notes` are drawn over the view. */
-const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null }) {
+const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null, keepView = false }) {
   const interval = donor.model.Sequences?.[sequence]?.Interval;
   const [time, setTime] = useState(interval?.[0] ?? 0), [playing, setPlaying] = useState(true), [speed, setSpeed] = useState(100);
   useEffect(() => { setTime(interval?.[0] ?? 0); }, [donor.model, sequence]);
@@ -105,7 +108,7 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
   return <>
     <div className="xf-preview">
       <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-        <GamePreview key={donor.id} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing} playbackSpeed={speed} turnCamera={turnCamera}
+        <GamePreview key={keepView ? 'tune' : donor.id} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing} playbackSpeed={speed} turnCamera={turnCamera}
           cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={poseConfig} poseDocumentModel={donor.model} onPoseSelect={onPoseSelect} onPoseCommit={noop} onCaptureReady={onViewReady} overlayPaths={overlay}/>
       </Suspense>
       {notes}
@@ -136,19 +139,40 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
 
   // The recipe is the whole editable state; every change rebuilds from it (src/anim-transfer.js).
   const initialBase = firstAnimation(model);
-  const [recipe, setRecipe] = useState(() => ({ base: { sequence: initialBase }, length: null, sources: {}, parts: {} }));
+  const [mode, setMode] = useState('transplant'), transplanting = mode === 'transplant', tuning = mode === 'tune';
+  const [retarget, setRetarget] = useState(() => ({ base: { sequence: initialBase }, length: null, sources: {}, parts: {} }));
+  const [target, setTarget] = useState(null), [tunes, setTunes] = useState({});
+  const sequence = sequences[target] ? target : Math.max(0, initialBase);
+  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {}, feel: {}, on: {} }, [tunes, sequence]);
+  const recipe = useMemo(() => tuning && sequences[sequence] ? tuneWindowRecipe(model, ownTune) : retarget,
+    [tuning, model, ownTune, retarget, doc.revision]);
   const [draft, setDraft] = useState(null);
   const recipeRef = useRef(recipe); recipeRef.current = recipe;
-  const history = useRef({ undo: [], redo: [] });
-  const change = next => { if (next === recipeRef.current) return; history.current.undo.push(recipeRef.current); if (history.current.undo.length > 200) history.current.undo.shift(); history.current.redo = []; recipeRef.current = next; setRecipe(next); };
+  const history = useRef({ undo: [], redo: [] }), tuneHistory = useRef({});
+  const stack = () => tuning ? (tuneHistory.current[sequence] ||= { undo: [], redo: [] }) : history.current;
+  const [saved, setSaved] = useState(null), lastAdded = useRef(null);
+  const setRecipe = next => {
+    if (tuning) { setSaved(null); setTunes(old => ({ ...old, [sequence]: tuneFromRecipe(next) })); }
+    else setRetarget(next);
+  };
+  const change = next => {
+    if (next === recipeRef.current) return;
+    const h = stack();
+    h.undo.push(recipeRef.current);
+    if (h.undo.length > 200) h.undo.shift();
+    h.redo = [];
+    recipeRef.current = next;
+    setRecipe(next);
+  };
   const stepHistory = redo => {
-    const h = history.current, from = redo ? h.redo : h.undo, to = redo ? h.undo : h.redo;
+    const h = stack(), from = redo ? h.redo : h.undo, to = redo ? h.undo : h.redo;
     if (!from.length) return;
     to.push(recipeRef.current); const previous = from.pop(); recipeRef.current = previous; setRecipe(previous); setDraft(null); setWholeReason('');
   };
   // A base animation removed by an Undo in the editor falls back to the first one.
   useEffect(() => { if (!sequences[recipe.base.sequence] && sequences.length) change({ ...recipe, base: { ...recipe.base, sequence: initialBase } }); }, [doc.revision]);
   const effective = draft || recipe;
+  const activeTune = useMemo(() => tuning && effective.tune ? tuneFromRecipe(effective) : null, [tuning, effective]);
   // Every taken part builds with its method: its own, else the suggestion for its region (Retarget; see rtSuggestion).
   const methodDefaults = useRef(() => null);
   const withMethods = value => value && { ...value, parts: Object.fromEntries(Object.entries(value.parts || {}).map(([key, part]) => [key, part?.method ? part : { ...part, method: methodDefaults.current(key) || 'A' }])) };
@@ -161,7 +185,6 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [donors, setDonors] = useState([]), [donorId, setDonorId] = useState(null), [donorSeqs, setDonorSeqs] = useState({});
   const [loading, setLoading] = useState(''), [message, setMessage] = useState(''), [picker, setPicker] = useState(false);
   // Transplant (the model onto the donor's skeleton, the default: owner, build 23) or Retarget (parts into a new animation).
-  const [mode, setMode] = useState('transplant'), transplanting = mode === 'transplant';
   const releases = useRef([]);
   useEffect(() => () => { for (const release of releases.current) release(); }, []);
   const donor = useMemo(() => { const d = donors.find(item => item.id === donorId); return d?.id === 'self' ? { ...d, model, assets: textureAssets, revision: doc.revision } : d; }, [donors, donorId, model, textureAssets, doc.revision]);
@@ -230,7 +253,9 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
 
   // A newly taken Retarget part starts at Pose 50%, halfway between Mine and Theirs (owner 27 Nov); Reset goes back there.
   const newPart = (key, whole) => withPose(defaultTransferPart(rigB, key, whole), rigB.parts[key]?.kind, 0.5);
+  const sameClip = tuning && donor?.id === 'self' && donorSeq === sequence;
   const take = key => {
+    if (sameClip) { select(key); return; }
     if (!donor || donorLacks(key) || donorSeq < 0) return;
     const old = recipe.parts[key];
     const seat = seatedMatch(donorActor, key), match = seat != null ? { match: seat } : {};
@@ -296,17 +321,23 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   // Built motion. Slider drags change `draft` at most once per display frame.
   const outcome = useMemo(() => {
     if (!rigB.ok) return { error: '' };
-    try { return { built: buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
+    try { return { built: activeTune ? buildTune(model, sequence, tuneFromRecipe(withMethods(effective)), { sources }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
   }, [model, rigB, sources, effective, rtSuggestion]);
   const built = outcome.built;
 
   // The result view plays a private copy. It is rebuilt only when the body animation or
   // the result's length changes, and never during a drag; otherwise node tracks are swapped.
-  const shape = built ? `${doc.revision}|${effective.base.sequence}|${built.length}|${built.nonLooping}|${built.baseClock.rate}` : null;
+  const shape = tuning && built ? 'tune|' + doc.revision + '|' + sequence : built ? `${doc.revision}|${effective.base.sequence}|${built.length}|${built.nonLooping}|${built.baseClock.rate}` : null;
   // touched: nodes whose tracks were swapped since the copy was made; swapped: the renderer differs from the copy.
   const [preview, setPreview] = useState(null), touched = useRef(new Set()), swapped = useRef(false);
   useEffect(() => {
     if (!built || draft || preview?.shape === shape) return;
+    if (tuning) {
+      const [start, end] = model.Sequences[sequence].Interval;
+      touched.current = new Set(); swapped.current = false;
+      setPreview({ model, sequenceIndex: sequence, start, end, shape, built });
+      return;
+    }
     const made = transferPreviewModel(model, built, effective);
     // The copy skips extents; framing uses the body animation's own box (the camera is framed once, on opening).
     const own = made.model.Sequences[made.sequenceIndex], base = model.Sequences[effective.base.sequence];
@@ -316,13 +347,26 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   }, [shape, draft, built]);
   const liveTracks = useMemo(() => {
     if (!preview || !built) return [];
+    if (tuning) {
+      if (preview.shape !== shape) return [];
+      const replacements = transferNodeTracks(model, sequence, built);
+      const current = new Set(replacements.map(item => item.id + '/' + item.property));
+      const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
+      for (const key of touched.current) {
+        if (typeof key !== 'string' || current.has(key)) continue;
+        const [id,property] = key.split('/');
+        replacements.push({ id: Number(id), property, track: nodes.get(Number(id))?.[property] });
+      }
+      touched.current = current;
+      return replacements;
+    }
     if (built === preview.built && !swapped.current) return [];
     swapped.current = true;
     const ids = built.driven;
     for (const id of ids) touched.current.add(id);
     const back = [...touched.current].filter(id => !ids.includes(id));
     return [...(ids.length ? transferNodeTracks(preview.model, preview.sequenceIndex, built) : []), ...(back.length ? transferRestoreTracks(model, preview.start, built, back) : [])];
-  }, [preview, built, model]);
+  }, [preview, built, model, tuning, shape]);
 
   // Playback: one clock for the result; the donor plays its own animation and pauses with it.
   const [time, setTime] = useState(0), [playing, setPlaying] = useState(true), [resultSpeed, setResultSpeed] = useState(100);
@@ -331,6 +375,30 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   // of the timeline brings the view back to the new animation.
   const [viewSeq, setViewSeq] = useState(null);
   const showNew = () => { if (viewSeq == null) return; setViewSeq(null); if (preview) setTime(preview.start); };
+  const sourceByMode = useRef({});
+  const activateMode = next => {
+    if (mode === next) return;
+    endDrag(); setRtChip(null); setHoverFeature(null); setWholeReason('');
+    if ((next === 'tune') !== tuning) {
+      sourceByMode.current[tuning ? 'tune' : 'other'] = { donorId, donorSeqs, selected, viewSeq };
+      const previous = sourceByMode.current[next === 'tune' ? 'tune' : 'other'];
+      const first = target != null && sequences[target] ? target : sequences[lastAdded.current] ? lastAdded.current : viewSeq ?? 0;
+      if (next === 'tune') {
+        setTarget(first);
+        if (!donors.some(d => d.id === 'self')) setDonors(list => [...list, { id:'self', name:'This model' }]);
+        setDonorId(previous?.donorId ?? 'self'); setDonorSeqs(previous?.donorSeqs ?? { self: first });
+      } else {
+        setDonorId(previous?.donorId ?? null); setDonorSeqs(previous?.donorSeqs || {});
+      }
+      select(previous?.selected ?? null);
+      setViewSeq(next === 'tune' ? null : previous?.viewSeq ?? null);
+    }
+    setMode(next);
+  };
+  const chooseTuneSequence = index => {
+    endDrag(); setTarget(index); setTime(sequences[index].Interval[0]); setSaved(null);
+    if (donorId === 'self') setDonorSeqs(old => ({ ...old, self:index }));
+  };
   const showOwn = index => { if (!preview?.model.Sequences[index]) return; setViewSeq(index); setTime(preview.model.Sequences[index].Interval[0]); };
   useEffect(() => { showNew(); }, [recipe]);
   useEffect(() => { if (draft) showNew(); }, [draft]);
@@ -407,7 +475,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
 
   // Selection, the handles and the path the selected limb's hand or foot draws.
   // 'all' edits every taken part at once (Strength, Pose, Timing, Travel, Keep foot on the ground).
-  const allMode = selected === 'all' && taken.length > 0;
+  const allMode = !tuning && selected === 'all' && taken.length > 0;
   const selectedPart = selected && selected !== 'all' ? rigB.parts[selected] : null, selectedTaken = selectedPart && effective.parts[selected] ? effective.parts[selected] : null;
   const selectedFrom = selectedTaken && selectedTaken.source === donor?.id ? feedsFrom(selected) : null;
   // at: which clip of the selected part(s) the sliders edit (0 = the first; chained clips after it).
@@ -441,7 +509,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const chooseRtMethod = id => { setRtMix(id === 'mix'); if (id !== 'mix') setPartMethods(methodLimbs, id); };
   const [rtChip, setRtChip] = useState(null), rtPointer = useRef({ x: 0, y: 0 });
   const openRtChip = key => { if (rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
-  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, taken); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: selectedTaken ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : selectedTaken ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
+  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, tuning ? Object.keys(rigB.parts) : taken); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
   const donorPose = useMemo(() => {
     if (!poseA || !donor) return null;
     const shown = selectedPart && !donorLacks(selected) ? feedsFrom(selected) : null;
@@ -449,7 +517,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     const handles = takenPoseConfig(poseA, rigA, Object.keys(rigA.parts)) || poseA;
     return { ...handles, enabled: true, picking: null, pins: handles.pins || [], target: shown ? partHandle(rigA, poseA, shown) : null, inspectPaths: selectedFrom && rigA.parts[selectedFrom] ? [rigA.parts[selectedFrom].joints] : [], inspectColor: HIGHLIGHT };
   }, [poseA, rigA, donor?.id, donorMirror, selected, selectedFrom, takenSummary(effective)]);
-  const limb = selectedPart?.kind === 'limb' && selectedTaken;
+  const limb = selectedPart?.kind === 'limb' && (tuning || selectedTaken);
   const resultPath = useMemo(() => {
     if (!limb || !preview || viewSeq != null) return null;
     try { return jointPath(withNodeTracks(preview.model, liveTracks), preview.sequenceIndex, selectedPart.marker); } catch { return null; }
@@ -473,7 +541,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (!rigB.parts[key]) { setMessage(`This model has no ${transferPartLabel(key)}.`); return; }
     setMessage(''); take(key);
   };
-  latestHandlers.current.resultHandle = target => { const key = handlePart(rigB, poseB, target); if (key) { select(key); openRtChip(key); } };
+  latestHandlers.current.resultHandle = target => { const key = handlePart(rigB, poseB, target); if (key) { select(key); if (!tuning) openRtChip(key); } };
   const onDonorHandle = useCallback(target => latestHandlers.current.donorHandle(target), []);
   // Stable props so the memoised donor preview does not redraw with every result-preview tick.
   const shownDonorId = donor?.id;
@@ -575,6 +643,32 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const legsTaken = targets.filter(key => /^leg/.test(key) && rigB.parts[key]?.kind === 'limb');
   const armKeys = taken.filter(key => /^arm/.test(key) && rigB.parts[key]?.kind === 'limb');
 
+  const tunePart = ownTune.parts[selected] || {};
+  const writeTune = (next, live = false) => {
+    const value = tuneWindowRecipe(model, next);
+    if (live) { sliderValue.current = value; slider.current.schedule(); }
+    else { endDrag(); change(value); }
+  };
+  const updateOwn = (patch, live) => writeTune(withTunePart(ownTune, selected, { ...tunePart, ...patch }), live);
+  const ownSlider = (field, getValue, patch) => <PartSlider key={field.id} field={field} kind={kind} value={getValue}
+    onDraft={v => v == null ? endDrag() : updateOwn(patch(v), true)} onCommit={v => updateOwn(patch(v), false)}
+    onReset={() => updateOwn(patch(field.reset()))}/>;
+  const bends = tuning && tuneInnerJoints(selectedPart).map((id, i) => {
+    const label = i === 0 && selectedPart.limbKind === 'arm' ? 'Elbow' : i === 0 && selectedPart.limbKind === 'leg' ? 'Knee' : translate('Bend {0}').replace('{0}', String(i+1));
+    return ownSlider({ id: 'bend'+i, label: () => label, tip: () => 'Folds the joint further (plus) or opens it (minus).', min:-90, max:90, step:1, unit:'°', reset: () => 0 },
+      tunePart.bend?.[i] || 0, v => ({ bend: tuneInnerJoints(selectedPart).map((_, index) => index === i ? v : tunePart.bend?.[index] || 0) }));
+  });
+  const ownControls = tuning && selectedPart && !selectedTaken && <div className="xf-part-controls" role="group" aria-label={transferPartLabel(selected)}>
+    <div className="xf-part-title"><b>{transferPartLabel(selected)}</b></div>
+    {ownSlider({ id:'motion', label: () => 'Motion', tip: () => 'How much this part moves. Under 100% calmer, over 100% bigger. 0% holds its average pose.', min:0, max:200, step:5, unit:'%', reset: () => 100 },
+      (tunePart.motion ?? 1)*100, v => ({ motion: v/100 }))}
+    {FIELDS.filter(f => f.id.startsWith('offset')).map(f => ownSlider(f, f.get(tunePart), v => ({ offset: f.set(tunePart,v).offset })))}
+    {bends}
+    {donor && !sameClip && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
+    {selectedPart.limbKind === 'leg' && <label className="xf-check"><input type="checkbox" data-hotkey="transfer:keep-foot" checked={tunePart.plant !== false} onChange={e => updateOwn({plant:e.target.checked})}/> Keep foot on the ground</label>}
+    {selectedPart.weapon?.grip && <label className="xf-check" title="The other hand stays on the weapon where it holds it."><input type="checkbox" data-hotkey="transfer:both-hands" checked={tunePart.grip !== false} onChange={e => updateOwn({grip:e.target.checked})}/> Both hands on the weapon</label>}
+  </div>;
+
   // Add animation: one edit, one Undo step, built afresh from the document's own model.
   const [name, setName] = useState(null), [added, setAdded] = useState(''), addedRecipe = useRef(null);
   const shownName = name ?? built?.suggestedName ?? '';
@@ -584,6 +678,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     const result = edit(`Transfer: add ${finalName}`, SECTIONS, m => { clearTransferCache(m); applyTransfer(m, buildTransfer(m, sources, withMethods(current)), current, { name: finalName }); });
     clearTransferCache(model);
     if (result === false) return;
+    lastAdded.current = model.Sequences.length - 1;
     addedRecipe.current = JSON.stringify(current); setAdded({ name: finalName }); setName(null);
   };
   // Add all: the donor's whole set with the parts taken from it, one Undo for all (src/transfer-window.js addAllPlan).
@@ -612,6 +707,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             const next = { ...base, base: { ...base.base, sequence: sequenceIndexAfter(base.base.sequence, count, clips) }, parts: Object.fromEntries(Object.entries(base.parts).map(([key, part]) => [key, part.next ? { ...moved(part), next: part.next.map(moved) } : moved(part)])) };
             recipeRef.current = next; setRecipe(next);
           }
+          lastAdded.current = model.Sequences.length - 1;
           addedRecipe.current = JSON.stringify(recipeRef.current); setAdded({ count: clips.length }); setName(null);
         }
       } finally { setAdding(false); }
@@ -621,7 +717,14 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const replaced = plan.clips.filter(clip => clip.replaces.length).map(clip => clip.name);
   const addAllTip = !donor || !fromDonor ? 'Take a part from the donor first: Add all repeats those parts for each of its animations.' : !plan.clips.length ? 'This model already has every animation of the donor, or only Decay and Portrait animations are left.' : `Adds: ${plan.clips.map(clip => clip.name).join(', ')}` + (replaced.length ? `. Replaces: ${replaced.join(', ')}` : '');
   useEffect(() => { if (added && addedRecipe.current !== JSON.stringify(recipe)) setAdded(''); }, [recipe]);
-  const unapplied = taken.length > 0 && !doc.readOnly && addedRecipe.current !== JSON.stringify(recipe);
+  const unapplied = !doc.readOnly && (Object.values(tunes).some(tuneHasEdits) || Object.keys(retarget.parts).length > 0 && addedRecipe.current !== JSON.stringify(retarget));
+  const saveTune = () => {
+    if (!built || !tuneHasEdits(ownTune) || doc.readOnly) return;
+    if (edit('Tune: ' + sequenceName(model, sequence), SECTIONS, m => applyTune(m, sequence, built)) === false) return;
+    clearTransferCache(model); endDrag();
+    setTunes(old => { const next = { ...old }; delete next[sequence]; return next; });
+    delete tuneHistory.current[sequence]; setSaved(sequence);
+  };
 
   // Transplant mode: the open model's mesh on the donor's skeleton with the donor's animations
   // (src/skeleton-transplant.js, engine defaults). The result view plays it with the donor view's
@@ -781,7 +884,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
         clearTransferCache(model);
         // doc.revision is read after the edit: the result view then shows the model itself and
         // Transplant stays off until a setting, the donor or the model changes.
-        if (result !== false) setTpApplied({ revision: doc.revision, choice, report: made.report });
+        if (result !== false) { lastAdded.current = 0; setTpApplied({ revision: doc.revision, choice, report: made.report }); }
       } finally { setTpWorking(false); }
     }, 0));
   };
@@ -837,16 +940,17 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   }, 5);
   // The parts list names a part's clips in order: "Attack - 1, then Attack - 2".
   const chainName = part => partClips(part).map((clip, i) => i === 0 || clip.source !== part.source ? clipName(clip) : sequenceName(modelOf(clip.source), clip.sequence)).reduce((a, b) => translate('{0}, then {1}').replace('{0}', () => a).replace('{1}', () => b));
-  useEffect(() => { exposeTransferForTests(() => ({ recipe: recipeRef.current, selected, clip: at, mode, transplant: tpDonor ? { ready: tpReady, building: tpBuilding, applied: tpShowsModel, options: tpOptions, sequence: tpSeq, error: tpBuilt?.key === tpKey ? tpBuilt.error || null : null, suggestion: activeRepairs, checked: selectedRepairs, resultKey: tpBuilt?.key, time: tpTime, suggestionError: tpBuilt?.key === tpKey ? tpBuilt.suggestionError || null : null, fit: tpReport?.fit || null, reasons: tpReport?.reasons || [], extras: tpReport?.extras || [], names: (tpShown?.model?.Sequences || []).map(s => s.Name), events: tpShown?.model?.EventObjects?.length || 0, emitters: tpReport?.counts?.emitters ?? null } : null })); return () => exposeTransferForTests(null); });
+  useEffect(() => { exposeTransferForTests(() => ({ recipe: recipeRef.current, selected, clip: at, mode, tune: tuning ? activeTune : null, transplant: tpDonor ? { ready: tpReady, building: tpBuilding, applied: tpShowsModel, options: tpOptions, sequence: tpSeq, error: tpBuilt?.key === tpKey ? tpBuilt.error || null : null, suggestion: activeRepairs, checked: selectedRepairs, resultKey: tpBuilt?.key, time: tpTime, suggestionError: tpBuilt?.key === tpKey ? tpBuilt.suggestionError || null : null, fit: tpReport?.fit || null, reasons: tpReport?.reasons || [], extras: tpReport?.extras || [], names: (tpShown?.model?.Sequences || []).map(s => s.Name), events: tpShown?.model?.EventObjects?.length || 0, emitters: tpReport?.counts?.emitters ?? null } : null })); return () => exposeTransferForTests(null); });
   const resultOptions = useMemo(() => [{ value: 'new', label: 'New animation' }, ...sequences.map((s, i) => ({ value: String(i), label: sequenceName(model, i), own: true }))], [sequences, model, doc.revision]);
   const selectFix = fix => { showNew(); select(fix.key); setPlaying(false); if (preview) setTime(preview.start + fix.time); };
   const deleteFix = fix => { const part = recipe.parts[fix.key]; if (part?.fixes) setPart(fix.key, { fixes: part.fixes.filter((_, i) => i !== fix.index) }); };
   const lacksTip = key => !donor ? 'Choose a model to take animation from first.' : `The donor has no ${transferPartLabel(feedsFrom(key))}.`;
-  // The two modes are a segmented switch in the caption bar beside the title: Transplant first.
+  // The three modes are a segmented switch in the caption bar beside the title: Transplant first.
   const caption = <span className="xf-caption-title"><span>Transfer</span>
     <span className="xf-mode-switch" role="group" aria-label="Mode">
-      <button type="button" data-hotkey="transfer:mode-transplant" data-hotkey-manual data-hotkey-label="Transplant mode" data-mode="transplant" aria-pressed={transplanting} title="Puts this model on the donor's skeleton with all the donor's animations." onClick={() => setMode('transplant')}><b>Transplant</b><small>Whole skeleton</small></button>
-      <button type="button" data-hotkey="transfer:mode-retarget" data-hotkey-manual data-hotkey-label="Retarget" data-mode="retarget" aria-pressed={!transplanting} title="Takes movement from the donor part by part onto this model's own bones." onClick={() => setMode('retarget')}><b>Retarget</b><small>Pick parts</small></button>
+      <button type="button" data-hotkey="transfer:mode-transplant" data-hotkey-manual data-hotkey-label="Transplant mode" data-mode="transplant" aria-pressed={transplanting} title="Puts this model on the donor's skeleton with all the donor's animations." onClick={() => activateMode('transplant')}><b>Transplant</b><small>Whole skeleton</small></button>
+      <button type="button" data-hotkey="transfer:mode-retarget" data-hotkey-manual data-hotkey-label="Retarget" data-mode="retarget" aria-pressed={mode === 'retarget'} title="Takes movement from the donor part by part onto this model's own bones." onClick={() => activateMode('retarget')}><b>Retarget</b><small>Pick parts</small></button>
+      <button type="button" data-hotkey="transfer:mode-tune" data-hotkey-manual data-hotkey-label="Tune" data-mode="tune" aria-pressed={tuning} title="Change one of this model's animations and save over it" onClick={() => activateMode('tune')}><b>Tune</b><small>Edit an animation</small></button>
     </span></span>;
   return <ToolWindow title="Transfer" caption={caption} overlayClass="resource-editor transfer-xl" className="re-window xf-window" headerClass="re-caption" closeClass="re-caption-close" closeTitle="Close. Parts not added are lost." windowRef={dialog} onClose={onClose} unapplied={unapplied} after={picker && <LibraryPicker onPick={pickLibrary} onClose={() => setPicker(false)}/>} sectionProps={{'data-hotkey-prefix': 'transfer', 'data-hotkey-scope': 'transfer'}}>
     {!rigB.ok ? <div className="xf-problems" role="alert">{rigB.problems.map(text => <p key={text}>{text}</p>)}</div> : <>
@@ -878,7 +982,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:donor-rider" data-hotkey-manual data-hotkey-label="Donor: Rider" data-actor="seated" aria-pressed={donorActor === 'seated'} title={ACTORS[1][2]} onClick={() => chooseActor('seated')}>Rider</button>
                   <button data-hotkey="transfer:donor-mount" data-hotkey-manual data-hotkey-label="Donor: Mount" data-actor="walker" aria-pressed={donorActor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseActor('walker')}>Mount</button>
                 </>}</div>
-              {donor ? <DonorStage donor={donor} frameKey={shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
+              {donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
                   notes={donorNotes}/>
                 : <><div className="xf-preview"><div className="xf-placeholder">Choose a model under From.</div>{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</div>
                   <TransferViewStrip name="Donor view" donor playing={false} onPlay={noop} onReset={noop} playTitle="Play or pause the donor view." interval={[0, 1]} time={0} onSeek={noop} speed={100} onSpeed={noop} value="" options={[]} onChange={noop} selectTitle="The donor animation to look at and take from. The same choice as the Animations list." disabled/></>}
@@ -911,7 +1015,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:model-rider" data-hotkey-manual data-hotkey-label="This model: Rider" data-actor="seated" aria-pressed={recipe.base.actor === 'seated'} title={OWN_RIDER_TIP} onClick={() => chooseBaseActor('seated')}>Rider</button>
                   <button data-hotkey="transfer:model-mount" data-hotkey-manual data-hotkey-label="This model: Mount" data-actor="walker" aria-pressed={recipe.base.actor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseBaseActor('walker')}>Mount</button>
                 </>}</div>
-              {methodLimbs.length > 0 && <MethodRow method={rtMethod} suggested={rtSuggested} onMethod={chooseRtMethod}/>}
+              {!tuning && methodLimbs.length > 0 && <MethodRow method={rtMethod} suggested={rtSuggested} onMethod={chooseRtMethod}/>}
               <div className="xf-preview" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); rtPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; aimDown(event); }} onPointerMoveCapture={aimMove} onPointerUpCapture={aimUp} onPointerCancelCapture={aimUp}>
                 {preview && <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
                   <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} time={time} onTimeChange={setTime} playing={playing} onPlayingChange={setPlaying} playbackSpeed={resultSpeed} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
@@ -923,8 +1027,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
               </div>
               <TransferViewStrip name="Result view" playing={playing} onPlay={() => setPlaying(v => !v)} onReset={() => capture.current?.resetView()} playTitle="Play or pause this view."
                 interval={preview ? preview.model.Sequences[viewSeq ?? preview.sequenceIndex]?.Interval : null} time={time} onSeek={value => { setPlaying(false); setTime(value); }} speed={resultSpeed} onSpeed={setResultSpeed}
-                value={viewSeq == null ? 'new' : String(viewSeq)} options={resultOptions} onChange={value => value === 'new' ? showNew() : showOwn(Number(value))} disabled={!preview}
-                selectTitle="What this view shows: the new animation, or one of this model's own animations to look at. Looking never changes the Body animation or the parts."/>
+                value={tuning ? String(sequence) : viewSeq == null ? 'new' : String(viewSeq)} options={tuning ? resultOptions.slice(1) : resultOptions} onChange={value => tuning ? chooseTuneSequence(Number(value)) : value === 'new' ? showNew() : showOwn(Number(value))} disabled={!preview}
+                selectTitle={tuning ? 'Edit an animation' : "What this view shows: the new animation, or one of this model's own animations to look at. Looking never changes the Body animation or the parts."}/>
             </section>}
           </div>
           {!transplanting && <TransferTimeline length={axis} time={viewSeq == null ? time0 - (preview?.start || 0) : 0} onSeek={t => { setPlaying(false); if (preview) setTime(preview.start + t); }} dimmed={viewSeq != null} onUse={showNew}
@@ -946,7 +1050,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
           </>}
           {!tpDonor && <p className="xf-note">Choose where the animation comes from.</p>}
         </aside> : <aside className="xf-controls" aria-label="Parts">
-          <div className="preset-bar xf-setup-bar">
+          {!tuning && <><div className="preset-bar xf-setup-bar">
             <div className="preset-bar-main">
               <button type="button" data-hotkey="transfer:setup-save" data-hotkey-manual data-hotkey-label="Save setup" aria-expanded={naming} disabled={!taken.length} title="Keeps the taken parts and their settings as a setup, or writes it to a file to share. Load it on any model." onClick={() => { setLoadMenu(false); setNaming(open => !open); }}>Save as…</button>
               <button type="button" data-hotkey="transfer:setup-load" data-hotkey-manual data-hotkey-label="Load setup" aria-expanded={loadMenu} title="Uses a saved setup on this model: its donors open again, parts and animations are matched by name." onClick={() => { setNaming(false); setLoadMenu(open => !open); }}>Load from…</button>
@@ -964,18 +1068,23 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             <button data-hotkey="transfer:clear-all" data-hotkey-manual data-hotkey-label="Clear all" disabled={!Object.keys(recipe.parts).length} title="Remove every taken part." onClick={clearAll}>Clear all</button>
             <button data-hotkey="transfer:add-after" data-hotkey-manual data-hotkey-label="Add after" disabled={!canAddAfter} title="Plays the donor view's animation after what is already taken, for the same parts." onClick={addAfter}>Add after</button>
           </div>
+          </>}
           {wholeReason && <p className="xf-note xf-reason" role="status">{wholeReason}</p>}
           <div className="gf-tree xf-list xf-parts" role="group" aria-label="Parts list">
-            <div className={'gf-row xf-part xf-all' + (allMode ? ' selected' : '')}><button data-part="all" data-hotkey="transfer:all-taken-parts" data-hotkey-manual data-hotkey-label="All taken parts" aria-pressed={allMode} disabled={!taken.length} className="xf-part-name" title="Change every taken part at once." onClick={() => select('all')}>All taken parts</button></div>
+            {!tuning && <div className={'gf-row xf-part xf-all' + (allMode ? ' selected' : '')}><button data-part="all" data-hotkey="transfer:all-taken-parts" data-hotkey-manual data-hotkey-label="All taken parts" aria-pressed={allMode} disabled={!taken.length} className="xf-part-name" title="Change every taken part at once." onClick={() => select('all')}>All taken parts</button></div>}
             {chipOrder(Object.keys(rigB.parts)).map(key => {
               const part = effective.parts[key], lacks = !part && donorLacks(key);
+              if (tuning) return <div key={key} className={'gf-row xf-part' + (selected === key ? ' selected' : '')}>
+                <button data-part={key} data-hotkey={'transfer:tune-part-' + key} data-hotkey-label={transferPartLabel(key)} aria-pressed={selected === key} className="xf-part-name" onClick={() => select(key)}>{transferPartLabel(key)}
+                  <small>{part ? translate('From {0}').replace('{0}', () => sequenceName(modelOf(part.source), part.sequence)) : activeTune?.parts[key] ? 'Edited' : ''}</small>
+                </button></div>;
               return <div key={key} className={'gf-row xf-part' + (selected === key ? ' selected' : '')}>
                 <input type="checkbox" data-part-switch={key} aria-label={`Take ${transferPartLabel(key)}`} checked={!!part} disabled={lacks} title={part ? 'Taken. Switch off to remove it.' : lacks ? lacksTip(key) : 'Take this part from the animation the donor view shows.'} onChange={event => event.target.checked ? take(key) : remove([key])}/>
                 <button data-part={key} aria-pressed={selected === key} className="xf-part-name" title={part ? `Taken from ${chainName(part)}.` : holders.has(key) ? 'Keeps its hand on the weapon.' : 'Select this part.'} onClick={() => select(key)}>{transferPartLabel(key)}{part ? <small translate="no">{chainName(part)}</small> : holders.has(key) && <small className="xf-holds">holds the weapon</small>}</button>
               </div>;
             })}
           </div>
-          {features.length > 0 && <Section className="xf-features-box" hotkeyId="Own features" defaultOpen={false} title={translate('Own features ({0})').replace('{0}', () => String(features.length))} note={keptCount ? translate('{0} kept').replace('{0}', () => String(keptCount)) : null}>
+          {!tuning && features.length > 0 && <Section className="xf-features-box" hotkeyId="Own features" defaultOpen={false} title={translate('Own features ({0})').replace('{0}', () => String(features.length))} note={keptCount ? translate('{0} kept').replace('{0}', () => String(keptCount)) : null}>
             <div className="gf-tree xf-list xf-features" role="group" aria-label="Own features">
               {features.map(feature => {
                 const on = !!effective.parts[feature.part], label = translate(transferPartLabel(feature.part)), kept = !!recipe.features?.[feature.id]?.keep;
@@ -999,7 +1108,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
           </div> : selectedTaken ? <div className="xf-part-controls" role="group" aria-label={transferPartLabel(selected)}>
             <div className="xf-part-title"><b>{transferPartLabel(selected)}{at > 0 && <small className="xf-clip-name" translate="no">{sequenceName(modelOf(selectedClip.source), selectedClip.sequence)}</small>}</b>
               {kind === 'limb' && <button data-hotkey="transfer:other-side" data-hotkey-manual data-hotkey-label="Other side" aria-pressed={!!selectedTaken.flip} disabled={!donor || !rigA?.parts?.[feedsFrom(selected, !selectedTaken.flip)]} title="Take this part from the donor's other side: this left arm does what their right arm does." onClick={() => setPart(selected, { flip: !selectedTaken.flip })}>Other side</button>}</div>
-            {donor && at === 0 && (selectedTaken.source !== donor.id || selectedTaken.sequence !== donorSeq) && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
+            {donor && !sameClip && at === 0 && (selectedTaken.source !== donor.id || selectedTaken.sequence !== donorSeq) && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
             {kind === 'limb' && at === 0 && <div className="xf-scope" role="group" aria-label="Drag the hand or foot" title="Drag the hand or foot handle on the result to aim it. Whole movement turns the whole movement; This moment changes only the paused moment.">
               <button data-hotkey="transfer:whole-movement" data-hotkey-manual data-hotkey-label="Whole movement" aria-pressed={aimScope === 'whole'} onClick={() => setAimScope('whole')}>Whole movement</button>
               <button data-hotkey="transfer:this-moment" data-hotkey-manual data-hotkey-label="This moment" aria-pressed={aimScope === 'moment'} onClick={() => setAimScope('moment')}>This moment</button>
@@ -1016,7 +1125,9 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             <label className="xf-check" title={RANGE_TIP}><input data-hotkey="transfer:own-range" data-hotkey-manual data-hotkey-label="Stay in own range" type="checkbox" checked={selectedTaken.range > 0} onChange={event => setPart(selected, { range: event.target.checked ? 1 : 0 })}/> Stay in own range</label>
             {/^arm/.test(selected) && kind === 'limb' && <label className="xf-check" title={AVOID_TIP}><input data-hotkey="transfer:avoid-body" data-hotkey-manual data-hotkey-label="Keep arm out of the body" type="checkbox" checked={selectedTaken.avoid > 0} onChange={event => setPart(selected, { avoid: event.target.checked ? 1 : 0 })}/> Keep arm out of the body</label>}
             <Section className="xf-timing" title="Timing" defaultOpen={false}>{slidersFor(true)}</Section>
-          </div> : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
+            {tuning && <>{bends}<button data-hotkey="transfer:use-own-motion" data-hotkey-label="Use own motion" title="Drop the taken movement and go back to this animation's own" onClick={() => remove([selected])}>Use own motion</button></>}
+          </div> : tuning ? ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
+          {tuning && selectedPart && <button data-hotkey="transfer:reset-part" data-hotkey-label="Reset part" title="Remove every change to this part" onClick={() => writeTune(withTunePart(ownTune, selected, null))}>Reset part</button>}
         </aside>}
       </div>
       {transplanting ? <footer className="xf-footer">
@@ -1024,6 +1135,11 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
         <span className="xf-spacer"/>
         <button disabled={tpWorking} onClick={onClose} title="Close">Cancel</button>
         <button data-hotkey="transfer:transplant" data-hotkey-manual data-hotkey-label="Transplant" className="xf-add" disabled={tpWorking || !tpReady || doc.readOnly} title="Puts this model on the donor's skeleton with all the donor's animations. One Undo restores it." onClick={transplantNow}>{tpWorking ? 'Transplanting…' : 'Transplant'}</button>
+      </footer> : tuning ? <footer className="xf-footer">
+        {saved === sequence && <span className="xf-added" role="status">Saved</span>}
+        <span className="xf-spacer"/>
+        <button data-hotkey="transfer:tune-cancel" data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
+        <button data-hotkey="transfer:tune-save" data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
       </footer> : <footer className="xf-footer">
         <label className="xf-name" title="Name of the new animation.">Name <input data-hotkey="transfer:name" data-hotkey-manual data-hotkey-label="Animation name" aria-label="Name" value={shownName} maxLength={79} onChange={event => setName(event.target.value)}/></label>
         {added && <span className="xf-added" role="status">{added.count ? `Added ${added.count} animations` : <>Added <span translate="no">{added.name}</span></>}</span>}
