@@ -1,0 +1,195 @@
+import { Quaternion, Vector3 } from 'three';
+import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
+import { buildTransfer, solveTransferLimb, transferGripArm, transferLimbAxes, transferPartOffsets,
+  transferPoseTools, transferRig, transferRotation, transferRotationAmount, transferSample, transferWorldPosition } from './anim-transfer.js';
+import { motionFootfalls, motionRig } from './motion-rig.js';
+
+const radians = Math.PI / 180;
+const identity = new Quaternion();
+const nonzero = values => values?.some(value => Number(value) !== 0);
+
+export function tuneInnerJoints(part) {
+  return part?.kind === 'limb' ? part.joints.slice(1).filter(id => part.tip || id !== part.marker) : [];
+}
+
+function localTip(part, ref) {
+  return part.tip?.clone().applyMatrix4(ref.world.get(part.marker).clone().invert());
+}
+
+function point(model, nodes, world, id) {
+  return new Vector3().fromArray(nodePivot(model, nodes.get(id), id)).applyMatrix4(world(id));
+}
+
+function endpoint(model, nodes, world, part, tip) {
+  return tip ? tip.clone().applyMatrix4(world(part.marker)) : point(model, nodes, world, part.marker);
+}
+
+function averageRotation(samples, id) {
+  const first = samples[0].local.get(id).r, sum = [0, 0, 0, 0];
+  for (const sample of samples) {
+    const rotation = sample.local.get(id).r, sign = rotation.dot(first) < 0 ? -1 : 1;
+    rotation.toArray().forEach((value, i) => { sum[i] += value * sign; });
+  }
+  return new Quaternion(...sum).normalize();
+}
+
+function preparePart(model, rig, ref, samples, nodes, part, edit) {
+  const rotationAllowed = id => !isGlobalTrack(nodes.get(id)?.Rotation, model);
+  const motion = edit.donor ? 1 : edit.motion ?? 1;
+  const means = new Map();
+  if (motion !== 1) for (const id of part.joints.filter(rotationAllowed)) means.set(id, averageRotation(samples, id));
+  let centre;
+  if (motion !== 1 && part.key === 'hips' && !isGlobalTrack(nodes.get(rig.body)?.Translation, model)) {
+    centre = samples.reduce((sum, s) => sum.add(s.local.get(rig.body).t), new Vector3()).divideScalar(samples.length);
+  }
+  const bends = [];
+  if (nonzero(edit.bend)) {
+    const points = part.joints.map(id => transferWorldPosition(model, ref, id));
+    if (part.tip) points.push(part.tip);
+    tuneInnerJoints(part).forEach((id, i) => {
+      if (!edit.bend[i] || !rotationAllowed(id)) return;
+      const u = points[i + 1].clone().sub(points[i]), v = points[i + 2].clone().sub(points[i + 1]);
+      const axis = u.angleTo(v) < 5 * radians ? transferLimbAxes(rig, part, ref, model).raiseAxis : u.cross(v).normalize();
+      axis.transformDirection(ref.world.get(id).clone().invert());
+      bends.push([id, new Quaternion().setFromAxisAngle(axis, edit.bend[i] * radians)]);
+    });
+  }
+  const degrees = edit.donor ? [0,0,0] : edit.offset;
+  const offsets = transferPartOffsets(model, rig, part, ref, { offset: degrees, fixes: edit.fixes });
+  const top = part.joints[0], refAnchor = part.anchor == null ? identity : transferRotation(ref.world.get(part.anchor));
+  const apply = (sample, over, time, length, looping) => {
+    const local = id => over.get(id) || sample.local.get(id);
+    for (const [id, mean] of means) over.set(id, { ...local(id), r: transferRotationAmount(mean, local(id).r, motion) });
+    if (centre) {
+      const current = local(rig.body);
+      over.set(rig.body, { ...current, t: centre.clone().lerp(current.t, motion) });
+    }
+    const offset = offsets.offsetAt(time, length, looping);
+    if (rotationAllowed(top) && !offset.equals(identity)) {
+      const tools = transferPoseTools(model, sample, over);
+      const frame = part.anchor == null ? identity.clone() : transferRotation(tools.world(part.anchor)).multiply(refAnchor.clone().invert());
+      const turn = frame.clone().multiply(offset).multiply(frame.invert());
+      tools.setWorld(top, turn.multiply(transferRotation(tools.world(top))));
+    }
+    for (const [id, delta] of bends) {
+      const current = local(id);
+      over.set(id, { ...current, r: current.r.clone().multiply(delta).normalize() });
+    }
+  };
+  return { part, edit, apply };
+}
+
+function stageLocals(sample, built, k) {
+  const over = new Map();
+  for (const [id, dense] of built.tracks) {
+    const value = { ...sample.local.get(id) };
+    if (dense.Rotation) value.r = new Quaternion().fromArray(dense.Rotation, k * 4).normalize();
+    if (dense.Translation) value.t = new Vector3().fromArray(dense.Translation, k * 3);
+    over.set(id, value);
+  }
+  return over;
+}
+
+function stanceSamples(model, sequence, rig, part, samples, times) {
+  const start = model.Sequences[sequence].Interval[0], foot = part.marker;
+  const landings = new Set(motionFootfalls(model, sequence, { ...rig, feet: [foot] }).map(frame => frame - start));
+  const heights = samples.map(s => transferWorldPosition(model, s, foot).z);
+  const lo = Math.min(...heights), hi = Math.max(...heights);
+  let down = heights[0] <= lo + (hi - lo) * 0.12;
+  return times.map((time, k) => {
+    if (landings.has(time)) down = true;
+    if (heights[k] > lo + (hi - lo) * 0.4) down = false;
+    return down;
+  });
+}
+
+function collectTracks(samples, frames, built) {
+  const tracks = new Map(built.tracks), changed = new Map();
+  for (const [k, over] of frames.entries()) for (const [id, value] of over) {
+    const original = samples[k].local.get(id), dense = built.tracks.get(id);
+    const rotation = dense?.Rotation ? new Quaternion().fromArray(dense.Rotation, 4*k).normalize() : original.r;
+    const translation = dense?.Translation ? new Vector3().fromArray(dense.Translation, 3*k) : original.t;
+    const props = changed.get(id) || new Set();
+    if (1 - Math.abs(rotation.dot(value.r)) > 1e-12) props.add('Rotation');
+    if (translation.distanceToSquared(value.t) > 1e-16) props.add('Translation');
+    if (props.size) changed.set(id, props);
+  }
+  for (const [id, props] of changed) {
+    const dense = { ...tracks.get(id) };
+    for (const property of props) {
+      const rotation = property === 'Rotation', width = rotation ? 4 : 3;
+      const values = new Float32Array(samples.length * width);
+      let prev;
+      frames.forEach((over, k) => {
+        const local = over.get(id) || samples[k].local.get(id);
+        const value = rotation ? local.r : local.t;
+        value.toArray(values, k * width);
+        if (rotation) {
+          if (prev && prev.dot(value) < 0) for (let j = 0; j < width; j++) values[k * width+j] *= -1;
+          prev = new Quaternion().fromArray(values, k * width);
+        }
+      });
+      dense[property] = values;
+    }
+    tracks.set(id, dense);
+  }
+  return { ...built, tracks, driven: [...tracks.keys()] };
+}
+
+/** Dense engine shared by Tune preview, aiming and Save. Does not mutate model or Stage A. */
+export function buildTune(model, sequence, tune = {}, { sources = new Map(), stageA } = {}) {
+  const { Interval: [start,end], NonLooping } = model.Sequences[sequence];
+  const base = { sequence, actor: tune.actor };
+  const built = stageA || buildTransfer(model, sources, { base, length: end-start, parts: {} });
+  const parts = tune.parts || {};
+  const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length);
+  if (!edited.length) return built;
+  const rig = transferRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
+  const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
+  const looping = !NonLooping, { times,length } = built;
+  const samples = times.map(t => transferSample(model, sequence, start + (looping && t === length ? 0 : t)));
+  const rank = key => ({ hips:0, chest:1, head:2 }[key] ?? 3);
+  const edits = edited.filter(([key]) => rig.parts[key]).sort(([a],[b]) => rank(a)-rank(b))
+    .map(([key,edit]) => preparePart(model,rig,ref,samples,nodes,rig.parts[key],edit));
+  const plant = [];
+  if (edits.some(({part}) => part.key === 'hips' || part.key === 'chest') && rig.actor !== 'seated') {
+    const feet = motionRig(model, sequence);
+    for (const part of Object.values(rig.parts)) if (part.limbKind === 'leg' && parts[part.key]?.plant !== false) {
+      const joints = part.joints.filter(id => !isGlobalTrack(nodes.get(id)?.Rotation, model));
+      if (joints.length === part.joints.length) plant.push({ part, joints, stance: stanceSamples(model,sequence,feet,part,samples,times) });
+    }
+  }
+  const arms = [];
+  for (const {part,edit} of edits) {
+    const grip = part.weapon?.grip, other = grip && rig.parts[grip.arm];
+    if (!other || (edit.grip ?? edit.donor?.grip) === false) continue;
+    const joints = other.joints.filter(id => !isGlobalTrack(nodes.get(id)?.Rotation,model));
+    if (joints.length < 2) continue;
+    const reach = joints.slice(1).reduce((sum,id,i) => sum + transferWorldPosition(model,ref,id).distanceTo(transferWorldPosition(model,ref,joints[i])), 0);
+    arms.push({ entry: { own: part }, grip: { part: other, point: new Vector3(...grip.point), joints, reach } });
+  }
+  const frames = samples.map((sample,k) => {
+    const over = stageLocals(sample,built,k), goals = [];
+    for (const {part,joints,stance} of plant) {
+      if (!stance[k]) continue;
+      const leg = new Map(over);
+      edits.find(e => e.part === part)?.apply(sample,leg,times[k],length,looping);
+      const goal = point(model,nodes,transferPoseTools(model,sample,leg).world,part.marker);
+      goals.push({ joints,goal });
+    }
+    for (const edit of edits) edit.apply(sample,over,times[k],length,looping);
+    const tools = transferPoseTools(model,sample,over);
+    for (const {joints,goal} of goals) solveTransferLimb(model,joints,goal,{...tools,over,base:sample});
+    return over;
+  });
+  const gripFrame = (k,over) => {
+    const tools = transferPoseTools(model,samples[k],over);
+    for (const arm of arms) transferGripArm(model,arm,{w:1},tools,samples[k],over);
+  };
+  if (arms.length) {
+    if (looping) for (let k = Math.max(0,frames.length-7); k < frames.length-1; k++) gripFrame(k,new Map(frames[k]));
+    frames.forEach((over,k) => gripFrame(k,over));
+  }
+  if (looping && frames.length > 1) frames[frames.length-1] = frames[0];
+  return collectTracks(samples,frames,built);
+}
