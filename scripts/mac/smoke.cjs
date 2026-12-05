@@ -98,6 +98,7 @@ async function modelStart() {
     check('model start has no page errors', !errors.length, errors.join(' | '));
     check('a start with a test profile leaves ~/MDLxL alone', !fs.existsSync(path.join(fakeHome, 'MDLxL')), fs.existsSync(path.join(fakeHome, 'MDLxL')) ? fs.readdirSync(path.join(fakeHome, 'MDLxL')).join(', ') : '');
     check('a start with a test profile keeps Backgrounds beside that profile', fs.existsSync(path.join(path.dirname(profile), 'Backgrounds')));
+    check('a start with a test profile never uses the login keychain', await app.evaluate(({ app }) => app.commandLine.hasSwitch('use-mock-keychain')));
   } finally {
     await closeApp(app).catch(() => {});
   }

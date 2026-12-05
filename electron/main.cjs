@@ -72,6 +72,10 @@ function getPreviewBackgroundLibrary() {
 }
 app.setName('MDLxL');
 if (process.platform === 'win32') app.setAppUserModelId('com.mdlxl.editor');
+// A Mac run with its own profile (tests and checks) uses Chromium's stand-in keychain: it never asks for the
+// person's password or reads and writes "MDLxL Safe Storage" in their login keychain. Each new ad-hoc signed
+// test build counts as a different program to macOS, so the real keychain would ask again on every rebuild.
+if (process.platform === 'darwin' && process.env.MDLXL_PROFILE) app.commandLine.appendSwitch('use-mock-keychain');
 const profile = process.env.MDLXL_PROFILE || (macPackaged ? path.join(appFolder,'profile') : path.resolve(__dirname,'../profile'));
 const legacySettings = path.resolve(__dirname,'../game-data.json');
 // Electron creates the profile directory. Check before assigning it so old
