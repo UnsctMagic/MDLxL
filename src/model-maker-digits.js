@@ -1,10 +1,11 @@
 // Ring layouts from the Great Unclean One's simple digits and the Lord of Change's jointed digits.
 export const digitKeys=['Length','Thickness','Spread','Curl','Turn'];
-// A finger also has its own bend at each joint; toes keep the five above.
+// A finger also has its own bend at each joint; a toe at the two where it leaves the foot and its last.
 export const fingerKeys=[...digitKeys,'Knuckle','Middle','Tip'];
+export const toeKeys=[...digitKeys,'Knuckle','Tip'];
 export const digitDefaults={handType:'Fist',fingerCount:5,fingerLength:10.571,fingerThickness:5.237,fingerSpread:0,fingerCurl:42.68,handUnchunk:0,
   fingerKnuckle:0,fingerMiddle:0,fingerTip:0,thumbBend:0,thumbAcross:0,gripGap:.45,
-  footType:'Block',toeCount:5,backToe:1,toeLength:11,toeThickness:6,toeSpread:0,toeCurl:0,
+  footType:'Block',toeCount:5,backToe:1,toeLength:11,toeThickness:6,toeSpread:0,toeCurl:0,toeKnuckle:0,toeTip:0,
   footTaper:0,footLift:0,footSplit:0,clawTurn:0,clawTilt:0,clawSpread:0,toeClawTurn:0,toeClawTilt:0,toeClawSpread:0};
 export const digitFields=[
   ['foot','toeCount','Toes',3,5,1,undefined,'toes'],
@@ -13,6 +14,9 @@ export const digitFields=[
   ['foot','toeThickness','Toe thickness',.5,11.5,.25,'At the middle the toes fit side by side on the foot.','toes'],
   ['foot','toeSpread','Spread',-45,45,1,'Fans the toes apart, or draws them together below zero.','toes'],
   ['foot','toeCurl','Curl',-60,60,1,'Curls the toes down, or up below zero.','toes'],
+  // A toe that would push into the ground lifts at its root, so its tip stays on the ground.
+  ['foot','toeKnuckle','Knuckle bend',-90,90,1,'Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.','toes'],
+  ['foot','toeTip','Tip bend',-90,90,1,'Bends the last joint of the toes. Above zero the tips press down; below zero they lift.','toes'],
   ['foot','footTaper','Front taper',0,100,5,undefined,'block'],
   ['foot','footLift','Heel lift',0,100,5,undefined,'block'],
   ['foot','footSplit','Split',0,100,5,'Splits the front of the foot in two, like a hoof.','block'],
@@ -44,7 +48,7 @@ export const HAND_POSES={
 export const digitName=(kind,index)=>kind+index;
 export function individualFields(kind,index) {
   const part=kind==='finger'?'hand':'foot';
-  return (kind==='finger'?fingerKeys:digitKeys).map(suffix=>{
+  return (kind==='finger'?fingerKeys:toeKeys).map(suffix=>{
     const f=digitFields.find(row=>row[1]===kind+suffix);
     const [, ,label,min,max,step]=f || [null,null,'Turn',-45,45,1];
     return {part,key:digitName(kind,index)+suffix,label,min,max,step};

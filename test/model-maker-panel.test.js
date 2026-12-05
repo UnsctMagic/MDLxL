@@ -102,7 +102,7 @@ test('a limb pose shows on every part of the limb, behind one switch', () => {
   for (const part of ['thigh', 'shin', 'foot']) for (const key of ['crouch', 'bow', 'stanceWidth']) assert.ok(pose(part).includes(key), part + ' ' + key);
   for (const part of ['upper-arm', 'forearm', 'hand']) assert.ok(pose(part).includes('armAngle'), part);
   assert.deepEqual(pose('shin', false), []);
-  assert.deepEqual(pose('foot', false), ['toeCurl', 'toeSpread']);
+  assert.deepEqual(pose('foot', false), ['toeCurl', 'toeSpread', 'toeKnuckle', 'toeTip']);
   // A pose of only the limb's rows starts folded; a part's own pose starts open.
   assert.equal(panelSections('shin', everything).find(section => section.id === 'pose').defaultOpen, false);
   assert.equal(panelSections('thigh', everything).find(section => section.id === 'pose').defaultOpen, true);

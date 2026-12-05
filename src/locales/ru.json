@@ -9481,5 +9481,7 @@
   "Sets the hand sliders to an open hand.": "Ставит ползунки руки в положение открытой ладони.",
   "Sets the hand sliders to hold a weapon handle.": "Ставит ползунки руки так, чтобы держать рукоять оружия.",
   "Sets the hand sliders to a closed fist.": "Ставит ползунки руки в положение сжатого кулака.",
-  "Sets the hand sliders to a raking claw.": "Ставит ползунки руки в положение раздирающей когтистой лапы."
+  "Sets the hand sliders to a raking claw.": "Ставит ползунки руки в положение раздирающей когтистой лапы.",
+  "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Сгибает пальцы ног там, где они выходят из стопы. Выше нуля они выгибаются и прижимают кончики вниз; ниже нуля поднимаются.",
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются."
 }

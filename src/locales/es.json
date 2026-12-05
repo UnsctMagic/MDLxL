@@ -9491,5 +9491,7 @@
   "Sets the hand sliders to an open hand.": "Pone los controles de la mano en una mano abierta.",
   "Sets the hand sliders to hold a weapon handle.": "Pone los controles de la mano para sujetar el mango de un arma.",
   "Sets the hand sliders to a closed fist.": "Pone los controles de la mano en un puño cerrado.",
-  "Sets the hand sliders to a raking claw.": "Pone los controles de la mano en una garra que rasga."
+  "Sets the hand sliders to a raking claw.": "Pone los controles de la mano en una garra que rasga.",
+  "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Dobla los dedos del pie donde salen del pie. Por encima de cero se arquean y apoyan las puntas; por debajo de cero se levantan.",
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Dobla la última articulación de los dedos del pie. Por encima de cero las puntas se apoyan; por debajo de cero se levantan."
 }

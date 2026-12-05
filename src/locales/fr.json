@@ -9492,6 +9492,8 @@
   "Sets the hand sliders to hold a weapon handle.": "Règle les curseurs de la main pour tenir un manche d'arme.",
   "Sets the hand sliders to a closed fist.": "Règle les curseurs de la main sur un poing fermé.",
   "Sets the hand sliders to a raking claw.": "Règle les curseurs de la main sur une griffe qui lacère.",
+  "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Plie les orteils là où ils quittent le pied. Au-dessus de zéro, ils se cambrent et appuient leurs pointes ; en dessous de zéro, ils se relèvent.",
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Plie la dernière articulation des orteils. Au-dessus de zéro, les pointes appuient ; en dessous de zéro, elles se relèvent.",
   "Paste special...": "Collage spécial...",
   "Indo cache...": "Cache d’annulation...",
   "Undo cache...": "Cache d’annulation...",

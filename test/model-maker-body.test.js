@@ -73,9 +73,11 @@ function checkBody(body, detail, params) {
   const toes = features.toes ? params.toeCount + Number(features.talon && !!params.backToe) : 0;
   // At the unrefined part setting, each digit has a closed five-sided root, four-sided joint and tip.
   // A jointed finger has a closed four-sided ring at its root and at each of its two joints, and its tip.
+  // A toe on a footed foot (Toes or Talon) is jointed the same way.
   const [fingerVertices, fingerTriangles] = features.handArch ? [13, 22] : [10, 16];
-  vertices += 2 * fingers * fingerVertices + 2 * toes * 10;
-  triangles += 2 * fingers * fingerTriangles + 2 * toes * 16;
+  const [toeVertices, toeTriangles] = features.footArch ? [13, 22] : [10, 16];
+  vertices += 2 * fingers * fingerVertices + 2 * toes * toeVertices;
+  triangles += 2 * fingers * fingerTriangles + 2 * toes * toeTriangles;
   for (const [piece, count, digits] of [['claw', fingers || 3, fingers], ['toeClaw', toes || 3, toes]]) {
     if (!features[piece + 's']) continue;
     const level = params[piece + 'Detail'] || 1;

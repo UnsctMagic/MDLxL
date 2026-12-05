@@ -60,7 +60,8 @@ export function handPoseIs(recipe,name,side='L') {
 export function setBodyChoice(recipe,key,value,side='L') {
   if(!choices[key]?.includes(value)) return recipe;
   const next=setParamValue(recipe,key,value,side);
-  return key==='footType' && value!==partParams(recipe,side).footType ? setParamValue(next,'toeCount',value==='Talon'?2:5,side) : next;
+  // A bird's foot has three toes in front of its back toe.
+  return key==='footType' && value!==partParams(recipe,side).footType ? setParamValue(next,'toeCount',value==='Talon'?3:5,side) : next;
 }
 const parts = BODY_PARTS.slice(1).map(part => part.id);
 const featureOrder = ['ears','tusks','horns','tail','face','bust','fine','mouth','earMid','claws','toeClaws','spikes','mane','armFur','legFur','roundTusks'];
@@ -74,6 +75,8 @@ for(const side of ['L','R']) {
 featureOrder.push('horn2','horn3','tusk2','tusk3','neckTuck','tuskRow','hornRow');
 // A hand with jointed fingers on an arched knuckle line (before it, fingers stood in one row).
 featureOrder.push('handArch');
+// A foot with a heel, arch and ball and jointed toes (before it, toes stood out of the bottom edge).
+featureOrder.push('footArch');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 for(const side of ['L','R']) for(const n of [1,2,4,5]) featureOrder.push('clawCount'+n+side,'toeClawCount'+n+side);
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>

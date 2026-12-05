@@ -127,7 +127,7 @@ const PANEL = {
   },
   foot: {
     shape: [['footLength', 'Length'], ['footWidth', 'Width'], ['ankleHeight', 'Ankle height'], ['footTaper', 'Front taper'], ['footLift', 'Heel lift'], ['footSplit', 'Split'], ['footArmour', 'Armour']],
-    pose: [['toeCurl', 'Curl'], ['toeSpread', 'Spread']],
+    pose: [['toeCurl', 'Curl'], ['toeSpread', 'Spread'], ['toeKnuckle', 'Knuckle bend'], ['toeTip', 'Tip bend']],
     toes: [['toeCount', 'Count'], ['backToe', 'Back toe'], ['toeLength', 'Length'], ['toeThickness', 'Thickness']],
     toeClaws: [['toeClaws', 'Length'], ['toeClawCount', 'Count'], ['toeClawDetail', 'Detail'], ['toeClawTurn', 'Turn'], ['toeClawTilt', 'Tilt'], ['toeClawSpread', 'Spread']],
   },
