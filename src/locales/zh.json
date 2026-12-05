@@ -9301,7 +9301,7 @@
   "Move YZ": "移动 YZ",
   "Shows arrows on the picked piece. Drag an arrow or a square to move it.": "在所选部件上显示箭头。拖动箭头或方块即可移动它。",
   "Shows rings on the picked piece. Drag a ring to turn it about its base.": "在所选部件上显示圆环。拖动圆环即可绕其底部旋转它。",
-  "Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.": "在所选部件上显示一个手柄。向右或向上拖动使部件变大，向左或向下拖动使其变小。",
+  "Shows a handle on the picked piece. Drag the handle away from the piece's base to make it bigger, toward the base to make it smaller.": "在所选部件上显示一个手柄。把手柄拖离部件的根部使其变大，拖向根部使其变小。",
   "The same piece on the other side follows, mirrored.": "另一侧的同一部件会镜像跟随。",
   "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "撤销此部件自身的移动、旋转和大小。开启镜像时，另一侧的也一并撤销。保留滑块设置。",
   "Piece tools": "部件工具",

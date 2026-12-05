@@ -8,7 +8,7 @@ import { outlinePath, pickBodyPoint, startOutlineStroke, startStroke } from '../
 import { pickEditHandle, projectEditHandle } from './viewport-edit-handles.js';
 import { normalDragTranslation, screenPlaneTranslation } from './viewport-math.js';
 import Viewport from './Viewport.jsx';
-import ModelMakerPieceTools, { createCameraFeed } from './ModelMakerPieceTools.jsx';
+import ModelMakerPieceTools, { StageMouthTest, createCameraFeed } from './ModelMakerPieceTools.jsx';
 import { pieceCopyAt, pieceOutline } from '../src/model-maker-piece-edit.js';
 
 const GOLD = '#ffd166', PALE = '#f6f1e9';
@@ -136,7 +136,7 @@ export function useStageBodyModel(body,recipe,version) {
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ piece, pieceTools, seam, onOutline, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ piece, pieceTools, mouthTest, seam, onOutline, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -324,5 +324,6 @@ export default function ModelMakerStage({ piece, pieceTools, seam, onOutline, mo
       onStartPartDrag={still ? startDrag : undefined} onHoverParts={still ? hoverStage : undefined}
       onStageCamera={still && tool === 'Parts' ? cameraFeed.publish : undefined}/>
     {tools && <ModelMakerPieceTools feed={cameraFeed} body={body} piece={piece} preferences={preferences} {...pieceTools}/>}
+    {mouthTest && still && tool === 'Parts' && <StageMouthTest feed={cameraFeed} {...mouthTest}/>}
   </div>;
 }

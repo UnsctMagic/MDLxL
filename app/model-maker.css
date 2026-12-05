@@ -56,6 +56,9 @@
    editor's handles drawn over the body (the rotate rings use the shared .pe-rotate-* classes). */
 .model-maker-piece-tools { position: absolute; top: 6px; right: 6px; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--ui-panel); color: var(--ui-text); border: 1px solid var(--ui-border); }
 .model-maker-piece-tools label { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; }
+/* Test mouth beside the mouth on the stage: a plain window button that follows the lip line. */
+.model-maker-stage .model-maker-mouth-test { position: absolute; z-index: 4; transform: translateY(-50%); white-space: nowrap; }
+.model-maker-stage .model-maker-mouth-test[data-side=left] { transform: translate(-100%, -50%); }
 .model-maker-stage .pe-rotate-gizmo, canvas.model-maker-piece-gizmo { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* The window hides its other svgs (.resource-editor svg); the piece handles must show to be grabbed. */
 .model-maker-stage svg.model-maker-piece-gizmo { display: block; position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }

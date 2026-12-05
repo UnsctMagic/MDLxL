@@ -11,14 +11,14 @@ import {movedPieceEdit,pieceEdit,piecePivot,pieceTip,setPieceEdit,sizedPieceEdit
 
 // The picked piece's own tools (a horn, a finger or toe, a claw, the tail, a spike...), in the
 // stage's top-right corner: Move, Rotate and Size with the main editor's handles (arrows and
-// squares, rings, a free-size handle), Mirror and Reset. The sliders stay the quick mirrored moves
+// squares, rings, a size handle at the tip), Mirror and Reset. The sliders stay the quick mirrored moves
 // for all copies; these edit one piece (and its twin with Mirror; a piece on the middle has none).
 // A drag previews once per frame and is one Undo step; the camera stays where it is.
 const manual=(id,label)=>({'data-hotkey':'model-maker:'+id,'data-hotkey-manual':'','data-hotkey-label':label});
 export const PIECE_TOOLS={
   Move:'Shows arrows on the picked piece. Drag an arrow or a square to move it.',
   Rotate:'Shows rings on the picked piece. Drag a ring to turn it about its base.',
-  Size:'Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.',
+  Size:"Shows a handle on the picked piece. Drag the handle away from the piece's base to make it bigger, toward the base to make it smaller.",
 };
 const mirrorTip='The same piece on the other side follows, mirrored.';
 const resetTip="Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.";
@@ -28,6 +28,42 @@ const project=(point,camera,width,height)=>{
   return {x:(p.x+1)*width/2,y:(1-p.y)*height/2,visible:p.z>=-1&&p.z<=1};
 };
 
+// Size goes by the distance from the piece's base on screen, along the handle's line: away from the
+// base is bigger and toward it smaller, whichever way the piece points and on either side. Past the
+// base it stays at its least instead of flipping; a press right at the base still has room to work.
+const SIZE_LEAST=.1,SIZE_PRESS=8;
+
+/** The chosen tool's handles on screen: Move's arrows and squares, or Size's handle at the piece's tip. */
+export function pieceToolHandles({body,piece,tool,camera,width,height,appearance}) {
+  const at=piecePivot(body,piece);
+  if(!(at&&camera&&width&&height))return {at,centre:null,handles:[],grip:null};
+  const centre=project(at,camera,width,height);
+  const handles=tool==='Move'?movementAxisHandles({world:new Vector3(...at),x:centre.x,y:centre.y,visible:centre.visible},camera,width,height,body.height/2,'world','move',appearance):[];
+  // Size: one handle at the piece's tip, kept clear of its base on screen.
+  let grip=null;
+  if(tool==='Size'){
+    const end=project(pieceTip(body,piece),camera,width,height);
+    const dx=end.x-centre.x,dy=end.y-centre.y,length=Math.hypot(dx,dy),reach=Math.max(36,length);
+    grip=length>1?{x:centre.x+dx/length*reach,y:centre.y+dy/length*reach}:{x:centre.x+reach,y:centre.y-reach};
+  }
+  return {at,centre,handles,grip};
+}
+/** A size drag's ruler: the line from the base through the handle, and how far along it the press was. */
+export function sizeRuler(base,grip,press) {
+  const dx=grip.x-base.x,dy=grip.y-base.y,length=Math.hypot(dx,dy)||1,ux=dx/length,uy=dy/length;
+  return {base:{x:base.x,y:base.y},ux,uy,from:Math.max(SIZE_PRESS,(press.x-base.x)*ux+(press.y-base.y)*uy)};
+}
+/** How much bigger: the pointer's distance from the base along the ruler over the press's. */
+export function sizeFactor(ruler,pointer) {
+  return Math.max(SIZE_LEAST,((pointer.x-ruler.base.x)*ruler.ux+(pointer.y-ruler.base.y)*ruler.uy)/ruler.from);
+}
+/** The recipe a Move or Size drag gives with the pointer at `pointer` (stage pixels). */
+export function pieceDragRecipe(drag,pointer,{piece,mirror,scale,shift=false}) {
+  const edit=drag.move?movedPieceEdit(drag.start.edit,gizmoMoveTranslation(drag.gesture,pointer.x-drag.x,pointer.y-drag.y,shift),scale)
+    :sizedPieceEdit(drag.start.edit,sizeFactor(drag.ruler,pointer));
+  return setPieceEdit(drag.start.recipe,piece,edit,mirror);
+}
+
 /** Something the Viewport reports the camera through, read by the tools without re-rendering the stage. */
 export function createCameraFeed() {
   let last=null;const listeners=new Set();
@@ -35,9 +71,34 @@ export function createCameraFeed() {
     subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);}};
 }
 
+/**
+ * Where the stage's Test mouth button goes: just beside the lip line on screen (its right end, or its
+ * left end when the right has no room), or null when the mouth is off the stage or behind the camera.
+ */
+export function mouthTestPlace(line,camera,width,height) {
+  if(!(line?.length&&camera&&width&&height))return null;
+  const points=line.map(point=>project(point,camera,width,height));
+  if(!points.every(point=>point.visible))return null;
+  const y=points.reduce((sum,point)=>sum+point.y,0)/points.length,right=Math.max(...points.map(point=>point.x)),left=Math.min(...points.map(point=>point.x));
+  if(y<0||y>height||right<0||left>width)return null;
+  return right+96<=width?{x:right+10,y,side:'right'}:{x:left-10,y,side:'left'};
+}
+
+/** Test mouth on the stage, beside the mouth: the same switch as the Mouth section's button. */
+export function StageMouthTest({feed,line,testing,onTest,tip}) {
+  const view=useSyncExternalStore(feed.subscribe,feed.get,feed.get),{camera,width,height}=view||{};
+  const place=mouthTestPlace(line,camera,width,height);
+  if(!place)return null;
+  // Its own press and release: the stage underneath must not pick a part or turn the view.
+  const own=event=>event.stopPropagation();
+  return <button type="button" className="model-maker-mouth-test" data-side={place.side} aria-pressed={!!testing} title={tip}
+    style={{left:place.x+'px',top:place.y+'px'}} onPointerDown={own} onPointerUp={own} onClick={onTest}>Test mouth</button>;
+}
+
 export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setTool,mirror,setMirror,draft,commit,preferences}) {
   const view=useSyncExternalStore(feed.subscribe,feed.get,feed.get),{camera,width,height}=view||{};
-  const at=piecePivot(body,piece),scale=recipe.scale;
+  const scale=recipe.scale,appearance=viewportAppearanceOptions(preferences).controllers;
+  const {at,centre,handles,grip}=pieceToolHandles({body,piece,tool,camera,width,height,appearance});
   const drag=useRef(null),frame=useRef(null),follow=useRef(null),canvas=useRef(null),[active,setActive]=useState(null),[hover,setHover]=useState(null);
   // A drag starts from the saved recipe and this copy's saved edit, and adds the gesture to them.
   const begin=()=>({recipe,edit:pieceEdit(recipe,piece)});
@@ -55,20 +116,7 @@ export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setToo
     onTurn(axis,degrees){const d=drag.current;if(d?.turn){d.next=write(d.start,turnedPieceEdit(d.start.edit,axis,degrees));draft(d.next);}},
     onEnd(){const d=drag.current;drag.current=null;if(d?.next)commit(d.next);else draft(null);},
     onCancel(){drag.current=null;draft(null);}});
-  const appearance=viewportAppearanceOptions(preferences).controllers;
   const shown=!!(at&&camera&&width&&height);
-  const centre=shown?project(at,camera,width,height):null;
-  let handles=[];
-  if(tool==='Move'&&shown){
-    handles=movementAxisHandles({world:new Vector3(...at),x:centre.x,y:centre.y,visible:centre.visible},camera,width,height,body.height/2,'world','move',appearance);
-  }
-  // Size: one handle at the piece's tip, kept clear of its base on screen.
-  let grip=null;
-  if(tool==='Size'&&shown){
-    const end=project(pieceTip(body,piece),camera,width,height);
-    const dx=end.x-centre.x,dy=end.y-centre.y,length=Math.hypot(dx,dy),reach=Math.max(36,length);
-    grip=(length>1?{x:centre.x+dx/length*reach,y:centre.y+dy/length*reach}:{x:centre.x+reach,y:centre.y-reach});
-  }
   function draw() {
     const element=canvas.current;if(!element||!(width>0&&height>0))return;
     const ratio=window.devicePixelRatio||1,w=Math.round(width*ratio),h=Math.round(height*ratio);
@@ -96,7 +144,7 @@ export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setToo
       drag.current={move:true,handle,handles,box,x,y,start:begin(),gesture:{handle,origin:new Vector3(...at),camera:camera.clone(),width,height}};
       setActive(handle.axis);
     } else {
-      drag.current={size:true,box,x,y,start:begin()};
+      drag.current={size:true,box,x,y,start:begin(),ruler:sizeRuler(centre,grip,{x,y})};
       setActive('size');
     }
   }
@@ -107,9 +155,7 @@ export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setToo
   }
   function applyMove() {
     const d=drag.current;if(!d?.pointer)return;
-    const dx=d.pointer.x-d.x,dy=d.pointer.y-d.y;
-    if(d.move)d.next=write(d.start,movedPieceEdit(d.start.edit,gizmoMoveTranslation(d.gesture,dx,dy,d.keys.shiftKey),scale));
-    else d.next=write(d.start,sizedPieceEdit(d.start.edit,movementFreeScaleValues(dx,dy)[0]));
+    d.next=pieceDragRecipe(d,d.pointer,{piece,mirror,scale,shift:d.keys.shiftKey});
     draft(d.next);
   }
   follow.current=applyMove;

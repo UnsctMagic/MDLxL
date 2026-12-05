@@ -1630,3 +1630,37 @@ Known limits:
   front above them.
 - Extreme mixes (long claws with full bends on five toes) take about 35-40 ms to build; a normal
   foot takes 5-15 ms.
+
+## Round 15: Size follows the piece, Test mouth on the stage (5 December 2026, Claude Code, branch `claude/mm-r15`)
+
+The owner on build 16: "I think controls are mirrored, at least for size - towards should be
+smaller", and "You removed Test mouth?", then "test mouth button should be on the mouth itself -
+when i size and play with it (as well as in the mouth panel)".
+
+- **Size** (`app/ModelMakerPieceTools.jsx`): the handle at the tip now works by distance from the
+  piece's base on screen, along the handle's line (`sizeRuler`, `sizeFactor`): away from the base
+  is bigger, toward it smaller, whichever way the piece points and on either side. The factor is
+  the distance now over the distance at the press, never below 0.1, so going past the base never
+  flips or grows it again. It used the main editor's free scale (right or up = bigger) before.
+  Arrow-key nudges are unchanged. Tooltip changed in all five catalogs (same key position, so the
+  catalog sizes did not change).
+- **Move and Rotate were checked, not reversed**: on a horn, finger, toe and claw, left and right,
+  Mirror on and off, from five views, an arrow drag moves the picked piece the way the arrow points
+  on screen, and a ring turns it exactly as the main editor's Euler turn about the same world axis.
+- Layout and drag maths are exported (`pieceToolHandles`, `pieceDragRecipe`) so the source test
+  drives the component's own code.
+- **Test mouth on the stage** (`StageMouthTest`, `mouthTestPlace`): a small window button beside
+  the lip line (its right end, or left when there is no room), shown whenever the body has a mouth
+  and the Head or the Face is picked (`showsMouthTest` in `src/model-maker-panel.js`). It follows
+  the camera through the piece tools' camera feed (once per drawn frame, only when it changed),
+  has the panel button's tooltip and toggles the same state (both show pressed). Its press and
+  release stop at the button, so the stage neither picks a part nor turns. Test mouth now also
+  plays with the Head picked. Open and Test mouth stay in the face's Mouth section.
+
+Verified: `test/model-maker-piece-tools.test.js` (Size away/toward for left and right pieces from
+five views, plus on-screen tip distance; Move arrow direction; Rotate against the main editor;
+stage Test mouth shown on head and face only with a mouth, beside the lips, pressed state). The
+Size test fails on the old maths (`hornL front mirrored: past the base it stays at its least`);
+the Move test passes on the old code (it was right) and fails when the move is reversed. The
+packaged click-through drags Size away and toward on a right-side horn and clicks the stage Test
+mouth with the real mouse on the Face and the Head.

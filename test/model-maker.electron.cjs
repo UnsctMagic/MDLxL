@@ -857,7 +857,9 @@ function pieceHandles() {
     // size: how much room the handle has on screen, so the test can take the clearest one.
     let press, toward, size = 0;
     if (g.getAttribute('aria-label') === 'Size') {
-      press = at(number(grip, 'cx'), number(grip, 'cy')); toward = [1, -0.6];
+      // Away from the piece's base: along the handle's line from the base to the grip.
+      press = at(number(grip, 'cx'), number(grip, 'cy')); toward = [number(line, 'x2') - number(line, 'x1'), number(line, 'y2') - number(line, 'y1')];
+      size = Math.hypot(...toward);
     } else if (ring) {
       const points = ring.getAttribute('points').split(' ').map(pair => pair.split(',').map(Number));
       // Press where the ring is widest across the screen and follow it from there.
@@ -900,16 +902,18 @@ async function verifyPieceTools(page, maker, action) {
   const unpicked = await page.evaluate(pieceState);
   assert.equal(unpicked.tools, false, 'Piece tools show with no copy picked (' + unpicked.piece + ')');
   // A real click on a horn picks that one copy.
-  let id = null;
-  for (const copy of ['hornL', 'horn2L', 'horn3L']) {
-    for (const [x, y] of await page.evaluate(pieceScreenPoints, copy)) {
-      await page.mouse.move(x, y);
-      if (!await until(page, pieceState, s => s.hover === copy, 300)) continue;
-      await page.mouse.click(x, y);
-      if (await until(page, pieceState, s => s.piece === copy && s.tools, 600)) { id = copy; break; }
+  const pickCopy = async copies => {
+    for (const copy of copies) {
+      for (const [x, y] of await page.evaluate(pieceScreenPoints, copy)) {
+        await page.mouse.move(x, y);
+        if (!await until(page, pieceState, s => s.hover === copy, 300)) continue;
+        await page.mouse.click(x, y);
+        if (await until(page, pieceState, s => s.piece === copy && s.tools, 600)) return copy;
+      }
     }
-    if (id) break;
-  }
+    return null;
+  };
+  const id = await pickCopy(['hornL', 'horn2L', 'horn3L']);
   assert.ok(id, 'A visible horn copy must be pickable on the stage');
   assert.equal(await maker.locator('.model-maker-controls [data-section="horns"][open]').count(), 1, 'Picking a horn opens Horns in the panel');
   const twin = id.slice(0, -1) + 'R', others = Object.keys((await page.evaluate(pieceState)).copies).filter(copy => copy !== id && copy !== twin);
@@ -954,7 +958,10 @@ async function verifyPieceTools(page, maker, action) {
   await dragHandle('Rotate ring', await clearest(/^Rotate [XYZ]$/), true);
   await click(page, action('piece-size'));
   await result(page, pieceState, s => s.tool === 'Size', 'Size tool');
+  const sizeNow = async () => Number(await maker.locator('svg.model-maker-piece-gizmo [aria-label="Size"]').getAttribute('aria-valuenow'));
   await dragHandle('Size handle', 'Size', true);
+  assert.ok(await result(page, () => Number(document.querySelector('svg.model-maker-piece-gizmo [aria-label="Size"]')?.getAttribute('aria-valuenow')), n => n > 100, 'Size away from the base'),
+    'Dragging the Size handle away from the base must make the piece bigger');
   // Mirror off: the other side stays.
   await click(page, action('piece-mirror'));
   assert.equal(await action('piece-mirror').isChecked(), false);
@@ -970,6 +977,25 @@ async function verifyPieceTools(page, maker, action) {
   await click(page, action('piece-mirror'));
   await click(page, action('piece-reset'));
   await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), 'Reset with Mirror');
+  // The right-side copy points the other way on screen: away from its base still grows it, toward shrinks it.
+  await page.keyboard.press('Escape');
+  await result(page, pieceState, s => !s.piece, 'Escape puts the left copy down');
+  const right = await pickCopy([twin, 'hornR', 'horn2R', 'horn3R']);
+  assert.ok(right, 'A visible right-side horn must be pickable on the stage');
+  await click(page, action('piece-size'));
+  await result(page, pieceState, s => s.tool === 'Size', 'Size tool on the right');
+  assert.equal(await sizeNow(), 100, 'The right copy starts at its own size');
+  for (const [label, along, check] of [['away from', 40, n => n > 100], ['toward', -24, null]]) {
+    const before = await sizeNow(), handles = await result(page, pieceHandles, h => h && h.Size, 'No Size handle on the right copy');
+    const { press: [x, y], toward: [dx, dy] } = handles.Size;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + along * dx, y + along * dy, { steps: 8 }); await page.mouse.up();
+    const after = await result(page, () => Number(document.querySelector('svg.model-maker-piece-gizmo [aria-label="Size"]')?.getAttribute('aria-valuenow')),
+      n => check ? check(n) : n < before, 'Size ' + label + ' the base on ' + right);
+    console.log('Size on ' + right + ', ' + label + ' the base: ' + before + '% -> ' + after + '%');
+  }
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z');
+  await result(page, () => Number(document.querySelector('svg.model-maker-piece-gizmo [aria-label="Size"]')?.getAttribute('aria-valuenow')), n => n === 100, 'Two Undo steps bring the right copy back');
   await sameView('Piece tools');
   // A drag away from the handles still turns the view.
   const stage = await maker.locator('.model-maker-stage canvas').first().boundingBox();
@@ -1644,6 +1670,23 @@ async function main() {
       await sleep(600);
       await click(page, action('test-mouth'));
       assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'false');
+      // Test mouth on the stage beside the mouth: the same switch, clicked with the real mouse on the
+      // Face and on the Head. It neither picks a part nor turns the view.
+      const stageTest = maker.locator('.model-maker-stage .model-maker-mouth-test'), mouthView = (await settledPreview(page)).camera;
+      for (const where of ['face', 'head']) {
+        if (where === 'head') await click(page, action('go-head'));
+        await result(page, picked, value => value.part === where, 'The ' + where + ' is picked');
+        await click(page, stageTest);
+        await result(page, () => document.querySelector('.model-maker-stage .model-maker-mouth-test')?.getAttribute('aria-pressed'), value => value === 'true', 'Stage Test mouth on the ' + where);
+        if (where === 'face') assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'true', 'The panel Test mouth shows pressed with the stage one');
+        assert.equal((await page.evaluate(picked)).part, where, 'The stage Test mouth picked a part');
+        await sleep(400);
+        await click(page, stageTest);
+        await result(page, () => document.querySelector('.model-maker-stage .model-maker-mouth-test')?.getAttribute('aria-pressed'), value => value === 'false', 'Stage Test mouth off on the ' + where);
+      }
+      assert.deepEqual((await settledPreview(page)).camera, mouthView, 'The stage Test mouth moved the camera');
+      await click(page, action('go-face'));
+      await result(page, picked, value => value.part === 'face', 'Back to the face');
       await click(page, mouth);
       await expectChange('Mouth off, ' + label + ' face', value => value.positions.length === before);
       assert.equal(await jaw(), beardJaw);

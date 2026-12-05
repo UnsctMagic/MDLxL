@@ -252,5 +252,12 @@ export function copyPart(copy, part) {
   return entry && !entry.parts.includes(part) ? entry.parts[0] : part;
 }
 
+/**
+ * Whether Test mouth shows on the stage beside the mouth: whenever the body has a mouth and the head
+ * or the face is picked, so it is at hand while the mouth is sized and shaped. The face's Mouth
+ * section keeps its own Open and Test mouth; both buttons switch the same test.
+ */
+export const showsMouthTest = (part, features = {}) => !!features.mouth && (part === 'head' || part === 'face');
+
 /** Whether a section is open: what the user last chose for it, or how it starts. */
 export const sectionOpen = (folds, key, defaultOpen) => folds?.[key] ?? defaultOpen;

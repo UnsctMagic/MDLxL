@@ -9405,7 +9405,7 @@
   "Move YZ": "Déplacer YZ",
   "Shows arrows on the picked piece. Drag an arrow or a square to move it.": "Affiche des flèches sur la pièce choisie. Faites glisser une flèche ou un carré pour la déplacer.",
   "Shows rings on the picked piece. Drag a ring to turn it about its base.": "Affiche des anneaux sur la pièce choisie. Faites glisser un anneau pour la tourner autour de sa base.",
-  "Shows a handle on the picked piece. Drag it right or up to make the piece bigger, left or down to make it smaller.": "Affiche une poignée sur la pièce choisie. Faites-la glisser vers la droite ou le haut pour agrandir la pièce, vers la gauche ou le bas pour la réduire.",
+  "Shows a handle on the picked piece. Drag the handle away from the piece's base to make it bigger, toward the base to make it smaller.": "Affiche une poignée sur la pièce choisie. Éloignez la poignée de la base de la pièce pour l’agrandir, rapprochez-la de la base pour la réduire.",
   "The same piece on the other side follows, mirrored.": "La même pièce de l’autre côté suit, en symétrie.",
   "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "Annule le déplacement, la rotation et la taille propres à cette pièce. Avec Symétrie activée, aussi ceux de l’autre côté. Les curseurs gardent leurs valeurs.",
   "Piece tools": "Outils de pièce",

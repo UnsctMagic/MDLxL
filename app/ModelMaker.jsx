@@ -2,7 +2,7 @@ import { usePaintedWork } from './painted-work.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
-import { copyPart, copySection, panelSections, sectionNote, sectionOpen } from '../src/model-maker-panel.js';
+import { copyPart, copySection, panelSections, sectionNote, sectionOpen, showsMouthTest } from '../src/model-maker-panel.js';
 import { PanelHeading, PanelSection, PartsMap, PiecesMap } from './ModelMakerPanel.jsx';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals, closedMouthRecipe, mouthSeam, mouthTestModel } from '../src/model-maker-body.js';
@@ -64,6 +64,7 @@ const handPoses = [
   ['Fist','Fist','Sets the hand sliders to a closed fist.'],
   ['Claw','Claw','Sets the hand sliders to a raking claw.'],
 ];
+const testMouthTip = 'Opens and shuts the mouth on the body, to show which parts move with the jaw.';
 const mouthPeekField = { key:'mouth-peek', label:'Open', tooltip:'Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.' };
 const placementTip = 'These move every copy together, mirrored. To move just one, click it on the body and use the tools in the corner.';
 const STAND = Symbol('stand');
@@ -193,8 +194,12 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [testingMouth,setTestingMouth]=useState(false), [mouthPeek,setMouthPeek]=useState(0);
   const wanted=clip!=null && playing;
   const hasOpening=bodyFeatures(active.params).mouth && !wanted && tool==='Parts';
-  const mouthPreview=testingMouth && part==='face' && hasOpening;
+  // Test mouth works where its button shows: on the face's Mouth section, and on the stage beside the
+  // mouth whenever the head or the face is picked. Both buttons toggle this one state.
+  const mouthShown=showsMouthTest(part,{mouth:hasOpening});
+  const mouthPreview=testingMouth && mouthShown;
   useEffect(()=>{ if(!mouthPreview) setTestingMouth(false); },[mouthPreview]);
+  const testMouth=()=>{still();setTestingMouth(value=>!value);};
   // The body is always made with the lips shut. Open shows it opened on the stage alone; Test
   // mouth plays the jaw on the shut body. Editing, saving and Create keep the shut body.
   const peek=hasOpening && part==='face' && !mouthPreview ? mouthPeek : 0;
@@ -202,8 +207,10 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const stageBody=useMemo(()=>stageRecipe===active ? body : makeBody(stageRecipe),[active,body,stageRecipe]);
   const stageModel=useStageBodyModel(stageBody,stageRecipe,preferences.newModelVersion);
   // The lip line shows on the head and the face, so it is clear the mouth is there while it is shut.
-  const seam=useMemo(()=>hasOpening && (part==='face' || part==='head') && !mouthPreview
-    ? mouthSeam(stageBody).map(v=>Array.from(stageBody.positions.subarray(3*v,3*v+3))) : null,[hasOpening,part,mouthPreview,stageBody]);
+  // Test mouth on the stage sits beside it, wherever the mouth is now.
+  const mouthLine=useMemo(()=>mouthShown ? mouthSeam(stageBody).map(v=>Array.from(stageBody.positions.subarray(3*v,3*v+3))) : null,[mouthShown,stageBody]);
+  const seam=mouthPreview ? null : mouthLine;
+  const mouthTest=useMemo(()=>mouthLine?.length ? {line:mouthLine,testing:mouthPreview,onTest:testMouth,tip:testMouthTip} : null,[mouthLine,mouthPreview]);
   // Simplify: the body as Create will make it, worked out a moment after the body comes to rest.
   // The stage shows that look; a slider or a brush in use shows the whole body again.
   const [simplifyDraft,setSimplifyDraft]=useState(null);
@@ -408,8 +415,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       <BodySlider key="mouth-peek" field={mouthPeekField} range={{min:0,max:100,step:5,value:mouthPeek}} output={percent}
         preview={(_,value)=>{if(value!=null) setMouthPeek(value);}} commit={(_,value)=>setMouthPeek(value)}/>,
       <div key="test-mouth" className="model-maker-type"><button {...manual('test-mouth','Test mouth')} aria-pressed={mouthPreview}
-        title="Opens and shuts the mouth on the body, to show which parts move with the jaw."
-        onClick={()=>{still();setTestingMouth(value=>!value);}}>Test mouth</button></div>);
+        title={testMouthTip} onClick={testMouth}>Test mouth</button></div>);
     return rows;
   }
 
@@ -471,7 +477,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage piece={pickedPiece} pieceTools={pieceTools} seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage piece={pickedPiece} pieceTools={pieceTools} mouthTest={mouthTest} seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
       <div className="model-maker-controls" ref={controls} data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
