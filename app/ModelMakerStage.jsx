@@ -8,10 +8,23 @@ import { outlinePath, pickBodyPoint, startOutlineStroke, startStroke } from '../
 import { pickEditHandle, projectEditHandle } from './viewport-edit-handles.js';
 import { normalDragTranslation, screenPlaneTranslation } from './viewport-math.js';
 import Viewport from './Viewport.jsx';
+import ModelMakerPieceTools, { createCameraFeed } from './ModelMakerPieceTools.jsx';
+import { pieceCopyAt, pieceCopyRows } from '../src/model-maker-piece-edit.js';
 
 const GOLD = '#ffd166', PALE = '#f6f1e9';
 // The shut lips' line: dark, as a mouth reads on clay.
 const MOUTH_LINE = '#3a1d14';
+// A picked horn, tusk or ear copy shows in the theme's accent colour.
+const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim() || '#71b5f3';
+
+// A copy's rings as closed loops, and the lines from its last ring to its tip.
+function copyOutline(body, id, color, dashed) {
+  const rows = pieceCopyRows(body.rings, id);
+  if (!rows) return [];
+  const at = v => Array.from(body.positions.subarray(3*v, 3*v+3)), tip = rows.at(-1)[0], last = rows.at(-2);
+  return [...rows.slice(0,-1).map(row => ({ points: [...row, row[0]].map(at), color, dashed })),
+    ...last.map(v => ({ points: [at(v), at(tip)], color, dashed }))];
+}
 
 function hitAt(body, { x, y, width, height }, camera) {
   const near = new Vector3(2*x/width - 1, 1 - 2*y/height, -1).unproject(camera);
@@ -126,7 +139,7 @@ export function useStageBodyModel(body,recipe,version) {
   },[layout,body]);
 }
 
-export default function ModelMakerStage({ seam, onOutline, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
+export default function ModelMakerStage({ piece, pieceTools, seam, onOutline, model, textureAssets, tool, brush, outlineKey, toggleCut, previewStroke, endStroke, still, play, playing: moving, animatedModel, sequenceIndex, body, recipe, height, part, digit, side, onPart, fit, preview, commit, preferences }) {
 
   // What the pointer is over, and the handle being dragged. A handle shows its word only then.
   // `playing` is an animation shown on the body; `moving` is its clock running. A pause holds the
@@ -157,8 +170,9 @@ export default function ModelMakerStage({ seam, onOutline, model, textureAssets,
   const cursor = dragging ? 'grabbing' : outlining && hover?.anchor!=null ? 'grab'
     : (brushing || cutting || outlining) && still ? 'crosshair' : hover?.handle ? 'grab' : 'default';
   const live = useRef(null), press = useRef(null);
-  live.current = { body, recipe, height, part, digit, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut, guide, session, marks };
-  const handles = useMemo(() => cutting || outlining || brushing || digit ? [] : bodyHandles(body, part || 'body',side), [body, part, digit, side, brushing, cutting, outlining]);
+  live.current = { piece, body, recipe, height, part, digit, side, onPart, preview, commit, brush, tool, previewStroke, endStroke, seamLines, toggleCut, guide, session, marks };
+  // A picked copy has the piece tools instead of the gold handles.
+  const handles = useMemo(() => cutting || outlining || brushing || digit || piece ? [] : bodyHandles(body, part || 'body',side), [body, part, digit, piece, side, brushing, cutting, outlining]);
   const editHandles = useMemo(() => {
     if(outlining) {
       const lines=guide.segments.map(ids=>({points:ids.map(position),color:'#63dbaa'}));
@@ -178,18 +192,20 @@ export default function ModelMakerStage({ seam, onOutline, model, textureAssets,
     const selectedLoops=digit ? Object.entries(body.rings)
       .filter(([name])=>name.startsWith(digit.kind+digit.index+'Ring') && name.endsWith(recipe.mirror[part] ? digit.side : side))
       .map(([,row])=>({points:[...row,row[0]].map(v=>Array.from(body.positions.subarray(3*v,3*v+3))),color:GOLD,dashed:false}))
-      : part ? outline(part,GOLD,false) : [];
+      : piece ? copyOutline(body,piece,accent(),false) : part ? outline(part,GOLD,false) : [];
     return {
       points: handles.map(({ key, label, position }) => ({ id: key, position, color: GOLD,
         label: dragging === key || !dragging && hover?.handle === key ? label : '' })),
       lines: [...selectedLoops,
         ...(seam?.length ? [{ points: seam, color: MOUTH_LINE, dashed: false }] : []),
-        ...(hover?.part && hover.part !== part && !dragging ? outline(hover.part, PALE, true) : [])],
+        // A copy under the pointer shows that copy alone: a click picks just it.
+        ...(dragging ? [] : hover?.copy ? hover.copy !== piece ? copyOutline(body, hover.copy, PALE, true) : []
+          : hover?.part && (hover.part !== part || piece) ? outline(hover.part, PALE, true) : [])],
     };
-  }, [body, handles, part, digit, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror, outlining, guide, marks, seam]);
+  }, [body, handles, part, digit, piece, side, hover, dragging, brushing, brush.size, cutting, seamLines, recipe.cuts, recipe.mirror, outlining, guide, marks, seam]);
   const pickHandle = (at, camera) => {
-    const { body, part, digit, side } = live.current;
-    if(digit) return null;
+    const { body, part, digit, side, piece } = live.current;
+    if(digit || piece) return null;
     return pickEditHandle({ points: bodyHandles(body, part || 'body',side) }, { end: at, camera });
   };
   // A press on a handle drags it. A press anywhere else stays the camera's; if it ends where it
@@ -265,12 +281,15 @@ export default function ModelMakerStage({ seam, onOutline, model, textureAssets,
       setHover(hit ? {hit,part:hit.part} : null); return;
     }
     const handle = event ? pickHandle(event.end, event.camera)?.key ?? null : null;
-    const over = event && !handle ? hitAt(live.current.body, event.end, event.camera)?.part : null;
-    setHover(previous => previous?.handle === handle && previous?.part === over ? previous : handle || over ? { handle, part: over } : null);
+    const hit = event && !handle ? hitAt(live.current.body, event.end, event.camera) : null, over = hit?.part ?? null;
+    const copy = hit ? pieceCopyAt(live.current.body, hit.face) : null;
+    setHover(previous => previous?.handle === handle && previous?.part === over && previous?.copy === copy ? previous : handle || over ? { handle, part: over, copy } : null);
   }, []);
   const down = useRef(null);
   const frameRequest = useMemo(() => fit ? { selection: false } : undefined, [fit]);
-  return <div className="model-maker-stage" data-part={part || 'body'} data-outline-points={outlining ? guide.anchors.length : undefined} data-hover={hover?.ring || hover?.part || hover?.handle || ''}
+  const cameraFeed = useMemo(createCameraFeed, []);
+  const tools = piece && still && tool === 'Parts' && pieceTools;
+  return <div className="model-maker-stage" data-part={part || 'body'} data-outline-points={outlining ? guide.anchors.length : undefined} data-hover={hover?.ring || hover?.part || hover?.handle || ''} data-piece={piece || ''} data-hover-piece={hover?.copy || ''}
     onPointerDownCapture={event => { down.current = event.button === 0 ? [event.clientX, event.clientY] : null; press.current = null; }}
     onPointerMoveCapture={event=>{const from=down.current;
       if((cutting || outlining) && from && Math.hypot(event.clientX-from[0],event.clientY-from[1])>5) down.current=null;
@@ -295,7 +314,8 @@ export default function ModelMakerStage({ seam, onOutline, model, textureAssets,
       }
       if(cutting) {if(pressed.ring) live.current.toggleCut(pressed.ring); return;}
       const hit=hitAt(live.current.body,pressed.at,pressed.camera);
-      live.current.onPart(hit?.part ?? null,hit?.digit);
+      // A click on a horn, tusk or ear picks that one copy for the piece tools.
+      live.current.onPart(hit?.part ?? null,hit?.digit,hit ? pieceCopyAt(live.current.body,hit.face) : null);
     }}>
     <Viewport textureAssets={textureAssets} model={playing ? animatedModel : model} presentation="preview" previewMode="textured" clayLook
       restPose={!playing} sequenceIndex={playing ? sequenceIndex : -1} playing={playing && !!moving} idleCursor={cursor}
@@ -303,6 +323,8 @@ export default function ModelMakerStage({ seam, onOutline, model, textureAssets,
       view="perspective" cameraMode="rotate" forgeGeometryPreview preferences={preferences}
       showGrid={false} showVertices={false} showSkeleton={false}
       grabFirst={still} frameRequest={frameRequest} editHandles={still ? editHandles : undefined}
-      onStartPartDrag={still ? startDrag : undefined} onHoverParts={still ? hoverStage : undefined}/>
+      onStartPartDrag={still ? startDrag : undefined} onHoverParts={still ? hoverStage : undefined}
+      onStageCamera={still && tool === 'Parts' ? cameraFeed.publish : undefined}/>
+    {tools && <ModelMakerPieceTools feed={cameraFeed} body={body} piece={piece} preferences={preferences} {...pieceTools}/>}
   </div>;
 }

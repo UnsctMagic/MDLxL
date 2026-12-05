@@ -20,6 +20,17 @@ const far = (ring, direction, skip = () => []) => body => {
   return at;
 };
 const vertex = pick => body => pick(body) ?? null;
+// The neck's handles stand where the top of the neck is before it goes up into the head: that place
+// follows the neck's sliders evenly and stays clear of the jaw.
+const neckTop = direction => body => {
+  if (!body.neckTop) return far('T7', direction)(body);
+  let best = -Infinity, point = null;
+  for (const p of body.neckTop) {
+    const d = p[0]*direction[0] + p[1]*direction[1] + p[2]*direction[2];
+    if (d > best) { best = d; point = p; }
+  }
+  return { point };
+};
 // Sliders whose piece grows unevenly with them: `size` gives how far the piece reaches for a value.
 const CURVES = { bust: { size: bustSize, value: bustValue } };
 const joint = name => body => ({ point: body.joints[name] });
@@ -41,9 +52,9 @@ const HANDLES = [
   ['face', 'cheekbones', 'Cheekbones', vertex(body => body.rings.cheekbone?.[0])],
   ['face', 'mouthWidth', 'Mouth width', vertex(body => body.rings.mouthCorner?.[0])],
   ['face', 'forehead', 'Forehead', vertex(body => body.rings.F8?.[0])],
-  ['neck', 'neckLength', 'Length', far('T7', BACK)],
-  ['neck', 'headForward', 'Head forward', far('T7', X)],
-  ['neck', 'neckWidth', 'Thickness', far('T7', Y)],
+  ['neck', 'neckLength', 'Length', neckTop(BACK)],
+  ['neck', 'headForward', 'Head forward', neckTop(X)],
+  ['neck', 'neckWidth', 'Thickness', neckTop(Y)],
   ['chest', 'shoulderJointWidth', 'Shoulder width', joint('shoulderL')],
   // A bust moves the chest points around it out of its way: the width stays on the side the chest itself sets.
   ['chest', 'chestWidth', 'Width', far('T3', Y, body => body.rings.bustEdgeL || [])],
@@ -73,7 +84,7 @@ const HANDLES = [
   ['shin', 'calfThickness', 'Calf', far('L3L', BACK)],
   ['foot', 'footLength', 'Length', far('Ft2L', X)],
   ['foot', 'footWidth', 'Width', far('Ft2L', Y)],
-  ['foot', 'ankleHeight', 'Height', far('L4L', X)],
+  ['foot', 'ankleHeight', 'Ankle height', far('L4L', X)],
 ].map(([part, key, label, where]) => ({ part, key, label, where }));
 
 function place(body, anchor) {

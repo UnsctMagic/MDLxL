@@ -1222,6 +1222,12 @@ export default function Viewport({ children, ...inputProps }) {
           if (!editCanvas) { editCanvas = document.createElement('canvas'); editCanvas.dataset.editHandles = ''; editCanvas.setAttribute('aria-label', 'Shaping handles'); editCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; overlayHost.appendChild(editCanvas); }
           drawEditHandles(editCanvas, p.editHandles, camera, surface.clientWidth, surface.clientHeight, renderer.getPixelRatio());
         } else if (editCanvas) { editCanvas.remove(); editCanvas = null; }
+        // Stage tools drawn over the view (Model Maker's piece handles) need the camera it was
+        // drawn with: reported once per drawn frame, and only when the view changed.
+        if (p.onStageCamera) {
+          const cameraKey = camera.matrixWorld.elements.join() + '|' + camera.projectionMatrix.elements.join() + '|' + surface.clientWidth + 'x' + surface.clientHeight;
+          if (cameraKey !== state.stageCameraKey) { state.stageCameraKey = cameraKey; p.onStageCamera({ camera: camera.clone(), width: surface.clientWidth, height: surface.clientHeight }); }
+        } else state.stageCameraKey = null;
         if (boundPane.constraintToolbar && boundPane.constraintLanguage !== p.preferences?.language) {
           const language = p.preferences?.language;
           boundPane.constraintToolbar.setAttribute('aria-label', translate('Perspective workplane toolbar', language));

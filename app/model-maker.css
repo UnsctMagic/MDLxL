@@ -18,6 +18,7 @@
 .model-maker-tool-options > div { width: 180px; }
 .model-maker-tool-hint { font-weight: 600; }
 .model-maker-counts { margin-left: auto; }
+.model-maker-joined { display: inline-flex; align-items: center; white-space: nowrap; }
 .model-maker-body {
   display: grid;
   grid-template-columns: 190px minmax(240px, 1fr) 260px;
@@ -30,8 +31,42 @@
 .model-maker-molds button { text-align: left; }
 .model-maker-controls { gap: 8px; padding: 0 3px; }
 .model-maker-controls h3 { margin: 4px 0; font-size: 14px; }
+/* The panel heading: the part's group, each part one click away, then the part's name and Mirror. */
+.model-maker-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.model-maker-crumbs button, .model-maker-heading > button, .model-maker-where button { min-height: 18px; padding: 0 5px; }
+.model-maker-heading { display: flex; align-items: center; gap: 4px; }
+.model-maker-heading h3 { margin: 2px 0; }
+.model-maker-mirror { margin-left: auto; display: flex; align-items: center; gap: 3px; }
+.model-maker-mirror label { display: inline-flex; align-items: center; }
+.model-maker-mirror button { min-height: 18px; padding: 0 5px; }
+.model-maker-type { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+/* Folding sections in a fixed order. The window hides icons, so the fold mark is text. */
+.model-maker-controls .model-maker-section { margin: 0; }
+.model-maker-controls .model-maker-section > summary { list-style: none; }
+.model-maker-controls .model-maker-section > summary::-webkit-details-marker { display: none; }
+.model-maker-controls .model-maker-section > summary::before { content: '\25B8'; width: 10px; flex: none; text-align: center; }
+.model-maker-controls .model-maker-section[open] > summary::before { content: '\25BE'; }
+.model-maker-controls .model-maker-section > .section-body { display: flex; flex-direction: column; gap: 8px; padding-top: 5px; }
+.model-maker-placement { font-size: 10px; border-top: 1px solid var(--ui-border); padding-top: 3px; color: var(--ui-muted, inherit); }
+.model-maker-where { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.model-maker-where > span { min-width: 72px; }
 .model-maker button[aria-pressed=true] { background: var(--ui-selected); color: var(--ui-selected-text); }
 .model-maker-stage { min-width: 0; overflow: hidden; position: relative; border: 1px solid var(--ui-border); }
+/* A picked horn, tusk or ear copy: its tools in the stage's top-right corner, and the main
+   editor's handles drawn over the body (the rotate rings use the shared .pe-rotate-* classes). */
+.model-maker-piece-tools { position: absolute; top: 6px; right: 6px; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--ui-panel); color: var(--ui-text); border: 1px solid var(--ui-border); }
+.model-maker-piece-tools label { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; }
+.model-maker-stage .pe-rotate-gizmo, canvas.model-maker-piece-gizmo { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The window hides its other svgs (.resource-editor svg); the piece handles must show to be grabbed. */
+.model-maker-stage svg.model-maker-piece-gizmo { display: block; position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.model-maker-piece-gizmo line, .model-maker-piece-gizmo polyline { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: grab; }
+.model-maker-piece-gizmo polygon { fill: transparent; stroke: none; pointer-events: fill; cursor: grab; }
+.model-maker-piece-gizmo .pe-rotate-handle circle { fill: transparent; stroke: none; pointer-events: all; cursor: grab; }
+.model-maker-piece-gizmo [role=slider]:focus { outline: none; }
+.model-maker-piece-size line { stroke: #ffd166; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.model-maker-piece-size circle { fill: #ffd166; stroke: #3f311c; stroke-width: 1.5; pointer-events: all; cursor: nesw-resize; }
+.model-maker-piece-size circle.model-maker-piece-grab { fill: transparent; stroke: none; }
+.model-maker-piece-size:focus circle:not(.model-maker-piece-grab) { stroke: var(--ui-accent, #71b5f3); stroke-width: 3; }
 .model-maker-footer { justify-content: flex-end; border-top: 1px solid var(--ui-border); }
 .model-maker-simplify { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .model-maker-simplify > div { width: 220px; }

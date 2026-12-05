@@ -1,7 +1,9 @@
 import { usePaintedWork } from './painted-work.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
-import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
+import { copySection, panelSections, sectionNote, sectionOpen } from '../src/model-maker-panel.js';
+import { PanelHeading, PanelSection, PartsMap, PiecesMap } from './ModelMakerPanel.jsx';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals, closedMouthRecipe, mouthSeam, mouthTestModel } from '../src/model-maker-body.js';
 import { MOUTH_TEXTURE, bodyToModel, modelPieces, stagePieceColours } from '../src/model-maker-commit.js';
@@ -12,7 +14,8 @@ import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, handPoseIs, normalizeRecipe, partParams, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
-import { useWindowHotkeys } from './Hotkeys.jsx';
+import { useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
+import { pieceCopyRows } from '../src/model-maker-piece-edit.js';
 import { RangeField } from './Fields.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
 import useStoredState from './useStoredState.js';
@@ -62,6 +65,7 @@ const handPoses = [
   ['Claw','Claw','Sets the hand sliders to a raking claw.'],
 ];
 const mouthPeekField = { key:'mouth-peek', label:'Open', tooltip:'Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.' };
+const placementTip = 'These move every copy together, mirrored. To move just one, click it on the body and use the tools in the corner.';
 const STAND = Symbol('stand');
 const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
 const showNumber = n => Number(n.toFixed(2));
@@ -83,7 +87,7 @@ function useSimplifiedBody(body,recipe,percent,resting) {
   return [current,setResult];
 }
 
-function BodySlider({ field, recipe, height, body, preview, commit, range, output = showNumber }) {
+function BodySlider({ field, shown, recipe, height, body, preview, commit, range, output = showNumber }) {
   const label = bodySliderHotkeyLabel(field);
   // RangeField owns its step buttons. Give those same buttons bindable IDs
   // once at mount, keeping their step, repeat and keyboard behaviour shared.
@@ -96,7 +100,7 @@ function BodySlider({ field, recipe, height, body, preview, commit, range, outpu
     }
   }, [field.key, label]);
   return <div ref={steps}>
-    <RangeField {...(range || sliderValues(recipe,field,height,body))} label={shownLabel[field.key] || field.label} title={field.tooltip}
+    <RangeField {...(range || sliderValues(recipe,field,height,body))} label={shown || shownLabel[field.key] || field.label} aria-label={shownLabel[field.key] || field.label} title={field.tooltip}
       output={output} inputProps={manual('slider-' + field.key, label)}
       onDraft={value => preview(field.key,value)} onCommit={value => commit(field.key,value)}/>
   </div>;
@@ -129,10 +133,31 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [draft,setDraft] = useState(null), [part,setPart] = useState(null), [replace,setReplace] = useState(null);
   // A newly chosen mold is a new body to look at: the stage fits it, from the angle the user left.
   const [sides,setSides]=useState({}), [pickedDigit,setPickedDigit]=useState(null);
-  function pickPart(part,digit=null) {
-    setPart(part); setPickedDigit(digit);
-    if(digit) setSides(previous=>({...previous,[part]:digit.side}));
+  // A horn, tusk or ear copy picked on the stage has its own Move, Rotate and Size tools there.
+  const [piece,setPiece]=useState(null), [pieceTool,setPieceTool]=useState('Move');
+  const [pieceMirror,setPieceMirror]=useStoredState('mdlxl-model-maker-piece-mirror',true);
+  // Which panel sections are open, per part ("hand/claws"), as the user last left them.
+  const [folds,setFolds]=useStoredState('mdlxl-model-maker-sections',{});
+  const [reveal,setReveal]=useState(null), controls=useRef(null);
+  function openSection(owner,id) {
+    const key=owner+'/'+id;
+    setFolds(previous=>previous[key] ? previous : {...previous,[key]:true});
+    setReveal({id,at:Date.now()});
   }
+  function pickPart(part,digit=null,copy=null) {
+    setPart(part); setPickedDigit(digit); setPiece(copy);
+    if(digit) setSides(previous=>({...previous,[part]:digit.side}));
+    if(copy) setSides(previous=>({...previous,[part]:copy.slice(-1)}));
+    // A horn, tusk or ear clicked on the body opens its section in the panel.
+    if(part && copySection(copy)) openSection(part,copySection(copy));
+  }
+  // An opened section is scrolled into the panel's view; nothing else moves.
+  useEffect(()=>{
+    const box=controls.current, section=reveal && box?.querySelector('[data-section="'+reveal.id+'"]');
+    if(!section) return;
+    const at=section.getBoundingClientRect(), view=box.getBoundingClientRect();
+    if(at.top<view.top || at.bottom>view.bottom) box.scrollTop+=at.top-view.top-4;
+  },[reveal]);
   const side=recipe.mirror?.[part]===false ? sides[part] || 'L' : 'L';
   const [fit,setFit] = useState(0);
   const history = useRef(null);
@@ -155,7 +180,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
   const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
-  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.joined,active.polygons,active.sculpt]);
+  const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.joined,active.polygons,active.sculpt,active.pieces]);
   const body = strokeBody || built;
   const committedBody = useRef(body);
   if (!draft) committedBody.current = built;
@@ -316,6 +341,16 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     preview: (key,value) => { handled.current = value != null; preview(key,value); },
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
+  // The piece tools show while the copy is on the body and its head is the picked part.
+  const pickedPiece=tool==='Parts' && part==='head' && piece && pieceCopyRows(body.rings,piece) ? piece : null;
+  const pieceTools={recipe,tool:pieceTool,setTool:setPieceTool,mirror:pieceMirror,setMirror:setPieceMirror,
+    // A piece drag shows its draft once per frame (the tools coalesce it) and is one Undo step at release.
+    draft:next=>{frame.current.cancel(); pending.current=null; setDraft(next);},
+    commit:next=>{frame.current.cancel(); pending.current=null; setDraft(null); setRecipe(normalizeRecipe(next));}};
+  useWindowKeyClaim(({event})=>{
+    if(event.key!=='Escape' || !pickedPiece || pickingImage || picker || replace) return false;
+    setPiece(null); return true;
+  },5);
   const texture=useMemo(()=>pickedTexture(recipe,part),[recipe,part]);
   // Edit UV finishes shaping: the body becomes a model and this piece opens in the UV Wrapper.
   const uvPieceName=texture && part ? bodyPieces(recipe,body).find(piece=>piece.parts.includes(part))?.name : null;
@@ -330,13 +365,47 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   }
   const mold = BODY_MOLDS.find(item => item.name === recipe.name);
   function chooseMold(next) {
-    if (recipe.joined || Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
+    if (recipe.joined || recipe.pieces || Object.values(recipe.mirror || {}).includes(false) || recipe.scale !== 1 || recipe.sculpt || recipe.simplify || Object.values(recipe.polygons).some(Boolean) || recipe.cuts.length || Object.keys(recipe.textures).length || !mold || [...BODY_PARAMS,{key:'face'},{key:'mouth'}].some(({key}) => recipe.params[key] !== mold.params[key]))
       setReplace(next);
     else acceptMold(next);
   }
   function acceptMold(next) {
     frame.current.cancel(); setDraft(null); setRecipe(normalizeRecipe(next));
     pickPart(null); setReplace(null); still(); setFit(count => count + 1);
+  }
+
+  // The right panel is sorted the same way on every part: heading, Polygons, the type buttons, then
+  // Shape, Pose, one section per piece and Texture. src/model-maker-panel.js says which slider goes where.
+  const foldPart=digit ? digit.kind : part || 'body';
+  const panel=panelSections(digit ? digit.kind : part,features,digit ? {fields:individualFields(digit.kind,digit.index)} : undefined);
+  const rowRecipe=side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe;
+  const textureName=texture?.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'');
+  const section=(id,title,initial,note,children)=><PanelSection key={id} id={id} title={title} note={note}
+    open={sectionOpen(folds,foldPart+'/'+id,initial)} onToggle={open=>setFolds(previous=>({...previous,[foldPart+'/'+id]:open}))}>{children}</PanelSection>;
+  const choice=(label,values,prefix,key,value)=><div key={prefix} className="model-maker-type"><span>{label}</span> {values.map(item=>
+    <button key={item} {...manual(prefix+'-'+item.toLowerCase(),item)} aria-pressed={value===item}
+      onClick={()=>setRecipe(setBodyChoice(recipe,key,item))}>{item}</button>)}</div>;
+  function sectionRows(item) {
+    const rows=[];
+    // The hand's starting poses only set its Pose sliders, so they sit above them.
+    if(item.kind==='pose' && part==='hand' && !digit && panelRecipe.params.handType==='Fingers') rows.push(
+      <div key="hand-pose" className="model-maker-type">{handPoses.map(([name,label,tip])=>
+        <button key={name} {...manual('hand-pose-'+name.toLowerCase(),label)} title={tip} aria-pressed={handPoseIs(active,name,side)}
+          onClick={()=>setRecipe(setHandPose(recipe,name,side))}>{label}</button>)}</div>);
+    item.rows.forEach((row,index)=>{
+      if(row.place && !item.rows[index-1]?.place) rows.push(<div key="placement" className="model-maker-placement" title={placementTip}>Placement (both sides)</div>);
+      rows.push(<BodySlider key={row.field.key} field={row.field} shown={row.label} recipe={rowRecipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>);
+      // A piece's own choice sits right under the slider that adds it.
+      if(index===0 && item.piece==='beard' && features.beard) rows.push(choice('Style',['Full','Pointed','Forked'],'beard','beardStyle',recipe.params.beardStyle));
+      if(index===0 && item.piece==='tail' && features.tail) rows.push(choice('maker\u0004End',['Point','Spade','Tuft','Club'],'tail-end','tailEnd',recipe.params.tailEnd));
+    });
+    if(item.piece==='mouth' && part==='face' && features.mouth) rows.push(
+      <BodySlider key="mouth-peek" field={mouthPeekField} range={{min:0,max:100,step:5,value:mouthPeek}} output={percent}
+        preview={(_,value)=>{if(value!=null) setMouthPeek(value);}} commit={(_,value)=>setMouthPeek(value)}/>,
+      <div key="test-mouth" className="model-maker-type"><button {...manual('test-mouth','Test mouth')} aria-pressed={mouthPreview}
+        title="Opens and shuts the mouth on the body, to show which parts move with the jaw."
+        onClick={()=>{still();setTestingMouth(value=>!value);}}>Test mouth</button></div>);
+    return rows;
   }
 
   return <ToolWindow title="Model Maker" className="re-window model-maker-window" headerClass="re-caption" closeClass="re-caption-close"
@@ -349,6 +418,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
           disabled={!!work.busy} onClick={() => {if(recipe.detail!==id) work.run('detail-'+id,()=>setRecipe(previous=>({...previous,detail:id})));}}>{work.busy==='detail-'+id?'Working…':name}</button>)}
+      {/* A whole-body switch, like Detail: it never changes with the picked part. */}
+      <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
+        checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Pull together</label>
       <span>Tool</span>
       {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
         aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}
@@ -394,66 +466,56 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         <button {...manual('animations-open','Open file...')} aria-pressed="false" onClick={animations.open}
           title="Use the skeleton and animations of a model file.">Open file...</button>
       </div>
-      <ModelMakerStage seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
+      <ModelMakerStage piece={pickedPiece} pieceTools={pieceTools} seam={seam} outlineKey={outlineKey} onOutline={setOutlinePoints} model={tool==='Outline' ? stageModel : simpleModel || stageModel} textureAssets={textureAssets} toggleCut={toggleCut} tool={tool} brush={{size,strength,mirror}} previewStroke={previewStroke} endStroke={endStroke} still={clip==null} play={mouthPreview || shown} playing={mouthPreview || playing} animatedModel={mouthModel || animatedStage} sequenceIndex={mouthPreview ? 0 : sequenceIndex} body={body} recipe={recipe} height={height} part={part} digit={digit} side={side} onPart={pickPart} fit={fit}
         preview={handle.preview} commit={handle.commit} preferences={preferences}/>
-      <div className="model-maker-controls" data-part={part || 'body'}>
-        <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
-          checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Pull together</label>
+      <div className="model-maker-controls" ref={controls} data-part={part || 'body'}>
         {tool==='Cut' ? <><h3>Cut</h3>{bodyPieces(active,body).map(piece=><div key={piece.name} data-piece={piece.name}>{piece.name}</div>)}</> : tool!=='Parts' ? <>
           <h3>{tool}</h3>
           <p>{tools[tool]}</p>
         </> : <>
-        <h3>{digit ? digitLabel : BODY_PARTS.find(item => item.id === (part || 'body')).name}</h3>
+        <PanelHeading part={part} digit={digit} digitLabel={digitLabel} features={features} onPart={pickPart}>
+          {['head','hand','foot'].includes(part) && <span className="model-maker-mirror">
+            <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
+              checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
+            {!recipe.mirror[part] && [['L','Left'],['R','Right']].map(([id,label])=>
+              <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
+                onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}
+          </span>}
+        </PanelHeading>
         {!digit && <BodySlider field={part === 'face' ? facePolygonField : polygonField}
           range={{min:0,max:3,step:1,value:polygonStep(recipe,part)}}
           output={part === 'face' ? faceTimes : level => '×' + 4**level} preview={preview} commit={commit}/>}
-        {['head','hand','foot'].includes(part) && <>
-          <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
-            checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
-          {!recipe.mirror[part] && <div>{[['L','Left'],['R','Right']].map(([id,label])=>
-            <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
-              onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}</div>}
-        </>}
-        {(part==='face' || part==='head' && !features.face) && features.beard && <div><span>Beard</span> {['Full','Pointed','Forked'].map(style=>
-          <button key={style} {...manual('beard-'+style.toLowerCase(),style)} aria-pressed={recipe.params.beardStyle===style}
-            onClick={()=>setRecipe(setBodyChoice(recipe,'beardStyle',style))}>{style}</button>)}</div>}
-        {part==='hips' && features.tail && <div><span>Tail end</span> {['Point','Spade','Tuft','Club'].map(end=>
-          <button key={end} {...manual('tail-end-'+end.toLowerCase(),end)} aria-pressed={recipe.params.tailEnd===end}
-            onClick={()=>setRecipe(setBodyChoice(recipe,'tailEnd',end))}>{end}</button>)}</div>}
-        {part==='foot' && !digit && <div><span>Foot</span> {['Block','Toes','Talon'].map(type=>
-          <button key={type} {...manual('foot-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.footType===type}
-            onClick={()=>setRecipe(setBodyChoice(recipe,'footType',type,side))}>{type}</button>)}</div>}
-        {part==='hand' && !digit && <div><span>Hand</span> {['Fist','Fingers'].map(type=>
+        {/* The choices that change which sliders there are: one row, never folded. */}
+        {(part === 'head' || part === 'face') && <div className="model-maker-type">
+          <button className="model-maker-face" {...manual('face-detail','Face detail')}
+            title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>
+          {features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
+            title={mouthTip} aria-pressed={features.mouth}
+            onClick={() => {
+              setRecipe(previous => features.mouth ? {...previous,params:{...previous.params,mouth:0}} : closedMouthRecipe(previous));
+              // Its sliders are in the face's Mouth section.
+              if (!features.mouth) setPart('face');
+            }}>Mouth</button>}
+        </div>}
+        {part==='hand' && !digit && <div className="model-maker-type"><span>Hand</span> {['Fist','Fingers'].map(type=>
           <button key={type} {...manual('hand-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.handType===type}
             onClick={()=>setRecipe(setBodyChoice(recipe,'handType',type,side))}>{type}</button>)}</div>}
-        {part==='hand' && !digit && panelRecipe.params.handType==='Fingers' && <div><span>Pose</span> {handPoses.map(([name,label,tip])=>
-          <button key={name} {...manual('hand-pose-'+name.toLowerCase(),label)} title={tip} aria-pressed={handPoseIs(active,name,side)}
-            onClick={()=>setRecipe(setHandPose(recipe,name,side))}>{label}</button>)}</div>}
-        {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
-          title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
-        {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}
-          title={mouthTip} aria-pressed={features.mouth}
-          onClick={() => {
-            setRecipe(previous => features.mouth ? {...previous,params:{...previous.params,mouth:0}} : closedMouthRecipe(previous));
-            // Its slider, Mouth open, is one of the face's.
-            if (!features.mouth) setPart('face');
-          }}>Mouth</button>}
-        {part==='face' && features.mouth && <button {...manual('test-mouth','Test mouth')} aria-pressed={mouthPreview}
-          title="Opens and shuts the mouth on the body, to show which parts move with the jaw."
-          onClick={()=>{still();setTestingMouth(value=>!value);}}>Test mouth</button>}
-        {part==='face' && features.mouth && <BodySlider field={mouthPeekField} range={{min:0,max:100,step:5,value:mouthPeek}} output={percent}
-          preview={(_,value)=>{if(value!=null) setMouthPeek(value);}} commit={(_,value)=>setMouthPeek(value)}/>}
-        {(digit ? individualFields(digit.kind,digit.index) : BODY_PARAMS.filter(field => field.part === (part || 'body') && !(part==='head' && features.face && /^(beard|moustache)/.test(field.key)) && (!field.needs || features[field.needs]))).map(field =>
-          <BodySlider key={field.key} field={field.key==='toeCount' && features.talon?{...field,min:2,max:4,label:'Toes in front'}:field}
-            recipe={side==='R' ? {...(following || recipe),params:partParams(following || recipe,side)} : following || recipe} height={following ? body.height : height} body={body} preview={preview} commit={commit}/>)}
-        {!digit && <><div><span>Texture</span>{' '}<button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
-          title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? texture.path.split(/[\\/]/).at(-1).replace(/\.[^.]+$/,'') : 'Choose...'}</button>
-          {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
-          {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}
-            onClick={()=>work.run('edit-uv',()=>animations.create({uvPiece:uvPieceName}))}>{work.busy==='edit-uv'?'Working…':'Edit UV'}</button>}
-        </div>
-        {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
-          preview={preview} commit={commit}/>}</>}
+        {part==='foot' && !digit && <div className="model-maker-type"><span>Foot</span> {['Block','Toes','Talon'].map(type=>
+          <button key={type} {...manual('foot-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.footType===type}
+            onClick={()=>setRecipe(setBodyChoice(recipe,'footType',type,side))}>{type}</button>)}</div>}
+        {panel.map(item=>section(item.id,item.title,item.defaultOpen,sectionNote(item,panelRecipe.params),sectionRows(item)))}
+        {!part && section('parts','Parts',false,null,<PartsMap features={features} onPart={pickPart}/>)}
+        {!part && section('pieces','Pieces',true,null,<PiecesMap features={features} onPiece={(owner,id)=>{pickPart(owner); openSection(owner,id);}}/>)}
+        {!digit && section('texture','Texture',false,texture ? textureName : 'clay',<>
+          <div className="model-maker-type"><button {...manual('texture-choose','Texture')} onClick={()=>setPickingImage(true)}
+            title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? textureName : 'Choose...'}</button>
+            {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
+            {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}
+              onClick={()=>work.run('edit-uv',()=>animations.create({uvPiece:uvPieceName}))}>{work.busy==='edit-uv'?'Working…':'Edit UV'}</button>}
+          </div>
+          {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
+            preview={preview} commit={commit}/>}
+        </>)}
         </>}
       </div>
     </div>

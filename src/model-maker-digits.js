@@ -11,19 +11,19 @@ export const digitFields=[
   ['foot','backToe','Back toe',0,1,1,undefined,'talon'],
   ['foot','toeLength','Toe length',2,20,.25,'At the middle the toes are about a third of the foot long.','toes'],
   ['foot','toeThickness','Toe thickness',.5,11.5,.25,'At the middle the toes fit side by side on the foot.','toes'],
-  ['foot','toeSpread','Spread',-45,45,1,undefined,'toes'],
+  ['foot','toeSpread','Spread',-45,45,1,'Fans the toes apart, or draws them together below zero.','toes'],
   ['foot','toeCurl','Curl',-60,60,1,'Curls the toes down, or up below zero.','toes'],
   ['foot','footTaper','Front taper',0,100,5,undefined,'block'],
   ['foot','footLift','Heel lift',0,100,5,undefined,'block'],
-  ['foot','footSplit','Split',0,100,5,undefined,'block'],
+  ['foot','footSplit','Split',0,100,5,'Splits the front of the foot in two, like a hoof.','block'],
   ...[['hand','claw','claws'],['foot','toeClaw','toeClaws']].flatMap(([part,prefix,needs])=>
     [['Turn','Claw turn',-90,90,2],['Tilt','Claw tilt',-90,90,2],['Spread','Claw spread',-100,100,5]]
       .map(([suffix,label,min,max,step])=>[part,prefix+suffix,label,min,max,step,undefined,needs])),
-  ['hand','handUnchunk','Unchunk',0,100,5,'Smooths the wrist into the palm and joins the finger bases to the palm.'],
+  ['hand','handUnchunk','Blend',0,100,5,'Smooths the wrist into the palm and joins the finger bases to the palm.'],
   ['hand','fingerCount','Fingers',2,5,1,undefined,'fingers'],
   ['hand','fingerLength','Finger length',2.5,18.5,.1,'At the middle the fingers are about as long as the palm.','fingers'],
   ['hand','fingerThickness','Finger thickness',.5,10,.1,'At the middle the fingers fit side by side on the palm.','fingers'],
-  ['hand','fingerSpread','Spread',-8,8,.25,undefined,'fingers'],
+  ['hand','fingerSpread','Spread',-8,8,.25,'Fans the fingers apart, or draws them together below zero.','fingers'],
   ['hand','fingerCurl','Curl',-10,95,.5,undefined,'fingers'],
   // Joint bends: together with Curl they reach an open hand, a grip, a fist, a claw and anything
   // in between. A bend stops where the finger meets the palm, the handle or the other fingers.

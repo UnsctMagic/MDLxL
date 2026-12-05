@@ -2,6 +2,7 @@ import { digitPath, digitSections } from './model-maker-digits.js';
 import { archedHand, archSections, fingerProfile, PALM_DEPTH } from './model-maker-hand.js';
 import { recalculateNormals } from './editor-document.js';
 import { BODY_DETAILS } from './model-maker-params.js';
+import { applyPieceEdits } from './model-maker-piece-edit.js';
 
 // Rings bottom to top. T4 and T5 give their side points to the armhole; H1-H4 are the head.
 const TRUNK = ['T0','T1','T2','T3','T4','T5','T6','T7','H1','H2','H3','H4'];
@@ -122,7 +123,7 @@ function pieceLevel(features,piece,side) {
 
 /** Which optional pieces a recipe switches on: a slider at zero leaves its piece out of the mesh. */
 export function bodyFeatures(params,right,polygons={}) {
-  const flags = { beard:params.beard>0,moustache:params.moustache>0,bellyDome:true, ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
+  const flags = { beard:params.beard>0,moustache:params.moustache>0,bellyDome:true,neckTuck:true, ears: params.ears > 0, tusks: params.tusks > 0, horns: params.horns > 0, tail: params.tail > 0, face: params.face > 0, bust: params.bust > 0,
     fine: params.face > 1, mouth: params.face > 0 && params.mouth > 0, roundTusks: params.tusks > 0,
     // An ear that droops or ends round has a ring of points in its middle.
     earMid: params.ears > 0 && (params.earDroop > 0 || params.earTip > 0),
@@ -147,9 +148,15 @@ export function bodyFeatures(params,right,polygons={}) {
     if(level>1) flags[detailFlag(prefix,level,side)]=true;
   }
   flags.fist=true;
+  // Tusks after the first stand in a row along the jaw (`tuskRow`); saved shaping from before keeps the old places.
+  flags.tuskRow=!!flags.tusks;
+  // Horns after the first stand behind it on the skull, clear of it (`hornRow`).
+  flags.hornRow=!!flags.horns;
   flags.fingers=params.handType==='Fingers';
   flags.block=!params.footType || params.footType==='Block';
   flags.talon=params.footType==='Talon'; flags.toes=flags.talon || params.footType==='Toes';
+  // The Claw count slider shows while a fist or a block foot has claws.
+  flags.fistClaws=flags.claws && !flags.fingers; flags.blockClaws=flags.toeClaws && flags.block;
   for(const side of ['L','R']) {
     const value=side==='L'?params:{...params,...right};
     if(value.footType==='Talon' || value.footType==='Toes') {
@@ -164,6 +171,11 @@ export function bodyFeatures(params,right,polygons={}) {
       if(polygons.hand) flags['handMesh'+polygons.hand+side]=true;
       if(value.handUnchunk>0) flags['handWeb'+side]=true;
     }
+    // A fist or a block foot has three claws unless Claw count says otherwise.
+    for(const [prefix,flag,digits] of [['claw','claws',value.handType==='Fingers'],['toeClaw','toeClaws',value.footType==='Talon' || value.footType==='Toes']]) {
+      const count=Math.round(value[prefix+'Count'] ?? CLAW_ROW);
+      if(!digits && value[flag]>0 && count!==CLAW_ROW && count>=1 && count<=5) flags[prefix+'Count'+count+side]=true;
+    }
   }
   return flags;
 }
@@ -171,6 +183,14 @@ function fingersOn(features,side) {
   return [2,3,4,5].find(n=>features['fingers'+n+side]) || 0;
 }
 function toesOn(features,side) {return [2,3,4,5].find(n=>features['toes'+n+side]) || 0;}
+// How many claws a fist or a block foot has on this side.
+function clawRow(features,prefix,side) {return [1,2,4,5].find(n=>features[prefix+'Count'+n+side]) || CLAW_ROW;}
+// Where claw i of a row of n sits across the front, in steps of the three-claw row, and how wide
+// its base may be: more than three share the same width, so they sit closer and get thinner.
+function clawPlace(i,n) {
+  const fit=n>CLAW_ROW ? (CLAW_ROW-1)/(n-1) : 1;
+  return {o:(i-(n-1)/2)*fit,size:n>CLAW_ROW ? .9*fit : 1};
+}
 function footMesh(features,side) {return [1,2,3].find(n=>features['footMesh'+n+side]) || 0;}
 function handMesh(features,side) {
   return [1,2,3].find(n=>features['handMesh'+n+side]) || 0;
@@ -179,7 +199,9 @@ function handMesh(features,side) {
 // Small pieces. Claws: three on the fingers and one on the thumb, three on the toes. Spikes stand
 // on these rings of the trunk, down the middle of the back; a mane has four tufts, two on the
 // neck and two on the back of the head; fur is three tufts down the back of a forearm or a shin.
-const FINGER_CLAWS = 3, TOE_CLAWS = 3, TUFTS = 3;
+const CLAW_ROW = 3, TUFTS = 3;
+// The sizes of the first, second and third tusk (or horn) on a side.
+const TUSK_SIZES = [1,.7,.5], HORN_SIZES = [1,.7,.5];
 const SPIKE_ROWS = [1,2,3,4,5], SPIKE_SIZES = [.6,.85,1,.9,.7];
 const MANE_PARTS = ['neck','neck','head','head'], MANE_SIZES = [.8,1,1,.8];
 
@@ -191,7 +213,7 @@ export function buildTopology(detail, features = {}) {
   const tailLevel=[2,3,4].find(n=>features['tailDetail'+n]) || 1;
   const tailRows=Array.from({length:3+2*(tailLevel-1)},(_,i)=>'tail'+i);
   if(features.tailClub || features.tailSpade) tailRows.push('tailEnd0','tailEnd1');
-  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|handArch|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
+  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|handArch|(?:fingers|handMesh|footMesh|toes|clawCount|toeClawCount)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
@@ -378,7 +400,7 @@ export function buildTopology(detail, features = {}) {
     for(let j=1;rings[key+'Ring'+j+side];j++) rows.push(rings[key+'Ring'+j+side]);
     return {rows,tip:ring.at(-1)};
   }
-  for (const [prefix,flag,part,bone,count] of [['claw','claws','hand',ARM_L+2,FINGER_CLAWS+(features.fist?0:1)],['toeClaw','toeClaws','foot',LEG_L+2,TOE_CLAWS]]) {
+  for (const [prefix,flag,part,bone] of [['claw','claws','hand',ARM_L+2],['toeClaw','toeClaws','foot',LEG_L+2]]) {
     if(!features[flag]) continue;
     pairedRows(side=>{
       const made={};
@@ -387,7 +409,7 @@ export function buildTopology(detail, features = {}) {
       // A claw on a finger or toe grows out of its tip: its rings have the digit's last ring's four
       // points, and Claw detail adds rings along its curve.
       const [rows,sides]=clawDigits(prefix,side) ? [level,4] : [[1,3],[2,4],[2,5],[3,5]][level-1];
-      const tips=prefix==='claw' ? fingersOn(features,side) || count : (toesOn(features,side)+Number(!!features['backToe'+side])) || count;
+      const tips=clawDigits(prefix,side) || clawRow(features,prefix,side)+(prefix==='claw' && !features.fist ? 1 : 0);
       for(let i=0;i<tips;i++) {
         const key=prefix+i, allocate=(name,n)=>made[name]=rings[name+side]=Array.from({length:n},()=>vertex(part,[sided(bone,side)]));
         allocate(key,sides+1);
@@ -712,6 +734,38 @@ function middleJoint(start,end,a,b,pole) {
   const along = (a*a - b*b + len*len)/(2*len), side = unit(move(pole,dir,-dot(pole,dir)));
   return move(move(start,dir,along),side,Math.sqrt(Math.max(0,a*a - along*along)));
 }
+
+// Whether the segment between points p and q of the positions P passes through the inside of
+// triangle a, b, c (point indices); touching does not count.
+function segmentThrough(P,p,q,a,b,c) {
+  const px=P[3*p], py=P[3*p+1], pz=P[3*p+2], ax=P[3*a], ay=P[3*a+1], az=P[3*a+2];
+  const dx=P[3*q]-px, dy=P[3*q+1]-py, dz=P[3*q+2]-pz;
+  const ex=P[3*b]-ax, ey=P[3*b+1]-ay, ez=P[3*b+2]-az, fx=P[3*c]-ax, fy=P[3*c+1]-ay, fz=P[3*c+2]-az;
+  const hx=dy*fz-dz*fy, hy=dz*fx-dx*fz, hz=dx*fy-dy*fx, det=ex*hx+ey*hy+ez*hz;
+  if (Math.abs(det)<1e-12) return false;
+  const sx=px-ax, sy=py-ay, sz=pz-az, u=(sx*hx+sy*hy+sz*hz)/det;
+  if (u<1e-6 || u>1-1e-6) return false;
+  const kx=sy*ez-sz*ey, ky=sz*ex-sx*ez, kz=sx*ey-sy*ex, v=(dx*kx+dy*ky+dz*kz)/det;
+  if (v<1e-6 || u+v>1-1e-6) return false;
+  const t=(fx*kx+fy*ky+fz*kz)/det;
+  return t>1e-6 && t<1-1e-6;
+}
+/** Whether two triangles (point indices into the positions P) pass through each other. */
+function trianglesCross(P,[a0,a1,a2],[b0,b1,b2]) {
+  return segmentThrough(P,a0,a1,b0,b1,b2) || segmentThrough(P,a1,a2,b0,b1,b2) || segmentThrough(P,a2,a0,b0,b1,b2) ||
+    segmentThrough(P,b0,b1,a0,a1,a2) || segmentThrough(P,b1,b2,a0,a1,a2) || segmentThrough(P,b2,b0,a0,a1,a2);
+}
+/** The box around points of the positions P by index: [x low, y low, z low, x high, y high, z high]. */
+function boxOf(P,indices,box=new Float64Array(6)) {
+  box.fill(Infinity,0,3); box.fill(-Infinity,3,6);
+  for (const i of indices) for (let k=0;k<3;k++) {
+    const n=P[3*i+k];
+    if (n<box[k]) box[k]=n;
+    if (n>box[k+3]) box[k+3]=n;
+  }
+  return box;
+}
+const boxesMeet=(a,b) => a[0]<=b[3] && b[0]<=a[3] && a[1]<=b[4] && b[1]<=a[4] && a[2]<=b[5] && b[2]<=a[5];
 
 function bodyJoints(p) {
   const legLen = p.thighLength+p.shinLength, lateral = (p.stanceWidth-p.hipJointWidth)/2;
@@ -1069,6 +1123,106 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   });
   cap(topology.crown,headPoint(hx-.04*D,0,zb+HH),headAxis,headU);
 
+  // The top of the neck goes up into the head: the jaw's underside slopes up from the chin into
+  // the throat, and at the back the neck rises into the base of the skull, instead of the head
+  // sitting on the neck like a flat lid. Shaping saved before `neckTuck` keeps the old neck.
+  function tuckNeck() {
+    const at=v => [0,1,2].map(n => positions[3*v+n]/scale);
+    const xs=rings.H1.map(v => positions[3*v]/scale), cx=(Math.max(...xs)+Math.min(...xs))/2;
+    // The ring's height at its middle: halfway between its front and its back.
+    const ends=rings.H1.filter(v => mirror[v]===v).map(at), zC=(ends[0][2]+ends.at(-1)[2])/2;
+    const smooth=t => { const s=Math.min(1,Math.max(0,t)); return s*s*(3-2*s); };
+    // Seen from above, a ray from the middle of the head's lowest ring through `p`: where it leaves
+    // that ring (`reach`), the ring's height there, and how far `p` is along the ray.
+    const hit=p => {
+      const loop=rings.H1, dx=p[0]-cx, dy=Math.abs(p[1]), d=Math.hypot(dx,dy), ux=d ? dx/d : 1, uy=d ? dy/d : 0;
+      let best={reach:1e-9,z:p[2]};
+      loop.forEach((i,n) => {
+        const a=at(i), b=at(loop[(n+1)%loop.length]), ex=b[0]-a[0], ey=b[1]-a[1], ax=a[0]-cx, ay=a[1];
+        const det=ex*uy-ey*ux;
+        if (Math.abs(det)<1e-9) return;
+        const t=(ex*ay-ey*ax)/det, s=(ux*ay-uy*ax)/det;
+        if (s>=0 && s<=1 && t>best.reach) best={reach:t,z:a[2]+s*(b[2]-a[2])};
+      });
+      return {...best,d,ux,uy};
+    };
+    // The neck's top stays inside this share of the head's lowest ring. The throat rises a little
+    // above the chin's lowest point (and never stays under the collar in front of it); the nape as
+    // far above the back of that ring, which the head already lifts toward the skull's base.
+    const inside=.85, lift=.05*HH;
+    const ratio=p => { const {reach,d}=hit(p); return d/reach; };
+    // The skin around the head and the neck, and how many of its triangles the ones at a point of the
+    // neck's top pass through.
+    const moving=new Set(rings.T7);
+    // Only skin near the neck can meet it: around the top of the trunk and the head's lowest ring,
+    // up to where the neck's top can rise.
+    const zone=boxOf(positions,[...rings.T6,...rings.T7,...rings.H1]);
+    zone[5]+=.5*HH*scale;
+    const skin=[];
+    for (let f=0;f<faces.length/3;f++) {
+      if (!['neck','head','face','chest'].includes(topology.facePart[f])) continue;
+      // Ears, tusks and the other pieces never move the neck: only the body's own skin counts.
+      const c=[faces[3*f],faces[3*f+1],faces[3*f+2]];
+      if (c.some(i => i>=topology.bodyVertices)) continue;
+      const box=boxOf(positions,c);
+      if (boxesMeet(box,zone)) skin.push({c,box,moves:c.some(i => moving.has(i))});
+    }
+    const ownBox=new Float64Array(6);
+    const crossings=(own,others) => {
+      let n=0;
+      for (const a of own) {
+        boxOf(positions,a.c,ownBox);
+        for (const b of others) {
+          const [i,j,k]=b.c;
+          if (a.c.includes(i) || a.c.includes(j) || a.c.includes(k)) continue;
+          if (boxesMeet(ownBox,b.box) && trianglesCross(positions,a.c,b.c)) n++;
+        }
+      }
+      return n;
+    };
+    rings.T7.forEach((v,k) => {
+      if (positions[3*v+1]<0) return;
+      const p=at(v), base=at(rings.T6[k]), z=p[2], {reach,z:edge,d,ux,uy}=hit(p);
+      // Behind the jaw the head's lowest ring is often narrower than the neck: there the neck's top
+      // narrows to fit inside it, unless that would take it far in (a head hung out in front).
+      const angle=Math.atan2(uy,ux), behind=smooth((angle-Math.PI/3)/(Math.PI/6));
+      const over=d/(inside*reach), fit=over>1 ? behind*(1-smooth((over-2.2)/.8)) : 0;
+      const r=d+fit*(inside*reach-d), xy=[cx+ux*r,uy*r];
+      const share=smooth((1-r/reach)/(1-inside));
+      if (!share) return;
+      // The bottom of the head above the point: the ring's height between its middle and its edge.
+      const under=zC+(edge-zC)*r/reach;
+      // The neck under the top stays inside the head's lowest ring where it passes through it.
+      const fits=high => high<=edge || base[2]>=edge ||
+        ratio(between(base,[...xy,high],(edge-base[2])/(high-base[2])))<=inside;
+      let high=Math.max(z,under+lift,base[2]+.02*HH), low=Math.max(z,Math.min(edge,high));
+      if (!fits(low)) low=z;
+      if (!fits(high)) for (let i=0;i<16;i++) { const mid=(low+high)/2; if (fits(mid)) low=mid; else high=mid; }
+      else low=high;
+      // Of the way there, the highest place where the skin around the point crosses the least other skin.
+      const goal=[p[0]+(xy[0]-p[0])*share,p[1]+(xy[1]-p[1])*share,z+share*(low-z)];
+      const own=skin.filter(t => t.c.includes(v) || t.c.includes(mirror[v])), corners=own.flatMap(t => t.c);
+      const room=boxOf(positions,corners);
+      sample(v,...goal,trunk[7][0],Z,X);
+      const far=boxOf(positions,corners);
+      for (let n=0;n<3;n++) { room[n]=Math.min(room[n],far[n]); room[n+3]=Math.max(room[n+3],far[n+3]); }
+      const others=[];
+      for (const t of skin) {
+        if (own.includes(t)) continue;
+        const box=t.moves ? boxOf(positions,t.c) : t.box;
+        if (boxesMeet(box,room)) others.push({c:t.c,box});
+      }
+      let best=null;
+      for (let i=8;i>=0;i--) {
+        const q=between(p,goal,i/8);
+        sample(v,...q,trunk[7][0],Z,X);
+        const n=crossings(own,others);
+        if (!best || n<best.n) best={n,q};
+        if (!n) break;
+      }
+      sample(v,...best.q,trunk[7][0],Z,X);    });
+  }
+
   // ------------------------------------------------------------ limbs
   // radii: [toward u, away from u, toward w, away from w]; u points forward, w to the outer side.
   function ellipse(vertices,center,axis,u,w,radii,startAngle,exponent=2,slope=0) {
@@ -1327,6 +1481,15 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     blend(rings.A0L,rings.A1L,holeNormal);
   }
 
+  // With the trunk, the arms and the head in place, the neck goes up into the head. Its handles stay where
+  // the top of the neck was before (`neckTop`), which follows the neck's sliders evenly. Pieces
+  // placed after it see the tucked neck.
+  let neckTop=null;
+  if (features.neckTuck) {
+    neckTop=rings.T7.map(v => Array.from(positions.subarray(3*v,3*v+3)));
+    tuckNeck();
+  }
+
   // ------------------------------------------------------------ optional pieces
   // Move a root along the actual head mesh. A horizontal ray through the chosen height
   // finds the skin on its way out, preserving the piece's original inset into that skin.
@@ -1371,6 +1534,90 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       }
     }
   }
+  // A point in the head's own frame, before its tilt.
+  const headLocal=([x,y,z]) => {
+    const dx=x-headPivot[0], dz=z-headPivot[2];
+    return [dx*cosT-dz*sinT,y,dx*sinT+dz*cosT];
+  };
+  // The height of the head's lowest ring (the jaw's edge) at a bearing around the head's axis.
+  const jawEdge=rings.H1.filter(v => positions[3*v+1]>=0).map(v => {
+    const [x,y,z]=headLocal([0,1,2].map(n => positions[3*v+n]/scale));
+    return [Math.atan2(y,x-hx),z];
+  }).sort((a,b) => a[0]-b[0]);
+  function jawHeight(angle) {
+    if (angle<=jawEdge[0][0]) return jawEdge[0][1];
+    for (let i=1;i<jawEdge.length;i++) if (angle<=jawEdge[i][0]) {
+      const [a,b]=[jawEdge[i-1],jawEdge[i]];
+      return a[1]+(b[1]-a[1])*(angle-a[0])/Math.max(1e-9,b[0]-a[0]);
+    }
+    return jawEdge.at(-1)[1];
+  }
+  // The jaw's underside from below: the neck's top band, between the top of the neck and the jaw's
+  // edge, in the head's own frame. `under(x,y)` is its height over a point, or -Infinity off it.
+  // `skull` is the head's own skin in the same frame.
+  const underside=[], skull=[], lowest=new Set(rings.H1);
+  for(let f=0;f<faces.length;f+=3) {
+    const part=topology.facePart[f/3], ids=faces.subarray(f,f+3);
+    const list=part==='neck' && ids.some(v => lowest.has(v)) ? underside
+      : (part==='head' || part==='face') && ids.every(v => v<topology.bodyVertices) ? skull : null;
+    if(list) list.push(Array.from(ids,v => headLocal([0,1,2].map(n => positions[3*v+n]/scale))));
+  }
+  const under=(x,y) => heightOver(underside,x,y);
+  // `skinAt` on the skull list: the same horizontal ray out from the head's axis, without the walk
+  // over the whole body, for pieces placed many times over.
+  function skullAt(angle,z) {
+    const dir=[Math.cos(angle),Math.sin(angle),0];
+    for(let k=0;k<=40;k++) for(const sign of k?[1,-1]:[1]) {
+      const origin=[hx,0,z+sign*k*.025*HH];
+      let reach=0;
+      for(const [a,b,c] of skull) {
+        if(Math.min(a[2],b[2],c[2])>origin[2] || Math.max(a[2],b[2],c[2])<origin[2]) continue;
+        const ab=sub(b,a), ac=sub(c,a), h=cross(dir,ac), det=dot(ab,h);
+        if(Math.abs(det)<1e-8) continue;
+        const delta=sub(origin,a), u=dot(delta,h)/det, q=cross(delta,ab);
+        const v=dot(dir,q)/det, distance=dot(ac,q)/det;
+        if(u>=0 && v>=0 && u+v<=1 && distance>reach) reach=distance;
+      }
+      if(reach>0) return [hx+reach*dir[0],reach*dir[1],origin[2]];
+    }
+    return [hx,0,z];
+  }
+  function heightOver(triangles,x,y) {
+    let top=-Infinity;
+    for(const [a,b,c] of triangles) {
+      const d=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);
+      if(Math.abs(d)<1e-12) continue;
+      const u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/d, v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/d;
+      if(u<0 || v<0 || u+v>1) continue;
+      top=Math.max(top,u*a[2]+v*b[2]+(1-u-v)*c[2]);
+    }
+    return top;
+  }
+  // A ring of a piece's tube, square to the tube's own way: its middle and its point at `angle`.
+  function tubeRing(path,widths,t) {
+    const center=alongPiece(path,t), axis=direction(alongPiece(path,Math.max(0,t-.01)),alongPiece(path,t+.01));
+    const radius=alongPiece(widths,t)[0], u=unit(move(X,axis,-axis[0])), w=cross(axis,u);
+    return {center,point:angle => move(move(center,u,radius*Math.cos(angle)),w,radius*Math.sin(angle))};
+  }
+  // How far a tusk must go up so its buried root stays above the jaw's edge and its underside: the
+  // middle of the root over the edge, and all round its lowest rings over the underside.
+  function tuskLow(place,{path,widths,at,r,rows}) {
+    // Points pulled past the middle of the face are written on it, as `sample` does.
+    const seen=p => { const [x,y,z]=headLocal(place(...p)); return [x,Math.max(0,y),z]; };
+    let low=0;
+    for(const center of [path[0],at]) {
+      const [x,y,z]=seen(center);
+      low=Math.max(low,jawHeight(Math.atan2(y,x-hx))+1.5*r-z);
+    }
+    for(const t of [0,1/rows,2/rows]) {
+      const ring=tubeRing(path,widths,t);
+      for(let k=0;k<8;k++) {
+        const [x,y,z]=seen(ring.point(k*Math.PI/4));
+        low=Math.max(low,under(x,y)+.25*r-z);
+      }
+    }
+    return low;
+  }
   function placePiece(piece,p,at) {
     const raise=p[piece+'Raise'] || 0, apart=p[piece+'Apart'] || 0;
     const turn=radians(p[piece+'Turn'] || 0), tilt=radians(p[piece+'Tilt'] || 0);
@@ -1410,7 +1657,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   }
   if (rings['tusk0'+side]) {
     const p=pieceParams;
-    for(const [copy,factor] of [['',1],['2',.7],['3',.5]]) {
+    for(const [copy,factor] of [['',TUSK_SIZES[0]],['2',TUSK_SIZES[1]],['3',TUSK_SIZES[2]]]) {
     const key='tusk'+copy;
     if(!rings[key+'Tip'+side]) continue;
     const size=p.tusks*factor, r=p.tuskThickness*factor, out=Math.tan(radians(p.tuskSpread))*size;
@@ -1418,30 +1665,61 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     // On the jaw's front corner; a detailed face seats them in the lower lip, beside the corner of
     // the mouth. The base sits a tusk's thickness inside the skin, so the tusk grows out of the
     // face instead of standing on it.
-    const at=lipCorner ? [lipCorner[0]-.4*r,lipCorner[1]-.3*r,lipCorner[2]] : [head[0][0]+.80*head[0][3],.74*head[0][2],head[0][1]+.02*HH];
-    if(copy) { at[0]-=.12*D*(Number(copy)-1); at[2]-=.075*HH*(Number(copy)-1); }
-    const place=placePiece('tusk',p,at);
-    const root=[at[0]-.9*r,at[1]-.4*r,at[2]-.5*r];
-    // Curl bends the upper tusk back toward the face as it rises, or forward below zero.
-    const middle=[at[0]+.16*size-.10*curl*size,at[1]+.8*out,at[2]+.50*size];
-    const tip=[at[0]+.10*size-.45*curl*size,at[1]+out,at[2]+(1-.25*Math.max(0,curl-1))*size];
-    const path=[root,at,middle,tip], widths=[[r],[r],[.70*r*(.5+.5*end)],[0]];
+    const seat=r => lipCorner ? [lipCorner[0]-.4*r,lipCorner[1]-.3*r,lipCorner[2]] : [head[0][0]+.80*head[0][3],.74*head[0][2],head[0][1]+.02*HH];
     const rows=pieceResolution('tusk',pieceLevel(features,'tusk',side)).rows;
+    // The tusk's way from its buried root through `at` on the skin to its tip.
+    // Curl bends the upper tusk back toward the face as it rises, or forward below zero.
+    const shape=at => {
+      const root=[at[0]-.9*r,at[1]-.4*r,at[2]-.5*r];
+      const middle=[at[0]+.16*size-.10*curl*size,at[1]+.8*out,at[2]+.50*size];
+      const tip=[at[0]+.10*size-.45*curl*size,at[1]+out,at[2]+(1-.25*Math.max(0,curl-1))*size];
+      return {path:[root,at,middle,tip],widths:[[r],[r],[.70*r*(.5+.5*end)],[0]],at,r,rows};
+    };
+    let at=seat(r), place;
+    if(!features.tuskRow) {
+      if(copy) { at[0]-=.12*D*(Number(copy)-1); at[2]-=.075*HH*(Number(copy)-1); }
+      place=placePiece('tusk',p,at);
+    } else if(!copy) {
+      // The root stays above the jaw's underside, which rises from the jaw's edge into the throat.
+      for(let tries=0;tries<3;tries++) {
+        place=placePiece('tusk',p,at);
+        const low=tuskLow(place,shape(at));
+        if(low<=1e-6) break;
+        at=[at[0],at[1],at[2]+low];
+      }
+    } else {
+      // More tusks stand in a row behind the first along the jaw, each on the skin a little lower
+      // above the jaw's edge than the one before, and never under it.
+      const first=seat(p.tuskThickness), start=Math.atan2(first[1],first[0]-hx), n=Number(copy)-1;
+      const above=Math.max(0,first[2]-jawHeight(start)), around=Math.hypot(first[1],first[0]-hx);
+      let angle=start;
+      for(let j=1;j<=n;j++) angle+=Math.max(.12*D,1.3*p.tuskThickness*(TUSK_SIZES[j-1]+TUSK_SIZES[j]))/Math.max(around,1e-3);
+      const onSkin=z => {
+        const skin=skullAt(angle,z), inset=1-Math.min(.5,.5*r/Math.max(Math.hypot(skin[1],skin[0]-hx),1e-3));
+        return [hx+(skin[0]-hx)*inset,skin[1]*inset,skin[2]];
+      };
+      at=onSkin(jawHeight(angle)+Math.max(1.5*r,above*(1-.25*n)));
+      // Raise and Apart move it along the skin; it still stops above the jaw's edge and underside,
+      // going up along the skin.
+      for(let tries=0;tries<3;tries++) {
+        place=placePiece('tusk',p,at);
+        const low=tuskLow(place,shape(at));
+        if(low<=1e-6) break;
+        at=onSkin(at[2]+low);
+      }
+    }
+    const {path,widths}=shape(at);
     // Round rings square to the tusk's own way, like the horns'.
     for(let i=0;i<rows;i++) {
-      const t=i/rows, center=alongPiece(path,t), axis=direction(alongPiece(path,Math.max(0,t-.01)),alongPiece(path,t+.01));
-      const radius=alongPiece(widths,t)[0], u=unit(move(X,axis,-axis[0])), w=cross(axis,u), ring=rings[key+i+side];
-      ring.forEach((v,k) => {
-        const angle=Math.PI/4+2*Math.PI*k/ring.length;
-        sample(v,...place(...move(move(center,u,radius*Math.cos(angle)),w,radius*Math.sin(angle))),place(...center),headAxis,headU);
-      });
+      const ring=rings[key+i+side], {center,point}=tubeRing(path,widths,i/rows);
+      ring.forEach((v,k) => sample(v,...place(...point(Math.PI/4+2*Math.PI*k/ring.length)),place(...center),headAxis,headU));
     }
-    cap(rings[key+'Tip'+side][0],place(...tip),headAxis,headU);
+    cap(rings[key+'Tip'+side][0],place(...path[3]),headAxis,headU);
     }
   }
   if (rings['horn0'+side]) {
     const p=pieceParams;
-    for(const [copy,factor] of [['',1],['2',.7],['3',.5]]) {
+    for(const [copy,factor] of [['',HORN_SIZES[0]],['2',HORN_SIZES[1]],['3',HORN_SIZES[2]]]) {
     const key='horn'+copy;
     if(!rings[key+'Tip'+side]) continue;
     const size=p.horns*factor, lift=radians(p.hornAngle), r=p.hornThickness*factor, curl=p.hornCurl;
@@ -1454,7 +1732,31 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       return v.map((n,i) => n*c+x[i]*s+start[i]*k);
     };
     const offset=copy ? (Number(copy)-1) : 0;
-    const p0=[hx-.04*D+.30*D*forward-.14*D*offset,.27*W,zb+.84*HH-.10*HH*forward*forward-.07*HH*offset], p1=move(p0,start,.42*size);
+    let p0=[hx-.04*D+.30*D*forward-.14*D*offset,.27*W,zb+.84*HH-.10*HH*forward*forward-.07*HH*offset];
+    if(features.hornRow && copy) {
+      // More horns stand in a row behind the first, far enough apart to clear each other, sunk into
+      // the skull as deep as the first. Without room behind (horns placed far back) the row goes
+      // forward instead; a row longer than the skull has room for either way closes up to fit.
+      const first=[hx-.04*D+.30*D*forward,.27*W,zb+.84*HH-.10*HH*forward*forward];
+      const steps=[1,2].map(j => Math.max(.14*D,1.15*p.hornThickness*(HORN_SIZES[j-1]+HORN_SIZES[j])));
+      const last=rings['horn3Tip'+side] ? 2 : 1, row=steps.slice(0,last).reduce((a,b) => a+b,0);
+      // How far the skull reaches from the first horn, forward (1) or back (-1), seen from above.
+      let ends=[first[0],first[0]];
+      for(const triangle of skull) for(let n=0;n<3;n++) {
+        const a=triangle[n], b=triangle[(n+1)%3];
+        if((a[1]-first[1])*(b[1]-first[1])>0 || a[1]===b[1]) continue;
+        const x=a[0]+(b[0]-a[0])*(first[1]-a[1])/(b[1]-a[1]);
+        ends=[Math.min(ends[0],x),Math.max(ends[1],x)];
+      }
+      const room=way => Math.max(0,(way<0 ? first[0]-ends[0] : ends[1]-first[0])-.5*p.hornThickness*HORN_SIZES[last]);
+      let way=-1, space=room(way);
+      if(space<row && room(-way)>space) { way=-way; space=room(way); }
+      const shift=steps.slice(0,offset).reduce((a,b) => a+b,0)*Math.min(1,space/row);
+      const top=heightOver(skull,first[0],first[1]), depth=Number.isFinite(top) ? Math.max(0,top-first[2]) : 0;
+      const x=first[0]+way*shift, below=heightOver(skull,x,first[1]);
+      p0=[x,first[1],Number.isFinite(below) ? below-depth : first[2]-.5*shift*HH/D];
+    }
+    const p1=move(p0,start,.42*size);
     const d1=turned(unit(move(move(move(start,X,.55*curl),Z,.40*curl),Y,.55*bend)),.5*twist), p2=move(p1,d1,.33*size);
     const d2=turned(unit(move(move(move(start,X,.9*curl),Z,.75*curl).map((n,i) => i===1 ? .25*n : n),Y,.9*bend)),twist);
     const tip=move(p2,d2,.30*size);
@@ -1484,6 +1786,8 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   }
   }
   writingSide=null;
+  // A copy's own move, turn and size (the stage's piece tools) go on top of the sliders' placement.
+  applyPieceEdits(positions,frames,rings,recipe.pieces,scale);
   let tailPivots=null;
   if (rings.tail0) {
     const size=p.tail, r=p.tailThickness;
@@ -1544,7 +1848,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     if(clawKey) {
       const p=writingSide==='L'?recipe.params:rightParams,foot=clawKey.startsWith('toe'),prefix=foot?'toeClaw':'claw';
       const index=Number(clawKey.slice(prefix.length));
-      const count=foot?toesOn(features,writingSide)+Number(!!features['backToe'+writingSide]) || TOE_CLAWS:fingersOn(features,writingSide) || FINGER_CLAWS;
+      const count=(foot?toesOn(features,writingSide)+Number(!!features['backToe'+writingSide]):fingersOn(features,writingSide)) || clawRow(features,prefix,writingSide);
       const fan=count<=1?0:2*index/(count-1)-1;
       const turn=radians(p[prefix+'Turn']||0)+(p[prefix+'Spread']||0)*fan*Math.PI/2, tilt=radians(p[prefix+'Tilt']||0);
       if(turn || tilt) {
@@ -1612,28 +1916,28 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   writingSide=side;
   const clawParams=side==='L'?p:rightParams;
   if (rings['claw0'+side]) {
-    const size=clawParams.claws, r=Math.min(.15*HWd,.10*size+.5), end=move(wristL,fore,.90*HL);
-    const count=fingersOn(features,side);
-    for (let i=0;i<(count || FINGER_CLAWS);i++) {
+    const size=clawParams.claws, end=move(wristL,fore,.90*HL);
+    const count=fingersOn(features,side), row=clawRow(features,'claw',side);
+    for (let i=0;i<(count || row);i++) {
       if(count) {
         placeDigitClaw('claw'+i,digitTips['finger'+(i+1)+side],size,clawParams,'claw',i,count,fore,handU);
         continue;
       }
-      const o=i-(FINGER_CLAWS-1)/2;
+      const {o,size:fit}=clawPlace(i,row), r=Math.min(.15*fit*HWd,.10*size+.5);
       // Claws curve toward the palm, which faces the body.
       spike(rings['claw'+i+side],move(end,handU,.30*o*HWd),fore,handU,r,r,move(move(fore,handU,.30*o),armW,-.30),size,fore,handU,'claw'+i);
     }
-    if(!features.fist) spike(rings['claw'+FINGER_CLAWS+side],move(thumbAt,thumbAxis,.34*HL),thumbAxis,thumbU,.6*thumbR,.6*thumbR,thumbAxis,.7*size,fore,handU,'claw'+FINGER_CLAWS);
+    if(!features.fist) spike(rings['claw'+row+side],move(thumbAt,thumbAxis,.34*HL),thumbAxis,thumbU,.6*thumbR,.6*thumbR,thumbAxis,.7*size,fore,handU,'claw'+row);
   }
   if (rings['toeClaw0'+side]) {
-    const size=clawParams.toeClaws, r=Math.min(.14*FW,.10*size+.5), z=.20*AH;
-    const count=toesOn(features,side)+Number(!!features['backToe'+side]);
-    for (let i=0;i<(count || TOE_CLAWS);i++) {
+    const size=clawParams.toeClaws, z=.20*AH;
+    const count=toesOn(features,side)+Number(!!features['backToe'+side]), row=clawRow(features,'toeClaw',side);
+    for (let i=0;i<(count || row);i++) {
       if(count) {
         placeDigitClaw('toeClaw'+i,digitTips['toe'+(i+1)+side],size,clawParams,'toeClaw',i,count,Z,X);
         continue;
       }
-      const o=i-(TOE_CLAWS-1)/2;
+      const {o,size:fit}=clawPlace(i,row), r=Math.min(.14*fit*FW,.10*size+.5);
       spike(rings['toeClaw'+i+side],footPoint([heel+.94*FL,ankleL[1]+.30*o*FW,z],clawParams),X,Z,r,r,[1,.18*o,-Math.min(.10,.6*z/Math.max(size,1e-3))],size,Z,X,'toeClaw'+i);
     }
   }
@@ -1714,5 +2018,5 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   // pairing only while they share a place.
   const lips=topology.twin, twin=gape ? undefined : lips;
   const normals=bodyNormals(positions,faces,twin);
-  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure, gripHandles };
+  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure, gripHandles, neckTop };
 }
