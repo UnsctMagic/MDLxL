@@ -32,6 +32,32 @@ export function withTunePart(tune, key, edit) {
   return { ...tune, parts };
 }
 
+/** The same limb on the other side (armL <-> armR, legR2 <-> legL2), or null. */
+export function otherSideKey(key) {
+  const match = /^(arm|leg)([LR])(.*)$/.exec(key || '');
+  return match ? match[1] + (match[2] === 'L' ? 'R' : 'L') + match[3] : null;
+}
+
+/**
+ * Copies a limb's changes to the same limb on the other side, mirrored, replacing that limb's own
+ * changes (a borrowed limb and the weapon grip choice stay its own). Raise keeps its sign (it is
+ * measured from each limb's own outward side); Turn (about the vertical) and Roll (about the limb)
+ * flip, because a mirror turns them the other way. Bend, Motion, moment-fix times and lengths and
+ * Keep foot on the ground copy as they are.
+ */
+export function mirrorTunePart(tune, key) {
+  const other = otherSideKey(key), from = tune.parts?.[key];
+  if (!other || !from || from.donor) return tune;
+  const flip = ([raise = 0, turn = 0, roll = 0] = []) => [raise, -turn || 0, -roll || 0];
+  const target = tune.parts?.[other] || {};
+  if (target.donor) return tune;
+  const copy = { ...target, motion: from.motion ?? 1, offset: flip(from.offset), bend: [...(from.bend || [])],
+    fixes: (from.fixes || []).map(fix => ({ ...fix, turn: -(fix.turn || 0) || 0, roll: -(fix.roll || 0) || 0 })) };
+  if (/^leg/.test(key)) copy.plant = from.plant;
+  if (copy.plant === undefined) delete copy.plant;
+  return withTunePart(tune, other, copy);
+}
+
 export function tuneHasEdits(tune) {
   return !!tune && (Object.keys(tune.parts || {}).some(key => cleanTunePart(tune.parts[key])));
 }

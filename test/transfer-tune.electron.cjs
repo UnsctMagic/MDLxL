@@ -303,10 +303,35 @@ async function chooseDonorAnimation(label) {
       await dragSelectedEndpoint(-18, 12);
       await page.waitForFunction(previous => document.querySelectorAll('.xt-fix').length > previous, wholeFixes);
     });
+    // How long the moment fix lasts: the selected part's band edge drags like a clip edge.
+    const fixWidth = () => page.evaluate(() => window.__mdlxl.transfer().tune.parts.armR.fixes[0].width);
+    assert.equal(await dialog.locator('[data-fix-span]').count(), 1, 'the selected part shows its moment fix band');
+    assert.equal(await fixWidth(), 250, 'a new moment fix lasts 250 ms either side');
+    await control('drag the moment fix band edge wider', async () => {
+      const edge = await dialog.locator('[data-fix-span] [data-fix-edge="right"]').boundingBox();
+      await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2); await page.mouse.down();
+      for (let i = 1; i <= 6; i++) await page.mouse.move(edge.x + edge.width / 2 + i * 6, edge.y + edge.height / 2);
+      await page.mouse.up();
+      await page.waitForFunction(() => window.__mdlxl.transfer().tune.parts.armR.fixes[0].width > 250);
+    });
+    assert.ok(await fixWidth() > 250, `the fix lasts longer (${await fixWidth()} ms)`);
+    await control('double-click the band edge puts the length back', async () => {
+      await dialog.locator('[data-fix-span] [data-fix-edge="left"]').dblclick();
+      await page.waitForFunction(() => window.__mdlxl.transfer().tune.parts.armR.fixes[0].width === 250);
+    });
     await control('Clear fixes', async () => {
       await dialog.getByRole('button', { name: 'Clear fixes', exact: true }).click();
       await page.waitForFunction(() => document.querySelectorAll('.xt-fix').length === 0);
     });
+    await control('Copy to the other side', async () => {
+      await dialog.getByRole('button', { name: 'Copy to the other side', exact: true }).click();
+      await page.waitForFunction(() => !!window.__mdlxl.transfer().tune.parts.armL);
+    });
+    {
+      const { armL, armR } = await page.evaluate(() => window.__mdlxl.transfer().tune.parts);
+      assert.deepEqual(armL.offset, [armR.offset[0], -armR.offset[1] || 0, -armR.offset[2] || 0], 'the left arm gets the right arm\'s Raise, mirrored Turn and Roll');
+      assert.deepEqual(armL.bend, armR.bend, 'the left arm gets the same Bend');
+    }
 
     // Attach the Grunt through XFER's file picker, then choose its real Attack - 1 row.
     await stubDialogs(app, { open: gruntFile });

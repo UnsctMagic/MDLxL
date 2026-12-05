@@ -3,7 +3,7 @@ import { createFrameCoalescer } from './viewport-performance.js';
 import { useMousePressLost, useWindowKeyClaim } from './Hotkeys.jsx';
 import { restoredClip, trimmedClip } from '../src/transfer-window.js';
 
-const DELAY_MAX = 2000, EDGE = 6;
+const DELAY_MAX = 2000, EDGE = 6, FIX_WIDTH = 250, FIX_MIN = 50;
 const rulerStep = length => [100, 250, 500, 1000, 2000, 5000, 10000].find(step => length / step <= 8) || 20000;
 
 /**
@@ -12,18 +12,20 @@ const rulerStep = length => [100, 250, 500, 1000, 2000, 5000, 10000].find(step =
  * a part's chained clips get lanes of their own under the first ones. A clip dragged sideways changes
  * Delay; dragging either edge trims it (the kept part stays where it is) and a double-click on an
  * edge puts that end back; Ease ramps sit at its ends; moment fixes are diamonds. A chained clip's
- * lane has a small x that removes it. Pointer events only record; the work runs once per display frame
+ * lane has a small x that removes it. The selected part's (`fixKey`) moment fixes also show how long
+ * they last: a band `width` ms either side, whose edges drag like a clip's (both ends move together,
+ * `onFixWidth(fix, width, live)`) and a double-click puts back. Pointer events only record; the work runs once per display frame
  * (docs/ARCHITECTURE.md "Only do work someone can see"). Times are result ms, 0..length.
  * `dimmed`: the result view shows another animation; any press on the timeline first calls `onUse`
  * (which brings the view back to the new animation) and then works as usual.
  */
-export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes, selectedLanes = [], onLaneSelect, onLaneChange, onLaneRemove, onFixSelect, onFixDelete, limitClips = false, readout, dimmed = false, onUse }) {
+export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes, selectedLanes = [], onLaneSelect, onLaneChange, onLaneRemove, onFixSelect, onFixDelete, onFixWidth, fixKey = null, limitClips = false, readout, dimmed = false, onUse }) {
   const track = useRef(null), drag = useRef(null), apply = useRef(null), frame = useRef(null);
   frame.current ||= createFrameCoalescer(() => apply.current());
   useEffect(() => () => frame.current.cancel(), []);
   const span = Math.max(1, length), pct = t => `${Math.max(0, Math.min(100, t / span * 100))}%`, widthPct = (a, b) => `${Math.max(0, (Math.min(b, span) - Math.max(a, 0)) / span * 100)}%`;
   const timeAt = (clientX, box) => Math.max(0, Math.min(span, (clientX - box.left) / Math.max(1, box.width) * span));
-  const cancel = () => { const d = drag.current; drag.current = null; frame.current.cancel(); if (d?.lane) onLaneChange(d.lane, null, false); };
+  const cancel = () => { const d = drag.current; drag.current = null; frame.current.cancel(); if (d?.lane) onLaneChange(d.lane, null, false); if (d?.fix) onFixWidth(d.fix, null, false); };
   useWindowKeyClaim(({ event }) => { if (event.key !== 'Escape' || !drag.current) return false; cancel(); return true; }, 0);
   useMousePressLost(() => { if (drag.current) cancel(); });
 
@@ -44,6 +46,13 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
     drag.current = { lane, box, origin: event.clientX, x: event.clientX, edge: edgeAt(event, clip), start: lane.start, value: null };
     onLaneSelect(lane);
   };
+  // A moment fix's band edge: both ends move together, so the fix stays centred on its moment.
+  const fixEdgeDown = (event, fix, side) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { fix, side, box: track.current.getBoundingClientRect(), origin: event.clientX, x: event.clientX, width: fix.width > 0 ? fix.width : FIX_WIDTH, value: null };
+  };
   const clipDoubleClick = (event, lane) => {
     const edge = edgeAt(event, event.currentTarget.getBoundingClientRect());
     if (!edge || !lane.editable) return;
@@ -58,6 +67,12 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
     const d = drag.current;
     if (!d) return;
     if (d.seek) { onSeek(timeAt(d.x, d.box)); return; }
+    if (d.fix) {
+      const grow = (d.x - d.origin) / Math.max(1, d.box.width) * span * (d.side === 'right' ? 1 : -1);
+      d.value = Math.round(Math.max(FIX_MIN, Math.min(span, d.width + grow)) / 10) * 10;
+      onFixWidth(d.fix, d.value, true);
+      return;
+    }
     const dt = (d.x - d.origin) / Math.max(1, d.box.width) * span;
     d.value = d.edge
       ? trimmedClip(d.lane, d.edge, dt)
@@ -70,6 +85,7 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
     frame.current.flush();
     const d = drag.current; drag.current = null;
     if (d?.lane) onLaneChange(d.lane, d.value, false);
+    if (d?.fix) onFixWidth(d.fix, d.value, false);
   };
   const ticks = [];
   // No tick crammed against the right end, where its number would be cut.
@@ -90,6 +106,11 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
           </div>;
         })}
         <i className="xt-cursor" style={{ left: pct(time) }}/>
+        {onFixWidth && (lane.fixes || []).filter(fix => fix.key === fixKey).map(fix => {
+          const width = fix.width > 0 ? fix.width : FIX_WIDTH, edge = side => <i className={'xt-edge xt-edge-' + side} data-fix-edge={side} title="Drag to make this moment fix last longer or shorter. Double-click puts it back."
+            onPointerDown={event => fixEdgeDown(event, fix, side)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={event => { event.stopPropagation(); onFixWidth(fix, FIX_WIDTH, false); }}/>;
+          return <div key={'span' + fix.key + fix.index} className="xt-fix-span" data-fix-span={`${fix.key}:${fix.index}`} style={{ left: pct(fix.time - width), width: widthPct(fix.time - width, fix.time + width) }}>{edge('left')}{edge('right')}</div>;
+        })}
         {(lane.fixes || []).map(fix => <button type="button" key={fix.key + fix.index} className="xt-fix" data-fix={`${fix.key}:${fix.index}`} style={{ left: pct(fix.time) }} title="A moment fix. Click to go there; Delete removes it." onPointerDown={event => event.stopPropagation()} onClick={() => onFixSelect(fix)} onKeyDown={event => { if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); onFixDelete(fix); } }}/>)}
       </div>
       {!body && lane.index > 0 ? <span className="xt-gap"><button type="button" className="xt-remove" aria-label="Remove this clip" title="Remove this clip" onClick={() => onLaneRemove?.(lane)}>×</button></span> : <span className="xt-gap"/>}

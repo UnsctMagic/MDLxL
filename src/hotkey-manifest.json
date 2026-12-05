@@ -604,6 +604,7 @@
   {"id":"transfer:both-hands","label":"Both hands on the weapon","group":"transfer","category":"Transfer"},
   {"id":"transfer:clear-all","label":"Clear all","group":"transfer","category":"Transfer"},
   {"id":"transfer:clear-fixes","label":"Clear fixes","group":"transfer","category":"Transfer"},
+  {"id":"transfer:copy-other-side","label":"Copy to the other side","group":"transfer","category":"Transfer"},
   {"id":"transfer:donor-both","label":"Donor: Both","group":"transfer","category":"Transfer"},
   {"id":"transfer:donor-mount","label":"Donor: Mount","group":"transfer","category":"Transfer"},
   {"id":"transfer:donor-rider","label":"Donor: Rider","group":"transfer","category":"Transfer"},

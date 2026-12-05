@@ -7,9 +7,12 @@ animation, Feel waits for a drag to end, handle grabbed where drawn, Retarget po
 Feel slider numbers). Owner verdict 5 Dec: "remove them all" (Feel), so `08f5712c` deletes every
 Feel row, hit mark, worker and string. Owner order 5 Dec: both views play "at the same time and the
 same speed" in Tune, built as one shared clock (either strip's Play, time bar and Speed drive both).
-Owner test build `TestBuilds\xfer-tune-03` with `TEST XFER TUNE 03.mdx`; hidden click-through 67
-actions, 0 errors; Retarget/Transplant stories pass. Waiting for the owner's hand test and his go
-on control polish. Known and kept: the Tauren's
+Owner go 5 Dec ("Build 1 and 2"): moment fixes show a band for how long they last, with edges
+that drag like clip edges (Tune and Retarget, `onFixWidth` in `TransferTimeline.jsx`), and Tune's
+**Copy to the other side** mirrors a limb's changes (`mirrorTunePart` in `src/tune-window.js`:
+Raise kept, Turn and Roll negated). Not built (offered, not chosen): arrow-key frame stepping.
+Owner test build `TestBuilds\xfer-tune-04` with `TEST XFER TUNE 04.mdx`; hidden click-through 70
+actions, 0 errors; Retarget/Transplant stories pass. Waiting for the owner's hand test. Known and kept: the Tauren's
 off hand slides along the shaft when out of reach, exactly as Retarget does; Retarget's own hand
 drag on a limb ending in a tip aims the elbow (not fixed here). Round 1 evidence:
 `D:\Codex\xfer-tune\qa\round1\`. Design: Claude Code. Build: Codex ("Astra").

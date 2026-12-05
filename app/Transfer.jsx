@@ -23,7 +23,7 @@ import { suggestPoseRig } from '../src/pose-ik.js';
 import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
-import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes } from '../src/tune-window.js';
+import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
 import { transplantSkeleton } from '../src/skeleton-transplant.js';
@@ -722,6 +722,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       (tunePart.motion ?? 1)*100, v => ({ motion: v/100 }))}
     {FIELDS.filter(f => f.id.startsWith('offset')).map(f => ownSlider(f, f.get(tunePart), v => ({ offset: f.set(tunePart,v).offset })))}
     {bends}
+    {rigB.parts[otherSideKey(selected)] && !recipe.parts[otherSideKey(selected)] && <button data-hotkey="transfer:copy-other-side" data-hotkey-manual data-hotkey-label="Copy to the other side" disabled={!ownTune.parts[selected]}
+      title="Copies this part's changes to the same part on the other side, mirrored. That part's own changes are replaced." onClick={() => writeTune(mirrorTunePart(ownTune, selected))}>Copy to the other side</button>}
     {donor && !sameClip && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
     {selectedPart.limbKind === 'leg' && <label className="xf-check"><input type="checkbox" data-hotkey="transfer:keep-foot" checked={tunePart.plant !== false} onChange={e => updateOwn({plant:e.target.checked})}/> Keep foot on the ground</label>}
     {selectedPart.weapon?.grip && <label className="xf-check" title="The other hand stays on the weapon where it holds it."><input type="checkbox" data-hotkey="transfer:both-hands" checked={tunePart.grip !== false} onChange={e => updateOwn({grip:e.target.checked})}/> Both hands on the weapon</label>}
@@ -986,7 +988,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     return { id: 'body', label: sequenceName(model, effective.base.sequence), title: 'Body animation', blocks: clipBlocks(0, period, clock.looping, axis) };
   }, [built, axis, effective.base.sequence, model, tuning, activeTune]);
   const lanes = useMemo(() => clipLanes(effective.parts, clip => { const s = modelOf(clip.source)?.Sequences?.[clip.sequence]; return s?.Interval ? { length: s.Interval[1] - s.Interval[0], looping: !s.NonLooping } : null; }, chipOrder(taken)).map(lane => ({
-    ...lane, fixes: tuning ? lane.keys.flatMap(key => (activeTune.parts[key].fixes || []).map((fix,index) => ({key,index,time:fix.time}))) : lane.fixes, editable: true, label: `${sequenceName(modelOf(lane.source), lane.sequence)} - ${nameOf(lane.source)}`, parts: lane.keys.map(transferPartLabel).join(', '),
+    ...lane, fixes: tuning ? lane.keys.flatMap(key => (activeTune.parts[key].fixes || []).map((fix,index) => ({key,index,time:fix.time,...(fix.width > 0 ? {width:fix.width} : {})}))) : lane.fixes, editable: true, label: `${sequenceName(modelOf(lane.source), lane.sequence)} - ${nameOf(lane.source)}`, parts: lane.keys.map(transferPartLabel).join(', '),
     title: `${sequenceName(modelOf(lane.source), lane.sequence)} - ${nameOf(lane.source)}: ${lane.keys.map(transferPartLabel).join(', ')}`, blocks: clipBlocks(lane.start, lane.span, lane.looping, axis),
   })), [effective.parts, taken.join(','), axis, donors, model,tuning,activeTune]);
   // A lane's label selects its part; a lane of several parts selects All taken parts.
@@ -1029,6 +1031,17 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       return;
     }
     const part = recipe.parts[fix.key]; if (part?.fixes) setPart(fix.key, { fixes: part.fixes.filter((_, i) => i !== fix.index) }); };
+  // How long a moment fix lasts (ms either side of it): live once per frame while its band edge drags, one history step on release.
+  const fixWidth = (fix, width, live) => {
+    if (width == null) { endDrag(); return; }
+    const widen = fixes => fixes.map((f, i) => i === fix.index ? { ...f, width } : f);
+    if (tuning) { const part = ownTune.parts[fix.key]; if (part?.fixes) writeTune(withTunePart(ownTune, fix.key, { ...part, fixes: widen(part.fixes) }), live); return; }
+    const base = recipeRef.current, part = base.parts[fix.key];
+    if (!part?.fixes) return;
+    const next = { ...base, parts: { ...base.parts, [fix.key]: { ...part, fixes: widen(part.fixes) } } };
+    if (live) { sliderValue.current = next; slider.current.schedule(); return; }
+    endDrag(); change(next);
+  };
   const lacksTip = key => !donor ? 'Choose a model to take animation from first.' : `The donor has no ${transferPartLabel(feedsFrom(key))}.`;
   // The three modes are a segmented switch in the caption bar beside the title: Transplant first.
   const caption = <span className="xf-caption-title"><span>Transfer</span>
@@ -1117,7 +1130,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             </section>}
           </div>
           {!transplanting && <TransferTimeline length={axis} time={viewSeq == null ? time0 - (preview?.start || 0) : 0} onSeek={t => { setPlaying(false); if (preview) setTime(preview.start + t); }} dimmed={viewSeq != null} onUse={showNew}
-            bodyLane={bodyLane} lanes={lanes} limitClips={tuning} selectedLanes={selectedLanes} onLaneSelect={selectLane} onLaneChange={changeLane} onLaneRemove={removeClip} onFixSelect={selectFix} onFixDelete={deleteFix}
+            bodyLane={bodyLane} lanes={lanes} limitClips={tuning} selectedLanes={selectedLanes} onLaneSelect={selectLane} onLaneChange={changeLane} onLaneRemove={removeClip} onFixSelect={selectFix} onFixDelete={deleteFix} onFixWidth={fixWidth} fixKey={selected}
             readout={`${preview && viewSeq == null ? ((time0 - preview.start) / 1000).toFixed(2) : '0.00'} s`}/>}
         </main>
         {transplanting ? <aside className="xf-controls xf-transplant" aria-label="Transplant">
