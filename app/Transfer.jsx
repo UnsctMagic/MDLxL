@@ -9,6 +9,8 @@ import LibraryPicker from './TransferLibraryPicker.jsx';
 import TransferViewStrip from './TransferViewStrip.jsx';
 import { FrontLegs, METHOD_PARTS, MethodRow, PartChip, methodOf } from './TransferMethods.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
+import { previewPlaybackStep } from './game-preview-capture.js';
+import { scalePlaybackDelta } from '../src/playback-speed.js';
 import { exposeTransferForTests } from './test-hook.js';
 import { openDocument } from '../src/editor-document.js';
 import { useEditorArea } from './editor-area.js';
@@ -94,11 +96,17 @@ const FIELDS = [
 /** The donor view and its playback strip: its own clock, Play/Pause and viewing Speed, so only it
  * redraws while it plays. The dropdown is the same choice as the Animations list. The selected
  * part's hand or foot path is drawn over it, with a dot at the donor's own moment. The camera turns
- * with the result view's (turnCamera). `notes` are drawn over the view. */
-const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null, keepView = false }) {
+ * with the result view's (turnCamera). `notes` are drawn over the view. With `sync` (Tune) it has
+ * no clock of its own: it shows the result view's moment (`sync.offset` ms into the animation,
+ * looping when the donor animation is shorter), and its Play, seek and Speed drive both views. */
+const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null, keepView = false, sync = null }) {
   const interval = donor.model.Sequences?.[sequence]?.Interval;
-  const [time, setTime] = useState(interval?.[0] ?? 0), [playing, setPlaying] = useState(true), [speed, setSpeed] = useState(100);
+  const [ownTime, setTime] = useState(interval?.[0] ?? 0), [ownPlaying, setPlaying] = useState(true), [ownSpeed, setSpeed] = useState(100);
   useEffect(() => { setTime(interval?.[0] ?? 0); }, [donor.model, sequence]);
+  const length = interval ? interval[1] - interval[0] : 0;
+  const time = sync && interval ? interval[0] + (length > 0 ? sync.offset % length : 0) : ownTime;
+  const playing = sync ? sync.playing : ownPlaying, speed = sync ? sync.speed : ownSpeed;
+  const clock = sync ? { time, playing: false, syncPlayback: true, playbackRunning: playing } : { time, onTimeChange: setTime, playing, playbackSpeed: speed };
   const overlay = useMemo(() => path?.points.length > 1 ? [{ points: path.points, motion: true, width: 3, alpha: .95, marker: pathMarker(path.frames, time) }] : undefined, [path, time]);
   const view = useRef(null), onViewReady = useCallback(api => { view.current = api; }, []);
   // Another form of the same donor (the crow of a druid) is a new body to look at: it is framed like a new model.
@@ -114,13 +122,13 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
   return <>
     <div className="xf-preview">
       <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-        <GamePreview key={previewKey.current} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing} playbackSpeed={speed} turnCamera={turnCamera}
+        <GamePreview key={previewKey.current} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} {...clock} turnCamera={turnCamera}
           cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={poseConfig} poseDocumentModel={donor.model} onPoseSelect={onPoseSelect} onPoseCommit={noop} onCaptureReady={onViewReady} overlayPaths={overlay}/>
       </Suspense>
       {notes}
     </div>
-    <TransferViewStrip name="Donor view" playing={playing} onPlay={() => setPlaying(v => !v)} donor onReset={() => view.current?.resetView()} playTitle="Play or pause the donor view."
-      interval={interval} time={time} onSeek={value => { setPlaying(false); setTime(value); }} speed={speed} onSpeed={setSpeed}
+    <TransferViewStrip name="Donor view" playing={playing} onPlay={sync ? sync.onPlay : () => setPlaying(v => !v)} donor onReset={() => view.current?.resetView()} playTitle={sync ? 'Play or pause both views.' : 'Play or pause the donor view.'}
+      interval={interval} time={time} onSeek={sync ? value => sync.onSeek(value - interval[0]) : value => { setPlaying(false); setTime(value); }} speed={speed} onSpeed={sync ? sync.onSpeed : setSpeed}
       value={String(sequence)} options={options} onChange={value => onSequence(Number(value))} selectTitle="The donor animation to look at and take from. The same choice as the Animations list."/>
   </>;
 });
@@ -948,6 +956,26 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     ...donors.filter(d => d.id !== 'self' && !d.id.startsWith('tab:')).map(d => [d.id, plainName(d.name), 'Only read, never changed.', () => setDonorId(d.id)]),
   ];
   const time0 = preview ? Math.max(preview.start, Math.min(preview.end, time)) : 0;
+  // In Tune the donor (left) and result (right) views share this one clock, Play/Pause and Speed, so
+  // both show the same moment of their animation. It steps once per display frame while playing.
+  const shownInterval = preview ? preview.model.Sequences[viewSeq ?? preview.sequenceIndex]?.Interval : null;
+  const syncViews = tuning && !!donor && !!shownInterval, syncStart = shownInterval?.[0], syncEnd = shownInterval?.[1];
+  useEffect(() => {
+    if (!syncViews || !playing) return;
+    let request, previous;
+    const step = now => {
+      const delta = previous == null ? 0 : Math.min(100, now - previous); previous = now;
+      setTime(value => previewPlaybackStep([syncStart, syncEnd], value, scalePlaybackDelta(delta, resultSpeed)).frame);
+      request = requestAnimationFrame(step);
+    };
+    request = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(request);
+  }, [syncViews, playing, resultSpeed, syncStart, syncEnd]);
+  const syncOffset = syncViews ? Math.max(0, Math.min(syncEnd, time) - syncStart) : 0;
+  const donorSync = useMemo(() => syncViews ? {
+    offset: syncOffset, playing, speed: resultSpeed, onSpeed: setResultSpeed, onPlay: () => setPlaying(v => !v),
+    onSeek: offset => { setPlaying(false); setTime(syncStart + Math.max(0, Math.min(syncEnd - syncStart, offset))); },
+  } : null, [syncViews, syncOffset, playing, resultSpeed, syncStart, syncEnd]);
   // The clip timeline: the axis is the result as previewed (it changes on release, not mid-drag).
   const axis = preview ? Math.max(1, preview.end - preview.start) : 1;
   const bodyLane = useMemo(() => {
@@ -1040,7 +1068,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:donor-mount" data-hotkey-manual data-hotkey-label="Donor: Mount" data-actor="walker" aria-pressed={donorActor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseActor('walker')}>Mount</button>
                 </>}</div>
               {donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
-                  notes={donorNotes}/>
+                  sync={donorSync} notes={donorNotes}/>
                 : <><div className="xf-preview"><div className="xf-placeholder">Choose a model under From.</div>{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</div>
                   <TransferViewStrip name="Donor view" donor playing={false} onPlay={noop} onReset={noop} playTitle="Play or pause the donor view." interval={[0, 1]} time={0} onSeek={noop} speed={100} onSpeed={noop} value="" options={[]} onChange={noop} selectTitle="The donor animation to look at and take from. The same choice as the Animations list." disabled/></>}
             </section>
@@ -1075,15 +1103,15 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
               {!tuning && methodLimbs.length > 0 && <MethodRow method={rtMethod} suggested={rtSuggested} onMethod={chooseRtMethod}/>}
               <div className="xf-preview" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); rtPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; aimDown(event); }} onPointerMoveCapture={aimMove} onPointerUpCapture={aimUp} onPointerCancelCapture={aimUp}>
                 {preview && <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} time={time} onTimeChange={setTime} playing={playing} onPlayingChange={setPlaying} playbackSpeed={resultSpeed} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
+                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} {...(syncViews ? { time, playing: false, syncPlayback: true, playbackRunning: playing } : { time, onTimeChange: setTime, playing, onPlayingChange: setPlaying, playbackSpeed: resultSpeed })} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={viewSeq == null ? resultPose : null} poseDocumentModel={preview.model} onPoseSelect={onResultHandle} onPoseCommit={noop} onCaptureReady={onResultCapture} overlayPaths={viewSeq == null ? resultOverlay : undefined}/>
                 </Suspense>}
                 {outcome.error && <div className="xf-overlay-note" role="status">{outcome.error}</div>}
                 {rtChip && <PartChip chip={{ label: transferPartLabel(rtChip.key), x: rtChip.x, y: rtChip.y, avoid: rtChip.avoid, region: rtChip.key, value: partMethod(rtChip.key, recipe.parts[rtChip.key]) === 'B' ? 2 : 1 }}
                   onPick={(key, value, both) => setPartMethods(both && /^(arm|leg)[LR]/.test(key) ? methodLimbs.filter(other => other.slice(0, 3) === key.slice(0, 3)) : [key], value === 2 ? 'B' : 'A')} onClose={() => setRtChip(null)}/>}
               </div>
-              <TransferViewStrip name="Result view" playing={playing} onPlay={() => setPlaying(v => !v)} onReset={() => capture.current?.resetView()} playTitle="Play or pause this view."
-                interval={preview ? preview.model.Sequences[viewSeq ?? preview.sequenceIndex]?.Interval : null} time={time} onSeek={value => { setPlaying(false); setTime(value); }} speed={resultSpeed} onSpeed={setResultSpeed}
+              <TransferViewStrip name="Result view" playing={playing} onPlay={() => setPlaying(v => !v)} onReset={() => capture.current?.resetView()} playTitle={syncViews ? 'Play or pause both views.' : 'Play or pause this view.'}
+                interval={shownInterval} time={time} onSeek={value => { setPlaying(false); setTime(value); }} speed={resultSpeed} onSpeed={setResultSpeed}
                 value={tuning ? String(sequence) : viewSeq == null ? 'new' : String(viewSeq)} options={tuning ? resultOptions.slice(1) : resultOptions} onChange={value => tuning ? chooseTuneSequence(Number(value)) : value === 'new' ? showNew() : showOwn(Number(value))} disabled={!preview}
                 selectTitle={tuning ? 'Edit an animation' : "What this view shows: the new animation, or one of this model's own animations to look at. Looking never changes the Body animation or the parts."}/>
             </section>}

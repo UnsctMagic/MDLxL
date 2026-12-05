@@ -71,7 +71,7 @@ Choose **Tune** to edit an animation on the open model. The same controls work o
 | Control | What it does |
 |---|---|
 | Result view | Choose the animation to edit in the dropdown. Tune starts on the last animation added in XFER, or the one the result view was showing. Switching animations or modes keeps the edits for each animation. |
-| Donor view | Starts with **This model** playing the chosen animation. Use **From**, **Animations**, **Mirror**, and **Both / Rider / Mount** as in Retarget. Click a donor handle to take its movement. When the donor is the original animation, the click selects the part. Drag empty space to turn both views. |
+| Donor view | Starts with **This model** playing the chosen animation. Use **From**, **Animations**, **Mirror**, and **Both / Rider / Mount** as in Retarget. Click a donor handle to take its movement. When the donor is the original animation, the click selects the part. Drag empty space to turn both views. Both views play on one clock: either strip's Play, time bar and Speed move both, so they always show the same moment (a shorter donor animation repeats). |
 | Parts and handles | Click a result handle or a part name to select it. **Edited** marks an own-motion edit. **From** shows the donor animation. The path shows where the selected limb travels. |
 | Motion | At 100% the part keeps its motion. Lower it for smaller movements, raise it for larger movements, or set it to 0% to hold the average pose. |
 | Raise, Turn, Roll | Turn a limb’s movement up or down, around the vertical, or about its own length. The corresponding body controls are **Lean**, **Tilt**, and **Turn**. Double-click a slider to restore its default. |

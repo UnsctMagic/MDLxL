@@ -217,6 +217,26 @@ async function chooseDonorAnimation(label) {
       await chooseNativeOption(dialog.locator('section[aria-label="Result"] select[aria-label="Animation in this view"]'), 'Attack - 1');
     });
 
+    // In Tune both views share one clock: one Play, one Speed, the same moment.
+    {
+      const strip = name => dialog.locator('section[aria-label="'+name+'"]');
+      const playLabels = async () => [await strip('Donor').locator('.xs-play').innerText(), await strip('Result').locator('.xs-play').innerText()];
+      if ((await playLabels())[0] === 'Play') await control('play both views from the donor strip', () => strip('Donor').locator('.xs-play').click());
+      assert.deepEqual(await playLabels(), ['Pause','Pause'], 'donor Play starts both views');
+      await control('pause both views from the donor strip', () => strip('Donor').locator('.xs-play').click());
+      assert.deepEqual(await playLabels(), ['Play','Play'], 'donor Pause stops both views');
+      await control('set both views to 50% from the donor strip', () => strip('Donor').locator('select.xs-speed').selectOption('50'));
+      assert.equal(await strip('Result').locator('select.xs-speed').inputValue(), '50', 'donor Speed sets the result Speed');
+      await control('set both views back to 100% from the result strip', () => strip('Result').locator('select.xs-speed').selectOption('100'));
+      assert.equal(await strip('Donor').locator('select.xs-speed').inputValue(), '100', 'result Speed sets the donor Speed');
+      await control('play, then pause both from the result strip', async () => {
+        await strip('Result').locator('.xs-play').click(); await page.waitForTimeout(400); await strip('Result').locator('.xs-play').click();
+      });
+      const moment = async name => strip(name).locator('input.xs-scrub').evaluate(el => [Number(el.value) - Number(el.min), Number(el.max) - Number(el.min)]);
+      const [[donorAt, donorLength], [resultAt]] = [await moment('Donor'), await moment('Result')];
+      assert.ok(resultAt > 0, 'both views played');
+      assert.ok(Math.abs(donorAt - resultAt % donorLength) <= 1, `both views show the same moment (donor ${donorAt}, result ${resultAt})`);
+    }
     for (const name of ['Donor','Result']) {
       const play = dialog.locator('section[aria-label="'+name+'"] .xs-play');
       if ((await play.innerText()) === 'Pause') await control('pause ' + name.toLowerCase(), () => play.click());
@@ -298,6 +318,12 @@ async function chooseDonorAnimation(label) {
     await control('choose Grunt Attack - 1',()=>chooseDonorAnimation('Attack - 1'));
     const mirror = dialog.locator('button[data-hotkey="transfer:mirror"]');
     if (await mirror.getAttribute('aria-pressed') === 'true') await control('align donor right with model right',()=>mirror.click());
+    // Both views share one clock in Tune: go to the start, where the Grunt's hands are apart.
+    await control('seek both views to the start', async () => {
+      const box = await dialog.locator('.xt-ruler').boundingBox();
+      await page.mouse.click(box.x+1,box.y+box.height/2);
+      await page.waitForFunction(() => Number(document.querySelector('section[aria-label="Donor"] input.xs-scrub')?.value) - Number(document.querySelector('section[aria-label="Donor"] input.xs-scrub')?.min) <= 2);
+    });
     const gruntBytes = fs.readFileSync(gruntFile), gruntModel = parseCompatibleMdx(gruntBytes.buffer.slice(gruntBytes.byteOffset, gruntBytes.byteOffset + gruntBytes.byteLength));
     const donorSequence = gruntModel.Sequences.findIndex(item => item.Name === 'Attack - 1');
     const transferWindow = await import('../src/transfer-window.js');

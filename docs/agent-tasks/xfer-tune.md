@@ -4,9 +4,12 @@ Status (5 Dec 2026): round 2 built by Codex (items 1-9, `82754f4b`..`d1fe019c`, 
 `D:\Codex\xfer-tune\report.md`), polished by Claude Code on `claude/xfer-tune` (`29815156` hand
 reach uses the arm's lengths at that moment; `27d6eb90` review fixes: unsaved tunes follow their
 animation, Feel waits for a drag to end, handle grabbed where drawn, Retarget popups kept out,
-Feel slider numbers). Owner test build `TestBuilds\xfer-tune-02` with `TEST XFER TUNE 02.mdx`;
-hidden click-through 102 actions, 0 errors, cameras unchanged. Waiting for the owner's hand test
-and his Feel-row verdicts (rows he bins are deleted before merge). Known and kept: the Tauren's
+Feel slider numbers). Owner verdict 5 Dec: "remove them all" (Feel), so `08f5712c` deletes every
+Feel row, hit mark, worker and string. Owner order 5 Dec: both views play "at the same time and the
+same speed" in Tune, built as one shared clock (either strip's Play, time bar and Speed drive both).
+Owner test build `TestBuilds\xfer-tune-03` with `TEST XFER TUNE 03.mdx`; hidden click-through 67
+actions, 0 errors; Retarget/Transplant stories pass. Waiting for the owner's hand test and his go
+on control polish. Known and kept: the Tauren's
 off hand slides along the shaft when out of reach, exactly as Retarget does; Retarget's own hand
 drag on a limb ending in a tip aims the elbow (not fixed here). Round 1 evidence:
 `D:\Codex\xfer-tune\qa\round1\`. Design: Claude Code. Build: Codex ("Astra").
