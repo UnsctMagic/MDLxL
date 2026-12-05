@@ -9409,5 +9409,8 @@
   "The same piece on the other side follows, mirrored.": "La misma pieza del otro lado la sigue, reflejada.",
   "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "Deshace el movimiento, el giro y el tamaño propios de esta pieza. Con Reflejar activado, también los del otro lado. Conserva los deslizadores.",
   "Piece tools": "Herramientas de pieza",
-  "Piece handles": "Tiradores de pieza"
+  "Piece handles": "Tiradores de pieza",
+  "Horn detail": "Detalle de los cuernos",
+  "Tusk detail": "Detalle de los colmillos",
+  "Tail detail": "Detalle de la cola"
 }

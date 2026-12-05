@@ -329,7 +329,9 @@ for (const face of [1, 2]) test(`every face slider shapes the ${face > 1 ? 'fine
   for (const field of fields) {
     const moved = movedVertices(before, build({ ...params, [field.key]: other(field, params) }));
     assert.ok(moved.some(v => before.vertexPart[v] === 'face'), `${field.key} moves the face`);
-    assert.deepEqual(moved.filter(v => !['face', 'head'].includes(before.vertexPart[v])), [], `${field.key} stays on the head`);
+    // The top of the neck sits inside the head and follows the head's lowest ring.
+    const neckTop = new Set(before.rings.T7);
+    assert.deepEqual(moved.filter(v => !['face', 'head'].includes(before.vertexPart[v]) && !neckTop.has(v)), [], `${field.key} stays on the head`);
   }
   // The nose tip is the middle point of its ring: it comes forward by exactly what the slider says.
   const tip = before.rings.F4[0], longer = build({ ...params, noseLength: params.noseLength + 3 });

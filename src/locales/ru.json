@@ -9399,5 +9399,8 @@
   "The same piece on the other side follows, mirrored.": "Такая же деталь на другой стороне следует за ней зеркально.",
   "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "Отменяет собственное перемещение, поворот и размер этой детали. При включённом «Отразить» — и на другой стороне. Значения ползунков сохраняются.",
   "Piece tools": "Инструменты детали",
-  "Piece handles": "Маркеры детали"
+  "Piece handles": "Маркеры детали",
+  "Horn detail": "Детализация рогов",
+  "Tusk detail": "Детализация клыков",
+  "Tail detail": "Детализация хвоста"
 }

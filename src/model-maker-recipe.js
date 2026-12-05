@@ -60,7 +60,7 @@ for(const side of ['L','R']) {
   for(let n=2;n<=5;n++) featureOrder.push('toes'+n+side);
   for(let n=1;n<=3;n++) featureOrder.push('handMesh'+n+side,'footMesh'+n+side);
 }
-featureOrder.push('horn2','horn3','tusk2','tusk3');
+featureOrder.push('horn2','horn3','tusk2','tusk3','neckTuck','tuskRow','hornRow');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 for(const side of ['L','R']) for(const n of [1,2,4,5]) featureOrder.push('clawCount'+n+side,'toeClawCount'+n+side);
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>

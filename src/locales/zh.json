@@ -9305,5 +9305,8 @@
   "The same piece on the other side follows, mirrored.": "另一侧的同一部件会镜像跟随。",
   "Takes back this piece's own move, turn and size. With Mirror on, the other side's too. The sliders stay.": "撤销此部件自身的移动、旋转和大小。开启镜像时，另一侧的也一并撤销。保留滑块设置。",
   "Piece tools": "部件工具",
-  "Piece handles": "部件手柄"
+  "Piece handles": "部件手柄",
+  "Horn detail": "角部细节",
+  "Tusk detail": "獠牙细节",
+  "Tail detail": "尾部细节"
 }
