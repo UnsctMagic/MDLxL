@@ -1,6 +1,8 @@
 # XFER Tune: Codex work order (round 2)
 
-Status (5 Dec 2026): round 2 built by Codex (items 1-9, `82754f4b`..`d1fe019c`, report
+Status: completed — merged via PR #722 (owner said "merge", 5 Dec 2026; branch head 3807822a).
+
+History (5 Dec 2026): round 2 built by Codex (items 1-9, `82754f4b`..`d1fe019c`, report
 `D:\Codex\xfer-tune\report.md`), polished by Claude Code on `claude/xfer-tune` (`29815156` hand
 reach uses the arm's lengths at that moment; `27d6eb90` review fixes: unsaved tunes follow their
 animation, Feel waits for a drag to end, handle grabbed where drawn, Retarget popups kept out,
