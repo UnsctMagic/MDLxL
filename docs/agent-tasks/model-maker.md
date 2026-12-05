@@ -1,8 +1,8 @@
 # Model Maker: humanoid base bodies with sliders and sculpting
 
-Status: Local round 3 complete on `codex/model-maker-3`. The branch includes Claude’s detailed face, Bust, shape controls, playback and stage cursor. Build 07 combines them with the sculpt, Cut and Texture tools. The packaged checks passed. Owner hand-test and Claude’s review are pending.
+Status: Round 9 (owner feedback on build 13) done locally on `claude/model-maker` at the commit after `64a8211e`. Test build 14 is ready for the owner. Round 8 (Codex) is in [model-maker-round8-codex.md](model-maker-round8-codex.md).
 Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
-Updated: 3 December 2026
+Updated: 5 December 2026
 
 ## Goal and completion criteria
 
@@ -1372,3 +1372,51 @@ is used, never the owner's. The script also has `all` (the post set), `face` and
 
 Known: each horn is three straight pieces; at Polygons ×1 the curl shows as corners. More horn pieces
 were offered, not ordered.
+
+## Round 9: a mouth that is a seam, tool options on top, digits that fit, embedded claws (5 December 2026, Claude Code)
+
+The owner on build 13 (Codex): the mouth must be a closed seam that a jaw bone opens later; the
+maker only previews the opening so the user sees what moves. Tool controls were far from where he
+looks (the top). Claws were chunks; they only work growing out of the finger or toe. Tusks were flat,
+horn and tusk roots not embedded. Face sliders could not make narrow or odd faces. Fingers looked like
+claws. Polygons belongs at the top of every part. "Don't gate users."
+
+What changed:
+
+- **Mouth.** The saved model is always shut (`params.mouthOpen` is forced to 0 in `normalizeRecipe`;
+  the old Mouth open slider is gone). The face panel has **Open** (stage only, `mouthPeek`), **Test
+  mouth**, **Mouth corners** and **Mouth inside** (`mouthDepth`, how far back `mouthBack` sits). The
+  lip line is drawn on the stage in Parts mode (`mouthSeam`). The opening is a lens: chin and lower
+  lip ride the jaw, corners stay. Rule kept: no geoset pose has an open mouth.
+- **Face.** Width, Length and Depth (40-160%, centred at 100%), Jaw and Chin, and every face slider
+  starts in the middle and goes both ways. They narrow the face below the brow; they never flatten it.
+- **Top bar.** A shaping tool's options (Size, Strength, Mirror, Clear shaping; for Outline a hint
+  and New outline) sit in the top bar next to the tools. Their room is kept for every tool, so the
+  stage never moves when a tool is picked. Clicking a point the outline cannot reach starts a new outline.
+- **Polygons** is the first slider of every part.
+- **Fingers and toes** are sized from the palm and foot (`DIGIT_NORMAL`, `lengthScale`,
+  `thicknessScale`), so at the middle setting they fit side by side with blunt tips.
+- **Claws** on Fingers, Toes and Talon feet grow out of the last ring of the digit (no separate tip
+  vertex: `digitClaw`/`placeDigitClaw`), curved, tapered. Fist hands and Block feet keep the old claws.
+- **Tusks** are round from the root (`roundTusks` feature flag keeps old sculpt blocks decodable),
+  sunk into the jaw, with **Tusk curl** and **Tusk tip**. Horn bases start inside the skull.
+- **Raise below the skull.** `skinAt` takes the skin at the nearest height that has some, so a piece
+  lowered under the jaw stays on the skin and Apart still moves it (before, it fell to the head's axis
+  and Apart did nothing). Bodies whose ray already hit are unchanged.
+- The cheekbone handle stops at zero (below that the cheekbones meet the nose); the slider goes further.
+- 26 new strings in all five catalogs.
+
+Verified:
+
+- Source tests: 537 pass (`test/model-maker-*.test.js`, localization catalogs, UI primitives, hotkey
+  overlaps). 30 uncut hashes (Orc, Troll, Tauren, Ogre, Demon) and 14 gate files re-pinned for the
+  new tusks and horn roots.
+- Hidden packaged click-through on build 14 (`test/model-maker.electron.cjs`): pass, zero page
+  errors, 14 molds, 159 slider drags, 318 step clicks, 45 handle drags. It now also clicks Open, Mouth
+  corners, Mouth inside, Test mouth, Outline and New outline, Fingers, Toes and Talon and their sliders.
+
+Test build: `D:\Claude\MDLxL\TestBuilds\model-maker-14` (`Open Model Maker Test.cmd`, model
+`TestBuilds	est-models\TEST MODEL MAKER 14.mdx`).
+
+Known: Fist and Block claws are still the old spikes. Per-finger panels (a click on one finger) were
+not part of the click-through.
