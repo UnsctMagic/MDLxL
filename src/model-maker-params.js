@@ -144,6 +144,7 @@ export const BODY_PARAMS = [
   ['hand', 'handWidth', 'Width', 3, 66.5, 0.25],
   ['hand', 'handThickness', 'Thickness', 2, 50, 0.25],
   ['hand', 'claws', 'Claws', 0, 24, 0.5, "Length of the claws. At zero the body has none."],
+  ['hand', 'clawCount', 'Claw count', 1, 5, 1, "How many claws grow out of the front, spread evenly.", 'fistClaws'],
   ['thigh', 'thighLength', 'Length', 7.5, 100, 0.5],
   ['thigh', 'thighThickness', 'Thickness', 5, 90, 0.5],
   ['thigh', 'thighDepth', 'Depth', 30, 300, 5, "Thickness of the thigh from front to back. Thickness changes both."],
@@ -159,6 +160,7 @@ export const BODY_PARAMS = [
   ['foot', 'footWidth', 'Width', 4, 85.5, 0.5],
   ['foot', 'ankleHeight', 'Height', 1, 40, 0.25, "Height of the ankle above the ground."],
   ['foot', 'toeClaws', 'Claws', 0, 24, 0.5, "Length of the claws. At zero the body has none."],
+  ['foot', 'toeClawCount', 'Claw count', 1, 5, 1, "How many claws grow out of the front, spread evenly.", 'blockClaws'],
 // The last column names the piece a slider belongs to: it shows only while the body has that piece.
 ].map(([part, key, label, min, max, step, tooltip, needs]) => ({ part, key, label, min, max, step, tooltip, needs }));
 
@@ -170,6 +172,10 @@ export function bodySliderHotkeyLabel(field) {
   const part = BODY_PARTS.find(item => item.id === canonical.part);
   return part && field.key !== 'polygons' ? part.name + ' ' + canonical.label : canonical.label;
 }
+
+// Sliders added after bodies were saved without them. Their value here is how every earlier body
+// was made, so it is not written into a recipe: earlier bodies and their files stay the same.
+export const UNSAVED_DEFAULTS = { clawCount: 3, toeClawCount: 3 };
 
 // Vertices and triangles of the bare body; ears, tusks, horns, a tail and the small pieces add their own.
 export const PIECE_DEFAULTS = {...digitDefaults,faceWidth:1,faceLength:1,faceDepth:1,mouthCorners:0,mouthDepth:1,tuskCurl:0,tuskTip:1,beard:0,beardWidth:1,moustache:0,moustacheDroop:0,beardStyle:'Full',tailCurl:0,tailSway:0,tailTip:1,tailDetail:1,tailEnd:'Point',bellyHeight:0,bellyWidth:0,bellyDrop:0,...Object.fromEntries(['chest','waist','hips','forearm','shin','foot'].map(part=>[part+'Armour',0])),hornCount:1,tuskCount:1,hornDetail:1,tuskDetail:1,clawDetail:1,toeClawDetail:1,...Object.fromEntries(BODY_PARAMS

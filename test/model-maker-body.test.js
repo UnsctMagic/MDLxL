@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildBody, bodyFeatures } from '../src/model-maker-body.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
-import { BODY_DETAILS, BODY_PARAMS, SEAMS } from '../src/model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, SEAMS, UNSAVED_DEFAULTS } from '../src/model-maker-params.js';
 
 const moldHeights = {
   Human: 90.3, 'Human woman': 86.6, Orc: 96.4, Troll: 114, Tauren: 119,
@@ -227,7 +227,7 @@ test('every mold starts inside its slider ranges', () => {
   for (const { name, params } of BODY_MOLDS) {
     for (const { key, min, max } of BODY_PARAMS) {
       if (key === 'height') continue;
-      const value = params[key] * (percent.has(key) ? 100 : 1);
+      const value = (params[key] ?? UNSAVED_DEFAULTS[key]) * (percent.has(key) ? 100 : 1);
       // A zero width or height lets the bust or belly follow its underlying body.
       if (autoSize.has(key) && value === 0) continue;
       assert.ok(value >= min && value <= max, `${name} ${key}=${value} outside ${min}..${max}`);

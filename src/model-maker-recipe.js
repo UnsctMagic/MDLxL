@@ -3,7 +3,7 @@ import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
 import { buildTopology, bodyFeatures, detailNames } from './model-maker-body.js';
 import { refineTopology } from './model-maker-refine.js';
-import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS } from './model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS, UNSAVED_DEFAULTS } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const percents = new Set(['tuskCurl','tuskTip','faceWidth','faceLength','faceDepth','mouthCorners','mouthDepth','jaw','bulk','frame','legs','crouch','hornCurl','mouthOpen','hornBend','hornTwist','hornTip','hornPlace','earHeight','earTip',
@@ -32,9 +32,11 @@ export function setPartMirror(recipe,part,on,side) {
   }
   return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
 }
-const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
+const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail','clawCount','toeClawCount']);
 for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
 for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','handUnchunk','clawSpread','toeClawSpread']) percents.add(key);
+// Claws on a fist or a block foot: a whole number of them, written only when not the usual three.
+const clawRows=UNSAVED_DEFAULTS;
 const choices={beardStyle:['Full','Pointed','Forked'],tailEnd:['Point','Spade','Tuft','Club'],handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
@@ -59,6 +61,7 @@ for(const side of ['L','R']) {
 }
 featureOrder.push('horn2','horn3','tusk2','tusk3');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
+for(const side of ['L','R']) for(const n of [1,2,4,5]) featureOrder.push('clawCount'+n+side,'toeClawCount'+n+side);
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
@@ -128,6 +131,11 @@ export function normalizeRecipe(input = {}) {
     params[key]=clamp(value,field.min,field.max);
   }
   if(params.footType==='Talon') params.toeCount=clamp(Math.round(input.params?.toeCount ?? 2),2,4);
+  for(const [key,usual] of Object.entries(clawRows)) {
+    const value=input.params?.[key], field=fields.get(key);
+    const count=Number.isFinite(value) ? clamp(Math.round(value),field.min,field.max) : usual;
+    if(count!==usual) params[key]=count;
+  }
   // Before version 4 every detailed face was the fine one.
   const old = input.version < 4;
   if (old && params.face === 1) params.face = 2;
@@ -161,6 +169,7 @@ export function normalizeRecipe(input = {}) {
     if (!field || mirror[sidePart(key)]!==false || !Number.isFinite(value)) continue;
     const divisor=percent(key) ? 100 : 1;
     right[key]=key==='toeCount' && (input.sides.R.footType ?? params.footType)==='Talon' ? clamp(Math.round(value),2,4) : clamp(value,field.min/divisor,field.max/divisor);
+    if(Object.hasOwn(clawRows,key)) right[key]=Math.round(right[key]);
   }
   return { schema: 'mdlxl-body', version: 5, joined:input.joined===true, mirror,sides:{R:right}, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
@@ -192,7 +201,7 @@ export function sliderValues(recipe, field, height, body) {
     return { min: min * recipe.scale, max: max * recipe.scale, step: step * recipe.scale, value: (body?.bustMeasure?.[key] ?? body?.bellyMeasure?.[key] ?? min) * recipe.scale };
   if (percent(key)) return { min, max, step, value: recipe.params[key] * 100 };
   const unit = unscaled.has(key) ? 1 : recipe.scale;
-  return { min: min * unit, max: max * unit, step: step * unit, value: digitSetting(recipe.params,key) * unit };
+  return { min: min * unit, max: max * unit, step: step * unit, value: (digitSetting(recipe.params,key) ?? clawRows[key]) * unit };
 }
 
 export function setBodyParam(recipe, key, displayValue, height, side='L') {
@@ -208,7 +217,7 @@ function setParamValue(recipe,key,own,side) {
   if (part && recipe.mirror?.[part]===false) {
     const right={...recipe.sides.R};
     if (side==='R') { right[key]=own; return {...recipe,sides:{R:right}}; }
-    if(!Object.hasOwn(right,key)) right[key]=recipe.params[key] ?? null;
+    if(!Object.hasOwn(right,key)) right[key]=recipe.params[key] ?? clawRows[key] ?? null;
     return {...recipe,params:{...recipe.params,[key]:own},sides:{R:right}};
   }
   const params = { ...recipe.params, [key]: own };
