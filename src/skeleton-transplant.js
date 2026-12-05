@@ -2108,6 +2108,10 @@ function transplantRun(model, donor, { keep = [], events = true, emitters = fals
       const fitSpine = alignFrames((surfaceB?.head ?? topB).clone().sub(hipB), (surfaceA?.head ?? topA).clone().sub(hipA), sideOf(id => placed.get(id)), sideOf(pA));
       const spine = useLandmarks ? bounded(fitSpine) : fitSpine;
       for (const id of trunkJoints) correction.set(id, spine.clone());
+      // A head with no neck joint of the donor's to fit it turns with the trunk it sits on: left out, it stayed at the
+      // donor's angle while the trunk leaned to this model's, so it nodded by the whole lean in every animation (the Dire
+      // Rifleman on the Footman: 11 deg down, his beard in his robe, owner 5 Dec 2026).
+      if (headAt != null && headJoints.length === 1) correction.set(headAt, spine.clone());
       posture.spine = angle(spine);
       // Bend where the donor bends (v2 item 4, "trunk included"): the donor's trunk joints (hips, chest and the joints
       // between them) sit in this model's trunk where they sit in the donor's, measured on the trunk itself (hip centre to
