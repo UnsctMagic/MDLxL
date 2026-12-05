@@ -1,9 +1,15 @@
 # XFER Tune: Codex work order (round 2)
 
-Status: round 1 stopped every item with zero feature commits (report kept at
-`D:\Codex\xfer-tune\qa\round1\`); this round-2 order corrects the four specification faults it
-measured. Design: Claude Code. Build: Codex ("Astra"). Polish and review: Claude Code.
-Updated: 5 Dec 2026.
+Status (5 Dec 2026): round 2 built by Codex (items 1-9, `82754f4b`..`d1fe019c`, report
+`D:\Codex\xfer-tune\report.md`), polished by Claude Code on `claude/xfer-tune` (`29815156` hand
+reach uses the arm's lengths at that moment; `27d6eb90` review fixes: unsaved tunes follow their
+animation, Feel waits for a drag to end, handle grabbed where drawn, Retarget popups kept out,
+Feel slider numbers). Owner test build `TestBuilds\xfer-tune-02` with `TEST XFER TUNE 02.mdx`;
+hidden click-through 102 actions, 0 errors, cameras unchanged. Waiting for the owner's hand test
+and his Feel-row verdicts (rows he bins are deleted before merge). Known and kept: the Tauren's
+off hand slides along the shaft when out of reach, exactly as Retarget does; Retarget's own hand
+drag on a limb ending in a tip aims the elbow (not fixed here). Round 1 evidence:
+`D:\Codex\xfer-tune\qa\round1\`. Design: Claude Code. Build: Codex ("Astra").
 
 Everything below is decided. Build it as written, not an alternative. If an item cannot be built
 as written, stop **that item**, write why in the report with the numbers you measured, and go on
