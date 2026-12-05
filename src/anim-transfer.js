@@ -2567,4 +2567,4 @@ export function transferGripArm(recipient, arm, state, tools, base, over) {
   arm.grip.last = arm.grip.joints.map(id => rotationOf(world(id)));
 }
 
-export { sampleAt as transferSample, worldPos as transferWorldPosition, rotationOf as transferRotation, slerpW as transferRotationAmount, solveLimb as solveTransferLimb, partOffset as transferPartOffset };
+export { aimAngles as transferAimAngles, sampleAt as transferSample, worldPos as transferWorldPosition, rotationOf as transferRotation, slerpW as transferRotationAmount, solveLimb as solveTransferLimb, partOffset as transferPartOffset };

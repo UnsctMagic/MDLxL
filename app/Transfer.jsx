@@ -20,7 +20,7 @@ import { sanitizePresetName } from '../src/settings-presets.js';
 import { suggestPoseRig } from '../src/pose-ik.js';
 import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
-import { applyTune, buildTune, tuneInnerJoints } from '../src/anim-tune.js';
+import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
 import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
@@ -580,11 +580,11 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const capture = useRef(null), aim = useRef(null), aimFrame = useRef(null), aimApply = useRef(null);
   aimFrame.current ||= createFrameCoalescer(() => aimApply.current());
   useEffect(() => () => aimFrame.current.cancel(), []);
-  const aimable = !!selectedTaken && at === 0 && selectedPart?.kind === 'limb' && viewSeq == null && !!preview;
+  const aimable = (tuning || !!selectedTaken) && at === 0 && selectedPart?.kind === 'limb' && viewSeq == null && !!preview;
   const aimDown = event => {
     if (event.button !== 0 || !aimable || !capture.current?.project || !capture.current.ray) return;
     const t = Math.round(time0 - preview.start), base = recipeRef.current;
-    let at; try { at = transferEndPoint(model, sources, base, selected, t); } catch { return; }
+    let at; try { at = tuning ? tuneEndPoint(model, sources, tuneFromRecipe(withMethods(base)), selected, t) : transferEndPoint(model, sources, base, selected, t); } catch { return; }
     const canvas = event.currentTarget.querySelector('canvas'), box = canvas?.getBoundingClientRect();
     if (!box) return;
     const [x, y] = capture.current.project(at.end), scale = canvas.width / Math.max(1, box.width);
@@ -604,6 +604,22 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     const d = aim.current;
     if (!d || !capture.current) return;
     const point = dropPoint(capture.current.ray(d.x, d.y), d.at.root, d.at.end);
+    if (tuning) {
+      const editable = tuneFromRecipe(d.base), current = editable.parts[d.key] || {};
+      let result;
+      try { result = tuneAim(model,sources,tuneFromRecipe(withMethods(d.base)),d.key,d.time,point,{scope:d.scope}); }
+      catch { return; }
+      let next;
+      if (d.scope === 'moment') {
+        const fixes = [...(current.fixes || [])]; fixes[result.index < 0 ? fixes.length : result.index] = result.fix;
+        next = { ...current, fixes };
+      } else {
+        const offset = result.offset, bend = result.bend;
+        next = current.donor ? { ...current, donor:{...current.donor,offset}, bend } : { ...current,offset,bend };
+      }
+      d.next = tuneWindowRecipe(model,withTunePart(editable,d.key,next)); d.clamped=result.clamped;
+      setDraft(d.next); setGhost({ root:d.at.root, point }); return;
+    }
     let result; try { result = transferAim(model, sources, d.base, d.key, d.time, point, { scope: d.scope }); } catch { return; }
     const part = d.base.parts[d.key];
     let changed;
@@ -623,7 +639,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   useWindowKeyClaim(({ event }) => { if (event.key !== 'Escape' || !aim.current) return false; aimCancel(); return true; }, 0);
   useMousePressLost(aimCancel);
   useEffect(() => { setAimNote(false); }, [selected]);
-  const clearFixes = () => setPart(selected, { fixes: [] });
+  const clearFixes = () => tuning ? updateOwn({fixes:[]}) : setPart(selected, { fixes: [] });
   // The drag's ghost: a dashed line from the limb's root to where the hand or foot is dropped.
   const resultOverlay = useMemo(() => [...resultOverlayPath, ...(ghost ? [{ points: [ghost.root, ghost.point], color: '#ffffff', width: 7, alpha: .85 }, { points: [ghost.root, ghost.point], color: '#1d5fd1', width: 3.5, dash: [7, 4], alpha: 1, marker: 1 }] : [])], [resultOverlayPath, ghost]);
   // Double-click: every target back to its own default.
@@ -658,8 +674,14 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     return ownSlider({ id: 'bend'+i, label: () => label, tip: () => 'Folds the joint further (plus) or opens it (minus).', min:-90, max:90, step:1, unit:'°', reset: () => 0 },
       tunePart.bend?.[i] || 0, v => ({ bend: tuneInnerJoints(selectedPart).map((_, index) => index === i ? v : tunePart.bend?.[index] || 0) }));
   });
+  const aimControls = <><div className="xf-scope" role="group" aria-label="Drag the hand or foot" title="Drag the hand or foot handle on the result to aim it. Whole movement turns the whole movement; This moment changes only the paused moment.">
+              <button data-hotkey="transfer:whole-movement" data-hotkey-manual data-hotkey-label="Whole movement" aria-pressed={aimScope === 'whole'} onClick={() => setAimScope('whole')}>Whole movement</button>
+              <button data-hotkey="transfer:this-moment" data-hotkey-manual data-hotkey-label="This moment" aria-pressed={aimScope === 'moment'} onClick={() => setAimScope('moment')}>This moment</button>
+              {(tuning ? tunePart.fixes : selectedTaken?.fixes)?.length > 0 && <button data-hotkey="transfer:clear-fixes" data-hotkey-manual data-hotkey-label="Clear fixes" title="Remove this part's moment fixes." onClick={clearFixes}>Clear fixes</button>}
+            </div>{aimNote && <p className="xf-note xf-reason" role="status">The limb cannot reach that point; it goes as far as it can.</p>}</>;
   const ownControls = tuning && selectedPart && !selectedTaken && <div className="xf-part-controls" role="group" aria-label={transferPartLabel(selected)}>
     <div className="xf-part-title"><b>{transferPartLabel(selected)}</b></div>
+    {kind === 'limb' && aimControls}
     {ownSlider({ id:'motion', label: () => 'Motion', tip: () => 'How much this part moves. Under 100% calmer, over 100% bigger. 0% holds its average pose.', min:0, max:200, step:5, unit:'%', reset: () => 100 },
       (tunePart.motion ?? 1)*100, v => ({ motion: v/100 }))}
     {FIELDS.filter(f => f.id.startsWith('offset')).map(f => ownSlider(f, f.get(tunePart), v => ({ offset: f.set(tunePart,v).offset })))}
@@ -1109,12 +1131,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             <div className="xf-part-title"><b>{transferPartLabel(selected)}{at > 0 && <small className="xf-clip-name" translate="no">{sequenceName(modelOf(selectedClip.source), selectedClip.sequence)}</small>}</b>
               {kind === 'limb' && <button data-hotkey="transfer:other-side" data-hotkey-manual data-hotkey-label="Other side" aria-pressed={!!selectedTaken.flip} disabled={!donor || !rigA?.parts?.[feedsFrom(selected, !selectedTaken.flip)]} title="Take this part from the donor's other side: this left arm does what their right arm does." onClick={() => setPart(selected, { flip: !selectedTaken.flip })}>Other side</button>}</div>
             {donor && !sameClip && at === 0 && (selectedTaken.source !== donor.id || selectedTaken.sequence !== donorSeq) && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
-            {kind === 'limb' && at === 0 && <div className="xf-scope" role="group" aria-label="Drag the hand or foot" title="Drag the hand or foot handle on the result to aim it. Whole movement turns the whole movement; This moment changes only the paused moment.">
-              <button data-hotkey="transfer:whole-movement" data-hotkey-manual data-hotkey-label="Whole movement" aria-pressed={aimScope === 'whole'} onClick={() => setAimScope('whole')}>Whole movement</button>
-              <button data-hotkey="transfer:this-moment" data-hotkey-manual data-hotkey-label="This moment" aria-pressed={aimScope === 'moment'} onClick={() => setAimScope('moment')}>This moment</button>
-              {selectedTaken.fixes?.length > 0 && <button data-hotkey="transfer:clear-fixes" data-hotkey-manual data-hotkey-label="Clear fixes" title="Remove this part's moment fixes." onClick={clearFixes}>Clear fixes</button>}
-            </div>}
-            {aimNote && <p className="xf-note xf-reason" role="status">The limb cannot reach that point; it goes as far as it can.</p>}
+            {kind === 'limb' && at === 0 && aimControls}
             {slidersFor(false)}
             {weapon && <>
               {weapon.grip && <label className="xf-check" title="The other hand stays on the weapon where it holds it."><input data-hotkey="transfer:both-hands" data-hotkey-manual data-hotkey-label="Both hands on the weapon" type="checkbox" checked={selectedTaken.grip ?? true} onChange={event => setPart(selected, { grip: event.target.checked })}/> Both hands on the weapon</label>}
