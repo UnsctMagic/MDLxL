@@ -8992,6 +8992,8 @@
   "Keeps the torso skin together where two donor joints would pull it apart.": "Mantiene unida la malla del torso si dos articulaciones del donante la separarían.",
   "Seat loose grip": "Asentar el agarre",
   "Keeps a detached weapon’s grip on the palm during the animation.": "Mantiene el agarre de un arma suelta en la palma durante la animación.",
+  "Keep head on body": "Mantener la cabeza en el cuerpo",
+  "Keeps the head at the angle this model holds it on its body, moving as the donor's head moves.": "Mantiene la cabeza en el ángulo en que este modelo la lleva sobre el cuerpo y la mueve como la cabeza del donante.",
   "Keep rider seated": "Mantener al jinete sentado",
   "Keeps the rider sitting in this model's own saddle while the bodies move.": "Mantiene al jinete en la silla de este modelo mientras ambos cuerpos se mueven.",
   "Mirror legs": "Reflejar patas",

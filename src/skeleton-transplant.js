@@ -2108,10 +2108,18 @@ function transplantRun(model, donor, { keep = [], events = true, emitters = fals
       const fitSpine = alignFrames((surfaceB?.head ?? topB).clone().sub(hipB), (surfaceA?.head ?? topA).clone().sub(hipA), sideOf(id => placed.get(id)), sideOf(pA));
       const spine = useLandmarks ? bounded(fitSpine) : fitSpine;
       for (const id of trunkJoints) correction.set(id, spine.clone());
-      // A head with no neck joint of the donor's to fit it turns with the trunk it sits on: left out, it stayed at the
-      // donor's angle while the trunk leaned to this model's, so it nodded by the whole lean in every animation (the Dire
-      // Rifleman on the Footman: 11 deg down, his beard in his robe, owner 5 Dec 2026).
-      if (headAt != null && headJoints.length === 1) correction.set(headAt, spine.clone());
+      // Keep head on body (headOnBody, owner 5 Dec 2026, ticked by default in the window): a head with no donor neck joint
+      // to fit it keeps the angle it has on its chest in this model's own standing pose, and moves from there as the donor's
+      // moves from its own. Left out, it stayed at the donor's angle while the trunk leaned to this model's, so it nodded by
+      // the lean (Dire Rifleman on the Footman: 11 deg, beard in the robe); turned with the trunk alone, it lost the angle
+      // the model holds it at (the Murloc's head came up 35 deg).
+      if (fix?.headOnBody && headAt != null && headJoints.length === 1) {
+        const ownChest = pairedOwn.get(rigA.parts.chest?.marker) ?? rigB.parts.chest?.marker, ownHead = pairedOwn.get(headAt) ?? rigB.parts.head?.marker;
+        const turnAt = (m, rig, id) => new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(sampleNodeMatrices(m, rig.reference.frame, rig.reference.sequence).get(id) ?? new Matrix4()));
+        const onChest = (m, rig, chest, head) => chest != null && head != null && rig.reference ? turnAt(m, rig, chest).invert().multiply(turnAt(m, rig, head)) : new Quaternion();
+        correction.set(headAt, onChest(D, rigA, rigA.parts.chest?.marker, headAt).invert().multiply(spine).multiply(onChest(model, rigB, ownChest, ownHead)));
+        fixed.headOnBody = true;
+      }
       posture.spine = angle(spine);
       // Bend where the donor bends (v2 item 4, "trunk included"): the donor's trunk joints (hips, chest and the joints
       // between them) sit in this model's trunk where they sit in the donor's, measured on the trunk itself (hip centre to

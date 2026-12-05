@@ -759,7 +759,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   };
   latestHandlers.current.tpHandle = openTpChip;
   const onTpHandle = useCallback(target => latestHandlers.current.tpHandle?.(target), []);
-  const moreItems = ['donorPose', 'keepTorso', 'authoredMotion'].map(key => ({ key, label: AUTO_FIX_LABELS[key]?.[0] || key, tip: AUTO_FIX_LABELS[key]?.[1] || '', visible: !!activeRepairs?.visible?.includes(key), on: selectedRepairs.includes(key) }));
+  const moreItems = ['donorPose', 'keepTorso', 'authoredMotion', 'headOnBody'].map(key => ({ key, label: AUTO_FIX_LABELS[key]?.[0] || key, tip: AUTO_FIX_LABELS[key]?.[1] || '', visible: !!activeRepairs?.visible?.includes(key), on: selectedRepairs.includes(key) }));
   const frontLegChoice = !!activeRepairs?.visible?.some(key => key === 'mirrorLegs' || key === 'useArms');
   const [ownSeq, setOwnSeq] = useState(null);
   const tpSeq = tpShown?.own ? (ownSeq != null && model.Sequences?.[ownSeq] ? ownSeq : Math.max(0, standSequenceIndex(model))) : tpShown ? transplantSequence(tpShown.model, tpDonor.model, donorSeq) : -1;

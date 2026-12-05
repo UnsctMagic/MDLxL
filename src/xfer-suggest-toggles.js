@@ -136,7 +136,7 @@ export function suggestToggles(model, donor, options = {}, {
     if (identical && key !== 'seatWeapon') continue;
     scores[key] = measure(result.model, result.mirrored);
     measured.set(keysWithNeeds([key]).join(','), scores[key]);
-    if (blocked.has(key) || FRONT_LEG_KEYS.includes(key) || ['skinLandmarks', 'gripRouting', 'gripInHand'].includes(key)) continue;
+    if (blocked.has(key) || FRONT_LEG_KEYS.includes(key) || ['skinLandmarks', 'gripRouting', 'gripInHand', 'headOnBody'].includes(key)) continue;
     if (key === 'surfaceGrip') {
       const holdsWithBothHands = (m, rig) => heldContact(m, rig ?? rigFor(m, Math.max(0, standSequenceIndex(m))))?.twoHands;
       if (!holdsWithBothHands(model, ownRig) || !holdsWithBothHands(donor, donorRig)) continue;
@@ -307,6 +307,8 @@ export function suggestToggles(model, donor, options = {}, {
       donorArms: !!(theirs?.parts?.armL && theirs?.parts?.armR), lean: bodyLean(donor, theirs) });
     if (pick && visible.includes(pick)) chosen = toggleRepair(chosen, pick, true);
   }
+  // Keep head on body is ticked by rule wherever its box is shown (owner, 5 Dec 2026: ticked by default).
+  if (visible.includes('headOnBody')) chosen = toggleRepair(chosen, 'headOnBody', true);
   const kept = allowed(chosen);
   if (kept.join(',') !== suggested.join(',')) comboScore = scoreCombo(kept);
   scores.suggested = comboScore;
