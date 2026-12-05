@@ -1537,3 +1537,44 @@ buttons and steps Knuckle bend (not run here).
 Known limits: at the default Grip gap the handle is wider than a finger's first stretch, so fingers
 hook round its front rather than wrapping it; a smaller Grip gap closes further, down to a fist at
 zero. Claw turn of 60 degrees or more sideways can lay claws across neighbours (old hands too).
+
+## Round 13: piece tools for every separate piece (5 December 2026, Claude Code, branch `claude/mm-tools-all`)
+
+The owner, after clicking a toe and getting no tools: he had asked for click-and-move tools "for all
+objects like horns, tusks etc", and Round 10 covered only horns, tusks and ears.
+
+What changed:
+
+- **Every separate piece** has the Round 10 toolbox (Move, Rotate, Size, Mirror, Reset): each ear,
+  horn and tusk copy, each finger (the thumb is the last finger) and toe (the back toe is the last
+  toe), each claw (fingers, toes, fist and block foot, every count), the tail, each tail tuft, back
+  spike and mane tuft, each arm and leg fur tuft, the beard and the moustache. Names:
+  `finger3L`, `toe1R`, `claw0L`, `toeClaw2R`, `armFur1L`, `legFur0R`, `tail`, `tailTuft0`,
+  `spike2`, `mane1`, `beard`, `moustache` (`parsePieceId` in `src/model-maker-piece-edit.js`).
+- **Generic.** A piece's rows are read from the body's named rings (`pieceCopyRows`), base first;
+  `applyPieceEdits` now runs once every piece is placed (after the fur tufts in `buildBody`), so it
+  keeps working when a piece's shape code changes. A finger or toe carries the claw on its end and
+  the tail its tufts and its two bone pivots (`pieceFollowers`); a claw's own edit rides on top, in
+  the fixed order (`KINDS`). Rotate and Size go about the first ring's middle: for a digit, the
+  knuckle ring where it leaves the hand or foot.
+- **Picking.** A click on a finger or toe still opens its own panel ("Hand › Finger 2") and now also
+  picks it for the tools. A click on a claw picks the claw (not its finger) and opens the hand's or
+  foot's Claws. Other pieces open their section on the part that holds it (`copySection`,
+  `copyPart`: a spike picks the chest, a mane tuft the neck). The picked piece is outlined in the
+  accent colour (`pieceOutline`; the beard and moustache as open rows).
+- **Mirror** gives the other side's twin the mirrored edit; a piece on the middle (tail, tufts,
+  spikes, mane, beard, moustache) has no twin, so Mirror is greyed out for it.
+- Recipes without edits build byte-identical bodies (pinned hashes untouched); horn, tusk and ear
+  edits keep their saved order and result. No new strings.
+
+Skipped, not separate pieces: the bust, belly, eyes, nose and mouth are shapes of the skin; a split
+hoof and the hand's webs are part of the foot and hand.
+
+Verified: `test/model-maker-piece-all.test.js` (every kind on the list and pickable, also after
+Polygons; a claw picks itself; move, turn and size of each kind change only it and what rides on
+it; Mirror; a claw follows its digit and edits on its own; the tail carries tufts and bones; save
+round trip, fixed order, junk dropped, no-edit hash; panel section and part). Source suites (model-maker, localization, ui-primitives, hotkey, live-drag-frames): 730 pass.
+Packaged hidden click-through: `verifyEveryPieceTools` (after `verifyPieceTools`) turns on fingers
+with claws and toes through the panel, then with the real mouse picks a finger, a toe and a claw
+and drags a Move arrow and a Rotate ring on each (mirrored, nothing else moves, camera still), two
+Undo steps, Escape. The whole default click-through passed hidden in the packaged build with zero page errors (45 handle drags, 167 slider drags). The slider check's part picks now click beside a piece standing on the part (a spike on the waist), since a click on the piece picks the piece.

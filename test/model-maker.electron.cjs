@@ -781,18 +781,38 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,whol
   console.log('PASS Polygons: Orc chest ×16, whole body ×4, Undo and camera.');
 }
 
-// A horn copy's own tools: what the stage shows picked, the copies' points and everything else.
+// The points of a piece, read from the body's named rings as the stage names them: a horn copy, a
+// finger or toe (with the claw on its end unless `alone`), or a claw. Installed in the page once.
+function installPieceRows() {
+  window.__mmPieceRows = (body, id, alone) => {
+    const rings = body.rings, out = [];
+    const add = name => { if (rings[name]) out.push(...rings[name]); return !!rings[name]; };
+    let m;
+    if ((m = /^(finger|toe)(\d+)([LR])$/.exec(id))) {
+      for (let j = 0; add(m[1] + m[2] + 'Ring' + j + m[3]); j++);
+      add(m[1] + m[2] + 'Tip' + m[3]);
+      const claw = (m[1] === 'finger' ? 'claw' : 'toeClaw') + (m[2] - 1);
+      if (!alone && add(claw + m[3])) for (let j = 1; add(claw + 'Ring' + j + m[3]); j++);
+    } else if ((m = /^(claw|toeClaw)(\d+)([LR])$/.exec(id))) {
+      if (add(id)) for (let j = 1; add(m[1] + m[2] + 'Ring' + j + m[3]); j++);
+    } else {
+      const key = id.slice(0, -1), side = id.slice(-1);
+      if (!rings[key + 'Tip' + side]) return null;
+      for (let i = 0; add(key + i + side); i++);
+      add(key + 'Tip' + side);
+    }
+    return out.length ? out : null;
+  };
+}
+
+// A piece's own tools: what the stage shows picked, the tracked pieces' points and everything else.
+// The horn copies are tracked unless the test names others in `window.__mmPieceIds`.
 function pieceState() {
   const stage = document.querySelector('.model-maker-stage');
   const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
-  const rows = id => {
-    const key = id.slice(0, -1), side = id.slice(-1), rings = body.rings, out = [];
-    if (!rings[key + 'Tip' + side]) return null;
-    for (let i = 0; rings[key + i + side]; i++) out.push(...rings[key + i + side]);
-    return [...out, ...rings[key + 'Tip' + side]];
-  };
+  const rows = id => window.__mmPieceRows(body, id);
   const copies = {};
-  for (const id of ['hornL', 'horn2L', 'horn3L', 'hornR', 'horn2R', 'horn3R']) {
+  for (const id of window.__mmPieceIds || ['hornL', 'horn2L', 'horn3L', 'hornR', 'horn2R', 'horn3R']) {
     const ids = rows(id);
     if (ids) copies[id] = ids.flatMap(v => [0, 1, 2].map(k => body.positions[3 * v + k]));
   }
@@ -809,9 +829,8 @@ function pieceScreenPoints(id) {
   const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
   const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
   const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
-  const key = id.slice(0, -1), side = id.slice(-1), own = new Set();
-  for (let i = 0; body.rings[key + i + side]; i++) body.rings[key + i + side].forEach(v => own.add(v));
-  (body.rings[key + 'Tip' + side] || []).forEach(v => own.add(v));
+  // Only the piece's own faces: a click on a finger's claw picks the claw.
+  const own = new Set(window.__mmPieceRows(body, id, true) || []);
   const points = [];
   for (let face = 0; face < body.faces.length / 3; face++) {
     if (!own.has(body.faces[3 * face])) continue;
@@ -865,6 +884,8 @@ function pieceHandles() {
 
 async function verifyPieceTools(page, maker, action) {
   const same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+  await page.evaluate(installPieceRows);
+  await page.evaluate(() => { delete window.__mmPieceIds; });
   await click(page, action('tool-parts'));
   await click(page, action('mold-demon'));
   const replace = page.locator('.model-maker-confirm');
@@ -960,6 +981,77 @@ async function verifyPieceTools(page, maker, action) {
   await result(page, pieceState, s => !s.piece && !s.tools, 'Escape did not put the copy down');
   assert.equal(await maker.count(), 1, 'Escape closed Model Maker');
   for (let i = 0; i < 2; i++) await click(page, action('hornCount-down'));
+  await verifyEveryPieceTools(page, maker, action);
+}
+
+// Every separate piece has the same tools, not only horns, tusks and ears: a finger, a toe and a
+// claw are picked with the real mouse and moved and turned with the handles. A finger or toe keeps
+// its own panel; a claw opens Claws; a finger carries its claw.
+async function verifyEveryPieceTools(page, maker, action) {
+  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((n, i) => n === b[i]);
+  // Jointed fingers with claws, and a foot with toes, through the panel as the user does it.
+  await pickVisiblePart(page, 'hand');
+  await click(page, action('hand-fingers'));
+  const claws = action('slider-claws');
+  await claws.scrollIntoViewIfNeeded();
+  const track = await claws.boundingBox();
+  await page.mouse.click(track.x + track.width * 0.45, track.y + track.height / 2);
+  await result(page, () => findFiberProps('.model-maker-stage', value => value?.body && value.onPart).body.rings.claw0L, Boolean, 'Claws on the fingers');
+  await pickVisiblePart(page, 'foot');
+  await click(page, action('foot-toes'));
+  await result(page, () => findFiberProps('.model-maker-stage', value => value?.body && value.onPart).body.rings.toe1Ring0L, Boolean, 'Toes on the foot');
+  await settledPreview(page);
+  const camera = (await settledPreview(page)).camera;
+  const sides = ids => ids.flatMap(id => ['L', 'R'].map(side => id + side));
+  for (const [kind, ids, check] of [
+    ['finger', sides(['finger1', 'finger2', 'finger3', 'finger4', 'finger5']), async () => assert.match((await page.evaluate(picked)).heading, /^(Finger \d|Thumb)/, 'A finger keeps its own panel')],
+    ['toe', sides(['toe1', 'toe2', 'toe3', 'toe4', 'toe5']), async () => assert.match((await page.evaluate(picked)).heading, /^Toe \d/, 'A toe keeps its own panel')],
+    ['claw', sides(['claw0', 'claw1', 'claw2', 'claw3', 'claw4']), async () => assert.equal(await maker.locator('.model-maker-controls [data-section="claws"][open]').count(), 1, 'Picking a claw opens Claws')],
+  ]) {
+    await page.evaluate(ids => { window.__mmPieceIds = ids; }, ids);
+    // A real click on one of them picks just that one; its tools show.
+    let id = null;
+    for (const copy of ids) {
+      for (const [x, y] of (await page.evaluate(pieceScreenPoints, copy)).slice(0, 12)) {
+        await page.mouse.move(x, y);
+        if (!await until(page, pieceState, s => s.hover === copy, 300)) continue;
+        await page.mouse.click(x, y);
+        if (await until(page, pieceState, s => s.piece === copy && s.tools, 600)) { id = copy; break; }
+      }
+      if (id) break;
+    }
+    assert.ok(id, 'A visible ' + kind + ' must be pickable on the stage');
+    await check();
+    const twin = id.slice(0, -1) + (id.endsWith('L') ? 'R' : 'L'), untouched = ids.filter(copy => copy !== id && copy !== twin);
+    const start = await page.evaluate(pieceState);
+    assert.ok(start.copies[twin], kind + ' ' + id + ' has a twin');
+    // A finger carries its claw: the claw's points are part of the finger's.
+    if (kind === 'finger') assert.ok(await page.evaluate(id => { const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+      return window.__mmPieceRows(body, id).length > window.__mmPieceRows(body, id, true).length; }, id), 'The finger carries its claw');
+    for (const [tool, pattern] of [['piece-move', /^Move [XYZ]$/], ['piece-rotate', /^Rotate [XYZ]$/]]) {
+      await click(page, action(tool));
+      const handles = await result(page, pieceHandles, h => h && Object.keys(h).some(name => pattern.test(name)), kind + ': no handle ' + pattern);
+      const name = Object.entries(handles).filter(([label]) => pattern.test(label)).sort((a, b) => b[1].size - a[1].size)[0][0];
+      const before = await page.evaluate(pieceState);
+      const { press: [x, y], toward: [dx, dy] } = handles[name];
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role=slider]')?.getAttribute('aria-label') || 'nothing', [x, y]);
+      assert.equal(under, name, kind + ' ' + name + ': the press lands on ' + under);
+      await page.mouse.move(x, y); await page.mouse.down();
+      await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
+      const after = await result(page, pieceState, s => !same(s.copies[id], before.copies[id]), kind + ' ' + name + ' did not change the picked ' + kind);
+      assert.ok(same(after.rest, before.rest), kind + ' ' + name + ' changed the body');
+      for (const copy of untouched) if (before.copies[copy]) assert.ok(same(after.copies[copy], before.copies[copy]), kind + ' ' + name + ' changed ' + copy);
+      assert.ok(!same(after.copies[twin], before.copies[twin]), kind + ' ' + name + ' did not mirror');
+      assert.deepEqual((await settledPreview(page)).camera, camera, kind + ' ' + name + ' moved the camera');
+    }
+    // Each drag was one Undo step.
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z');
+    await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), kind + ': two Undo steps');
+    await page.keyboard.press('Escape');
+    await result(page, pieceState, s => !s.piece && !s.tools, kind + ': Escape did not put it down');
+  }
+  await page.evaluate(() => { delete window.__mmPieceIds; });
+  console.log('PASS piece tools on a finger, a toe and a claw: pick, Move, Rotate, Mirror, Undo, Escape');
 }
 
 async function main() {
@@ -1217,6 +1309,10 @@ async function main() {
             await until(page, picked, value => value.hover !== part, 600);
           }
           if (!await hovering(x, y, part)) { seen.push((await page.evaluate(picked)).hover || 'nothing'); continue; }
+          // A piece standing on the part (a spike on the waist, a finger) is picked for its own tools
+          // and opens its own panel: this check wants the part itself, so it clicks beside the piece.
+          const onPiece = await page.evaluate(() => document.querySelector('.model-maker-stage').dataset.hoverPiece);
+          if (onPiece) { seen.push(onPiece); continue; }
           await page.mouse.down(); await page.mouse.up();
           const now = await until(page, picked, value => value.part === part, 5000);
           if (!now) assert.fail('A click on the ' + part + ' did not pick it; observed ' + JSON.stringify(await page.evaluate(picked))
