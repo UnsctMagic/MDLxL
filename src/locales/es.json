@@ -9524,5 +9524,20 @@
   "Folds the joint further (plus) or opens it (minus).": "Flexiona más la articulación con el signo más y la extiende con el signo menos.",
   "Reset part": "Restablecer parte",
   "Remove every change to this part": "Deshacer todos los cambios de esta parte",
-  "Save over {0}. Undo brings the old one back.": "Sobrescribe {0}. Deshacer recupera la versión anterior."
+  "Save over {0}. Undo brings the old one back.": "Sobrescribe {0}. Deshacer recupera la versión anterior.",
+  "Bone names on hover": "Nombres de huesos al pasar el ratón",
+  "Show the name of the bone under the mouse pointer in the 3D view.": "Muestra el nombre del hueso bajo el puntero del ratón en la vista 3D.",
+  "Simplified": "Simplificado",
+  "Simplified: drag straight. A ring that looks wide turns with left and right, a ring that looks tall with up and down. Right and up always turn the same way, from any side.": "Simplificado: arrastra en línea recta. Un anillo que se ve ancho gira con izquierda y derecha; uno que se ve alto, con arriba y abajo. Derecha y arriba siempre giran en el mismo sentido, desde cualquier lado.",
+  "Follow the arrow: one straight arrow for the whole drag, set when you press, pointing the way the plane turns as you see it.": "Seguir la flecha: una flecha recta para todo el arrastre, fijada al pulsar, que apunta hacia donde gira el plano tal como lo ves.",
+  "Along the ring: drag along the ring at the spot you grabbed it.": "A lo largo del anillo: arrastra a lo largo del anillo en el punto donde lo agarraste.",
+  "Circle around the centre: move the mouse around the middle.": "Círculo alrededor del centro: mueve el ratón alrededor del centro.",
+  "Dragging away from handles (Workplane off)": "Arrastrar fuera de los tiradores (plano desactivado)",
+  "What a drag does when it starts away from the Rotate handles while Workplane Constraints is off. With it on, the workplane drag is used.": "Qué hace un arrastre que empieza fuera de los tiradores de Rotar con Restricciones del plano desactivado. Si está activado, se usa el arrastre del plano.",
+  "Separate handle speed": "Velocidad de tirador propia",
+  "How fast a drag on a Rotate handle turns, when Separate handle speed is ticked. Unticked, handles turn at Rotation sensitivity.": "Qué tan rápido gira un arrastre en un tirador de Rotar cuando Velocidad de tirador propia está marcado. Sin marcar, los tiradores giran con la Sensibilidad de rotación.",
+  "Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted.": "Oculta cadáveres, fondos de retrato, brillo de héroe y efectos temporales de la vista previa y del mapa UV. No se borra nada.",
+  "Starts a new outline. What you shaped stays.": "Empieza un contorno nuevo. Lo que has modelado se queda.",
+  "Attack frame": "Fotograma del ataque",
+  "Apply Wraith Strike": "Aplicar Golpe espectral"
 }

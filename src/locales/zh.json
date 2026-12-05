@@ -9420,5 +9420,20 @@
   "Folds the joint further (plus) or opens it (minus).": "正值使关节进一步弯曲，负值使关节伸展。",
   "Reset part": "重置部位",
   "Remove every change to this part": "撤销对此部位的全部修改",
-  "Save over {0}. Undo brings the old one back.": "覆盖 {0}。撤销可恢复原动画。"
+  "Save over {0}. Undo brings the old one back.": "覆盖 {0}。撤销可恢复原动画。",
+  "Bone names on hover": "悬停显示骨骼名称",
+  "Show the name of the bone under the mouse pointer in the 3D view.": "在 3D 视图中显示鼠标指针下骨骼的名称。",
+  "Simplified": "简化",
+  "Simplified: drag straight. A ring that looks wide turns with left and right, a ring that looks tall with up and down. Right and up always turn the same way, from any side.": "简化：直线拖动。看起来宽的环用左右拖动旋转，看起来高的环用上下拖动旋转。从任何一侧，向右和向上始终朝同一方向旋转。",
+  "Follow the arrow: one straight arrow for the whole drag, set when you press, pointing the way the plane turns as you see it.": "沿箭头拖动：整个拖动只用一个直箭头，按下时确定，指向你看到的平面旋转方向。",
+  "Along the ring: drag along the ring at the spot you grabbed it.": "沿环拖动：在抓住环的位置沿着环拖动。",
+  "Circle around the centre: move the mouse around the middle.": "绕中心画圈：绕着中心移动鼠标。",
+  "Dragging away from handles (Workplane off)": "在手柄外拖动（工作平面关闭）",
+  "What a drag does when it starts away from the Rotate handles while Workplane Constraints is off. With it on, the workplane drag is used.": "工作平面约束关闭时，从旋转手柄以外开始的拖动会做什么。开启时使用工作平面拖动。",
+  "Separate handle speed": "单独的手柄速度",
+  "How fast a drag on a Rotate handle turns, when Separate handle speed is ticked. Unticked, handles turn at Rotation sensitivity.": "勾选“单独的手柄速度”时，拖动旋转手柄的转动速度。不勾选时，手柄按旋转灵敏度转动。",
+  "Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted.": "在预览和 UV 贴图中隐藏尸体、头像背景、英雄光环和临时效果。不会删除任何内容。",
+  "Starts a new outline. What you shaped stays.": "开始新的轮廓。已塑造的形状保留。",
+  "Attack frame": "攻击帧",
+  "Apply Wraith Strike": "应用幽魂打击"
 }
