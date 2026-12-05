@@ -61,12 +61,15 @@ async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profi
 // The OptimizeXL review is a second window; apply the same hidden setup, errors and probes there.
 async function prepareWindow(app, page, { bounds = { x: -3000, y: 0, width: 1280, height: 920 }, show = 'inactive', pageTimeout = 20000, errors = [] } = {}) {
   page.setDefaultTimeout(pageTimeout); page.on('pageerror', error => errors.push(error.message));
-  await app.evaluate(({ BrowserWindow }, { bounds, show }) => {
+  await app.evaluate(({ BrowserWindow, screen }, { bounds, show, mac }) => {
+    // A Mac shrinks a window that is partly on screen to the visible screen; one placed fully off-screen keeps the
+    // size a test asks for. Windows keeps any size anywhere, so its placement is unchanged.
+    if (mac && bounds) { const area = screen.getPrimaryDisplay().workArea; if (bounds.width > area.width || bounds.height > area.height) bounds = { ...bounds, x: -3000, y: 0 }; }
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.setBackgroundThrottling(false); if (bounds) win.setBounds(bounds);
       if (show === 'hide') win.hide(); else win.showInactive();
     }
-  }, { bounds, show });
+  }, { bounds, show, mac: process.platform === 'darwin' });
   await page.addInitScript(PROBE_SOURCE).catch(() => {});
   await page.evaluate(PROBE_SOURCE).catch(() => {});
 }
@@ -82,6 +85,22 @@ async function stubDialogs(app, { save, open, message } = {}) {
 }
 
 // Clicks an application-menu item by id or by its label without the & mnemonic and shortcut text.
+// The Mac keyboard way to choose from a <select>: focus it closed and type the option's name (on a Mac a click or
+// ArrowDown opens a system menu that page keys cannot reach). Types the name up to its first non-ASCII character,
+// which type-ahead cannot receive, and fails unless that chose exactly this option.
+// Type-ahead joins keys typed within a second into one search, so a second choice waits that second out.
+const typedAt = new WeakMap();
+async function typeSelect(select, label) {
+  const page = select.page(), wait = 1100 - (Date.now() - (typedAt.get(page) || 0));
+  if (wait > 0) await page.waitForTimeout(wait);
+  await select.focus();
+  await page.keyboard.type(label.trim().match(/^[\x20-\x7e]*/)[0]); typedAt.set(page, Date.now());
+  await select.evaluate((element, label) => new Promise((resolve, reject) => {
+    const end = Date.now() + 5000;
+    (function check() { if (element.selectedOptions[0]?.textContent.trim() === label) resolve(); else if (Date.now() > end) reject(Error('Typing did not choose ' + label + ' (chose ' + element.selectedOptions[0]?.textContent + ')')); else requestAnimationFrame(check); })();
+  }), label.trim());
+}
+
 async function clickMenu(app, id) {
   await app.evaluate(({ Menu }, id) => {
     const all = menu => menu.items.flatMap(item => [item, ...(item.submenu ? all(item.submenu) : [])]);
@@ -141,4 +160,4 @@ async function closeApp(app, { keepProfile = false } = {}) {
   profiles.delete(app);
 }
 
-module.exports = { waitForInfo, infoMessageCursor, root, appTarget, appDist, bundleHashes, launchApp, prepareWindow, stubDialogs, clickMenu, sha256File, settle, closeApp };
+module.exports = { waitForInfo, infoMessageCursor, root, appTarget, appDist, bundleHashes, launchApp, prepareWindow, stubDialogs, clickMenu, typeSelect, sha256File, settle, closeApp };

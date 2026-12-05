@@ -4,7 +4,7 @@ async function selectOption(page,select,label){
  assert.ok(index>=0,'Option exists: '+label);
  // A Mac draws an open <select> as a system menu that page keys cannot reach; its keyboard way is to type the
  // option's name into the focused, closed select. Windows opens the list and walks it with the arrow keys.
- if(process.platform==='darwin'){await select.focus();await page.keyboard.type(label);await select.evaluate((element,label)=>new Promise((resolve,reject)=>{const end=Date.now()+5000;(function check(){if(element.selectedOptions[0]?.textContent===label)resolve();else if(Date.now()>end)reject(Error('Typing did not choose '+label));else requestAnimationFrame(check);})();}),label);return;}
+ if(process.platform==='darwin'){await require('./app.cjs').typeSelect(select,label);return;}
  await select.click();await page.keyboard.press('Home');
  for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');
  await page.keyboard.press('Enter');

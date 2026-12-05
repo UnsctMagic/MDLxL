@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { launchApp, closeApp } = require('./helpers/app.cjs');
+const { launchApp, closeApp, typeSelect } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const out = process.env.MDLXL_TEST_OUT || path.join(__dirname, '../out/glow-up-multiple');
@@ -43,10 +43,15 @@ async function run() {
     const index = labels.indexOf(label);
     assert.ok(index >= 0, label + ' missing from ' + JSON.stringify(labels));
     if ((await select.locator('option:checked').textContent()).trim() === label) return;
-    await click(select);
-    await page.keyboard.press('Home');
-    for (let i = 0; i < index; i++) await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    if (process.platform === 'darwin') {
+      // A Mac click opens a system menu page keys cannot reach; type the option's name instead.
+      await typeSelect(select, label);
+    } else {
+      await click(select);
+      await page.keyboard.press('Home');
+      for (let i = 0; i < index; i++) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+    }
     assert.equal((await select.locator('option:checked').textContent()).trim(), label);
   };
   const drag = async (x, y, dx, dy) => {

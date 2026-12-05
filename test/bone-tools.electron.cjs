@@ -68,7 +68,9 @@ const path = require('node:path');
     await page.keyboard.press('r');
     assert.doesNotMatch(await page.getByLabel('List of bones connected to selected vertices').textContent(), /Bone_Root/);
     await page.keyboard.press('v');
-    assert.equal((await page.getByLabel('List of bones connected to selected vertices').textContent()).trim(), '');
+    // With no bound bones Connected Bones is not shown at all (owner, 15 Nov 2026, 6096c811: hide controls that cannot act).
+    await page.getByLabel('List of bones connected to selected vertices').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+    assert.equal(await page.getByLabel('List of bones connected to selected vertices').count(), 0, 'detaching every bone leaves no connected bones');
     await page.getByRole('button', { name: 'Attach', exact: true }).click();
     assert.equal(await page.getByRole('button', { name: 'Attach', exact: true }).getAttribute('aria-pressed'), 'true');
     const parentPoint = await page.evaluate(() => {

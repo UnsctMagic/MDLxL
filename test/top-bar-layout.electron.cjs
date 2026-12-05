@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { launchApp, closeApp, stubDialogs, appDist } = require('./helpers/app.cjs');
+const { launchApp, closeApp, stubDialogs, appDist, typeSelect } = require('./helpers/app.cjs');
 const { fixturePath, testModel } = require('./helpers/fixtures.cjs');
 (async () => {
   const out = path.resolve('out/top-bar-layout'); fs.mkdirSync(out, { recursive: true });
@@ -55,10 +55,19 @@ const { fixturePath, testModel } = require('./helpers/fixtures.cjs');
     assert.ok(teamStyle.width<=44,'closed team colour stays compact');
     assert.ok(teamStyle.options.every(option=>option.label.trim() && option.fontSize>=12),'dropdown colour names keep their readable text');
     const previousTeam=await teamPicker.inputValue();
-    await teamPicker.click();await capture(page,'team-colour-dropdown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
-    await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value!==previous,previousTeam);
-    await teamPicker.click();await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');
-    await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value===previous,previousTeam);
+    if (process.platform === 'darwin') {
+      // A Mac click opens a system menu page keys cannot reach; type the next colour's name, then the original's.
+      const teamNames=await teamPicker.evaluate(element=>({next:element.options[element.selectedIndex+1].textContent,original:element.options[element.selectedIndex].textContent}));
+      await capture(page,'team-colour-dropdown');await typeSelect(teamPicker,teamNames.next);
+      await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value!==previous,previousTeam);
+      await typeSelect(teamPicker,teamNames.original);
+      await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value===previous,previousTeam);
+    } else {
+      await teamPicker.click();await capture(page,'team-colour-dropdown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+      await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value!==previous,previousTeam);
+      await teamPicker.click();await page.keyboard.press('ArrowUp');await page.keyboard.press('Enter');
+      await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value===previous,previousTeam);
+    }
     if (settings) assert.match(await page.locator('.compact-input-strength').innerText(), new RegExp('DPI '+settings.preferences.pointerSensitivity+'×'));
     await topGeometry(); await noChatter(page);
     await page.locator('.editor-modules [data-hotkey="animations"]').click();

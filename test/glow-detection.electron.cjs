@@ -77,9 +77,16 @@ async function run() {
     const count = await pieces.locator('option').count();
     for (let index = 0; index < count; index++) {
       if (index > 0) {
+        // A Mac steps a focused, closed select to the next option starting with a letter by typing that letter
+        // (a click opens a system menu there); the pieces share their first words, so one letter steps one piece.
+        if (process.platform === 'darwin') {
+          await pieces.focus(); await page.waitForTimeout(1100);
+          await page.keyboard.type((await pieces.locator('option').nth(index).textContent()).trim()[0]);
+        } else {
         await click(page, pieces);
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
+        }
         assert.equal(await pieces.inputValue(), String(index));
       }
       await click(page, notGlow);

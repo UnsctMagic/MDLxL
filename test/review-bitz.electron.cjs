@@ -31,7 +31,15 @@ async function withBit(label, multi, run, { second = false } = {}) {
     model.GeosetAnims = [{ GeosetId: 0, Flags: 2, Alpha: 1, Color: { GlobalSeqId: null, LineType: 1, Keys: keys } }];
   });
   if (multi) assert.deepEqual(partRgbOptions(doc.model).map(look => look.label), ['No RGB', '255/0/0', '0/0/255']);
-  const bank = path.join(path.dirname(target.executablePath), 'BitsAndParts');
+  let bank;
+  if (process.platform === 'darwin') {
+    // A packaged Mac app keeps BitsAndParts beside its test profile (electron/main.cjs macFolder; launchApp's profile is
+    // inside out), seeded from the bundled Contents/Resources/BitsAndParts when missing; the bit goes there before launch.
+    bank = path.join(out, 'BitsAndParts');
+    if (!fs.existsSync(bank)) fs.cpSync(path.join(path.dirname(target.executablePath), '../Resources/BitsAndParts'), bank, { recursive: true });
+  } else {
+    bank = path.join(path.dirname(target.executablePath), 'BitsAndParts');
+  }
   const name = label + ' Review Bit.mdx', bit = path.join(bank, name);
   fs.writeFileSync(bit, doc.serialize('mdx'), { flag: 'wx' });
   let app;

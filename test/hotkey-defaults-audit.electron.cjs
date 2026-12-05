@@ -108,7 +108,13 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
     const preset = settingsWindow.getByLabel('Hotkeys preset', { exact: true });
     for (let step = 0; step < 8 && !await preset.evaluate(el => document.activeElement === el); step++) await page.keyboard.press('Tab');
     assert.ok(await preset.evaluate(el => document.activeElement === el), 'Tab reaches the Hotkeys preset');
-    await page.keyboard.press('ArrowDown');
+    if (process.platform === 'darwin') {
+      // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's name, the keys typeSelect
+      // sends. typeSelect itself would wait forever: the dropdown keeps showing Custom until Restore is confirmed.
+      await page.keyboard.type((await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent)).trim().match(/^[\x20-\x7e]*/)[0]);
+    } else {
+      await page.keyboard.press('ArrowDown');
+    }
     const confirm = settingsWindow.getByRole('button', { name: 'Restore all defaults', exact: true });
     await confirm.waitFor({ state: 'visible', timeout: 8000 });
     assert.equal(await preset.inputValue(), 'custom', 'Default waits for confirmation');
