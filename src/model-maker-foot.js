@@ -69,6 +69,9 @@ export function footSections({heel,ankle,FL,FW,AH,ankleRing,talon}) {
     const Ft1=offset=>{
       const top=ankleAt(offset), bottom=Ft2(offset), front=Math.max(0,Math.cos(1.5*Math.PI+offset));
       const t=.62+.14*front, pt=[top[0]+(bottom[0]-top[0])*t,top[1]+(bottom[1]-top[1])*t,top[2]+(bottom[2]-top[2])*t];
+      // However long the foot or thick the ankle, its front comes down just behind where the toes
+      // leave it.
+      pt[0]+=front*(Math.min(Math.max(pt[0],bottom[0]-.2*AH),bottom[0]-.1*AH)-pt[0]);
       const out=sub(pt,ankleCentre); out[2]=0; out[0]*=1-front;
       return add(pt,unit(out),.05*FL);
     };
@@ -218,13 +221,17 @@ export function toedFoot({heel,ankle,FL,FW,AH,count,back,talon,params,level,foot
       // At the middle of Thickness a toe nearly fills its room; it never grows past it.
       const width=thick/(1+(thick/(.96*slot))**8)**.125;
       const length=Math.max(.05*FL,read(i,'Length')*.38*FL/DIGIT_NORMAL.toe.Length*toeProfile('length',q));
-      const hidden=Math.min(.08*FL,.4*length), shown=Math.max(.04*FL,length-hidden), hv=.4*width;
+      const hidden=Math.min(.08*FL,.4*length), shown=Math.max(.04*FL,length-hidden);
+      // Flat toes, never much taller than 60% of the ankle's height however wide the foot.
+      const hv=.4*width/(1+(.4*width/(.3*AH))**8)**.125;
       const heading=radians(toeProfile('yaw',q));
       const h=[Math.cos(heading),Math.sin(heading),0];
       // The toe leaves the front of the foot at the ground, its root hidden inside it.
       // Both its sides leave the front too, where the front falls back toward the outside.
       const start=[ballX,y,0], across=[-h[1],h[0],0];
-      const out=Math.max(...[-.8,0,.8].map(s=>exitAt(sole,add(start,across,s*.5*width),h)))+bulge;
+      // Up to its top too, where a thick ankle can lean out over the toes.
+      const top=outlineAt(2*hv);
+      const out=Math.max(...[-.8,0,.8].flatMap(s=>[exitAt(sole,add(start,across,s*.5*width),h),exitAt(top,add(start,across,s*.5*width),h)]))+bulge;
       const knuckle=add(start,h,out-Math.min(.03*FL,.2*shown));
       const root=add(knuckle,h,-hidden);
       toes.push({i,pos:count<=1 ? 0 : 2*q-1,heading,root:[root[0],root[1],hv+.004*FL],lengths:[hidden,.6*shown,.4*shown],

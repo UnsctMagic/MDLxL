@@ -89,10 +89,21 @@ test('Knuckle bend and Tip bend move only the toes, and each bends its own joint
   }
 });
 
+test('a long, wide foot under a thick ankle still lets every toe slider move its toes', () => {
+  const shape = { footType: 'Toes', footLength: 82, footWidth: 63.5, ankleThickness: 44.5, ankleHeight: 29.5, toeClaws: 17.5, toeClawTurn: -42, toeClawTilt: -42 };
+  const rest = foot('Human', shape);
+  for (const key of ['toeCurl', 'toeKnuckle', 'toeTip', 'toeSpread']) {
+    const body = foot('Human', { ...shape, [key]: -28 });
+    assert.ok(body.positions.some((value, i) => Math.abs(value - rest.positions[i]) > 1e-4), key);
+  }
+});
+
 test('no slider makes a toe pass through another toe, its claw, the foot or the ground, on any mold', () => {
   const feet = [{ footType: 'Toes', toeCount: 5 }, { footType: 'Toes', toeCount: 3 }, { footType: 'Talon', toeCount: 3, backToe: 1 }, { footType: 'Talon', toeCount: 2, backToe: 0 }];
   const settings = [{}, { toeCurl: 60, toeKnuckle: 90, toeTip: 90, toeClaws: 24 }, { toeCurl: -60, toeKnuckle: -90, toeTip: -90 },
-    { toeSpread: -45, toeThickness: 11.5, toeLength: 20 }, { toeClaws: 24, toeClawTurn: -90 }, { toeClaws: 24, toeClawTilt: 90 }];
+    { toeSpread: -45, toeThickness: 11.5, toeLength: 20 }, { toeClaws: 24, toeClawTurn: -90 }, { toeClaws: 24, toeClawTilt: 90 },
+    // A long, wide foot under a thick ankle that leans out over the toes.
+    { footLength: 82, footWidth: 63.5, ankleThickness: 44.5, ankleHeight: 29.5, toeClaws: 17.5, toeClawTurn: -42, toeClawTilt: -42, toeCurl: -28 }];
   for (const { name } of BODY_MOLDS) for (const shape of feet) for (const set of settings) for (const polygons of [0, 2]) {
     assert.deepEqual(footCrossings(foot(name, { ...shape, ...set }, polygons)), [], [name, JSON.stringify(shape), JSON.stringify(set), polygons].join(' '));
   }

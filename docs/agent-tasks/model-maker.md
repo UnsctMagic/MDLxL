@@ -1578,3 +1578,55 @@ Packaged hidden click-through: `verifyEveryPieceTools` (after `verifyPieceTools`
 with claws and toes through the panel, then with the real mouse picks a finger, a toe and a claw
 and drags a Move arrow and a Rotate ring on each (mirrored, nothing else moves, camera still), two
 Undo steps, Escape. The whole default click-through passed hidden in the packaged build with zero page errors (45 handle drags, 167 slider drags). The slider check's part picks now click beside a piece standing on the part (a spike on the waist), since a click on the piece picks the piece.
+
+## Round 14: real feet, toes and talons (5 December 2026, Claude Code, branch `claude/mm-feet`)
+
+The owner, about the Toes and Talon feet: Toes was a flat box with thin sticks poking out of its
+bottom front edge, and Talon a box with blobs. References and pictures:
+`D:\Claude\research\model-maker-feet\` (`notes.md`, `ref_*.png`, `before_after_toes.png`,
+`before_after_talon.png`).
+
+- **Shape** (`src/model-maker-foot.js`):
+  - `footSections` gives the foot's own rings (`Ft1`, `Ft2`, the sole):
+    - Toes: a round heel narrower than the ball, an arched inside, and a top that slopes down to a
+      low front just behind the toes, however long the foot or thick the ankle.
+    - Talon: a mound under the ankle, widest on the ground.
+  - `toedFoot` lays out the toes:
+    - Toes: side by side across the front, graded from the big toe (lengths 1, .82, .70, .56; widths
+      1.3, 1, .94, .84).
+    - Talon: three front toes fanned about 20 degrees either side, the middle longest, and a back toe
+      about 60% as long.
+  - Each toe is a 4-sided ring at its root and two joints, and a tip (`archSections`, like the
+    fingers). Claws grow from the tips as before.
+  - Saved recipes keep the old foot: the `footArch` feature flag. Choosing Talon now starts with
+    three front toes.
+- **Sliders** (`src/model-maker-digits.js`, foot Pose section): Knuckle bend (`toeKnuckle`) and Tip
+  bend (`toeTip`), with tooltips in all five catalogs. Curl splits between the two joints.
+- **Nothing cuts through:**
+  - A toe that would go into the ground lifts its last joint first, then the whole toe at its root.
+  - Turns and bends are swept and stop before a toe meets another toe, a claw, the foot (counting the
+    extra rounding Polygons gives it) or the other foot.
+  - A claw that cannot sit clear turns less (`clawEase` in `placeDigitClaw`).
+  - `test/helpers/model-maker-foot-check.js` tests real triangle crossings.
+- Toe ring names are unchanged (`toe{i}Ring{j}{side}`, `toe{i}Tip{side}`), so the Round 13 piece
+  tools find every toe.
+
+Verified:
+
+- `test/model-maker-feet.test.js` covers:
+  - slope, jointed toes, graded lengths and coverage on every mold;
+  - the talon's front and back toes;
+  - Knuckle and Tip bend moving only toes;
+  - no crossings on every mold for four feet, six slider extremes and Polygons 0 and 2;
+  - old shaping still opening on the old foot.
+- All five of those tests fail on the old code.
+- A private sweep of 4200 bodies (14 molds, 6 feet, 25 slider mixes, Polygons 0 and 2) found no
+  crossings.
+- Source suites after merging Round 13: 735 pass.
+
+Known limits:
+
+- The Toes foot still reads a little boxy at the sides, and its toes are lower than the foot's
+  front above them.
+- Extreme mixes (long claws with full bends on five toes) take about 35-40 ms to build; a normal
+  foot takes 5-15 ms.
