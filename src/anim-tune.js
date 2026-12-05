@@ -136,11 +136,23 @@ function collectTracks(samples, frames, built) {
   return { ...built, tracks, driven: [...tracks.keys()] };
 }
 
+/** Retarget owns donor sampling, timing, mirroring and the part switches. */
+export function tuneRecipe(model, sequence, tune) {
+  const [start, end] = model.Sequences[sequence].Interval;
+  return {
+    base: { sequence, actor: tune.actor },
+    length: end - start,
+    sources: tune.sources || {},
+    parts: Object.fromEntries(Object.entries(tune.parts || {}).filter(([, edit]) => edit.donor)
+      .map(([key, edit]) => [key, edit.donor])),
+  };
+}
+
 /** Dense engine shared by Tune preview, aiming and Save. Does not mutate model or Stage A. */
 export function buildTune(model, sequence, tune = {}, { sources = new Map(), stageA } = {}) {
   const { Interval: [start,end], NonLooping } = model.Sequences[sequence];
   const base = { sequence, actor: tune.actor };
-  const built = stageA || buildTransfer(model, sources, { base, length: end-start, parts: {} });
+  const built = stageA || buildTransfer(model, sources, tuneRecipe(model, sequence, tune));
   const parts = tune.parts || {};
   const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length);
   if (!edited.length) return built;
@@ -149,12 +161,16 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
   const looping = !NonLooping, { times,length } = built;
   const samples = times.map(t => transferSample(model, sequence, start + (looping && t === length ? 0 : t)));
   const rank = key => ({ hips:0, chest:1, head:2 }[key] ?? 3);
+  const stageSamples = built.driven.length ? samples.map((sample, index) => {
+    const local = new Map([...sample.local, ...stageLocals(sample, built, index)]);
+    return { ...sample, local };
+  }) : samples;
   const edits = edited.filter(([key]) => rig.parts[key]).sort(([a],[b]) => rank(a)-rank(b))
-    .map(([key,edit]) => preparePart(model,rig,ref,samples,nodes,rig.parts[key],edit));
+    .map(([key,edit]) => preparePart(model,rig,ref,stageSamples,nodes,rig.parts[key],edit));
   const plant = [];
   if (edits.some(({part}) => part.key === 'hips' || part.key === 'chest') && rig.actor !== 'seated') {
     const feet = motionRig(model, sequence);
-    for (const part of Object.values(rig.parts)) if (part.limbKind === 'leg' && parts[part.key]?.plant !== false) {
+    for (const part of Object.values(rig.parts)) if (part.limbKind === 'leg' && (parts[part.key]?.plant ?? parts[part.key]?.donor?.plant) !== false) {
       const joints = part.joints.filter(id => !isGlobalTrack(nodes.get(id)?.Rotation, model));
       if (joints.length === part.joints.length) plant.push({ part, joints, stance: stanceSamples(model,sequence,feet,part,samples,times) });
     }
