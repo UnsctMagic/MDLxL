@@ -12,10 +12,10 @@ import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, handPoseIs, normalizeRecipe, partParams, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, pullTogether, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, handPoseIs, normalizeRecipe, partChanged, partParams, resetPart, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, pullTogether, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
-import { parsePieceId, pieceCopyRows, pieceSide } from '../src/model-maker-piece-edit.js';
+import { parsePieceId, pieceOnBody, pieceSide } from '../src/model-maker-piece-edit.js';
 import { RangeField } from './Fields.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
 import useStoredState from './useStoredState.js';
@@ -68,6 +68,7 @@ const handPoses = [
 ];
 const testMouthTip = 'Opens and shuts the mouth on the body, to show which parts move with the jaw.';
 const mouthPeekField = { key:'mouth-peek', label:'Open', tooltip:'Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.' };
+const partResetTip = "Puts this part's sliders back to how the body type starts them, both sides the same. Other parts and pieces stay.";
 const placementTip = 'These move every copy together, mirrored. To move just one, click it on the body and use the tools in the corner.';
 const STAND = Symbol('stand');
 const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
@@ -325,9 +326,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     else if(change.key==='texture-repeat') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),repeat:change.value});
     else if (change.key === 'polygons') next = setPolygonStep(change.recipe,change.part,change.value);
     else {
-      next = setBodyParam(change.recipe,change.key,change.value,change.height,change.side);
+      next = setBodyParam(change.recipe,change.key,change.value,change.height,change.side,change.part);
       // Worked from the body as it was before this move, so a drag pulls once, however long it is.
-      if (change.pull) next = pullTogether(change.recipe,next,change.key);
+      if (change.pull) next = pullTogether(change.recipe,next,change.key,change.side);
     }
     lastPreview.current = { ...change, next };
     // A release of the displayed value adopts the very same recipe. The
@@ -362,7 +363,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
   // The piece tools show while the picked piece is on the body.
-  const pickedPiece=tool==='Parts' && part && piece && pieceCopyRows(body.rings,piece) ? piece : null;
+  const pickedPiece=tool==='Parts' && part && piece && pieceOnBody(body,piece) ? piece : null;
   const pieceTools={recipe,tool:pieceTool,setTool:setPieceTool,mirror:pieceMirror,setMirror:setPieceMirror,
     // A piece drag shows its draft once per frame (the tools coalesce it) and is one Undo step at release.
     draft:next=>{frame.current.cancel(); pending.current=null; setDraft(next);},
@@ -498,12 +499,14 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           <p>{tools[tool]}</p>
         </> : <>
         <PanelHeading part={part} digit={digit} digitLabel={digitLabel} features={features} onPart={pickPart}>
-          {['head','hand','foot'].includes(part) && <span className="model-maker-mirror">
+          {part && <span className="model-maker-mirror">
             <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror-'+part,'Mirror')}
-              checked={recipe.mirror[part]} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked,side))}/>Mirror</label>
-            {!recipe.mirror[part] && [['L','Left'],['R','Right']].map(([id,label])=>
+              checked={recipe.mirror?.[part]!==false} onChange={event=>setRecipe(setPartMirror(recipe,part,event.target.checked))}/>Mirror</label>
+            {recipe.mirror?.[part]===false && [['L','Left'],['R','Right']].map(([id,label])=>
               <button key={id} {...manual('side-'+part+'-'+id,label)} aria-pressed={side===id}
                 onClick={()=>setSides(previous=>({...previous,[part]:id}))}>{label}</button>)}
+            {!digit && <button {...manual('reset-'+part,'Reset')} title={partResetTip} disabled={!partChanged(recipe,part)}
+              onClick={()=>setRecipe(resetPart(recipe,part))}>Reset</button>}
           </span>}
         </PanelHeading>
         {!digit && <BodySlider field={part === 'face' ? facePolygonField : polygonField}

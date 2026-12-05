@@ -63,7 +63,7 @@ for(const mold of BODY_MOLDS) for(const detail of Object.keys(BODY_DETAILS)) for
       // neck tuck replacements change new model bytes, but the historical decoder must stay exact.
       // (Round 9 re-pinned the tusk and horn molds: their tusks and horn roots were reshaped.)
       const mesh=sculptMesh(recipe);
-      mesh.features=mesh.features.split(',').filter(k=>!['fist','bellyDome','roundTusks','neckTuck','tuskRow','hornRow'].includes(k)).join(',');
+      mesh.features=mesh.features.split(',').filter(k=>!['fist','bellyDome','roundTusks','neckTuck','tuskRow','hornRow','ringOrder'].includes(k)).join(',');
       const legacy=baseBody(recipe,mesh);
       assert.equal(createHash('sha256').update(new Uint8Array(generateCompatibleMdx(bodyToModel(legacy,{recipe})))).digest('hex'),pinned);
     }

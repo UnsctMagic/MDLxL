@@ -235,7 +235,8 @@ export const PIECE_MAP = [
 
 // The piece section a picked piece belongs to. A finger or toe opens its own panel instead.
 const COPY_SECTIONS = [[/^(ear|horn|tusk)/, piece => piece[1] + 's'], [/^(claw|toeClaw)\d/, () => 'claws'], [/^tail/, () => 'tail'],
-  [/^spike\d/, () => 'spikes'], [/^mane\d/, () => 'mane'], [/^(armFur|legFur)\d/, () => 'fur'], [/^(beard|moustache)$/, piece => piece[1]]];
+  [/^spike\d/, () => 'spikes'], [/^mane\d/, () => 'mane'], [/^(armFur|legFur)\d/, () => 'fur'], [/^(beard|moustache)$/, piece => piece[1]],
+  [/^belly$/, () => 'belly']];
 
 /** The piece section a picked piece belongs to, or null. */
 export function copySection(copy) {

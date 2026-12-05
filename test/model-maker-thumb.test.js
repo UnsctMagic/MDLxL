@@ -90,7 +90,7 @@ test('new Fingers hands carry the seated thumb; shaping saved before it keeps it
     const recipe = normalizeRecipe({ ...setHandPose(normalizeRecipe({ name, params: { ...mold.params, handType: 'Fingers' } }), pose), polygons: { hand: polygons } });
     const full = normalizeRecipe({ ...recipe, params: { ...recipe.params, ...extra } });
     const mesh = sculptMesh(full);
-    mesh.features = mesh.features.split(',').filter(key => key !== 'thumbTaper').join(',');
+    mesh.features = mesh.features.split(',').filter(key => !['thumbTaper', 'ringOrder'].includes(key)).join(',');
     const body = baseBody(full, mesh);
     assert.equal(createHash('sha256').update(new Uint8Array(body.positions.buffer, body.positions.byteOffset, body.positions.byteLength)).digest('hex'), hash, name);
     // The new hand differs from the old one.

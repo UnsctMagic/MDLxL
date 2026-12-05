@@ -6,7 +6,7 @@ import { makeBody } from '../src/model-maker-make.js';
 const start = () => recipes.normalizeRecipe({name:'Demon', params:{tusks:7}});
 const points = (body,key) => body.rings[key].flatMap(v => Array.from(body.positions.subarray(3*v,3*v+3)));
 for (const [piece,root,tip] of [['horn','horn0','hornTip'],['tusk','tusk0','tuskTip'],['ear','ear','ear']]) {
-  test(piece+' moves and turns on the selected side, and mirroring adopts that side in one undo', () => {
+  test(piece+' moves and turns on the selected side; Mirror back on keeps both sides, in one undo', () => {
     const initial=start(), before=makeBody(initial);
     const history=recipes.createRecipeHistory(initial);
     const unlinked=recipes.setPartMirror(initial,'head',false,'R');
@@ -24,12 +24,13 @@ for (const [piece,root,tip] of [['horn','horn0','hornTip'],['tusk','tusk0','tusk
     history.push(tilted);
     const roundTrip=recipes.recipeFromJSON(recipes.recipeToJSON(tilted));
     assert.deepEqual(points(makeBody(roundTrip),tip+'R'),points(makeBody(tilted),tip+'R'));
+    // Mirror back on: nothing jumps. The two sides stay as they are (owner, 5 Dec 2026: "it creates
+    // a new center point if i turn mirror on").
     const linked=recipes.setPartMirror(roundTrip,'head',true,'R');
     history.push(linked);
-    assert.deepEqual(linked.sides.R,{});
+    assert.deepEqual(linked.sides.R,roundTrip.sides.R);
     const body=makeBody(linked);
-    const right=points(body,tip+'R').map((n,i)=>i%3===1?-n:n);
-    assert.deepEqual(points(body,tip+'L'),right);
+    assert.deepEqual(body.positions,makeBody(roundTrip).positions);
     assert.deepEqual(history.undo().sides,tilted.sides);
   });
 }

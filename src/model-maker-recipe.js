@@ -4,7 +4,7 @@ import { BODY_MOLDS } from './model-maker-molds.js';
 import { buildTopology, bodyFeatures, detailNames } from './model-maker-body.js';
 import { refineTopology } from './model-maker-refine.js';
 import { normalizePieceEdits } from './model-maker-piece-edit.js';
-import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS, UNSAVED_DEFAULTS } from './model-maker-params.js';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, SEAMS, UNSAVED_DEFAULTS, middlePieceKey } from './model-maker-params.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const percents = new Set(['tuskCurl','tuskTip','faceWidth','faceLength','faceDepth','mouthCorners','mouthDepth','jaw','bulk','frame','legs','crouch','hornCurl','mouthOpen','hornBend','hornTwist','hornTip','hornPlace','earHeight','earTip',
@@ -24,14 +24,53 @@ const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
 export function partParams(recipe,side) {
   return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
 }
-export function setPartMirror(recipe,part,on,side) {
-  const right={...recipe.sides.R}, params={...recipe.params};
-  if (on) for (const [key,value] of Object.entries(right)) {
-    if (sidePart(key)!==part) continue;
-    if (side==='R') params[key]=value;
+/**
+ * Mirror on or off for a part's sliders. Nothing moves: a part made uneven with Mirror off keeps its
+ * two sides when Mirror goes back on, and from then on a slider moves both by the same amount.
+ */
+export function setPartMirror(recipe,part,on) {
+  return {...recipe,mirror:{...recipe.mirror,[part]:on}};
+}
+// The parts with a Mirror of their own: every part (the whole body's sliders are one for both sides).
+export const MIRROR_PARTS = BODY_PARTS.slice(1).map(part => part.id);
+// Which part's Mirror decides a slider: the part whose panel it is moved on, else the part it belongs to.
+function sliderPart(key,part) {
+  if (middlePieceKey(key) || !fields.has(key) && !sidePart(key)) return null;
+  const owner=part && part!=='body' ? part : sidePart(key) || fields.get(key)?.part;
+  return owner && owner!=='body' && fields.get(key)?.part!=='body' ? owner : null;
+}
+// A value in the slider's own units, kept within its range.
+function withinRange(key,value) {
+  const field=fields.get(key);
+  if (!field || !Number.isFinite(value)) return value;
+  const unit=percent(key) ? 100 : 1;
+  return clamp(value,field.min/unit,field.max/unit);
+}
+/** The part's sliders back to how the body type starts them, both sides the same. Other parts and piece edits stay. */
+export function resetPart(recipe,part) {
+  const mold=BODY_MOLDS.find(item => item.name === recipe.name) || BODY_MOLDS[0];
+  const keys=partKeys(recipe,part), params={...recipe.params}, right={...recipe.sides?.R};
+  for (const key of keys) {
+    if (Object.hasOwn(mold.params,key)) { if (!choices[key]) params[key]=mold.params[key]; }
+    else delete params[key];
     delete right[key];
   }
-  return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
+  return {...recipe,params,sides:{R:right}};
+}
+/** Whether Reset would change the part: a slider away from the body type's start, or uneven. */
+export function partChanged(recipe,part) {
+  const mold=BODY_MOLDS.find(item => item.name === recipe.name) || BODY_MOLDS[0];
+  return partKeys(recipe,part).some(key => Object.hasOwn(recipe.sides?.R || {},key) ||
+    !choices[key] && (recipe.params[key] ?? null)!==(mold.params[key] ?? null));
+}
+// A part's own sliders; the hand's and foot's include each finger's and toe's own values and the
+// side's hand or foot type (Reset evens it, keeping the left side's).
+function partKeys(recipe,part) {
+  const keys=new Set(BODY_PARAMS.filter(field => field.part===part).map(field => field.key));
+  const digit=part==='hand' ? /^finger\d+[A-Z]/ : part==='foot' ? /^toe\d+[A-Z]/ : null;
+  if (digit) for (const key of [...Object.keys(recipe.params),...Object.keys(recipe.sides?.R || {})]) if (digit.test(key)) keys.add(key);
+  for (const key of Object.keys(choices)) if (sidePart(key)===part) keys.add(key);
+  return [...keys];
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail','clawCount','toeClawCount']);
 for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl','fingerKnuckle','fingerMiddle','fingerTip','thumbBend']) unscaled.add(key);
@@ -81,6 +120,8 @@ featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2'
 for(const side of ['L','R']) for(const n of [1,2,4,5]) featureOrder.push('clawCount'+n+side,'toeClawCount'+n+side);
 // A thumb seated low on the palm and digits that taper (before it, the thumb stood out at the side).
 featureOrder.push('thumbTaper');
+// The trunk's rings kept in order up the body (before it, an armhole could hang under the chest).
+featureOrder.push('ringOrder');
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
 
@@ -180,16 +221,20 @@ export function normalizeRecipe(input = {}) {
   // Simplify: how much the shape may change, 0 to 100, for the triangles the body loses when it is created.
   const simplify = Number.isFinite(input.simplify) ? clamp(Math.round(input.simplify),0,100) : 0;
   const pieces=normalizePieceEdits(input.pieces);
-  const mirror=Object.fromEntries(['head','hand','foot'].map(part=>[part,input.mirror?.[part]!==false]));
+  // Every part has its own Mirror; a saved body from before had one for the head, hands and feet.
+  const mirror=Object.fromEntries(MIRROR_PARTS.filter(part=>['head','hand','foot'].includes(part) || input.mirror?.[part]===false).map(part=>[part,input.mirror?.[part]!==false]));
+  // The right side's own values. They stay when Mirror goes back on: the part keeps both its sides.
   const right={};
   for (const [key,value] of Object.entries(input.sides?.R || {})) {
     const field=fields.get(key);
-    if(mirror[sidePart(key)]===false && value===null && /^(?:finger|toe)\d/.test(key) && fields.has(key)) {right[key]=null;continue;}
-    if(mirror[sidePart(key)]===false && choices[key]?.includes(value)) {right[key]=value;continue;}
-    if (!field || mirror[sidePart(key)]!==false || !Number.isFinite(value)) continue;
+    if(value===null && /^(?:finger|toe)\d/.test(key) && fields.has(key)) {right[key]=null;continue;}
+    if(sidePart(key) && choices[key]?.includes(value)) {right[key]=value;continue;}
+    if (!field || !sliderPart(key) || !Number.isFinite(value)) continue;
     const divisor=percent(key) ? 100 : 1;
     right[key]=key==='toeCount' && (input.sides.R.footType ?? params.footType)==='Talon' ? clamp(Math.round(value),2,4) : clamp(value,field.min/divisor,field.max/divisor);
     if(Object.hasOwn(clawRows,key)) right[key]=Math.round(right[key]);
+    // A right side the same as the left is no side of its own.
+    if(!sidePart(key) && right[key]===params[key]) delete right[key];
   }
   return { schema: 'mdlxl-body', version: 5, joined:input.joined===true, mirror,sides:{R:right}, name: String(input.name || mold.name),
     detail, scale, params, features: {}, polygons,
@@ -226,25 +271,43 @@ export function sliderValues(recipe, field, height, body) {
   return { min: min * unit, max: max * unit, step: step * unit, value: (digitSetting(recipe.params,key) ?? clawRows[key]) * unit };
 }
 
-export function setBodyParam(recipe, key, displayValue, height, side='L') {
+export function setBodyParam(recipe, key, displayValue, height, side='L', part) {
   const field=fields.get(key), ownParams=partParams(recipe,side);
   const { min, max } = sliderValues(recipe,key==='toeCount' && ownParams.footType==='Talon'?{...field,min:2,max:4}:field,height);
   const value = clamp(displayValue, min, max);
   if (key === 'height') return { ...recipe, scale: recipe.scale * value / height };
   const unit = percent(key) ? 100 : unscaled.has(key) ? 1 : recipe.scale;
-  return setParamValue(recipe,key,value/unit,side);
+  return setParamValue(recipe,key,value/unit,side,part);
 }
-function setParamValue(recipe,key,own,side) {
-  const part=sidePart(key);
-  if (part && recipe.mirror?.[part]===false) {
-    const right={...recipe.sides.R};
-    if (side==='R') { right[key]=own; return {...recipe,sides:{R:right}}; }
+function setParamValue(recipe,key,own,side,part) {
+  const owner=sliderPart(key,part), right={...recipe.sides?.R}, params={...recipe.params};
+  const twin=partner[key], value=(values,k) => Object.hasOwn(values,k) ? values[k] : params[k];
+  if (owner && recipe.mirror?.[owner]===false) {
+    // Mirror off: only the side shown changes.
+    if (side==='R') {
+      if (twin && Number.isFinite(value(right,key))) right[twin]=value(right,twin)*own/value(right,key);
+      right[key]=own;
+      return {...recipe,sides:{R:right}};
+    }
     if(!Object.hasOwn(right,key)) right[key]=recipe.params[key] ?? clawRows[key] ?? null;
-    return {...recipe,params:{...recipe.params,[key]:own},sides:{R:right}};
+    if (twin) { if(!Object.hasOwn(right,twin)) right[twin]=params[twin]; params[twin]*=own/recipe.params[key]; }
+    params[key]=own;
+    return {...recipe,params,sides:{R:right}};
   }
-  const params = { ...recipe.params, [key]: own };
-  if (partner[key]) params[partner[key]] *= params[key] / recipe.params[key];
-  return { ...recipe, params };
+  // Mirror on: both sides move by the same amount, each from where it is.
+  const from=side==='R' ? value(right,key) : params[key], change=own-from;
+  const even=!owner || !Object.hasOwn(right,key) || !Number.isFinite(change) || !Number.isFinite(right[key]);
+  if (side==='R' && Number.isFinite(change)) params[key]=withinRange(key,params[key]+change); else params[key]=own;
+  if (twin) params[twin]*=params[key]/recipe.params[key];
+  if (owner && Object.hasOwn(right,key)) {
+    if (even) delete right[key];
+    else {
+      const before=right[key];
+      right[key]=withinRange(key,(side==='R' ? own : before+change));
+      if (twin && Object.hasOwn(right,twin)) right[twin]*=right[key]/before;
+    }
+  }
+  return owner && Object.hasOwn(recipe.sides?.R || {},key) ? { ...recipe, params, sides:{R:right} } : { ...recipe, params };
 }
 
 // Pull together: while it is on, a size change on one place of the body carries into the places
@@ -298,18 +361,24 @@ function pullReach(start) {
 
 /** `after` is `before` with the slider `key` moved. Pulled together, the places joined to that
  * slider's place size with it, by the same factor taken to a smaller power the further they are. */
-export function pullTogether(before, after, key) {
+export function pullTogether(before, after, key, side = 'L') {
+  // The side the slider shows: with Mirror off the right side keeps its own values.
+  const read = (recipe, k) => side === 'R' && Object.hasOwn(recipe.sides?.R || {}, k) ? recipe.sides.R[k] : recipe.params[k];
   const place = Object.keys(PULL_PLACES).find(id => PULL_PLACES[id].some(([own]) => own === key));
-  const old = before.params[key], now = after.params[key];
+  const old = read(before, key), now = read(after, key);
   if (!place || !(old > 0) || !(now > 0) || old === now) return after;
   const moved = PULL_OWN[key] || PULL_PLACES[place].find(([own]) => own === key)[1], ratio = now/old;
-  const params = { ...after.params };
+  let next = after;
   for (const [other,cost] of pullReach(place)) for (const [own,way] of PULL_PLACES[other]) {
-    if (!pullFollows(moved,way) || !(before.params[own] > 0)) continue;
-    const field = fields.get(own), unit = percent(own) ? 100 : 1, value = before.params[own]*ratio**(PULL_SHARE**cost);
-    params[own] = field ? clamp(value, field.min/unit, field.max/unit) : value;
+    const from = read(before, own);
+    if (!pullFollows(moved,way) || !(from > 0)) continue;
+    const field = fields.get(own), unit = percent(own) ? 100 : 1, value = from*ratio**(PULL_SHARE**cost);
+    const own2 = field ? clamp(value, field.min/unit, field.max/unit) : value, owner = sliderPart(own);
+    // A neighbour with Mirror off, or with uneven sides, follows on the moved side the slider way.
+    if (owner && (next.mirror?.[owner] === false || Object.hasOwn(next.sides?.R || {}, own))) next = setParamValue(next, own, own2, side);
+    else next = { ...next, params: { ...next.params, [own]: own2 } };
   }
-  return { ...after, params };
+  return next;
 }
 
 export function recipeToJSON(recipe) {

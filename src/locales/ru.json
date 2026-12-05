@@ -9487,5 +9487,6 @@
   "Smooth armpits and hips": "Сгладить подмышки и бёдра",
   "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "Плечо и грудь, а также бедро и таз встречаются на полпути, чтобы у подмышки и бедра не было ступеньки.",
   "Hoof slope": "Наклон копыта",
-  "Straightens the foot from the ankle down to the ground, like the sloping wall of a hoof.": "Выпрямляет стопу от лодыжки до земли, как наклонную стенку копыта."
+  "Straightens the foot from the ankle down to the ground, like the sloping wall of a hoof.": "Выпрямляет стопу от лодыжки до земли, как наклонную стенку копыта.",
+  "Puts this part's sliders back to how the body type starts them, both sides the same. Other parts and pieces stay.": "Возвращает ползунки этой части к начальным значениям типа тела, обе стороны одинаковые. Другие части и детали не меняются."
 }

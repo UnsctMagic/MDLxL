@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRecipeHistory, normalizeRecipe, pullTogether, recipeFromJSON, recipeToJSON, setBodyParam } from '../src/model-maker-recipe.js';
+import { MIRROR_PARTS, createRecipeHistory, normalizeRecipe, pullTogether, recipeFromJSON, recipeToJSON, setBodyParam } from '../src/model-maker-recipe.js';
 import { makeBody } from '../src/model-maker-make.js';
 
 // Pull together is a way of moving: a slider moved while it is on takes the parts joined to it
@@ -85,4 +85,18 @@ test('Smooth armpits and hips stays a body setting: old bodies open as they were
   const plain = makeBody(normalizeRecipe({ name: 'Dwarf', params: { hipsWidth: 21 } }));
   const smooth = makeBody(normalizeRecipe({ name: 'Dwarf', params: { hipsWidth: 21 }, joined: true }));
   assert.notDeepEqual(Array.from(smooth.positions), Array.from(plain.positions));
+});
+
+test('with Mirror off, Pull together pulls only the side being moved', () => {
+  const loose = normalizeRecipe({ ...human, mirror: Object.fromEntries(MIRROR_PARTS.map(part => [part, false])) });
+  const before = makeBody(loose), height = before.height;
+  for (const [side, own, other] of [['R', 'R', 'L'], ['L', 'L', 'R']]) {
+    const next = setBodyParam(loose, 'upperArmThickness', 40, height, side);
+    const pulled = makeBody(pullTogether(loose, next, 'upperArmThickness', side));
+    const grew = ring => girth(pulled, ring) / girth(before, ring);
+    for (const ring of ['A1', 'A4', 'Hd1']) {
+      assert.ok(grew(ring + own) > 1.05, ring + own + ' did not follow on the moved side: ' + grew(ring + own));
+      assert.equal(girth(pulled, ring + other), girth(before, ring + other), ring + other + ' moved on the other side');
+    }
+  }
 });
