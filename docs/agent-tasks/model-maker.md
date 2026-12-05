@@ -1743,3 +1743,49 @@ Known limits:
 - The sole outline stays a rounded block, not the SD diamond; at x1 each cloven toe is a thin point.
 - The lifted cleft point leaves the sole not quite flat in the middle (as on the fel guard).
 - 25 points and 42 triangles at x1 against the references' 8-10 and 8-14.
+
+## Round 15b thumb: a seated thumb and tapered digits (5 December 2026, Claude Code, branch `claude/mm-thumb`)
+
+The owner, on build 16 (Hand piece, Grip, Polygons x1): "a thumb cannot stick out like that even on
+the lowest setting". The thumb was a long square box sticking out sideways with a claw; the fingers
+ended flat. Reference study and before/after pictures: `D:\Claude\research\model-maker-thumb\`
+(`before\hands.png`, `after\hands.png`, `ref_1.png`, `refview_1.png`, `wire_*.png`).
+
+- **Measured on the reference hands:** the thumb grows from about 0.2-0.3 of the palm from the wrist
+  on its inner side, lies nearly along the fingers (about 10-25 degrees out), and is about 0.6-0.8
+  of a finger long. Every digit narrows to a point.
+- **Seated thumb** (`seatedThumb` in `src/model-maker-hand.js`, `SEAT_*` constants):
+  - Root on the ball of the thumb low on the palm's side, moved out only until its first joint
+    clears the palm. With Blend, at the socket nearest the wrist.
+  - Resting way about 22 degrees out from the fingers and 25 toward the palm. Thumb across swings
+    it out to at most 48 degrees, or over the palm; never square to the hand.
+  - Ways are tried best first: as asked, dipped toward the palm under bent fingers, then swung out
+    a step at a time. The first one that bends as asked without turning back out and stays out of
+    the grip handle wins. Ways whose first bone is blocked are skipped at once (speed).
+  - Fingers so thick they leave no room (three fingers at the longest and thickest sizes): the root
+    steps out from the palm side, then falls back to the earlier placement.
+- **Tapering:** fingers end at about half their root width and the thumb at 0.58; claws grow from
+  further out on the tip, so digits end in points, not blocks.
+- **Saved recipes:** the `thumbTaper` feature flag (`featureOrder` in `src/model-maker-recipe.js`,
+  set for Fingers hands in `bodyFeatures`). Shaping saved without it builds the old hand exactly;
+  `placeDigitClaw` reads the digit's own `clawBase`.
+- Every hand control is unchanged.
+
+Verified:
+
+- `test/model-maker-thumb.test.js`: the owner's values at Polygons 0 and 2 in every pose; every
+  mold, pose and 3-5 fingers; fingers taper; the flag and four pinned old-hand hashes. All four
+  fail on the old code.
+- Owner's case: the thumb now reaches 0.40 hand lengths past the hand's side (was 1.03) and turns
+  19 degrees out from the fingers (was 48).
+- `node --test test/model-maker-*.test.js`: 571 pass, including the crossing test on every mold.
+  A private sweep of the same 1600 hands finds no crossings.
+- Build time: about 2.2 ms a body (2.0 before); the owner's hand 3.7 ms (3.0 before).
+
+Known limits:
+
+- With Blend the thumb's socket sits at about 0.45-0.5 of the hand's length: the palm ring it joins
+  cannot move further back.
+- In Grip with Thumb bend 40 the thumb's claw hooks back toward the wrist, as the finger claws do.
+- On a very wide palm the thumb is thick; at the extreme three-finger size it uses the earlier
+  sideways placement.

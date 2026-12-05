@@ -41,6 +41,14 @@ export function archSections(level) {
 }
 const TIP=[2.75,2.8,2.9,2.95];
 const FINGER=[.42,.34,.24], THUMB=[.40,.33,.27];
+// The seated thumb and tapered digits (`thumbTaper`), from the reference hands (see seatedThumb).
+// The thumb's root as shares of the hand's length, width and thickness; its bones as shares of its
+// length; its ways as [degrees out from the fingers, degrees toward the palm].
+const SEAT_ROOT=[.2,.38,.22], SEAT_THUMB=[.36,.36,.28], SEAT_SIZE=.95, SEAT_WEB_FIRST=.7, SEAT_WEB_ALONG=-.4;
+const SEAT_WAYS={out:[48,20],rest:[22,25],over:[-25,25]}, SEAT_DIP=2;
+// How much thinner a digit is at its last joint than at its root, and how far along its last
+// stretch a claw starts, so the digit narrows into it instead of ending flat.
+const SEAT_TAPER={finger:.5,thumb:.42}, SEAT_CLAW_BASE=.5, SEAT_CLEAR=1.3, SEAT_OUT=1, SEAT_NEAR=1.25, SEAT_HOLD=.5, SEAT_OVERBEND=radians(30), SEAT_BACK=12, SEAT_BASE_NEAR=1.5;
 
 // Bends a three-joint chain one joint at a time. Each bend sweeps from where the joint is toward
 // its slider value and stops just before the digit would touch something.
@@ -119,7 +127,8 @@ function segmentDistance(p,a,b) {
  * socket width, the ring phase and winding and how far Unchunk joins them.
  * Returns, for each digit from 1 to `count` (the last is the thumb), its rings, tip and frame.
  */
-export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw=0,clawRows=1}) {
+export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw=0,clawRows=1,seat=false}) {
+  const clawBase=seat ? SEAT_CLAW_BASE : .25;
   const at=(f,u,i)=>add(add(add(wrist,F,f),U,u),I,i);
   const local=p=>{const d=sub(p,wrist);return [dot(d,F),dot(d,U),dot(d,I)];};
   const heel=.5*HT*PALM_DEPTH[0], knuckle=.45*HT*PALM_DEPTH[1];
@@ -213,7 +222,7 @@ export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw
     if(turn) way=unit(add(way.map(v=>v*Math.cos(turn)),across,Math.sin(turn)));
     if(tilt) way=unit(add(way.map(v=>v*Math.cos(tilt)),hookTo,Math.sin(tilt)));
     hookTo=unit(sub(hookTo,way.map(v=>v*dot(hookTo,way))));
-    const base=add(centre,way,.25*reach);
+    const base=add(centre,way,clawBase*reach);
     const hook=radians(40), thick=.62*1.2*radius(lastT)*(lastT>2.3 ? .85 : 1);
     // Its rings sit evenly along the hook and its point at the end, straight between them: points
     // close enough along those straights that none of it passes the palm unseen.
@@ -230,7 +239,8 @@ export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw
   }
   const clawCapsules=list=>list.slice(1).map((c,m)=>({a:list[m].p,b:c.p,r:Math.max(list[m].r,c.r)}));
   // The thumb's place and resting way, clear of the palm and of the given fingers.
-  function thumbBase(fingers,reach=1) {
+  function thumbBase(fingers,reach=1,plain=!seat) {
+    if(!plain) return seatedThumb(reach);
     const i=count, size=lengthOf(i)*.9, lengths=THUMB.map(s=>s*size);
     const width=widthOf(i), radius=t=>.5*width*(1-.3*t/3);
     let root=web ? add(add(web.centers[0],web.centers[1],1).map(v=>v/2),F,.09*HL)
@@ -265,6 +275,41 @@ export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw
     for(let k=0;k<40 && inPalm(add(root,straight,lengths[0]),1.6*radius(1));k++) root=add(root,straight,Math.max(.1*lengths[0],.02*HL));
     return {i,root,straight,lengths,radius};
   }
+  // The seated thumb (`thumbTaper`), measured on the reference hands: it grows from the ball of the
+  // thumb low on the palm's inner edge and points forward and in, along the fingers (at rest about
+  // 22 degrees out from them and 35 toward the palm). Thumb across swings it out to at most 48
+  // degrees, never square to the hand, or across the palm. Bent fingers in the way swing it out
+  // only as far as it must go; its bends then wrap it toward the fingers.
+  function seatedThumb(reach) {
+    const i=count, size=lengthOf(i)*SEAT_SIZE;
+    // Joined to a palm that opens into sockets, its first bone starts at the socket, past the ball.
+    const lengths=SEAT_THUMB.map((s,j)=>s*size*(web && !j ? SEAT_WEB_FIRST : 1));
+    const width=widthOf(i), radius=t=>.5*width*(1-SEAT_TAPER.thumb*t/3);
+    const way=([a,o])=>unit(add(add(F.map(v=>v*Math.cos(radians(a))*Math.cos(radians(o))),U,Math.sin(radians(a))*Math.cos(radians(o))),I,Math.sin(radians(o))));
+    const out=way(SEAT_WAYS.out), rest=way(SEAT_WAYS.rest), over=way(SEAT_WAYS.over);
+    const yaw=radians(read(i,'Turn')-read(i,'Spread'));
+    const spin=d=>{
+      if(!yaw) return d;
+      const along=dot(d,I), flat=sub(d,I.map(v=>v*along)), turned=add(flat.map(v=>v*Math.cos(yaw)),cross(I,flat),Math.sin(yaw));
+      return unit(add(turned,I,along));
+    };
+    const direction=phi=>spin(phi<0 ? unit(add(rest.map(v=>v*(1+phi)),out,-phi)) : unit(add(rest.map(v=>v*(1-phi)),over,phi)));
+    const base=web ? add(web.centers[0],sub(web.centers[1],web.centers[0]),SEAT_WEB_ALONG)
+      : at(SEAT_ROOT[0]*HL,SEAT_ROOT[1]*HWd,SEAT_ROOT[2]*HT);
+    // Its first joint stands just clear of the palm: the root moves out of the ball until it does.
+    const outward=unit(add(U.map(v=>SEAT_OUT*v),I,1));
+    const seatFor=d=>{
+      let root=base;
+      for(let k=0;k<30 && inPalm(add(root,d,lengths[0]),SEAT_CLEAR*radius(1));k++) root=add(root,outward,.02*HL);
+      return root;
+    };
+    // The ways to try, best first: as asked, then dipped under bent fingers toward the palm, then
+    // swung out a step at a time.
+    const dip=(d,k)=>{const down=unit(sub(I,d.map(v=>v*dot(I,d))));return unit(add(d.map(v=>v*Math.cos(k*radians(10))),down,Math.sin(k*radians(10))));};
+    const across=Math.min(reach,Math.max(-1,params.thumbAcross ?? 0)), ways=[];
+    for(let k=0;k<=20;k++) for(let j=0;j<=SEAT_DIP;j++) ways.push(dip(direction(across-(across+1)*k/20),j));
+    return {i,lengths,radius,ways,seatFor,straight:ways[0],root:seatFor(ways[0])};
+  }
   // Bent fingers keep off the ball of the thumb at its resting place (never swung across the palm,
   // where the fingers come first); the thumb then swings and bends around the fingers.
   const resting=count>=2 ? thumbBase([],0) : null;
@@ -284,7 +329,7 @@ export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw
     let root=web ? add(add(web.centers[column],web.centers[column+1],1).map(v=>v/2),F,.09*HL).map((v,k)=>v+I[k]*drop)
       : at(HL*(KNUCKLE_ALONG+fingerProfile('along',q)),.38*HWd*pos,drop);
     const size=lengthOf(i)*fingerProfile('length',q)*1.04, lengths=FINGER.map(s=>s*size);
-    const width=widthOf(i), radius=t=>.5*width*(1-.35*t/3);
+    const width=widthOf(i), radius=t=>.5*width*(1-(seat ? SEAT_TAPER.finger : .35)*t/3);
     // A short finger still leaves the palm: its first joint stands outside it.
     for(let k=0;k<40 && inPalm(add(root,straight,lengths[0]),1.6*radius(1));k++) root=add(root,straight,Math.max(.1*lengths[0],.02*HL));
     // The knuckle sits at the palm's front, ahead of the root, as the knuckles of a fist stand out
@@ -300,27 +345,80 @@ export function archedHand({wrist,F,U,I,HL,HWd,HT,WT,count,params,level,web,claw
     // A claw also keeps off the fingers and claws made before it; fingers sit closer than that.
     const clawHit=(p,r,q)=>hit(p,r,q) || capsules.some(c=>apart(c,p,q)<1.1*(c.r+r));
     const chain={...bendChain(knuckle,turn,stretches,bends,radius,hit,clawAt,step,(p,r)=>inPalm(p,1.6*r) || nearCapsule(thumbPath,p,r),clawHit),base:root};
-    capsules.push({a:root,b:knuckle,r:radius(0)});
+    capsules.push({a:root,b:knuckle,r:radius(0),base:true});
     for(let j=0;j<3;j++) capsules.push({a:chain.joints[j],b:chain.joints[j+1],r:radius(j)});
     const made=clawCapsules(clawAt(chain.joints[3],chain.dirs[2],chain.angles[2]));
     capsules.push(...made); claws.push(...made);
-    digits[i]={...rings(chain,straight,sideAt,stretches,radius,ringPhase,ringWinding),inward:I,ringPhase,ringWinding,root,axis:straight};
+    digits[i]={...rings(chain,straight,sideAt,stretches,radius,ringPhase,ringWinding),inward:I,ringPhase,ringWinding,root,axis:straight,...(seat && {clawBase})};
   }
   if(resting) {
-    const {i,root,straight,lengths,radius}=thumbBase(capsules);
-    // The thumb bends toward the little finger's side of the palm.
-    const pull=add(add(U.map(v=>-.5*v),I,.6),F,-.2);
-    let inward=sub(pull,straight.map(v=>v*dot(pull,straight)));
-    inward=Math.hypot(...inward)>1e-6 ? unit(inward) : unit(cross(straight,U));
-    // Its rings lie square to its bend; joined to the palm, they lie across the palm like its socket.
-    const across=sub(U,straight.map(v=>v*dot(U,straight)));
-    const side=web && Math.hypot(...across)>.2 ? unit(across) : unit(cross(straight,inward));
+    const placed=thumbBase(capsules), {i}=placed;
     const curl=read(i,'Curl');
     const bends=[read(i,'Knuckle'),read(i,'Middle')+curl,read(i,'Tip')+curl].map(radians);
-    const turn=a=>unit(add(straight.map(v=>v*Math.cos(a)),inward,Math.sin(a)));
-    const clawAt=(end,d)=>clawPath(i,end,d,side,inward,radius,lengths[2]);
-    const chain=bendChain(root,turn,lengths,bends,radius,(p,r,q)=>inHandle(p,1.6*r) || nearCapsule(capsules,p,r,q) || pastMiddle(p,r),clawAt,step,(p,r)=>inPalm(p,1.6*r));
-    digits[i]={...rings(chain,straight,()=>side,lengths,radius,ringPhase,ringWinding),inward,ringPhase,ringWinding,root,axis:straight};
+    // `close`: a seated thumb lies close along the palm and the fingers it wraps toward; the fingers'
+    // bases in the palm keep a wider gap, as their square sections reach past a round check.
+    const clearOf=close=>close ? SEAT_CLEAR : 1.6;
+    const hitOf=close=>{
+      const clear=clearOf(close);
+      const nearDigits=close ? (p,r,q)=>capsules.some(c=>apart(c,p,q)<(c.base ? SEAT_BASE_NEAR : SEAT_NEAR)*(c.r+r)) : (p,r,q)=>nearCapsule(capsules,p,r,q);
+      // A seated thumb meets the grip handle by the way it is placed (below), so its bends only
+      // stop at the palm and the fingers.
+      return (p,r,q)=>!close && inHandle(p,clear*r) || nearDigits(p,r,q) || pastMiddle(p,r);
+    };
+    const build=({root,straight,lengths,radius},close)=>{
+      const clear=clearOf(close);
+      // The thumb bends toward the little finger's side of the palm. Swung across the palm, a
+      // seated thumb curls across the fingers rather than down into the palm.
+      const over=close ? clamp01(params.thumbAcross ?? 0) : 0;
+      const pull=add(add(U.map(v=>-(.5+.4*over)*v),I,.6-.3*over),F,-.2+.1*over);
+      let inward=sub(pull,straight.map(v=>v*dot(pull,straight)));
+      inward=Math.hypot(...inward)>1e-6 ? unit(inward) : unit(cross(straight,U));
+      // Its rings lie square to its bend; joined to the palm, they lie across the palm like its socket.
+      const across=sub(U,straight.map(v=>v*dot(U,straight)));
+      const side=web && Math.hypot(...across)>.2 ? unit(across) : unit(cross(straight,inward));
+      const turn=a=>unit(add(straight.map(v=>v*Math.cos(a)),inward,Math.sin(a)));
+      const clawAt=(end,d)=>clawPath(i,end,d,side,inward,radius,lengths[2]);
+      const chain=bendChain(root,turn,lengths,bends,radius,hitOf(close),clawAt,step,(p,r)=>inPalm(p,clear*r));
+      return {chain,root,straight,inward,side,lengths,radius};
+    };
+    // A seated thumb takes the first way where it bends as asked, never turned back out to get
+    // free, and stays out of the grip handle; failing that, the first that bends as asked.
+    const bentWell=({chain})=>!chain.stuck && !chain.angles[0] && chain.angles.every((a,j)=>{
+      if(!j) return true;
+      const turned=(a-chain.angles[j-1])*Math.sign(bends[j] || 1);
+      return turned>=-1e-9 && turned<=Math.abs(bends[j])+SEAT_OVERBEND;
+    });
+    // Grip gap is room a bending thumb leaves; a straight thumb lies past it as straight fingers do.
+    const intoHandle=({chain,radius})=>bends[1]+bends[2]>0 && chain.joints.slice(1).some((p,j)=>[.5,1].some(s=>inHandle(add(chain.joints[j],sub(p,chain.joints[j]),s),SEAT_HOLD*radius(j+s))));
+    // A way whose first bone is already blocked can never bend as asked: it is passed over at once.
+    const hitClose=hitOf(true);
+    const firstFree=(root,d)=>{
+      const {lengths:[first],radius}=placed, count=Math.max(3,Math.ceil(first/Math.max(step,.6*radius(0))));
+      for(let k=1;k<=count;k++) {
+        const p=add(root,d,first*k/count), r=radius(k/count);
+        if(k===count && inPalm(p,SEAT_CLEAR*r) || hitClose(p,r,add(root,d,first*(k-1)/count))) return false;
+      }
+      return true;
+    };
+    let made=null;
+    if(seat) {
+      // Crowded by thick fingers, the thumb sits further out from the side of the palm, a little back.
+      for(let k=0;k<=SEAT_BACK && !made;k++) {
+        const back=add(F.map(v=>-.02*HL*k*v),U,.03*HL*k), tried=[];
+        for(const straight of placed.ways) {
+          const root=add(placed.seatFor(straight),back,1);
+          if(!firstFree(root,straight)) continue;
+          const one=build({...placed,straight,root},true); tried.push(one);
+          if(bentWell(one) && !intoHandle(one)) { made=one; break; }
+        }
+        made||=tried.find(bentWell);
+      }
+      // No room at all beside fingers as thick as blocks: the thumb is placed the earlier way.
+      made||=build(thumbBase(capsules,1,true),false);
+    }
+    made||=build(placed,false);
+    const {chain,root,straight,inward,side,lengths,radius}=made;
+    digits[i]={...rings(chain,straight,()=>side,lengths,radius,ringPhase,ringWinding),inward,ringPhase,ringWinding,root,axis:straight,...(seat && {clawBase})};
   }
   return {digits,handle:handle && {centre:at(handle.f,0,handle.i),axis:U,radius:R}};
 }
