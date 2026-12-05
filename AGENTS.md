@@ -123,10 +123,11 @@ separate and are not a shared handover.
 - **Transfers never inflate file sizes** (owner, 4 Dec 2026: "file sizes cannot
   inflate due to transfers - they need to stay normal"). A step that writes a key
   for every sampled frame must leave only the keys the motion needs: Transplant
-  ends with `pruneUnneededKeys` (`src/track-prune.js`), body-part Transfer reduces
-  its own keys (`reduceDense`). Check a change against the previous release on
-  many target × donor pairs with `scripts/xfer-size-compare.mjs` (saved size,
-  every skinned vertex every 1/30 s, every joint every 4 ms).
+  ends with `pruneUnneededKeys` (`src/track-prune.js`), body-part Transfer and
+  Transplant engine 2 reduce their own keys (`reduceDense`). Check a change against
+  the previous release on many target × donor pairs, methods A and B, with
+  `scripts/xfer-size-compare.mjs` (saved size, every skinned vertex every 1/30 s,
+  every joint every 4 ms, planted feet within 0.1 unit and never lower).
 
 ## Read detailed rules only for the affected area
 

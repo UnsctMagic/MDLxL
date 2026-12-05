@@ -2351,9 +2351,14 @@ function rateOf(sample, frame, rotation, side, h = 0.5) {
 
 const ROTATION_TOLERANCE = 0.5, TRANSLATION_TOLERANCE = 0.2;
 /** Greedy longest-run reduction of dense values, checked with the real sampler
- * on the track's own line type. First and last frames are always keys. */
-function reduceDense(frames, values, width, lineType, property) {
-  const rotation = property === 'Rotation', tolerance = rotation ? ROTATION_TOLERANCE : TRANSLATION_TOLERANCE;
+ * on the track's own line type. First and last frames are always keys.
+ * Shared with Transplant engine 2 (transplant-engine2.js), which passes its own
+ * `tolerance` (degrees or units), `error(want, got, rotation)`, `weights` (per
+ * sample, its error counts that many times) and `gallop`: each run grows by
+ * doubling, then halves back to the longest run found that fits (every kept run
+ * still fits; minutes-long animations fit in seconds). */
+export function reduceDense(frames, values, width, lineType, property, { tolerance: limit = null, error = trackValueError, weights = null, gallop = false } = {}) {
+  const rotation = property === 'Rotation', tolerance = limit ?? (rotation ? ROTATION_TOLERANCE : TRANSLATION_TOLERANCE);
   const vals = frames.map((_, i) => Array.from(values.subarray(i * width, i * width + width)));
   const rates = lineType < 2 ? [] : frames.map((_, i) => denseRate(vals, frames, i, rotation));
   const segment = (i, j) => {
@@ -2363,13 +2368,18 @@ function reduceDense(frames, values, width, lineType, property) {
   };
   const fits = (i, j) => {
     const track = { LineType: lineType, Keys: segment(i, j) }, options = { interval: [frames[i], frames[j]], fallback: rotation ? [0, 0, 0, 1] : [0, 0, 0], quaternion: rotation };
-    for (let k = i + 1; k < j; k++) if (trackValueError(vals[k], sampleTrack(track, frames[k], options), rotation) > tolerance) return false;
+    for (let k = i + 1; k < j; k++) if (error(vals[k], sampleTrack(track, frames[k], options), rotation) * (weights?.[k] ?? 1) > tolerance) return false;
     return true;
   };
   const keys = [makeKey(frames[0], vals[0], lineType, property)];
   for (let i = 0; i < frames.length - 1;) {
     let j = i + 1;
-    while (j + 1 < frames.length && fits(i, j + 1)) j++;
+    if (gallop) {
+      const last = frames.length - 1;
+      let bad = null;
+      for (let step = 1; j < last;) { const next = Math.min(last, j + step); if (!fits(i, next)) { bad = next; break; } j = next; step *= 2; }
+      while (bad != null && bad - j > 1) { const mid = (j + bad) >> 1; if (fits(i, mid)) j = mid; else bad = mid; }
+    } else while (j + 1 < frames.length && fits(i, j + 1)) j++;
     const [a, b] = segment(i, j);
     if (a.OutTan) keys.at(-1).OutTan = a.OutTan;
     keys.push(b); i = j;
