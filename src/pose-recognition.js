@@ -128,8 +128,18 @@ export function inferPoseBranches(evidence, roleOf, occupied, model = null, clue
       paths.push({ path, length, origin, end, fresh: oldExcluded(parent) || path.some(oldExcluded) });
     }
     unpaired.set(parent.ObjectId, []);
+    const mirrors = (item, other) => other !== item && Math.min(item.length, other.length) / Math.max(item.length, other.length) > .65 && mirrorError(item.end, other.end, item.origin, Math.max(item.length, other.length)) < .4 && mirrorError(pivot(item.path[0]), pivot(other.path[0]), item.origin, Math.max(item.length, other.length)) < .25;
+    // One side one joint longer than its twin, that mirrors it without that last joint, is the limb and the thing it
+    // holds (Stolio's rider: shoulder > arm > forearm > weapon, the other side's chain ends at the forearm, the shield
+    // being still): the limb pairs, the held joint stays outside it (owner 5 Dec 2026: "shouldn't his arms do the attacks?").
+    if (clues) for (const [index, item] of paths.entries()) {
+      if (item.path.length < 4 || paths.some(other => mirrors(item, other))) continue;
+      const path = item.path.slice(0, -1), end = pivot(path.at(-1)), length = path.slice(1).reduce((sum, node, i) => sum + pivot(node).distanceTo(pivot(path[i])), 0);
+      const trimmed = { ...item, path, end, length };
+      if (path.filter(moving).length >= 2 && paths.some(other => other.path.length === path.length && !paths.some(third => mirrors(other, third)) && mirrors(trimmed, other))) paths[index] = trimmed;
+    }
     for (const item of paths) {
-      const peer = paths.find(other => other !== item && Math.min(item.length, other.length) / Math.max(item.length, other.length) > .65 && mirrorError(item.end, other.end, item.origin, Math.max(item.length, other.length)) < .4 && mirrorError(pivot(item.path[0]), pivot(other.path[0]), item.origin, Math.max(item.length, other.length)) < .25);
+      const peer = paths.find(other => mirrors(item, other));
       if (!peer) { unpaired.get(parent.ObjectId).push(item); continue; }
       if (item.fresh && named(item.path)) continue;
       const down = item.end.z < pivot(item.path[0]).z - item.length * .5;

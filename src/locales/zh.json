@@ -8899,6 +8899,8 @@
   "Keeps the torso skin together where two donor joints would pull it apart.": "防止供体的两个关节拉开躯干网格。",
   "Seat loose grip": "固定武器握点",
   "Keeps a detached weapon’s grip on the palm during the animation.": "在动画中让独立武器的握点贴合手掌。",
+  "Keep head on body": "保持头部姿态",
+  "Keeps the head at the angle this model holds it on its body, moving as the donor's head moves.": "让头部保持此模型在身体上的原有角度，并像供体的头部一样运动。",
   "Keep rider seated": "让骑手留在鞍上",
   "Keeps the rider sitting in this model's own saddle while the bodies move.": "在双方身体运动时，让骑手坐在此模型原有的鞍上。",
   "Mirror legs": "镜像腿",

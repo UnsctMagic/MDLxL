@@ -8993,6 +8993,8 @@
   "Keeps the torso skin together where two donor joints would pull it apart.": "Скрепляет поверхность торса там, где два сустава донора могли бы её разорвать.",
   "Seat loose grip": "Зафиксировать хват",
   "Keeps a detached weapon’s grip on the palm during the animation.": "Удерживает рукоять отдельного оружия у ладони во время анимации.",
+  "Keep head on body": "Держать голову на теле",
+  "Keeps the head at the angle this model holds it on its body, moving as the donor's head moves.": "Держит голову под тем углом, под которым эта модель держит её на теле, и двигает её как голову донора.",
   "Keep rider seated": "Удерживать всадника в седле",
   "Keeps the rider sitting in this model's own saddle while the bodies move.": "Удерживает всадника в родном седле этой модели во время движения.",
   "Mirror legs": "Зеркальные ноги",

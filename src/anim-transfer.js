@@ -624,8 +624,12 @@ function readRig(model, info, skeleton, wanted = 'both', mainArms = false) {
     // rider's waist and chest: read into the tail, every donor tail took the wolf's back), nor through one that carries a leg
     // (cross-kind r2 A1: Undead Arthas's horse hangs its back legs and its tail from Bone Hor11; read into the tail, it took the
     // donor tail's turns with the hindquarters on it, and a wolf taking the horse stood its back up to 71 deg off).
-    const carriesOther = at => at !== id && ([...trunkIds].some(t => tree.isAncestor(t, at)) || limbs.some(limb => limb.kind !== 'tail' && tree.isAncestor(limb.joints[0], at)));
-    for (let at = id; at != null && joints.has(at) && !trunkIds.has(at) && !carriesOther(at); at = tree.parentOf(at)) path.unshift(at);
+    // Nor, below the head, through a joint other joints also hang from beside it (the Bronzebeard Rifleman's hood tail
+    // hangs from the joint that carries his whole face, eyes, brows and beard: read into the tail, the face took the
+    // Dreadlord's cape turns and his head caved in, owner 5 Dec 2026).
+    const branches = (at, from) => trunk.head.some(h => tree.isAncestor(at, h)) && [...joints].some(other => other !== from && tree.parentOf(other) === at);
+    const carriesOther = (at, from) => at !== id && ([...trunkIds].some(t => tree.isAncestor(t, at)) || limbs.some(limb => limb.kind !== 'tail' && tree.isAncestor(limb.joints[0], at)) || branches(at, from));
+    for (let at = id, from = null; at != null && joints.has(at) && !trunkIds.has(at) && !carriesOther(at, from); from = at, at = tree.parentOf(at)) path.unshift(at);
     if (path.length && !limbs.some(limb => limb.joints.some(j => path.includes(j)))) limbs.push({ kind: 'tail', joints: path, tip: null });
   }
   // Side is geometric: +Y of the body is left. Names are not trusted.
@@ -907,7 +911,11 @@ export function transferWholeBody(recipientRig, donorRig) {
   const legs = rig => Object.keys(rig?.parts || {}).filter(key => /^leg/.test(key));
   const pairs = rig => Math.max(legs(rig).filter(key => /^legL/.test(key)).length, legs(rig).filter(key => /^legR/.test(key)).length);
   const lower = pairs(recipientRig) !== pairs(donorRig);
-  const parts = Object.keys(recipientRig?.parts || {}).filter(key => (donorRig?.parts?.[key] || donorRig?.parts?.[swapSide(key)]) && !(lower && (key === 'hips' || /^leg/.test(key))));
+  // A tail that hangs from the head (a hood's flap, a ponytail) is no counterpart of one that hangs from the body: the
+  // Bronzebeard Rifleman's hood flap took the Dreadlord's cape and stretched down to his hips (owner 5 Dec 2026).
+  const onHead = (rig, key) => { const part = rig?.parts?.[key]; return part?.anchor != null && (rig.parts.head?.joints || []).includes(part.anchor); };
+  const sameHang = key => !/^tail/.test(key) || onHead(recipientRig, key) === onHead(donorRig, key);
+  const parts = Object.keys(recipientRig?.parts || {}).filter(key => (donorRig?.parts?.[key] || donorRig?.parts?.[swapSide(key)]) && sameHang(key) && !(lower && (key === 'hips' || /^leg/.test(key))));
   return { parts, reason: lower ? 'Hips and legs keep the body animation: the two models stand on a different number of legs.' : null };
 }
 
@@ -2306,9 +2314,14 @@ function rateOf(sample, frame, rotation, side, h = 0.5) {
 
 const ROTATION_TOLERANCE = 0.5, TRANSLATION_TOLERANCE = 0.2;
 /** Greedy longest-run reduction of dense values, checked with the real sampler
- * on the track's own line type. First and last frames are always keys. */
-function reduceDense(frames, values, width, lineType, property) {
-  const rotation = property === 'Rotation', tolerance = rotation ? ROTATION_TOLERANCE : TRANSLATION_TOLERANCE;
+ * on the track's own line type. First and last frames are always keys.
+ * Shared with Transplant engine 2 (transplant-engine2.js), which passes its own
+ * `tolerance` (degrees or units), `error(want, got, rotation)`, `weights` (per
+ * sample, its error counts that many times) and `gallop`: each run grows by
+ * doubling, then halves back to the longest run found that fits (every kept run
+ * still fits; minutes-long animations fit in seconds). */
+export function reduceDense(frames, values, width, lineType, property, { tolerance: limit = null, error = trackValueError, weights = null, gallop = false } = {}) {
+  const rotation = property === 'Rotation', tolerance = limit ?? (rotation ? ROTATION_TOLERANCE : TRANSLATION_TOLERANCE);
   const vals = frames.map((_, i) => Array.from(values.subarray(i * width, i * width + width)));
   const rates = lineType < 2 ? [] : frames.map((_, i) => denseRate(vals, frames, i, rotation));
   const segment = (i, j) => {
@@ -2318,13 +2331,18 @@ function reduceDense(frames, values, width, lineType, property) {
   };
   const fits = (i, j) => {
     const track = { LineType: lineType, Keys: segment(i, j) }, options = { interval: [frames[i], frames[j]], fallback: rotation ? [0, 0, 0, 1] : [0, 0, 0], quaternion: rotation };
-    for (let k = i + 1; k < j; k++) if (trackValueError(vals[k], sampleTrack(track, frames[k], options), rotation) > tolerance) return false;
+    for (let k = i + 1; k < j; k++) if (error(vals[k], sampleTrack(track, frames[k], options), rotation) * (weights?.[k] ?? 1) > tolerance) return false;
     return true;
   };
   const keys = [makeKey(frames[0], vals[0], lineType, property)];
   for (let i = 0; i < frames.length - 1;) {
     let j = i + 1;
-    while (j + 1 < frames.length && fits(i, j + 1)) j++;
+    if (gallop) {
+      const last = frames.length - 1;
+      let bad = null;
+      for (let step = 1; j < last;) { const next = Math.min(last, j + step); if (!fits(i, next)) { bad = next; break; } j = next; step *= 2; }
+      while (bad != null && bad - j > 1) { const mid = (j + bad) >> 1; if (fits(i, mid)) j = mid; else bad = mid; }
+    } else while (j + 1 < frames.length && fits(i, j + 1)) j++;
     const [a, b] = segment(i, j);
     if (a.OutTan) keys.at(-1).OutTan = a.OutTan;
     keys.push(b); i = j;

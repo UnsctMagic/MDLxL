@@ -9003,6 +9003,8 @@
   "Keeps the torso skin together where two donor joints would pull it apart.": "Hält die Rumpfhaut zusammen, wo zwei Gelenke des Spenders sie auseinanderziehen würden.",
   "Seat loose grip": "Griff fixieren",
   "Keeps a detached weapon’s grip on the palm during the animation.": "Hält den Griff einer losen Waffe während der Animation an der Handfläche.",
+  "Keep head on body": "Kopf am Körper halten",
+  "Keeps the head at the angle this model holds it on its body, moving as the donor's head moves.": "Hält den Kopf in dem Winkel, in dem dieses Modell ihn am Körper trägt, und bewegt ihn wie den Kopf des Spenders.",
   "Keep rider seated": "Reiter im Sattel halten",
   "Keeps the rider sitting in this model's own saddle while the bodies move.": "Hält den Reiter im eigenen Sattel dieses Modells, während sich beide Körper bewegen.",
   "Mirror legs": "Beine spiegeln",
