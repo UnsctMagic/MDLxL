@@ -245,6 +245,71 @@ function setParamValue(recipe,key,own,side) {
   return { ...recipe, params };
 }
 
+// Pull together: while it is on, a size change on one place of the body carries into the places
+// joined to it, less with each step away, so a limb or the trunk sizes as one. It is worked into
+// the sliders of those places when the move is made, so the result is plain slider values: it
+// stays when Pull together goes off, and moves made while it is off pull nothing.
+// Each place: its size sliders with the way each one sizes ('width', 'depth', 'both' or 'length',
+// and 'share' for a limb part's front-to-back percent).
+const PULL_PLACES = {
+  head: [['headWidth','width'],['headDepth','depth']],
+  neck: [['neckWidth','width'],['neckDepth','depth']],
+  chest: [['chestWidth','width'],['chestDepth','depth']],
+  waist: [['waistWidth','width'],['waistDepth','depth']],
+  // The hip joints stay in the hip sockets, as Width keeps them there.
+  hips: [['hipsWidth','width'],['hipJointWidth','width'],['hipsDepth','depth']],
+  shoulder: [['shoulderThickness','both']],
+  upperArm: [['upperArmThickness','both'],['upperArmLength','length'],['upperArmDepth','share']],
+  elbow: [['elbowThickness','both']],
+  forearm: [['forearmThickness','both'],['forearmLength','length'],['forearmDepth','share']],
+  wrist: [['wristThickness','both']],
+  hand: [['handWidth','width'],['handThickness','depth'],['handLength','length']],
+  thigh: [['thighThickness','both'],['thighLength','length'],['thighDepth','share']],
+  knee: [['kneeThickness','both']],
+  calf: [['calfThickness','both'],['shinLength','length'],['shinDepth','share']],
+  ankle: [['ankleThickness','both']],
+  foot: [['footWidth','width'],['footLength','length']],
+};
+// The places joined along the body, ring by ring. Crossing from a limb into the trunk is a longer
+// step: an arm or a leg takes its socket along fully and the trunk beyond it less.
+const PULL_JOINS = [['head','neck',1],['neck','chest',1],['chest','waist',1],['waist','hips',1],
+  ['chest','shoulder',2],['shoulder','upperArm',1],['upperArm','elbow',1],['elbow','forearm',1],['forearm','wrist',1],['wrist','hand',1],
+  ['hips','thigh',2],['thigh','knee',1],['knee','calf',1],['calf','ankle',1],['ankle','foot',1]];
+// A place `cost` steps away takes the change to the power PULL_SHARE**cost; past PULL_REACH it stays.
+const PULL_SHARE = .7, PULL_REACH = 4;
+// Neck Thickness sizes the neck both ways (its Depth follows it).
+const PULL_OWN = { neckWidth: 'both' };
+const pullFollows = (moved, way) => moved === way || (moved === 'both' && (way === 'width' || way === 'depth'))
+  || (way === 'both' && (moved === 'width' || moved === 'depth'));
+function pullReach(start) {
+  const cost = new Map([[start,0]]), queue = [start];
+  while (queue.length) {
+    const place = queue.shift();
+    for (const [a,b,step] of PULL_JOINS) {
+      const next = a === place ? b : b === place ? a : null, total = cost.get(place)+step;
+      if (next && total <= PULL_REACH && !(cost.get(next) <= total)) { cost.set(next,total); queue.push(next); }
+    }
+  }
+  cost.delete(start);
+  return cost;
+}
+
+/** `after` is `before` with the slider `key` moved. Pulled together, the places joined to that
+ * slider's place size with it, by the same factor taken to a smaller power the further they are. */
+export function pullTogether(before, after, key) {
+  const place = Object.keys(PULL_PLACES).find(id => PULL_PLACES[id].some(([own]) => own === key));
+  const old = before.params[key], now = after.params[key];
+  if (!place || !(old > 0) || !(now > 0) || old === now) return after;
+  const moved = PULL_OWN[key] || PULL_PLACES[place].find(([own]) => own === key)[1], ratio = now/old;
+  const params = { ...after.params };
+  for (const [other,cost] of pullReach(place)) for (const [own,way] of PULL_PLACES[other]) {
+    if (!pullFollows(moved,way) || !(before.params[own] > 0)) continue;
+    const field = fields.get(own), unit = percent(own) ? 100 : 1, value = before.params[own]*ratio**(PULL_SHARE**cost);
+    params[own] = field ? clamp(value, field.min/unit, field.max/unit) : value;
+  }
+  return { ...after, params };
+}
+
 export function recipeToJSON(recipe) {
   return JSON.stringify(normalizeRecipe(recipe));
 }

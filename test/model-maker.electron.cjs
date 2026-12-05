@@ -588,6 +588,93 @@ async function verifyCuts(page,maker,action) {
   console.log('PASS Cut rings, coupled neck, independent face edge, colored rows, history and mouse rotation on both heads');
 }
 
+// How far each named ring of the stage's body reaches around its own middle, on average.
+function ringGirths(names = ['A1L', 'A2L', 'A4L', 'A5L', 'Hd1L', 'T3']) {
+  const { body, recipe } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const at = v => [0, 1, 2].map(k => body.positions[3 * v + k]);
+  const girths = Object.fromEntries(names.map(name => {
+    const points = body.rings[name].map(at);
+    const mid = points.reduce((sum, p) => sum.map((n, k) => n + p[k] / points.length), [0, 0, 0]);
+    return [name, points.reduce((sum, p) => sum + Math.hypot(...p.map((n, k) => n - mid[k])), 0) / points.length];
+  }));
+  return { girths, recipe: JSON.stringify(recipe) };
+}
+
+// The owner's case: the Human's upper arm Thickness dragged to about 40 with Pull together ticked.
+// The shoulder above and the forearm and hand below size with it; unticking leaves the body as it
+// is; a move made with it off pulls nothing. Smooth armpits and hips is a body setting in the
+// whole body's Shape section: ticking it changes the body and is one Undo step.
+async function verifyPullTogether(page, maker, action) {
+  const rings = ['A1L', 'A2L', 'A4L', 'A5L', 'Hd1L', 'T3'];
+  const state = () => page.evaluate(ringGirths, rings);
+  const start = await state();
+  await click(page, action('mold-human'));
+  const replace = page.getByRole('dialog', { name: 'Replace the current body?', exact: true });
+  if (await replace.count()) { await click(page, replace.getByRole('button', { name: 'OK', exact: true })); await replace.waitFor({ state: 'hidden' }); }
+  await settledPreview(page);
+  await pickVisiblePart(page, 'upper-arm');
+  const camera = (await settledPreview(page)).camera;
+  const pull = action('joined');
+  assert.equal(await pull.count(), 1, 'Pull together sits in the top bar');
+  assert.equal(await pull.isChecked(), false, 'Pull together starts off');
+  const before = await state(), still = (await settledPreview(page)).positions;
+  await click(page, pull);
+  await page.waitForFunction(element => element.checked, await pull.elementHandle());
+  assert.deepEqual((await settledPreview(page)).positions, still, 'Ticking Pull together changed the body');
+  assert.equal((await state()).recipe, before.recipe, 'Ticking Pull together changed the body');
+  // A real drag of the slider toward 40.
+  const slider = action('slider-upperArmThickness');
+  await slider.scrollIntoViewIfNeeded();
+  const range = await slider.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max }));
+  const box = await slider.boundingBox(), x = value => box.x + 8 + (box.width - 16) * (value - range.min) / (range.max - range.min);
+  await page.mouse.move(x(range.value), box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(x(40), box.y + box.height / 2, { steps: 8 }); await page.mouse.up();
+  const pulled = await result(page, ringGirths, value => value.girths.A2L > 2 * before.girths.A2L, 'The upper arm did not grow');
+  const grew = ring => pulled.girths[ring] / before.girths[ring];
+  for (const ring of ['A1L', 'A4L', 'A5L', 'Hd1L', 'T3']) assert.ok(grew(ring) > 1.05, ring + ' did not size with the upper arm: ' + grew(ring));
+  assert.ok(grew('A1L') > grew('A4L') && grew('A4L') > grew('Hd1L'), 'Each ring further away follows less');
+  await maker.screenshot({ path: path.join(out, 'pull-together.png') });
+  // Unticking keeps what the move pulled.
+  const shaped = (await settledPreview(page)).positions;
+  await click(page, pull);
+  await page.waitForFunction(element => !element.checked, await pull.elementHandle());
+  assert.deepEqual((await settledPreview(page)).positions, shaped, 'Unticking Pull together changed the body');
+  assert.equal((await state()).recipe, pulled.recipe, 'Unticking Pull together changed the body');
+  // The pulled move is one Undo step, and Redo brings it back whole.
+  await page.keyboard.press('Control+z');
+  await result(page, ringGirths, value => value.recipe === before.recipe, 'Undo did not take the pulled move back in one step');
+  await page.keyboard.press('Control+y');
+  await result(page, ringGirths, value => value.recipe === pulled.recipe, 'Redo did not bring the pulled move back');
+  // Off: a step of the forearm moves the forearm alone, and the earlier pull stays.
+  await click(page, action('go-forearm'));
+  await result(page, picked, value => value.part === 'forearm', 'The heading did not pick the forearm');
+  await openSections(page);
+  await click(page, action('forearmThickness-up'));
+  const alone = await result(page, ringGirths, value => value.girths.A4L > pulled.girths.A4L, 'Forearm Thickness did not step');
+  for (const ring of ['A1L', 'A2L', 'Hd1L', 'T3']) assert.equal(alone.girths[ring], pulled.girths[ring], ring + ' moved without Pull together');
+  assert.deepEqual((await settledPreview(page)).camera, camera, 'Pull together moved the camera');
+  // Smooth armpits and hips: the whole body's Shape section, a setting that changes the body.
+  await click(page, action('go-body'));
+  await page.waitForFunction(() => document.querySelector('.model-maker-controls')?.dataset.part === 'body');
+  const smooth = action('smooth-joins');
+  assert.equal(await smooth.locator('xpath=ancestor::details[1]').getAttribute('data-section'), 'shape', 'Smooth armpits and hips sits in Shape');
+  assert.equal(await smooth.isChecked(), false);
+  const plain = (await settledPreview(page)).positions;
+  await click(page, smooth);
+  await page.waitForFunction(element => element.checked, await smooth.elementHandle());
+  await result(page, preview, value => difference(value.positions, plain), 'Smooth armpits and hips did not change the body');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(element => !element.checked, await smooth.elementHandle());
+  await result(page, preview, value => !difference(value.positions, plain), 'Undo did not take Smooth armpits and hips back');
+  // Back to the body this check started from.
+  for (let i = 0; i < 8 && (await state()).recipe !== start.recipe; i++) {
+    await page.keyboard.press('Control+z');
+    await sleep(150);
+  }
+  assert.equal((await state()).recipe, start.recipe, 'Undo did not bring back the body before the check');
+  console.log('PASS Pull together: shoulder, forearm and hand size with the upper arm; ticking and unticking keep the body; one Undo step; Smooth armpits and hips');
+}
+
 function textureState(){
   const selector='.model-maker-stage .viewport';
   const rt=findFiberState(selector,s=>s?.camera && s?.entries,{current:true});
@@ -1154,6 +1241,7 @@ async function main() {
       await verifyTextures(page,maker,action); await verifyUVAndSimplify(page,maker,action);
       assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
+    if (process.argv.includes('--pull')) { await settledPreview(page); await verifyPullTogether(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--pieces')) {
       await settledPreview(page); await verifyPieceTools(page,maker,action);
@@ -1193,6 +1281,7 @@ async function main() {
     await verifyBrushes(page, maker, action);
     await reopen();
     await verifyCuts(page, maker, action);
+    await verifyPullTogether(page, maker, action);
     const captureIsFresh = name => {
       const file = path.join(out, name + '.png');
       return fs.existsSync(file) && fs.statSync(file).mtimeMs >= started;

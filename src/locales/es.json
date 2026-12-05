@@ -9363,7 +9363,7 @@
   "Pointed": "Puntiaguda",
   "Forked": "Bifurcada",
   "Pull together": "Unir piezas",
-  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Mantiene unidas las partes contiguas. Si una cambia de tamaño, las adyacentes la siguen sin formar un escalón. Desactivado, cada parte se mueve sola, útil para placas de armadura.",
+  "While this is on, a part you size takes the parts joined to it along, less the further away they are. Only moves made while it is on pull; turning it on or off changes nothing.": "Mientras está activado, la parte que cambias de tamaño arrastra a las partes unidas a ella, menos cuanto más lejos están. Solo tiran los movimientos hechos con esto activado; activarlo o desactivarlo no cambia nada.",
   "Unchunk": "Suavizar unión",
   "Smooths the wrist into the palm and joins the finger bases to the palm.": "Suaviza la transición de la muñeca a la palma y une los dedos a la palma por su base.",
   "Click points along an edge, then drag a marked point. The lines to its neighbors follow.": "Haz clic en puntos a lo largo de un borde y arrastra uno de los puntos marcados. Las líneas hacia sus vecinos lo siguen.",
@@ -9493,5 +9493,7 @@
   "Sets the hand sliders to a closed fist.": "Pone los controles de la mano en un puño cerrado.",
   "Sets the hand sliders to a raking claw.": "Pone los controles de la mano en una garra que rasga.",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Dobla los dedos del pie donde salen del pie. Por encima de cero se arquean y apoyan las puntas; por debajo de cero se levantan.",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Dobla la última articulación de los dedos del pie. Por encima de cero las puntas se apoyan; por debajo de cero se levantan."
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Dobla la última articulación de los dedos del pie. Por encima de cero las puntas se apoyan; por debajo de cero se levantan.",
+  "Smooth armpits and hips": "Suavizar axilas y caderas",
+  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "Hace que el brazo se una al pecho, y el muslo a la cadera, a medio camino, para que no haya escalón en la axila ni en la cadera."
 }

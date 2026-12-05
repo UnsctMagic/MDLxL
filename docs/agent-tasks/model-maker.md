@@ -1630,3 +1630,32 @@ Known limits:
   front above them.
 - Extreme mixes (long claws with full bends on five toes) take about 35-40 ms to build; a normal
   foot takes 5-15 ms.
+
+## Round 15: Pull together sizes neighbours per move (5 December 2026, Claude Code, branch `claude/mm-pull`)
+
+The owner: "Pull together - it does not work right. Clicking it should affect 1 movement, not the
+entire model"; "when it's toggled and I pull a part all connected parts move with it - so when I
+size the arm, the shoulder above it and what's below it also increase ... it does not change back
+when I turn it off." His case: the Human's upper arm Thickness dragged to about 40.
+
+- **Pull together** (top bar, `model-maker:joined`) is now a way of moving, not part of the body.
+  It is a stored window choice (`mdlxl-model-maker-pull`), not in the recipe, so ticking or
+  unticking it never changes the body.
+- While it is on, a slider drag, handle drag or step runs through `pullTogether(before, after, key)`
+  (`src/model-maker-recipe.js`): the places joined to the moved slider's place (`PULL_PLACES`,
+  `PULL_JOINS`) take the same factor to the power `0.7^steps`, up to 4 steps; a limb-to-trunk join
+  counts 2 steps. Width moves pull widths, depth pulls depths, a limb Thickness pulls both, lengths
+  pull limb lengths, a limb Depth percent pulls the neighbouring Depth percent. The result is plain
+  slider values: one Undo step, saved with the body, kept after unticking. Each drag frame is worked
+  from the body before the drag, so a long drag pulls once.
+- Chains: head-neck-chest-waist-hips; chest-shoulder-upper arm-elbow-forearm-wrist-hand;
+  hips-thigh-knee-calf-ankle-foot. The neck, wrist, ankle and the trunk seams share one ring
+  between parts (no step can open there), so pulling is done by sizing the neighbours, not by
+  moving seams.
+- **Smooth armpits and hips** (owner's choice, whole body's Shape section, `model-maker:smooth-joins`)
+  is the old `recipe.joined` blend of the armpit and hip openings, unchanged: a body setting saved in
+  the recipe; old `joined:true` bodies open with it ticked and byte-identical.
+
+Verified: `test/model-maker-pull.test.js` (owner's case, forearm case, on/off/untick, Undo/Redo,
+old joined bodies; fails on the old code); focused source suites 742 pass; packaged hidden
+click-through `verifyPullTogether` in the default run (and `--pull` alone).

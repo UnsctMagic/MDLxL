@@ -9353,7 +9353,7 @@
   "Pointed": "Заострённая",
   "Forked": "Раздвоенная",
   "Pull together": "Стягивать части",
-  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "Удерживает соседние части вместе. При изменении размера одной части соседние следуют за ней без уступа. Если отключить, каждая часть движется отдельно, что удобно для бронепластин.",
+  "While this is on, a part you size takes the parts joined to it along, less the further away they are. Only moves made while it is on pull; turning it on or off changes nothing.": "Пока включено, часть, размер которой вы меняете, тянет за собой соединённые с ней части, тем слабее, чем дальше они. Тянут только движения, сделанные при включённой галочке; само включение или выключение ничего не меняет.",
   "Unchunk": "Сгладить стыки",
   "Smooths the wrist into the palm and joins the finger bases to the palm.": "Сглаживает переход от запястья к ладони и соединяет основания пальцев с ладонью.",
   "Click points along an edge, then drag a marked point. The lines to its neighbors follow.": "Щёлкните точки вдоль края, затем перетащите отмеченную точку. Линии до соседних точек последуют за ней.",
@@ -9483,5 +9483,7 @@
   "Sets the hand sliders to a closed fist.": "Ставит ползунки руки в положение сжатого кулака.",
   "Sets the hand sliders to a raking claw.": "Ставит ползунки руки в положение раздирающей когтистой лапы.",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Сгибает пальцы ног там, где они выходят из стопы. Выше нуля они выгибаются и прижимают кончики вниз; ниже нуля поднимаются.",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются."
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются.",
+  "Smooth armpits and hips": "Сгладить подмышки и бёдра",
+  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "Плечо и грудь, а также бедро и таз встречаются на полпути, чтобы у подмышки и бедра не было ступеньки."
 }

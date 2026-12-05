@@ -729,6 +729,7 @@
   {"id":"model-maker:slider-waistLength","label":"Waist Length","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:slider-waistWidth","label":"Waist Width","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:slider-wristThickness","label":"Forearm Wrist","group":"Model Maker","category":"Model Maker"},
+  {"id":"model-maker:smooth-joins","label":"Smooth armpits and hips","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:snout-down","label":"Decrease Head Snout","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:snout-up","label":"Increase Head Snout","group":"Model Maker","category":"Model Maker"},
   {"id":"model-maker:spikes-down","label":"Decrease Chest Spike length","group":"Model Maker","category":"Model Maker"},

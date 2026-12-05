@@ -323,13 +323,15 @@ async function verifyRound8({ app, page, maker, action, click, result, until, st
     console.log('PASS Round 8 all six Armour controls and camera retention');
     await pick({ part: 'upper-arm', excludeDigit: true }, 'Upper arm');
     await stepFields('shoulderJointWidth');
+    // Pull together is a way of moving: ticking and unticking it leave the body as it is.
     const joined = maker.getByRole('checkbox', { name: 'Pull together', exact: true });
-    assert.equal(await joined.isChecked(), false);
-    await click(page, joined);
-    await page.waitForFunction(element => element.checked, await joined.elementHandle());
-    await page.keyboard.press('Control+z');
-    await page.waitForFunction(element => !element.checked, await joined.elementHandle());
-    console.log('PASS Round 8 shared Belly and Shoulder controls, and Pull together one-step Undo');
+    const still = (await settledPreview(page)).positions;
+    for (const checked of [!(await joined.isChecked()), await joined.isChecked()]) {
+      await click(page, joined);
+      await page.waitForFunction(([element, on]) => element.checked === on, [await joined.elementHandle(), checked]);
+      assert.deepEqual((await settledPreview(page)).positions, still, 'Pull together changed the body by itself');
+    }
+    console.log('PASS Round 8 shared Belly and Shoulder controls, and Pull together leaves the body alone');
   });
   await run('tail-hair', async () => {
 
