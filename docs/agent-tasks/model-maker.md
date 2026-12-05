@@ -1416,7 +1416,7 @@ Verified:
   corners, Mouth inside, Test mouth, Outline and New outline, Fingers, Toes and Talon and their sliders.
 
 Test build: `D:\Claude\MDLxL\TestBuilds\model-maker-14` (`Open Model Maker Test.cmd`, model
-`TestBuilds	est-models\TEST MODEL MAKER 14.mdx`).
+`TestBuilds\test-models\TEST MODEL MAKER 14.mdx`).
 
 Known: Fist and Block claws are still the old spikes. Per-finger panels (a click on one finger) were
 not part of the click-through.
