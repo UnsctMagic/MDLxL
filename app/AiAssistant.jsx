@@ -151,7 +151,7 @@ function FrameLabel({ bridge }) {
   return useSyncExternalStore(bridge.subscribe, () => Math.round(bridge.summary().time));
 }
 
-function AiAssistant({ bridge, visUI }) {
+function AiAssistant({ bridge, visUI, takeEarlyOpen }) {
   const { preferences } = usePreferencesContext();
   const [open, setOpen] = useState(false),
     [settingsOpen, setSettingsOpen] = useState(false),
@@ -613,6 +613,10 @@ function AiAssistant({ bridge, visUI }) {
     setOpen(!open);
     if (!open && !anyBusy && !authBusy && native && window.desktop?.aiAuth) authenticate('status');
   }
+  // A click on the stand-in icon while this console loaded opens it once its connection is known.
+  useEffect(() => {
+    if ((connected || error || !window.desktop?.aiStatus) && takeEarlyOpen?.() && !open) toggleOpen();
+  }, [connected, error]);
   // An API key connection lists its models as soon as a key is saved, the
   // way a signed-in Codex or Claude Code does, so the Model box is a dropdown.
   const listedKey = useRef('');

@@ -15,6 +15,8 @@ const root=path.resolve(__dirname,'..');
   const { page, errors } = launched;
   await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.unmaximize();w.setContentSize(1440,900);});
   await page.getByRole('button',{name:'AI assistant',exact:true}).click();
+  // The console opens once loaded, then checks the sign-in (New chat stays off until done) and may open its settings itself.
+  await page.waitForFunction(() => { const button = document.querySelector('.ai-assistant [aria-label="New chat"]'); return button && !button.disabled; });
   if(!await page.getByLabel('AI provider',{exact:true}).isVisible())await page.getByRole('button',{name:'Connection settings',exact:true}).click();
   await page.getByLabel('AI provider',{exact:true}).selectOption('compatible');
   await page.getByLabel('API base URL',{exact:true}).fill('http://127.0.0.1:9/v1');
