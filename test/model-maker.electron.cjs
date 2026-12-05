@@ -816,8 +816,10 @@ async function verifyPieceTools(page, maker, action) {
   // Three horns a side, so there is more than one copy to tell apart.
   for (let i = 0; i < 2; i++) await click(page, action('hornCount-up'));
   await result(page, pieceState, s => Object.keys(s.copies).length === 6, 'Three horns a side');
-  // Nothing picked, no piece tools.
-  assert.equal((await page.evaluate(pieceState)).tools, false, 'Piece tools show with no copy picked');
+  // Picking the head may land on a horn and pick that copy; Escape unpicks it. Nothing picked, no piece tools.
+  if ((await page.evaluate(pieceState)).piece) { await page.keyboard.press('Escape'); await result(page, pieceState, s => !s.piece, 'Escape unpicks the copy'); }
+  const unpicked = await page.evaluate(pieceState);
+  assert.equal(unpicked.tools, false, 'Piece tools show with no copy picked (' + unpicked.piece + ')');
   // A real click on a horn picks that one copy.
   let id = null;
   for (const copy of ['hornL', 'horn2L', 'horn3L']) {
