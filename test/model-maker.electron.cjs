@@ -111,6 +111,32 @@ function stagePoints(part) {
   return { handles, eye, points: points.sort((a, b) => a.depth - b.depth).slice(0, 40).map(point => [point.x, point.y]) };
 }
 
+// The body's faces along the ray under a screen point, nearest first, facing the camera or not:
+// told when a click does not pick what the pointer shows.
+function rayAt([x, y]) {
+  const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
+  const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const nx = 2 * (x - rect.left) / rect.width - 1, ny = 1 - 2 * (y - rect.top) / rect.height;
+  const near = runtime.camera.position.clone().set(nx, ny, -1).unproject(runtime.camera);
+  const far = runtime.camera.position.clone().set(nx, ny, 1).unproject(runtime.camera);
+  const d = far.clone().sub(near).normalize().toArray(), o = near.toArray(), P = body.positions, F = body.faces;
+  const hits = [];
+  for (let i = 0; i < F.length; i += 3) {
+    const a = 3*F[i], b = 3*F[i+1], c = 3*F[i+2];
+    const ax=P[b]-P[a], ay=P[b+1]-P[a+1], az=P[b+2]-P[a+2], bx=P[c]-P[a], by=P[c+1]-P[a+1], bz=P[c+2]-P[a+2];
+    const px=d[1]*bz-d[2]*by, py=d[2]*bx-d[0]*bz, pz=d[0]*by-d[1]*bx, det=ax*px+ay*py+az*pz;
+    if (Math.abs(det) < 1e-12) continue;
+    const X=o[0]-P[a], Y=o[1]-P[a+1], Z=o[2]-P[a+2], u=(X*px+Y*py+Z*pz)/det;
+    if (u<0||u>1) continue;
+    const qx=Y*az-Z*ay, qy=Z*ax-X*az, qz=X*ay-Y*ax, v=(d[0]*qx+d[1]*qy+d[2]*qz)/det;
+    if (v<0||u+v>1) continue;
+    const t=(bx*qx+by*qy+bz*qz)/det;
+    if (t>1e-6) hits.push({ t: +t.toFixed(2), front: det > 0, part: body.facePart[i/3], digit: body.faceDigit?.[i/3] && body.faceDigit[i/3].kind + body.faceDigit[i/3].index });
+  }
+  return { rect: [rect.left, rect.top, rect.width, rect.height], hits: hits.sort((p, q) => p.t - q.t).slice(0, 6) };
+}
+
 // What the stage says is picked and hovered, and the heading over the sliders.
 function picked() {
   const stage = document.querySelector('.model-maker-stage');
@@ -1184,9 +1210,17 @@ async function main() {
         }
         await page.mouse.move(stage.x + 12, stage.y + 12);
         for (const [x, y] of (await page.evaluate(stagePoints, part)).points) {
+          // The hover left by the last point would answer for this one before the stage has
+          // looked under the pointer: clear it beside the body first.
+          if ((await page.evaluate(picked)).hover === part) {
+            await page.mouse.move(stage.x + 12, stage.y + 12);
+            await until(page, picked, value => value.hover !== part, 600);
+          }
           if (!await hovering(x, y, part)) { seen.push((await page.evaluate(picked)).hover || 'nothing'); continue; }
           await page.mouse.down(); await page.mouse.up();
-          const now = await result(page, picked, value => value.part === part, 'A click on the ' + part + ' did not pick it');
+          const now = await until(page, picked, value => value.part === part, 5000);
+          if (!now) assert.fail('A click on the ' + part + ' did not pick it; observed ' + JSON.stringify(await page.evaluate(picked))
+            + '; under the pointer: ' + JSON.stringify(await page.evaluate(rayAt, [x, y])));
           // A click on a finger or toe picks that one: the whole hand or foot is a click on the palm or sole.
           if (/^(Finger|Thumb|Toe) /.test(now.heading) || now.heading === 'Thumb') { seen.push(now.heading); continue; }
           assert.equal(now.heading, partNames[part]);
@@ -1350,6 +1384,9 @@ async function main() {
           const next = shown.find(key => !exercised.has(key));
           if (!next) break;
           exercised.add(next); seen++;
+          // Grip gap is the room bent fingers leave for a handle, so it shows on a closed hand:
+          // Fist sets it to zero with the fingers bent, and the drag opens room in them.
+          if (next === 'slider-gripGap') { await click(page, action('hand-pose-fist')); await expectChange('Fist before Grip gap'); }
           const range = action(next);
           const label = id + ' / ' + await range.getAttribute('aria-label') + ' (' + next + ')';
           const read = () => range.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max, step: +input.step }));
