@@ -51,3 +51,26 @@ export function changeTuneHit(tune,hit,time,length) {
   else marks[hit.index] = Math.round(Math.max(0,Math.min(length,time)));
   return {...tune,feel:{...tune.feel,[hit.kind]:marks}};
 }
+
+/** One key per animation: its name and interval. */
+export function tuneSequenceKeys(sequences) {
+  return (sequences || []).map(s => [s.Name, s.Interval?.[0], s.Interval?.[1]].join('|'));
+}
+
+/** Where the animation at `index` of the old list is now, or null when it is gone or not unique. */
+export function movedSequence(oldKeys, newKeys, index) {
+  const key = oldKeys[index], once = (list, k) => list.indexOf(k) === list.lastIndexOf(k);
+  if (key == null || !once(oldKeys, key) || !once(newKeys, key)) return null;
+  const to = newKeys.indexOf(key);
+  return to < 0 ? null : to;
+}
+
+/** Unsaved tunes follow their animation when the list changes; a tune whose animation is gone is dropped. */
+export function remapTunes(tunes, oldKeys, newKeys) {
+  const next = {};
+  for (const [index, tune] of Object.entries(tunes || {})) {
+    const to = movedSequence(oldKeys, newKeys, Number(index));
+    if (to != null) next[to] = { ...tune, sequence: to };
+  }
+  return next;
+}

@@ -23,7 +23,7 @@ import { suggestPoseRig } from '../src/pose-ik.js';
 import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
-import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, changeTuneHit } from '../src/tune-window.js';
+import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, changeTuneHit, tuneSequenceKeys, movedSequence, remapTunes } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
 import { transplantSkeleton } from '../src/skeleton-transplant.js';
@@ -163,6 +163,21 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (tuning) { setSaved(null); setTunes(old => ({ ...old, [sequence]: tuneFromRecipe(next) })); }
     else setRetarget(next);
   };
+  // Unsaved tunes belong to an animation, not to a place in the list. Add all and Transplant delete,
+  // replace or add animations, so the others move: on such a change each tune follows its animation
+  // (same name and interval, found once), and one whose animation is gone is dropped. Their window
+  // histories hold old places, so they are cleared.
+  const sequenceKeys = useRef(null);
+  useEffect(() => {
+    const keys = tuneSequenceKeys(sequences), old = sequenceKeys.current;
+    sequenceKeys.current = keys;
+    if (!old || (old.length === keys.length && old.every((key, i) => key === keys[i]))) return;
+    const moved = index => movedSequence(old, keys, index);
+    setTunes(previous => remapTunes(previous, old, keys));
+    tuneHistory.current = {};
+    setTarget(current => current == null ? current : moved(current));
+    setSaved(null);
+  }, [doc.revision, sequences.length]);
   const change = next => {
     if (next === recipeRef.current) return;
     const h = stack();
@@ -327,11 +342,13 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const regionOfKey = key => /^(arm|wing)L/.test(key) ? 'armL' : /^(arm|wing)R/.test(key) ? 'armR' : /^legL/.test(key) ? 'legL' : /^legR/.test(key) ? 'legR' : null;
   methodDefaults.current = key => rtSuggestion?.suggested?.[regionOfKey(key)] === 2 ? 'B' : 'A';
   // Built motion. Slider drags change `draft` at most once per display frame.
+  const stageKey = activeTune ? JSON.stringify([activeTune.sequence, activeTune.actor, activeTune.sources, activeTune.parts]) : null;
   const outcome = useMemo(() => {
     if (!rigB.ok) return { error: '' };
     try { return { built: activeTune ? buildTune(model, sequence, tuneFromRecipe(withMethods(effective)), { sources }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
-  }, [model, rigB, sources, effective, rtSuggestion]);
-  const feelBuild = useTuneFeel(model, doc.revision, activeTune, outcome.built);
+  // In Tune, Feel rows and hit marks change only Stage C: Stages A+B rebuild only when the rest changes.
+  }, [model, rigB, sources, activeTune ? stageKey : effective, rtSuggestion, doc.revision]);
+  const feelBuild = useTuneFeel(model, doc.revision, activeTune, outcome.built, draft != null);
   const built = feelBuild.built;
 
   // The result view plays a private copy. It is rebuilt only when the body animation or
@@ -369,6 +386,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       touched.current = current;
       return replacements;
     }
+    if (String(preview.shape).startsWith('tune|')) return []; // Tune's preview until Retarget's own copy is made
     if (built === preview.built && !swapped.current) return [];
     swapped.current = true;
     const ids = built.driven;
@@ -393,8 +411,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const activateMode = next => {
     if (mode === next) return;
     carryCamera.current = tuning || next === 'tune';
-    endDrag(); setRtChip(null); setHoverFeature(null); setWholeReason('');
     if ((next === 'tune') !== tuning) {
+      endDrag(); setRtChip(null); setHoverFeature(null); setWholeReason('');
       sourceByMode.current[tuning ? 'tune' : 'other'] = { donorId, donorSeqs, selected, viewSeq };
       const previous = sourceByMode.current[next === 'tune' ? 'tune' : 'other'];
       const first = target != null && sequences[target] ? target : sequences[lastAdded.current] ? lastAdded.current : viewSeq ?? 0;
@@ -523,8 +541,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const setPartMethods = (keys, value) => { const parts = { ...recipe.parts }; for (const key of keys) if (parts[key]) parts[key] = { ...parts[key], method: value }; change({ ...recipe, parts }); };
   const chooseRtMethod = id => { setRtMix(id === 'mix'); if (id !== 'mix') setPartMethods(methodLimbs, id); };
   const [rtChip, setRtChip] = useState(null), rtPointer = useRef({ x: 0, y: 0 });
-  const openRtChip = key => { if (rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
-  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, tuning ? Object.keys(rigB.parts) : taken); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
+  const openRtChip = key => { if (!tuning && rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
+  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, tuning ? Object.keys(rigB.parts) : taken); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
   const donorPose = useMemo(() => {
     if (!poseA || !donor) return null;
     const shown = selectedPart && !donorLacks(selected) ? feedsFrom(selected) : null;
@@ -603,7 +621,11 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     const canvas = event.currentTarget.querySelector('canvas'), box = canvas?.getBoundingClientRect();
     if (!box) return;
     const [x, y] = capture.current.project(at.end), scale = canvas.width / Math.max(1, box.width);
-    if (Math.hypot(box.left + x / scale - event.clientX, box.top + y / scale - event.clientY) > 20) return;
+    // With Feel on the view draws the Feel result, so in Tune the handle is also grabbed where it is drawn.
+    const drawn = tuning ? capture.current.selectedEndpoint?.() : null;
+    const onHandle = Math.hypot(box.left + x / scale - event.clientX, box.top + y / scale - event.clientY) <= 20
+      || (!!drawn && Math.hypot(box.left + drawn.x - event.clientX, box.top + drawn.y - event.clientY) <= 20);
+    if (!onHandle) return;
     event.preventDefault(); event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     setPlaying(false);
