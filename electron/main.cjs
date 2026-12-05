@@ -18,7 +18,10 @@ if(process.platform==='darwin'){
   const home=require('node:os').homedir(),extra=['/opt/homebrew/bin','/usr/local/bin',path.join(home,'.local/bin'),path.join(home,'.npm-global/bin'),path.join(home,'.claude/local'),path.join(home,'bin')];
   process.env.PATH=[...new Set([...(process.env.PATH||'').split(':').filter(Boolean),...extra])].join(':');
 }
-const appFolder=macPackaged?path.join(require('node:os').homedir(),'MDLxL'):app.isPackaged?path.dirname(process.execPath):app.getAppPath();
+// A run with its own profile (MDLXL_PROFILE: tests and checks) keeps the Mac personal folders beside that profile,
+// as a Windows test run keeps them in its own package folder, so it never writes into the person's ~/MDLxL.
+const macFolder=()=>process.env.MDLXL_PROFILE?path.dirname(path.resolve(process.env.MDLXL_PROFILE)):path.join(require('node:os').homedir(),'MDLxL');
+const appFolder=macPackaged?macFolder():app.isPackaged?path.dirname(process.execPath):app.getAppPath();
 if(macPackaged)for(const name of ['Backgrounds','BitsAndParts','Addons']){
   const bundled=path.join(process.resourcesPath,name),personal=path.join(appFolder,name);
   if(existsSync(bundled)&&!existsSync(personal))try{require('node:fs').cpSync(bundled,personal,{recursive:true});}catch(error){console.warn(`${name}: ${error.message}`);}

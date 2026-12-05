@@ -10,14 +10,17 @@ import { fileURLToPath } from 'node:url';
 
 import { repoRoot as root, outDir as out } from './lib/paths.mjs';
 // The app under test: MDLXL_SUITE_PKG (e.g. the unzipped official release) or out/pkg. Every test gets its
-// MDLxL.exe as MDLXL_TEST_EXE, the one variable test/helpers/app.cjs reads, except DEV_ONLY below.
-const pkg = path.resolve(process.env.MDLXL_SUITE_PKG || out('pkg/MDLxL-win32-x64')), exe = path.join(pkg, 'MDLxL.exe');
+// MDLxL.exe (on a Mac, the program inside MDLxL.app) as MDLXL_TEST_EXE, the one variable test/helpers/app.cjs
+// reads, except DEV_ONLY below. A Mac package is out/pkg/MDLxL-darwin-<chip>, as scripts/package.mjs makes it.
+const mac = process.platform === 'darwin';
+const pkg = path.resolve(process.env.MDLXL_SUITE_PKG || out(mac ? `pkg/MDLxL-darwin-${process.arch}` : 'pkg/MDLxL-win32-x64'));
+const exe = mac ? path.join(pkg, 'MDLxL.app/Contents/MacOS/MDLxL') : path.join(pkg, 'MDLxL.exe');
 // Fixtures: test/helpers/fixtures.cjs owns the names, variables and out/ defaults; docs/PACKAGED-TESTS.md says
 // how to prepare them.
 const { fixturePath, testModel } = createRequire(import.meta.url)('../test/helpers/fixtures.cjs');
 const footman = fixturePath('footman'), citadelFootman = fixturePath('citadel-footman'), particleIndex = fixturePath('particle-index'), reviewModel = fixturePath('optimizexl-review');
 const graveguard = testModel('graveguard/graveguard_Optimized Weapon (1).mdx'), archer = fixturePath('archer'), effectModel = fixturePath('effect'), hoofprintModel = fixturePath('hoofprint');
-const chrome = process.env.MDLXL_CHROMIUM_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const chrome = process.env.MDLXL_CHROMIUM_PATH || (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 
 const VARIANTS = {
   default: {},
@@ -169,12 +172,8 @@ function findPlaywright() {
 // in both cases only if they were created after the test started. The user's own MDLxL (even one opened
 // from out/pkg before the run) and other sessions' processes are never touched.
 function cleanup(testPid, since) {
-  if (process.platform !== 'win32') return;
-  let list;
-  try {
-    const query = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,@{n='Created';e={[long]($_.CreationDate.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds}} | ConvertTo-Json -Compress";
-    list = JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', query], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 60000, windowsHide: true }));
-  } catch { return; /* best effort */ }
+  const list = process.platform === 'win32' ? windowsProcesses() : process.platform === 'darwin' ? macProcesses() : null;
+  if (!list) return; /* best effort */
   const fresh = list.filter(p => p.Created >= since - 1000);
   const outPath = (out() + path.sep).toLowerCase(), keep = new Set([process.pid]);
   for (let pid = process.ppid; pid && !keep.has(pid); pid = list.find(p => p.ProcessId === pid)?.ParentProcessId) keep.add(pid);
@@ -185,6 +184,30 @@ function cleanup(testPid, since) {
   }
   for (const p of fresh) if ((p.CommandLine || '').toLowerCase().includes(outPath) || (p.ExecutablePath || '').toLowerCase().startsWith(outPath)) doomed.add(p.ProcessId);
   for (const pid of doomed) if (!keep.has(pid)) { try { process.kill(pid); } catch { /* already gone */ } }
+}
+
+// Every process as { ProcessId, ParentProcessId, CommandLine, ExecutablePath, Created (ms since 1970) }, or null.
+function windowsProcesses() {
+  try {
+    const query = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,ExecutablePath,@{n='Created';e={[long]($_.CreationDate.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds}} | ConvertTo-Json -Compress";
+    return JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', query], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 60000, windowsHide: true }));
+  } catch { return null; }
+}
+
+// The same list from ps. ps gives the time since start ([[dd-]hh:]mm:ss), whole seconds rounded down, so a
+// start time can read up to a second late, never early. The command line begins with the executable's path.
+function macProcesses() {
+  let text;
+  try { text = execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,etime=,command='], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 60000 }); } catch { return null; }
+  const now = Date.now(), list = [];
+  for (const line of text.split('\n')) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)\s+(.*)$/.exec(line);
+    if (!match) continue;
+    const [, pid, ppid, days = 0, hours = 0, minutes, seconds, command] = match;
+    const elapsed = ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds);
+    list.push({ ProcessId: Number(pid), ParentProcessId: Number(ppid), CommandLine: command, ExecutablePath: command, Created: now - elapsed * 1000 });
+  }
+  return list;
 }
 
 async function runSuite() {
