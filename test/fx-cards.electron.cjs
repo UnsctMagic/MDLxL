@@ -64,7 +64,8 @@ const {selectOption,addFxLayer}=require('./helpers/fx-input.cjs');
   await button('Position & size').click();await ready();
 
   // More holds the motion fields; Facing turns the card flat on the ground.
-  await fx.locator('details.fx-more>summary').click();
+  // More fills in its fields after the toggle event, so wait for the first before checking them all.
+  await fx.locator('details.fx-more>summary').click();await fx.getByRole('slider',{name:'Spin',exact:true}).waitFor();
   for(const label of ['Spin','Jitter','Smallest size','Largest size'])assert.ok(await fx.getByRole('slider',{name:label,exact:true}).isVisible(),label+' under More');
   const standing=await stage.screenshot();
   await selectOption(page,fx.getByLabel('Facing',{exact:true}),'Ground');await ready();

@@ -17,6 +17,8 @@ const {addEmitter}=require('../test/helpers/fx-input.cjs');
   await page.getByRole('button',{name:'Surface Effects',exact:true}).click();await ready();
   const search=fx.getByLabel('Find a surface effect');await search.click();await page.keyboard.type('Empty');await fx.getByRole('button',{name:'Empty global animation',exact:true}).click();await ready();
   await addEmitter(page,fx,'Fire column',ready);await fx.locator('details.fx-more>summary').click();
+  // More fills in its fields after the toggle event; wait for them before counting what it holds.
+  await fx.locator('details.fx-more').getByRole('slider',{name:'Spawn width',exact:true}).waitFor();
   // 7e9660b2 (PR #645, "the same controls among all selections") moved native Size out of More to the main controls;
   // More keeps the spawn area fields.
   assert.equal(await fx.getByRole('slider',{name:'Size',exact:true}).count(),1,'native Size is offered once');

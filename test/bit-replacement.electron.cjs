@@ -71,8 +71,12 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     assert.ok(destinationIndex > 0);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
+    // A Mac picks from a focused, closed select by typing the option's name (arrow keys open the system menu there).
+    if (process.platform === 'darwin') await page.keyboard.type(bucketName + '/Weapons');
+    else {
     await page.keyboard.press('Home');
     for (let i = 0; i < destinationIndex; i++) await page.keyboard.press('ArrowDown');
+    }
     assert.equal(await folder.inputValue(), bucketName + '/Weapons');
     await button('Move here').click();
     await page.waitForFunction(() => !document.querySelector('.parts-manage-form'));
