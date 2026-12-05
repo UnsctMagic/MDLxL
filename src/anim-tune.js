@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
-import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
-import { buildTransfer, solveTransferLimb, transferGripArm, transferLimbAxes, transferPartOffsets,
+import { allNodes, isGlobalTrack, nodePivot, TRANSFORM_DEFAULTS } from './animation.js';
+import { buildTransfer, clearTransferCache, newSequenceExtents, transferNodeTracks, solveTransferLimb, transferGripArm, transferLimbAxes, transferPartOffsets,
   transferPoseTools, transferRig, transferRotation, transferRotationAmount, transferSample, transferWorldPosition } from './anim-transfer.js';
 import { motionFootfalls, motionRig } from './motion-rig.js';
 
@@ -208,4 +208,39 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
   }
   if (looping && frames.length > 1) frames[frames.length-1] = frames[0];
   return collectTracks(samples,frames,built);
+}
+
+/** Replace the dense result in an existing animation. The caller owns the editor transaction. */
+export function applyTune(model, sequenceIndex, built) {
+  const replacements = transferNodeTracks(model, sequenceIndex, built);
+  if (!replacements.length) return;
+  const sequence = model.Sequences[sequenceIndex];
+  const [start, end] = sequence.Interval;
+  const nodes = new Map(allNodes(model).map(node => [node.ObjectId, node]));
+  for (const { id, property, track } of replacements) {
+    const node = nodes.get(id);
+    if (!node[property]?.Keys) {
+      const current = node[property];
+      const value = ArrayBuffer.isView(current) || Array.isArray(current) ? current : TRANSFORM_DEFAULTS[property];
+      const boundaries = new Set();
+      for (const other of model.Sequences) {
+        for (const frame of other.Interval) if (frame < start || frame > end) boundaries.add(frame);
+      }
+      for (const frame of boundaries) track.Keys.push({ Frame: frame, Vector: new Float32Array(value) });
+      track.Keys.sort((a, b) => a.Frame - b.Frame);
+    }
+    node[property] = track;
+  }
+  clearTransferCache(model);
+  const fields = ['BoundsRadius', 'MinimumExtent', 'MaximumExtent'];
+  const absent = fields.filter(field => !Object.hasOwn(sequence, field));
+  const geosets = (model.Geosets || []).filter(g => g.Anims?.length > sequenceIndex && !g.Anims[sequenceIndex])
+    .map(g => [g.Anims, Object.hasOwn(g.Anims, sequenceIndex), g.Anims[sequenceIndex]]);
+  if (absent.length === fields.length && !model.Geosets?.some(g => g.Anims?.[sequenceIndex])) return;
+  newSequenceExtents(model, sequenceIndex);
+  for (const field of absent) delete sequence[field];
+  for (const [entries, present, value] of geosets) {
+    if (present) entries[sequenceIndex] = value;
+    else delete entries[sequenceIndex];
+  }
 }
