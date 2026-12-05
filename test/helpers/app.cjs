@@ -85,20 +85,16 @@ async function stubDialogs(app, { save, open, message } = {}) {
 }
 
 // Clicks an application-menu item by id or by its label without the & mnemonic and shortcut text.
-// The Mac keyboard way to choose from a <select>: focus it closed and type the option's name (on a Mac a click or
-// ArrowDown opens a system menu that page keys cannot reach). Types the name up to its first non-ASCII character,
-// which type-ahead cannot receive, and fails unless that chose exactly this option.
-// Type-ahead joins keys typed within a second into one search, so a second choice waits that second out.
-const typedAt = new WeakMap();
+// The Mac keyboard way to choose from a <select>: focus it closed and press the option's first letter; each press
+// steps to the next option starting with that letter (on a Mac a click or ArrowDown opens a system menu that page
+// keys cannot reach). Fails unless that reaches exactly this option.
 async function typeSelect(select, label) {
-  const page = select.page(), wait = 1100 - (Date.now() - (typedAt.get(page) || 0));
-  if (wait > 0) await page.waitForTimeout(wait);
+  const page = select.page(), want = label.trim(), chosen = () => select.evaluate(element => element.selectedOptions[0]?.textContent.trim());
   await select.focus();
-  await page.keyboard.type(label.trim().match(/^[\x20-\x7e]*/)[0]); typedAt.set(page, Date.now());
-  await select.evaluate((element, label) => new Promise((resolve, reject) => {
-    const end = Date.now() + 5000;
-    (function check() { if (element.selectedOptions[0]?.textContent.trim() === label) resolve(); else if (Date.now() > end) reject(Error('Typing did not choose ' + label + ' (chose ' + element.selectedOptions[0]?.textContent + ')')); else requestAnimationFrame(check); })();
-  }), label.trim());
+  const count = await select.locator('option').count();
+  for (let press = 0; press <= count && await chosen() !== want; press++) { await page.keyboard.press(want[0]); await page.waitForTimeout(50); }
+  const result = await chosen();
+  if (result !== want) throw Error('Typing did not choose ' + want + ' (chose ' + result + ')');
 }
 
 async function clickMenu(app, id) {

@@ -7,8 +7,8 @@
 .learn-keycap kbd{font:inherit;color:inherit}
 .learn-keycap-drag{display:block;font-size:.62em;font-weight:500}
 .learn-keycap:hover{background:#151a22}
-.learn-keycap[data-position=bottom]{left:50%;bottom:70px;transform:translateX(-50%)}
-.learn-keycap[data-position=top]{left:50%;top:70px;transform:translateX(-50%)}
+.learn-keycap[data-position=bottom]{left:50%;bottom:70px;translate:-50% 0}
+.learn-keycap[data-position=top]{left:50%;top:70px;translate:-50% 0}
 .learn-keycap[data-position=bottom-right]{right:22px;bottom:66px}
 .learn-keycap[data-position=bottom-left]{left:22px;bottom:66px}
 .learn-keycap[data-style=flash]{animation:key-appear .1s ease-out,learn-flash .4s ease-in-out .1s 6 alternate}

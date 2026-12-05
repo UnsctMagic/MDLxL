@@ -47,9 +47,9 @@ async function check(name, preferences, body, env) {
       assert.ok(await preset.evaluate(el => document.activeElement === el), 'real Tab navigation reaches the closed preset dropdown');
       assert.equal(await preset.inputValue(), 'custom');
       if (process.platform === 'darwin') {
-        // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's name, the keys typeSelect
+        // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's first letter, the key typeSelect
         // sends. typeSelect itself would wait forever: the dropdown keeps showing Custom until Restore is confirmed.
-        await page.keyboard.type((await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent)).trim().match(/^[\x20-\x7e]*/)[0]);
+        await page.keyboard.type((await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent)).trim()[0]);
       } else {
         await page.keyboard.press('ArrowDown');
       }
