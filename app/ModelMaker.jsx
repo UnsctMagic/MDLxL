@@ -12,7 +12,7 @@ import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, handPoseIs, normalizeRecipe, partParams, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, handPoseIs, normalizeRecipe, partParams, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, pullTogether, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
 import { parsePieceId, pieceCopyRows, pieceSide } from '../src/model-maker-piece-edit.js';
@@ -55,6 +55,8 @@ const strengthField={key:'strength',label:'Strength',tooltip:'How much each rub 
 const percent=value=>value+'%';
 const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotkey-manual': '', 'data-hotkey-label': label });
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
+const pullTip = 'While this is on, a part you size takes the parts joined to it along, less the further away they are. Only moves made while it is on pull; turning it on or off changes nothing.';
+const smoothTip = 'Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.';
 const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
 const mouthTip = 'Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.';
 // Starting points for the hand: each only sets the hand's sliders, which stay free to move.
@@ -184,6 +186,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   const [size,setSize]=useStoredState('mdlxl-model-maker-brush-size',12);
   const [strength,setStrength]=useStoredState('mdlxl-model-maker-brush-strength',50);
   const [mirror,setMirror]=useStoredState('mdlxl-model-maker-brush-mirror',true);
+  // Pull together is a way of moving, not part of the body: what a move pulled stays in its sliders.
+  const [pull,setPull]=useStoredState('mdlxl-model-maker-pull',false);
   const [strokeBody,setStrokeBody]=useState(null);
   const active = draft || recipe;
   const built = useMemo(() => makeBody(active),[active.detail,active.scale,active.params,active.sides,active.joined,active.polygons,active.sculpt,active.pieces]);
@@ -315,12 +319,16 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       return;
     }
     const last = lastPreview.current;
-    const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.side === change.side && last.value === change.value;
+    const same = last?.recipe === change.recipe && last.key === change.key && last.part === change.part && last.side === change.side && last.value === change.value && last.pull === change.pull;
     let next;
     if (same) next = last.next;
     else if(change.key==='texture-repeat') next=withTexture(change.recipe,change.part,{...pickedTexture(change.recipe,change.part),repeat:change.value});
     else if (change.key === 'polygons') next = setPolygonStep(change.recipe,change.part,change.value);
-    else next = setBodyParam(change.recipe,change.key,change.value,change.height,change.side);
+    else {
+      next = setBodyParam(change.recipe,change.key,change.value,change.height,change.side);
+      // Worked from the body as it was before this move, so a drag pulls once, however long it is.
+      if (change.pull) next = pullTogether(change.recipe,next,change.key);
+    }
     lastPreview.current = { ...change, next };
     // A release of the displayed value adopts the very same recipe. The
     // body memo and Viewport do no second geometry update for that release.
@@ -329,13 +337,13 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
   });
   useEffect(() => () => frame.current.cancel(),[]);
   function preview(key,value) {
-    pending.current = value == null ? null : { recipe, key, value, height, part, side };
+    pending.current = value == null ? null : { recipe, key, value, height, part, side, pull };
     if(key==='polygons') {
       work.run('polygons',()=>{if(pending.current?.recipe===current.current){frame.current.schedule();frame.current.flush();}});
     } else frame.current.schedule();
   }
   function commit(key,value) {
-    pending.current = { recipe, key, value, height, part, side, commit: true };
+    pending.current = { recipe, key, value, height, part, side, pull, commit: true };
     if(key==='polygons') {
       work.run('polygons',()=>{if(pending.current?.recipe===current.current){frame.current.schedule();frame.current.flush();}});
     } else {frame.current.schedule();frame.current.flush();}
@@ -411,6 +419,10 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       if(index===0 && item.piece==='beard' && features.beard) rows.push(choice('Style',['Full','Pointed','Forked'],'beard','beardStyle',recipe.params.beardStyle));
       if(index===0 && item.piece==='tail' && features.tail) rows.push(choice('maker\u0004End',['Point','Spade','Tuft','Club'],'tail-end','tailEnd',recipe.params.tailEnd));
     });
+    // A setting of the body itself: ticking it changes the body, and it is saved with it.
+    if(!part && item.id==='shape') rows.push(<div key="smooth-joins" className="model-maker-type">
+      <label title={smoothTip}><input type="checkbox" {...manual('smooth-joins','Smooth armpits and hips')}
+        checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Smooth armpits and hips</label></div>);
     if(item.piece==='mouth' && part==='face' && features.mouth) rows.push(
       <BodySlider key="mouth-peek" field={mouthPeekField} range={{min:0,max:100,step:5,value:mouthPeek}} output={percent}
         preview={(_,value)=>{if(value!=null) setMouthPeek(value);}} commit={(_,value)=>setMouthPeek(value)}/>,
@@ -429,9 +441,10 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
           disabled={!!work.busy} onClick={() => {if(recipe.detail!==id) work.run('detail-'+id,()=>setRecipe(previous=>({...previous,detail:id})));}}>{work.busy==='detail-'+id?'Working…':name}</button>)}
-      {/* A whole-body switch, like Detail: it never changes with the picked part. */}
-      <label className="model-maker-joined" title="Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates."><input type="checkbox" {...manual('joined','Pull together')}
-        checked={recipe.joined} onChange={event=>setRecipe({...recipe,joined:event.target.checked})}/>Pull together</label>
+      {/* A way of moving, like Mirror for the brushes: it never changes with the picked part, and
+          ticking it changes nothing on the body. */}
+      <label className="model-maker-joined" title={pullTip}><input type="checkbox" {...manual('joined','Pull together')}
+        checked={pull} onChange={event=>setPull(event.target.checked)}/>Pull together</label>
       <span>Tool</span>
       {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
         aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}

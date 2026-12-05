@@ -9259,7 +9259,7 @@
   "Pointed": "尖形",
   "Forked": "分叉",
   "Pull together": "保持连接",
-  "Keeps joined parts joined: when one part changes size, the parts next to it follow so there is no step between them. Off, every part moves on its own, which is handy for armour-like plates.": "保持相邻部位连接。改变一个部位的大小时，相邻部位会跟随调整，避免出现台阶。关闭时各部位独立移动，适合制作甲片。",
+  "While this is on, a part you size takes the parts joined to it along, less the further away they are. Only moves made while it is on pull; turning it on or off changes nothing.": "开启时，你调整大小的部位会带动与它相连的部位一起变化，越远影响越小。只有开启期间做的调整才会带动；开启或关闭本身不会改变身体。",
   "Unchunk": "平滑手部连接",
   "Smooths the wrist into the palm and joins the finger bases to the palm.": "平滑手腕到手掌的过渡，并将指根与手掌相连。",
   "Click points along an edge, then drag a marked point. The lines to its neighbors follow.": "沿边缘依次点击各点，再拖动一个标记点。与相邻标记相连的线段会随之移动。",
@@ -9389,5 +9389,7 @@
   "Sets the hand sliders to a closed fist.": "将手部滑块设为紧握的拳头。",
   "Sets the hand sliders to a raking claw.": "将手部滑块设为抓挠的爪形。",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "在脚趾与脚掌相接处弯曲脚趾。大于零时脚趾拱起、趾尖下压；小于零时抬起。",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "弯曲脚趾的最后一个关节。大于零时趾尖下压；小于零时抬起。"
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "弯曲脚趾的最后一个关节。大于零时趾尖下压；小于零时抬起。",
+  "Smooth armpits and hips": "平滑腋下和臀部",
+  "Makes the upper arm meet the chest, and the thigh meet the hips, halfway, so there is no step at the armpit or the hip.": "让上臂与胸部、大腿与臀部在中间相接，使腋下和臀部没有台阶。"
 }
