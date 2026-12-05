@@ -410,6 +410,18 @@ async function verifyBrushes(page,maker,action) {
       assert.deepEqual(rotated.positions,before.positions,'Camera drag sculpted the body');
       void change;
     }
+    if(faceOn) {
+      // Outline: points clicked on the body join into one outline; New outline starts another.
+      const [x,y]=await visiblePart('chest');
+      await unchanged('Outline',()=>click(page,button('Outline')));
+      const hint=maker.locator('.model-maker-tool-hint'), fresh=action('new-outline');
+      assert.equal(await hint.textContent(),'Click points along an edge.');
+      assert.ok(await fresh.isDisabled(),'New outline waits for a point');
+      await page.mouse.click(x,y); await page.mouse.click(x+14,y+4);
+      await result(page,()=>document.querySelector('.model-maker-tool-hint')?.textContent,t=>t==='Click more points, or drag a gold point.','Outline points');
+      await unchanged('New outline',()=>click(page,fresh));
+      assert.equal(await hint.textContent(),'Click points along an edge.');
+    }
     await click(page,button('Parts'));
   }
   await unchanged('Restore Face detail',()=>click(page,action('face-detail')));
@@ -687,7 +699,7 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,whol
     await result(page,read,m=>m.levels.chest===level && m.triangles>before.triangles,'Chest refinement '+level);
     assert.deepEqual((await settledPreview(page)).camera,view);
   }
-  assert.equal(await maker.locator('.model-maker-controls output').last().textContent(),'×16');
+  assert.equal(await action('slider-polygons').locator('xpath=ancestor::label[1]//output').textContent(),'×16');
   if (faceDetail) await maker.screenshot({path:path.join(out,'polygons.png')});
   for (const level of [1,0]) {
     await page.keyboard.press('Control+z');
@@ -802,7 +814,7 @@ async function main() {
       await page.waitForFunction(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body.nodes.some(node => node.name === 'Bone_Jaw'));
       await new Promise(resolve => setTimeout(resolve, 1500));
       await maker.screenshot({ path: path.join(out, 'mouth.png') });
-      for (let step = 0; step < 6; step++) await click(page, action('mouthOpen-up'));
+      for (let step = 0; step < 10; step++) await click(page, action('mouth-peek-up'));
       await new Promise(resolve => setTimeout(resolve, 800));
       await maker.screenshot({ path: path.join(out, 'mouth-wide.png') });
       assert.deepEqual(errors,[]); console.log('PASS mouth pictures and zero page errors'); return;
@@ -960,6 +972,8 @@ async function main() {
           if (!await hovering(x, y, part)) { seen.push((await page.evaluate(picked)).hover || 'nothing'); continue; }
           await page.mouse.down(); await page.mouse.up();
           const now = await result(page, picked, value => value.part === part, 'A click on the ' + part + ' did not pick it');
+          // A click on a finger or toe picks that one: the whole hand or foot is a click on the palm or sole.
+          if (/^(Finger|Thumb|Toe) /.test(now.heading) || now.heading === 'Thumb') { seen.push(now.heading); continue; }
           assert.equal(now.heading, partNames[part]);
           await sameCamera('Picking the ' + part);
           return;
@@ -1068,7 +1082,7 @@ async function main() {
           if (!next) break;
           exercised.add(next); seen++;
           const range = action(next);
-          const label = id + ' / ' + await range.getAttribute('aria-label');
+          const label = id + ' / ' + await range.getAttribute('aria-label') + ' (' + next + ')';
           const read = () => range.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max, step: +input.step }));
           const previous = await read();
           await range.scrollIntoViewIfNeeded();
@@ -1081,7 +1095,7 @@ async function main() {
           try {
             const dragged = await read();
             assert.notEqual(dragged.value, previous.value, label + ' drag did not move value');
-            await expectChange(label + ' live drag');
+            await expectChange(label + ' live drag ' + JSON.stringify([previous.value, dragged.value]));
             held = await settledPreview(page);
           } finally {
             await page.mouse.up();
@@ -1126,6 +1140,14 @@ async function main() {
     const humanHead = await ids('slider-');
     for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
     await exerciseSliders(Object.keys(partNames));
+    // Finger and toe sliders show once the hand has fingers and the foot toes (the back toe with a
+    // talon). The claws left on above now grow out of the fingertips and toes.
+    for (const [part, types] of [['hand', ['fingers']], ['foot', ['toes', 'talon']]]) for (const type of types) {
+      await pickPart(part);
+      await click(page, action(part + '-' + type));
+      await expectChange(part + ' ' + type);
+      await exerciseSliders([part]);
+    }
     // The sliders above left claws, spikes, a mane and fur on the body. It now fills the stage, so
     // there is no room beside it to click: the picture is taken with the last part still picked.
     await sleep(300);
@@ -1153,7 +1175,7 @@ async function main() {
     // picked from the whole body.
     await wholeBody();
     await pickPart('face');
-    const faceOutput = () => maker.locator('.model-maker-controls output').last().textContent();
+    const faceOutput = () => action('slider-polygons').locator('xpath=ancestor::label[1]//output').textContent();
     assert.equal(await faceOutput(), '×1');
     await click(page, action('polygons-up'));
     await expectChange('Fine face', value => value.positions.length > withFace);
@@ -1166,6 +1188,8 @@ async function main() {
     await expectChange('Undo finer face', value => value.positions.length === fineFace);
     // Mouth: on the fine and on the plain face the lips part and the body gets a jaw bone; off takes both away.
     const mouth = action('mouth'), jaw = () => page.evaluate(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body.nodes.some(node => node.name === 'Bone_Jaw'));
+    // A beard swings with the chin, so a bearded body has its jaw bone without a mouth.
+    const beardJaw = await page.evaluate(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).recipe.params.beard > 0);
     for (const [label, before] of [['fine', fineFace], ['plain', withFace]]) {
       // Back to the plain face: Undo steps over Mouth off, Mouth on and the fine face.
       if (label === 'plain') for (const [step, size] of [['Mouth off', n => n > fineFace], ['Mouth on', n => n === fineFace], ['the fine face', n => n === withFace]]) {
@@ -1173,20 +1197,37 @@ async function main() {
         await expectChange('Undo ' + step, value => size(value.positions.length));
       }
       assert.equal(await mouth.getAttribute('aria-pressed'), 'false');
-      assert.equal(await jaw(), false);
+      assert.equal(await jaw(), beardJaw);
       await click(page, mouth);
       await expectChange('Mouth on, ' + label + ' face', value => value.positions.length > before);
       assert.equal(await mouth.getAttribute('aria-pressed'), 'true');
       assert.equal(await jaw(), true, 'A mouth that opens needs its jaw bone');
-      await click(page, action('mouthOpen-up'));
+      // Open parts the lips on the stage only; the model is made shut. Corners and inside are its sliders.
+      for (let step = 0; step < 10; step++) await click(page, action('mouth-peek-up'));
       await expectChange('Mouth open, ' + label + ' face');
+      await click(page, action('mouthCorners-up'));
+      await expectChange('mouthCorners, ' + label + ' face');
+      // Mouth inside moves the back of the mouth, which is its own dark piece on the stage.
+      const mouthBack = () => { const body = findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body, v = body.rings.mouthBack[0]; return Array.from(body.positions.subarray(3*v, 3*v+3)); };
+      const shallow = await page.evaluate(mouthBack);
+      await click(page, action('mouthDepth-up'));
+      await result(page, mouthBack, back => back.some((n, k) => Math.abs(n - shallow[k]) > 1e-6), 'Mouth inside, ' + label + ' face');
       await sleep(300);
       await maker.screenshot({ path: path.join(out, 'mouth-' + label + '.png') });
       await page.keyboard.press('Control+z');
-      await expectChange('Undo Mouth open, ' + label + ' face');
+      await result(page, mouthBack, back => back.every((n, k) => Math.abs(n - shallow[k]) < 1e-6), 'Undo Mouth inside, ' + label + ' face');
+      await page.keyboard.press('Control+z');
+      await expectChange('Undo mouthCorners, ' + label + ' face');
+      for (let step = 0; step < 10; step++) await click(page, action('mouth-peek-down'));
+      await expectChange('Mouth shut, ' + label + ' face');
+      await click(page, action('test-mouth'));
+      assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'true');
+      await sleep(600);
+      await click(page, action('test-mouth'));
+      assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'false');
       await click(page, mouth);
       await expectChange('Mouth off, ' + label + ' face', value => value.positions.length === before);
-      assert.equal(await jaw(), false);
+      assert.equal(await jaw(), beardJaw);
     }
     await wholeBody();
     await click(page, action(molds[1]));

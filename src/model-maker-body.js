@@ -1307,7 +1307,16 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   // ------------------------------------------------------------ optional pieces
   // Move a root along the actual head mesh. A horizontal ray through the chosen height
   // finds the skin on its way out, preserving the piece's original inset into that skin.
+  // A height with no skin (a piece lowered under the jaw) takes the nearest height that has some,
+  // so the piece stays on the skin and Apart still moves it.
   function skinAt(angle,z) {
+    for(let k=0;k<=40;k++) for(const sign of k?[1,-1]:[1]) {
+      const point=skinRay(angle,z+sign*k*.025*HH);
+      if(point) return point;
+    }
+    return [hx,0,z];
+  }
+  function skinRay(angle,z) {
     const origin=headPoint(hx,0,z), dx=Math.cos(angle), dy=Math.sin(angle);
     const dir=[dx*cosT,dy,-dx*sinT];
     let reach=0;
@@ -1323,7 +1332,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       const v=dot(dir,q)/det, distance=dot(ac,q)/det;
       if(u>=0 && v>=0 && u+v<=1 && distance>reach) reach=distance;
     }
-    return [hx+reach*dx,reach*dy,z];
+    return reach>0 ? [hx+reach*dx,reach*dy,z] : null;
   }
   for(const name of ['beard','moustache']) if(rings[name+'0']) {
     const beard=name==='beard', length=p[name], baseZ=zb+(beard?.19:.36)*HH;

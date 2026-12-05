@@ -345,8 +345,10 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       <span>Tool</span>
       {Object.entries(tools).map(([name,tip])=><button key={name} {...manual('tool-'+name.toLowerCase(),name)}
         aria-pressed={tool===name} title={tip} onClick={()=>setTool(name)}>{name}</button>)}
-      {/* A shaping tool's own controls sit up here, next to the tool, where the eye already is. */}
-      {tool!=='Parts' && tool!=='Cut' && <span className="model-maker-tool-options">
+      {/* A shaping tool's own controls sit up here, next to the tool, where the eye already is. Their
+          room is kept for every tool, so choosing one never moves the stage. */}
+      {tool==='Parts' || tool==='Cut' ? <span className="model-maker-tool-options" aria-hidden="true" style={{visibility:'hidden'}}/>
+      : <span className="model-maker-tool-options">
         {tool==='Outline' ? <>
           <span className="model-maker-tool-hint" role="status">{outlinePoints ? 'Click more points, or drag a gold point.' : 'Click points along an edge.'}</span>
           <button {...manual('new-outline','New outline')} disabled={!outlinePoints} title="Starts a new outline. What you shaped stays."
@@ -357,8 +359,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           preview={()=>{}} commit={(_,value)=>setStrength(value)}/>}
         <label title="Does the same on the other side of the body."><input type="checkbox" {...manual('mirror','Mirror')}
           checked={mirror} onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
-        {recipe.sculpt && <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
-          onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>}
+        <button {...manual('clear-shaping','Clear shaping')} title="Removes everything shaped by hand. Sliders stay."
+          disabled={!recipe.sculpt} onClick={()=>setRecipe(clearSculpt(recipe))}>Clear shaping</button>
       </span>}
       {animations.donor && <>
         <button {...manual('play','Play')} aria-pressed={wanted} onClick={togglePlay}

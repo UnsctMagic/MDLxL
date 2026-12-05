@@ -14,7 +14,7 @@
 }
 .model-maker-detail { border-bottom: 1px solid var(--ui-border); flex-wrap: wrap; }
 /* A shaping tool's controls, in the top bar beside the tool buttons. */
-.model-maker-tool-options { display: flex; align-items: center; gap: 10px; margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--ui-border); }
+.model-maker-tool-options { display: flex; align-items: center; gap: 10px; margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--ui-border); min-width: 620px; min-height: 34px; box-sizing: border-box; }
 .model-maker-tool-options > div { width: 180px; }
 .model-maker-tool-hint { font-weight: 600; }
 .model-maker-counts { margin-left: auto; }
