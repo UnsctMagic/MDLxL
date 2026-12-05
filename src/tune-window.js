@@ -17,11 +17,14 @@ export function tuneFromRecipe(recipe) {
   return { ...tune, sequence: recipe.base.sequence, actor: recipe.base.actor, sources: recipe.sources, parts };
 }
 
+function changesMotion(part) {
+  return !!part && ((part.motion ?? 1) !== 1 || part.offset?.some(Boolean) || part.bend?.some(Boolean)
+    || part.fixes?.length || part.plant === false || part.grip === false || !!part.donor || !!Number(part.sync));
+}
+
+/** A part entry stays while it changes the motion, or while it is kept out of All parts (Follow All off). */
 function cleanTunePart(part) {
-  if (!part) return null;
-  const changed = (part.motion ?? 1) !== 1 || part.offset?.some(Boolean) || part.bend?.some(Boolean)
-    || part.fixes?.length || part.plant === false || part.grip === false || part.donor;
-  return changed ? part : null;
+  return part && (changesMotion(part) || part.follow === false) ? part : null;
 }
 
 export function withTunePart(tune, key, edit) {
@@ -51,15 +54,25 @@ export function mirrorTunePart(tune, key) {
   const flip = ([raise = 0, turn = 0, roll = 0] = []) => [raise, -turn || 0, -roll || 0];
   const target = tune.parts?.[other] || {};
   if (target.donor) return tune;
-  const copy = { ...target, motion: from.motion ?? 1, offset: flip(from.offset), bend: [...(from.bend || [])],
+  const copy = { ...target, motion: from.motion ?? 1, sync: from.sync ?? 0, offset: flip(from.offset), bend: [...(from.bend || [])],
     fixes: (from.fixes || []).map(fix => ({ ...fix, turn: -(fix.turn || 0) || 0, roll: -(fix.roll || 0) || 0 })) };
   if (/^leg/.test(key)) copy.plant = from.plant;
   if (copy.plant === undefined) delete copy.plant;
   return withTunePart(tune, other, copy);
 }
 
+/** The parts All parts' Sync moves: own (not borrowed) parts with Follow All on. */
+export function tuneSyncFollowers(tune, keys) {
+  return keys.filter(key => !tune.parts?.[key]?.donor && tune.parts?.[key]?.follow !== false);
+}
+
+/** Sets Sync (-1..1) on the given parts. */
+export function withTuneSync(tune, keys, sync) {
+  return keys.reduce((next, key) => withTunePart(next, key, { ...(next.parts?.[key] || {}), sync }), tune);
+}
+
 export function tuneHasEdits(tune) {
-  return !!tune && (Object.keys(tune.parts || {}).some(key => cleanTunePart(tune.parts[key])));
+  return !!tune && (Object.keys(tune.parts || {}).some(key => changesMotion(tune.parts[key])));
 }
 
 /** The recipient lane always covers T. A borrowed part carries its corrections on its clip lane. */

@@ -16,7 +16,13 @@ on ThrowStandReadyStuff Stand the left hand moves 1.77 of which 0.50 is the arm'
 barely showed); in Tune the left view is the fixed comparison (this model, the edited animation,
 the result's handles and selected ring; "it has to be a borrow - it cant take over the preview"),
 and From/Animations only choose what Take from borrows.
-Owner test build `TestBuilds\xfer-tune-05` with `TEST XFER TUNE 05.mdx`; hidden click-through 70
+Owner go 5 Dec ("Build Follow"): per-part **Sync** (-100..100%) plus **Follow All** and an **All
+parts** row (`prepareSync`/`syncBeat` in `src/anim-tune.js`; beat = chest top joint's main path,
+else hips; plus slerps between the part's two furthest poses on its own principal axis, minus
+shifts its time by up to a quarter, spread per part). ThrowStandReadyStuff Stand: hand vs chest
+correlation 0.67 -> 0.95 at +50%. TheNorthener02's left arm grips the right hand's sword only
+because its attacks are faulty (owner: "a bug in the model"); dual-wield guard offered, not built.
+Owner test build `TestBuilds\xfer-tune-06` with `TEST XFER TUNE 06.mdx`; hidden click-through 84
 actions, 0 errors; Retarget/Transplant stories pass. Waiting for the owner's hand test. Known and kept: the Tauren's
 off hand slides along the shaft when out of reach, exactly as Retarget does; Retarget's own hand
 drag on a limb ending in a tip aims the elbow (not fixed here). Round 1 evidence:

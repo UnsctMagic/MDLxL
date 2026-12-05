@@ -33,9 +33,92 @@ function averageRotation(samples, id) {
   return new Quaternion(...sum).normalize();
 }
 
-function preparePart(model, rig, ref, samples, nodes, part, edit) {
+/** The main direction a list of equal-length number lists varies along (power iteration on their
+ * covariance), and each list's position along it. Null when they barely vary. */
+function principal(vectors) {
+  const n = vectors.length, dim = vectors[0]?.length || 0;
+  if (n < 2 || !dim) return null;
+  const mean = new Array(dim).fill(0);
+  for (const v of vectors) v.forEach((x, i) => { mean[i] += x / n; });
+  const centred = vectors.map(v => v.map((x, i) => x - mean[i]));
+  let axis = new Array(dim).fill(0).map((_, i) => centred.reduce((sum, v) => sum + Math.abs(v[i]), 0) + 1e-9);
+  for (let pass = 0; pass < 40; pass++) {
+    const next = new Array(dim).fill(0);
+    for (const v of centred) { const d = v.reduce((sum, x, i) => sum + x * axis[i], 0); v.forEach((x, i) => { next[i] += d * x; }); }
+    const size = Math.hypot(...next);
+    if (size < 1e-18) return null;
+    axis = next.map(x => x / size);
+  }
+  return { axis, at: centred.map(v => v.reduce((sum, x, i) => sum + x * axis[i], 0)) };
+}
+
+/** Sync's beat: where the chest (else the hips) is in its main movement at each sample, 0..1, with 1
+ * the higher end. Its top joint's path through the animation; null when it hardly moves. */
+function syncBeat(model, rig, samples) {
+  const leader = rig.parts.chest || rig.parts.hips;
+  if (!leader) return null;
+  const id = leader.joints.at(-1), points = samples.map(s => transferWorldPosition(model, s, id));
+  const found = principal(points.map(p => p.toArray()));
+  if (!found) return null;
+  const lo = Math.min(...found.at), hi = Math.max(...found.at);
+  if (hi - lo < 0.01) return null;
+  const up = found.axis[2] < 0 ? -1 : 1;
+  return { key: leader.key, at: found.at.map(x => up > 0 ? (x - lo) / (hi - lo) : (hi - x) / (hi - lo)) };
+}
+
+/** How far each part moves off the beat when Sync is below 0, as a share of the animation: parts
+ * spread both ways (early and late) by a fixed pattern, so the same setting always looks the same. */
+function syncSpread(rig, key) {
+  const index = Object.keys(rig.parts).sort().indexOf(key), f = ((index + 1) * 0.6180339887) % 1 * 2 - 1;
+  return Math.sign(f || 1) * (0.3 + 0.7 * Math.abs(f)) * 0.25;
+}
+
+/**
+ * Sync for one part, -1..1. Plus (Follow): the part swings between its own two furthest poses in
+ * time with the beat (which end goes with the beat's top is the one its own movement already leans
+ * to); 1 is fully on the beat, between blends with its own movement. Minus: the part's own movement
+ * runs early or late by up to a quarter of the animation (wrapping when it loops, holding the end
+ * pose when it does not). Hips also carry the body's position.
+ */
+function prepareSync(rig, samples, nodes, model, part, sync, beat, looping) {
+  if (!sync || (sync > 0 && (!beat || beat.key === part.key))) return null;
+  const joints = part.joints.filter(id => !isGlobalTrack(nodes.get(id)?.Rotation, model));
+  const body = part.key === 'hips' && rig.body != null && !isGlobalTrack(nodes.get(rig.body)?.Translation, model) ? rig.body : null;
+  if (!joints.length && body == null) return null;
+  const n = samples.length;
+  if (sync < 0) {
+    const shift = Math.round(-sync * syncSpread(rig, part.key) * (n - 1)), period = looping ? n - 1 : 0;
+    const from = k => period > 0 ? (((k + shift) % period) + period) % period : Math.max(0, Math.min(n - 1, k + shift));
+    return (k, over) => {
+      const at = samples[from(k)], here = samples[k];
+      for (const id of joints) over.set(id, { ...(over.get(id) || here.local.get(id)), r: at.local.get(id).r.clone() });
+      if (body != null) over.set(body, { ...(over.get(body) || here.local.get(body)), t: at.local.get(body).t.clone() });
+    };
+  }
+  const means = joints.map(id => averageRotation(samples, id));
+  const pose = sample => joints.flatMap((id, j) => { const r = sample.local.get(id).r; return (r.dot(means[j]) < 0 ? r.clone().set(-r.x, -r.y, -r.z, -r.w) : r).toArray(); });
+  const found = principal(samples.map(pose));
+  if (!found) return null;
+  const at = found.at, low = at.indexOf(Math.min(...at)), high = at.indexOf(Math.max(...at));
+  const mean = at.reduce((a, b) => a + b, 0) / n, beatMean = beat.at.reduce((a, b) => a + b, 0) / n;
+  const leans = at.reduce((sum, x, k) => sum + (x - mean) * (beat.at[k] - beatMean), 0) >= 0;
+  return (k, over) => {
+    const w = leans ? beat.at[k] : 1 - beat.at[k], here = samples[k];
+    for (const id of joints) {
+      const follow = samples[low].local.get(id).r.clone().slerp(samples[high].local.get(id).r, w), current = over.get(id) || here.local.get(id);
+      over.set(id, { ...current, r: current.r.clone().slerp(follow, sync) });
+    }
+    if (body != null) {
+      const follow = samples[low].local.get(body).t.clone().lerp(samples[high].local.get(body).t, w), current = over.get(body) || here.local.get(body);
+      over.set(body, { ...current, t: current.t.clone().lerp(follow, sync) });
+    }
+  };
+}
+
+function preparePart(model, rig, ref, samples, nodes, part, edit, beat, looping) {
   const rotationAllowed = id => !isGlobalTrack(nodes.get(id)?.Rotation, model);
   const motion = edit.donor ? 1 : edit.motion ?? 1;
+  const sync = edit.donor ? null : prepareSync(rig, samples, nodes, model, part, Math.max(-1, Math.min(1, Number(edit.sync) || 0)), beat, looping);
   const means = new Map();
   if (motion !== 1) for (const id of part.joints.filter(rotationAllowed)) means.set(id, averageRotation(samples, id));
   let centre;
@@ -57,8 +140,9 @@ function preparePart(model, rig, ref, samples, nodes, part, edit) {
   const degrees = edit.donor ? [0,0,0] : edit.offset;
   const offsets = transferPartOffsets(model, rig, part, ref, { offset: degrees, fixes: edit.fixes });
   const top = part.joints[0], refAnchor = part.anchor == null ? identity : transferRotation(ref.world.get(part.anchor));
-  const apply = (sample, over, time, length, looping) => {
+  const apply = (sample, over, time, length, looping, k) => {
     const local = id => over.get(id) || sample.local.get(id);
+    if (sync) sync(k, over);
     for (const [id, mean] of means) over.set(id, { ...local(id), r: transferRotationAmount(mean, local(id).r, motion) });
     if (centre) {
       const current = local(rig.body);
@@ -154,7 +238,7 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
   const base = { sequence, actor: tune.actor };
   const built = stageA || buildTransfer(model, sources, tuneRecipe(model, sequence, tune));
   const parts = tune.parts || {};
-  const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length);
+  const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length || (!p.donor && Number(p.sync)));
   if (!edited.length) return built;
   const rig = transferRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
   const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
@@ -165,8 +249,9 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
     const local = new Map([...sample.local, ...stageLocals(sample, built, index)]);
     return { ...sample, local };
   }) : samples;
+  const beat = edited.some(([,edit]) => !edit.donor && Number(edit.sync) > 0) ? syncBeat(model, rig, stageSamples) : null;
   const edits = edited.filter(([key]) => rig.parts[key]).sort(([a],[b]) => rank(a)-rank(b))
-    .map(([key,edit]) => preparePart(model,rig,ref,stageSamples,nodes,rig.parts[key],edit));
+    .map(([key,edit]) => preparePart(model,rig,ref,stageSamples,nodes,rig.parts[key],edit,beat,looping));
   const plant = [];
   if (edits.some(({part}) => part.key === 'hips' || part.key === 'chest') && rig.actor !== 'seated') {
     const feet = motionRig(model, sequence);
@@ -189,11 +274,11 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
     for (const {part,joints,stance} of plant) {
       if (!stance[k]) continue;
       const leg = new Map(over);
-      edits.find(e => e.part === part)?.apply(sample,leg,times[k],length,looping);
+      edits.find(e => e.part === part)?.apply(sample,leg,times[k],length,looping,k);
       const goal = point(model,nodes,transferPoseTools(model,sample,leg).world,part.marker);
       goals.push({ joints,goal });
     }
-    for (const edit of edits) edit.apply(sample,over,times[k],length,looping);
+    for (const edit of edits) edit.apply(sample,over,times[k],length,looping,k);
     const tools = transferPoseTools(model,sample,over);
     for (const {joints,goal} of goals) solveTransferLimb(model,joints,goal,{...tools,over,base:sample});
     return over;

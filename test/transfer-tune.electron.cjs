@@ -250,7 +250,7 @@ async function chooseDonorAnimation(label) {
     rig = (await import('../src/transfer-window.js')).rigFor(model, sequence, 'both');
     pose = (await import('../src/pose-ik.js')).suggestPoseRig(model, rig.reference.frame, Math.max(0, rig.reference.sequence));
 
-    const keys = await dialog.locator('aside[aria-label="Parts"] button[data-part]').evaluateAll(nodes => nodes.map(node => node.dataset.part));
+    const keys = await dialog.locator('aside[aria-label="Parts"] button[data-part]:not([data-part="all"])').evaluateAll(nodes => nodes.map(node => node.dataset.part));
     assert.ok(keys.length >= 5, `Tune exposes part rows (${keys.join(', ')})`);
     for (const key of keys) await control(`select ${key} by result handle`, () => clickPartHandle(key));
 
@@ -332,6 +332,37 @@ async function chooseDonorAnimation(label) {
       assert.deepEqual(armL.offset, [armR.offset[0], -armR.offset[1] || 0, -armR.offset[2] || 0], 'the left arm gets the right arm\'s Raise, mirrored Turn and Roll');
       assert.deepEqual(armL.bend, armR.bend, 'the left arm gets the same Bend');
     }
+    // Sync: per part, and All parts for every part that follows All.
+    const tuneParts = () => page.evaluate(() => window.__mdlxl.transfer().tune.parts);
+    await control('select head for Sync', () => dialog.locator('button[data-part="head"]').click());
+    await control('set head Sync to 50', async () => {
+      await setRangeByMouse(dialog.locator('input[data-field="sync"]'), 50);
+      await page.waitForFunction(() => window.__mdlxl.transfer().tune.parts.head?.sync === 0.5);
+    });
+    await control('untick Follow All on the head', async () => {
+      await dialog.locator('input[data-hotkey="transfer:follow-all"]').uncheck();
+      await page.waitForFunction(() => window.__mdlxl.transfer().tune.parts.head?.follow === false);
+    });
+    await control('select All parts', () => dialog.locator('button[data-part="all"]').click());
+    await control('set All parts Sync to 80', async () => {
+      await setRangeByMouse(dialog.locator('aside[aria-label="Parts"] input[data-field="sync"]'), 80);
+      await page.waitForFunction(() => window.__mdlxl.transfer().tune.parts.armR?.sync === 0.8);
+    });
+    {
+      const parts = await tuneParts();
+      assert.equal(parts.head.sync, 0.5, 'a part with Follow All off keeps its own Sync');
+      assert.equal(parts.armL.sync, 0.8, 'All parts sets every following part');
+    }
+    await control('All parts Sync back to 0 by double-click', async () => {
+      await dialog.locator('aside[aria-label="Parts"] .xf-slider').filter({ has: page.locator('input[data-field="sync"]') }).dblclick();
+      await page.waitForFunction(() => !window.__mdlxl.transfer().tune.parts.armR?.sync);
+    });
+    await control('select head to follow All again', () => dialog.locator('button[data-part="head"]').click());
+    await control('tick Follow All on the head', () => dialog.locator('input[data-hotkey="transfer:follow-all"]').check());
+    await control('head Sync back to 0', async () => {
+      await setRangeByMouse(dialog.locator('input[data-field="sync"]'), 0);
+      await page.waitForFunction(() => !window.__mdlxl.transfer().tune.parts.head?.sync);
+    });
 
     // Attach the Grunt through XFER's file picker, then choose its real Attack - 1 row.
     await stubDialogs(app, { open: gruntFile });

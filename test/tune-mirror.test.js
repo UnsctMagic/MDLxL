@@ -16,7 +16,7 @@ test('Copy to the other side mirrors Turn and Roll, keeps Raise, Bend, Motion, f
     legR: { motion: 0.5, offset: [1, 1, 1], grip: false },
   } };
   const out = mirrorTunePart(tune, 'legL');
-  assert.deepEqual(out.parts.legR, { motion: 1.4, offset: [10, -20, 5], bend: [12], plant: false, grip: false, fixes: [{ time: 300, raise: 4, turn: -6, roll: 2, width: 400 }] });
+  assert.deepEqual(out.parts.legR, { motion: 1.4, sync: 0, offset: [10, -20, 5], bend: [12], plant: false, grip: false, fixes: [{ time: 300, raise: 4, turn: -6, roll: 2, width: 400 }] });
   assert.deepEqual(out.parts.legL, tune.parts.legL, 'the source limb is unchanged');
   assert.deepEqual(tune.parts.legR, { motion: 0.5, offset: [1, 1, 1], grip: false }, 'the input is not modified');
 });
