@@ -9494,6 +9494,7 @@
   "Sets the hand sliders to a raking claw.": "Stellt die Handregler auf eine reißende Klaue.",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Beugt die Zehen dort, wo sie den Fuß verlassen. Über null wölben sie sich und drücken die Spitzen nach unten; unter null heben sie sich.",
   "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Beugt das letzte Gelenk der Zehen. Über null drücken die Spitzen nach unten; unter null heben sie sich.",
+  "Puts this part's sliders back to how the body type starts them, both sides the same. Other parts and pieces stay.": "Setzt die Regler dieses Teils auf den Anfang des Körpertyps zurück, beide Seiten gleich. Andere Teile und Stücke bleiben.",
   "Paste special...": "Inhalte einfügen...",
   "Indo cache...": "Undo-Verlauf...",
   "Undo cache...": "Undo-Verlauf...",

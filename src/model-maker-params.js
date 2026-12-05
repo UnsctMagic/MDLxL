@@ -188,3 +188,11 @@ export const BODY_DETAILS = {
   medium: { name: 'Medium', columns: 3, vertices: 258, triangles: 512 },
   high: { name: 'High', columns: 4, vertices: 322, triangles: 640 },
 };
+
+// A part's sliders can differ on the right side (its Mirror off). These are read by the pieces that
+// are built a side at a time: the ears, horns and tusks, the hands and feet, and the belly. Any other
+// slider of a part shapes each half of the body from its own side.
+export const builtBySide = key => /^(ear|horn|tusk|claw|finger|thumb|grip|handType|handUnchunk|toe|backToe|footType|footTaper|footLift|footSplit|belly)/.test(key);
+// Pieces on the middle of the body (the tail, spikes, mane, beard, moustache) are one piece: their
+// sliders are the same on both sides.
+export const middlePieceKey = key => /^(tail|spike|mane|beard|moustache)/.test(key);

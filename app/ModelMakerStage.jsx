@@ -20,7 +20,7 @@ const accent = () => getComputedStyle(document.documentElement).getPropertyValue
 // A piece's rings and the lines to its tip.
 function copyOutline(body, id, color, dashed) {
   const at = v => Array.from(body.positions.subarray(3*v, 3*v+3));
-  return pieceOutline(body.rings, id).map(line => ({ points: line.map(at), color, dashed }));
+  return pieceOutline(body.rings, id, body).map(line => ({ points: line.map(at), color, dashed }));
 }
 
 function hitAt(body, { x, y, width, height }, camera) {

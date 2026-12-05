@@ -1054,6 +1054,152 @@ async function verifyEveryPieceTools(page, maker, action) {
   console.log('PASS piece tools on a finger, a toe and a claw: pick, Move, Rotate, Mirror, Undo, Escape');
 }
 
+// The middle of the body: what the stage shows picked, the body's points and where the belly is.
+function middleState() {
+  const stage = document.querySelector('.model-maker-stage');
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const tools = document.querySelector('.model-maker-piece-tools');
+  return { piece: stage.dataset.piece, hover: stage.dataset.hoverPiece, part: stage.dataset.part, tools: !!tools,
+    tool: tools?.querySelector('button[aria-pressed="true"]')?.textContent || null,
+    positions: Array.from(body.positions), area: body.bumps?.belly ? [...body.bumps.belly.weights.keys()] : [] };
+}
+
+// Screen points of the faces a click picks the belly on, nearest first.
+function bellyScreenPoints() {
+  const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
+  const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const picks = body.bumps?.belly?.picks, cage = body.cageVertices ?? Infinity, points = [];
+  if (!picks) return points;
+  const climb = v => { while (v >= cage && body.parents) v = body.parents[2 * v]; return v; };
+  for (let face = 0; face < body.faces.length / 3; face++) {
+    if ([0, 1, 2].filter(k => picks.has(climb(body.faces[3 * face + k]))).length < 2) continue;
+    const centre = [0, 1, 2].map(k => [0, 1, 2].reduce((sum, corner) => sum + body.positions[3 * body.faces[3 * face + corner] + k], 0) / 3);
+    const p = runtime.camera.position.clone().set(...centre).project(runtime.camera);
+    const x = rect.left + (p.x + 1) / 2 * rect.width, y = rect.top + (1 - p.y) / 2 * rect.height;
+    if (p.z > -1 && p.z < 1 && x > rect.left + 4 && x < rect.right - 4 && y > rect.top + 4 && y < rect.bottom - 4) points.push([x, y, p.z]);
+  }
+  return points.sort((a, b) => a[2] - b[2]).slice(0, 20);
+}
+
+// Per-part Mirror and Reset on a middle part, then the belly as a piece, all with the real mouse
+// (owner, 5 Dec 2026: "im forced to mirror - i cant just pull the belly out with normal tools").
+async function verifyMiddle(page, maker, action) {
+  const same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+  // Points on the body's left (+y) and right (-y), by where they were at the start.
+  const halves = (start, now) => {
+    const changed = { L: 0, R: 0, middle: 0 };
+    for (let v = 0; v < start.length / 3; v++) {
+      if ([0, 1, 2].every(k => start[3 * v + k] === now[3 * v + k])) continue;
+      const y = Math.round(1e6 * start[3 * v + 1]);
+      changed[y > 0 ? 'L' : y < 0 ? 'R' : 'middle']++;
+    }
+    return changed;
+  };
+  // How far the points of each side moved sideways.
+  const spread = (start, now) => { let L = 0, R = 0; for (let v = 0; v < start.length / 3; v++) { const y = start[3 * v + 1], d = Math.abs(now[3 * v + 1] - y); if (y > 1e-6) L += d; else if (y < -1e-6) R += d; } return { L, R }; };
+  const dragSlider = async (key, pixels) => {
+    const slider = action('slider-' + key);
+    await slider.scrollIntoViewIfNeeded();
+    const box = await slider.boundingBox();
+    const at = await slider.evaluate(input => (input.value - input.min) / (input.max - input.min));
+    const x = box.x + 8 + at * (box.width - 16), y = box.y + box.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + pixels, y, { steps: 8 }); await page.mouse.up();
+  };
+  await click(page, action('tool-parts'));
+  await settledPreview(page);
+  const camera = (await settledPreview(page)).camera;
+  await pickVisiblePart(page, 'waist');
+  if ((await page.evaluate(middleState)).piece) { await page.keyboard.press('Escape'); await result(page, middleState, s => !s.piece, 'Escape unpicks the piece'); }
+  const first = await page.evaluate(middleState);
+  // Mirror off on the waist: Left and Right show; a Width drag changes only the left side.
+  const mirror = action('mirror-waist');
+  assert.equal(await mirror.count(), 1, 'Waist has a Mirror tick');
+  assert.equal(await mirror.isChecked(), true, 'Mirror starts on');
+  assert.equal(await action('reset-waist').isDisabled(), true, 'Reset is greyed out on an unchanged part');
+  await click(page, mirror);
+  assert.equal(await mirror.isChecked(), false);
+  assert.equal(await action('side-waist-L').count(), 1, 'Left shows with Mirror off');
+  assert.equal(await action('side-waist-L').getAttribute('aria-pressed'), 'true', 'The left side is picked first');
+  await dragSlider('waistWidth', 50);
+  const lopsided = await result(page, middleState, s => !same(s.positions, first.positions), 'The Width drag did not change the waist');
+  const one = halves(first.positions, lopsided.positions);
+  assert.ok(one.L > 0 && one.R === 0 && one.middle === 0, 'Mirror off: only the left side changes ' + JSON.stringify(one));
+  // Mirror back on: nothing jumps.
+  await click(page, mirror);
+  assert.equal(await mirror.isChecked(), true);
+  await settledPreview(page);
+  assert.ok(same((await page.evaluate(middleState)).positions, lopsided.positions), 'Mirror back on moved the body');
+  // A drag now moves both sides by the same amount.
+  await dragSlider('waistWidth', 40);
+  const both = await result(page, middleState, s => !same(s.positions, lopsided.positions), 'The mirrored Width drag did not change the waist');
+  const two = halves(lopsided.positions, both.positions), grew = spread(lopsided.positions, both.positions);
+  assert.ok(two.L > 0 && two.R > 0, 'Mirror on: both sides change ' + JSON.stringify(two));
+  assert.ok(Math.abs(grew.L - grew.R) <= .02 * Math.max(grew.L, grew.R), 'Both sides grow by the same amount: ' + JSON.stringify(grew));
+  // Reset: the waist is even and as the body type starts it.
+  assert.equal(await action('reset-waist').isDisabled(), false);
+  await click(page, action('reset-waist'));
+  await result(page, middleState, s => same(s.positions, first.positions), 'Reset did not put the waist back');
+  assert.equal(await action('reset-waist').isDisabled(), true, 'Reset greys out once the part is back');
+  assert.deepEqual((await settledPreview(page)).camera, camera, 'Mirror and Reset moved the camera');
+  console.log('PASS per-part Mirror on the waist: one side alone, nothing jumps when relinked, both sides alike after, Reset');
+
+  // A belly, then a real click on it picks it as a piece.
+  await dragSlider('belly', 70);
+  await result(page, middleState, s => s.area.length > 0, 'No belly after the Belly drag');
+  await settledPreview(page);
+  let picked = false;
+  for (const [x, y] of await page.evaluate(bellyScreenPoints)) {
+    await page.mouse.move(x, y);
+    if (!await until(page, middleState, s => s.hover === 'belly', 300)) continue;
+    await page.mouse.click(x, y);
+    if (await until(page, middleState, s => s.piece === 'belly' && s.tools, 600)) { picked = true; break; }
+  }
+  assert.ok(picked, 'The belly must be pickable on the stage');
+  assert.equal(await action('piece-mirror').isDisabled(), true, 'Mirror is greyed out on the belly');
+  const start = await page.evaluate(middleState);
+  const area = new Set(start.area);
+  const outsideMoved = s => { for (let v = 0; v < s.positions.length / 3; v++) if (!area.has(v) && !s.area.includes(v) && [0, 1, 2].some(k => s.positions[3 * v + k] !== start.positions[3 * v + k])) return v; return -1; };
+  async function dragHandle(name, label) {
+    const before = await page.evaluate(middleState);
+    const handles = await result(page, pieceHandles, h => h && h[name], 'No ' + name + ' handle on the belly');
+    const { press: [x, y], toward: [dx, dy] } = handles[name];
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role=slider]')?.getAttribute('aria-label') || 'nothing', [x, y]);
+    assert.equal(under, name, label + ': the press lands on ' + under);
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
+    const after = await result(page, middleState, s => !same(s.positions, before.positions), label + ' did not change the belly');
+    assert.equal(outsideMoved(after), -1, label + ' moved the body outside the belly');
+    assert.deepEqual((await settledPreview(page)).camera, camera, label + ' moved the camera');
+    return after;
+  }
+  // Move sideways: one side of the belly swells, the other flattens; the rest of the body stays.
+  const side = await dragHandle('Move Y', 'Move sideways');
+  // Out from the body's middle, seen from above: the side it went to swells, the other side flattens.
+  let left = 0, right = 0;
+  for (let v = 0; v < start.positions.length / 3; v++) {
+    const x = start.positions[3 * v], y = start.positions[3 * v + 1], length = Math.hypot(x, y) || 1;
+    const out = ((side.positions[3 * v] - x) * x + (side.positions[3 * v + 1] - y) * y) / length;
+    if (y > 1e-6) left += out; else if (y < -1e-6) right += out;
+  }
+  assert.ok(Math.abs(left - right) > 1 && Math.min(left, right) < 0, 'Moved sideways, one side of the belly swells and the other flattens: ' + left + ' ' + right);
+  await maker.screenshot({ path: path.join(out, 'belly-moved-sideways.png') });
+  await click(page, action('piece-size'));
+  await result(page, middleState, s => s.tool === 'Size', 'Size tool');
+  await dragHandle('Size', 'Size handle');
+  await click(page, action('piece-rotate'));
+  await result(page, middleState, s => s.tool === 'Rotate', 'Rotate tool');
+  const rings = Object.entries(await page.evaluate(pieceHandles)).filter(([name]) => /^Rotate [XYZ]$/.test(name)).sort((a, b) => b[1].size - a[1].size);
+  await dragHandle(rings[0][0], 'Rotate ring');
+  // Reset takes the belly's own edit back: the belly is where its sliders put it.
+  await click(page, action('piece-reset'));
+  await result(page, middleState, s => same(s.positions, start.positions), 'Reset did not restore the belly');
+  await page.keyboard.press('Escape');
+  await result(page, middleState, s => !s.piece && !s.tools, 'Escape did not put the belly down');
+  console.log('PASS belly piece: picked with the mouse, Mirror greyed, Move sideways, Size, Rotate, Reset, camera kept');
+}
+
 async function main() {
   const started = Date.now();
   const target = appTarget();
@@ -1155,6 +1301,10 @@ async function main() {
       assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
+    if (process.argv.includes('--middle')) {
+      await settledPreview(page); await verifyMiddle(page,maker,action);
+      assert.deepEqual(errors,[]); console.log('PASS middle pieces and zero page errors'); return;
+    }
     if (process.argv.includes('--pieces')) {
       await settledPreview(page); await verifyPieceTools(page,maker,action);
       assert.deepEqual(errors,[]); console.log('PASS piece tools and zero page errors'); return;

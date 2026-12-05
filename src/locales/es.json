@@ -9493,5 +9493,6 @@
   "Sets the hand sliders to a closed fist.": "Pone los controles de la mano en un puño cerrado.",
   "Sets the hand sliders to a raking claw.": "Pone los controles de la mano en una garra que rasga.",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Dobla los dedos del pie donde salen del pie. Por encima de cero se arquean y apoyan las puntas; por debajo de cero se levantan.",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Dobla la última articulación de los dedos del pie. Por encima de cero las puntas se apoyan; por debajo de cero se levantan."
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Dobla la última articulación de los dedos del pie. Por encima de cero las puntas se apoyan; por debajo de cero se levantan.",
+  "Puts this part's sliders back to how the body type starts them, both sides the same. Other parts and pieces stay.": "Devuelve los deslizadores de esta parte a como los empieza el tipo de cuerpo, con los dos lados iguales. Las demás partes y piezas se mantienen."
 }

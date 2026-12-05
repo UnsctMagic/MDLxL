@@ -1630,3 +1630,69 @@ Known limits:
   front above them.
 - Extreme mixes (long claws with full bends on five toes) take about 35-40 ms to build; a normal
   foot takes 5-15 ms.
+
+## Round 15d: middle pieces, Mirror on every part, no folded waist (5 December 2026, Claude Code, branch `claude/mm-belly`)
+
+The owner: "I find it limited - because im forced to mirror - i cant just pull the belly out with
+normal tools, I have to use shaping tools". Then: a Mirror for every part's sliders ("it creates a
+new center point if i turn mirror on"), and the belly skin folding at Waist Polygons ×64.
+Pictures: `D:\Claude\research\model-maker-belly\`.
+
+Middle bumps on the trunk:
+
+- **Belly**: the only one. It is now a piece (`belly` in `parsePieceId`). It has no rings of its own:
+  `buildBody` reshapes the bump from its edit (`bellyBump`), so it stays smooth skin. Move shifts
+  its middle (sideways it goes round the body and faces that way), out/in adds to Belly, Size grows
+  it, Rotate tilts and leans it. The body reports `bumps.belly` (weights, push direction, the
+  points a click picks). Clicks there pick the belly; the rest of the trunk still picks its part.
+  No twin, so Mirror is greyed out. Reset clears only its edit.
+- Not pieces: pecs, rear and traps are only the body type's ring depths; Hunch is a pose. The bust
+  is a left/right pair; making it a piece would give it twins and Mirror (not done).
+
+Mirror and Reset on every part:
+
+- Every part's panel has the Mirror tick, Left/Right and a small Reset (tooltip in all five
+  catalogs). Mirror off: a slider changes only the side picked. A middle part with uneven sides is
+  built twice, one side's values each, and the halves joined (`joinHalves` in
+  `src/model-maker-body.js`; per-side keys of head, hand, foot and belly stay in one build,
+  `builtBySide`). The belly's two halves reach their own widths and ease into each other near the
+  middle.
+- Mirror back on moves nothing for any part (head, hand and foot too): the uneven sides stay and a
+  slider then moves both by the same amount (`setParamValue`). `resetPart` puts the part's sliders
+  back to the body type's start, both sides even; other parts and piece edits stay.
+- Tail, spikes, mane, beard and moustache sliders stay single (one piece in the middle).
+
+The fold:
+
+- Cause: with a thick Shoulder on a short torso the armhole's lowest points (`T4` sides) hang below
+  the chest rings, even near the waist ring. The rings cross and Polygons folds the skin between
+  them. It happens on the default Human too, with or without a belly; the belly only shows it.
+- Fix: feature flag `ringOrder` (in `featureOrder`, so saved shaping keeps its old body;
+  `keepRingsInOrder`). Rings under a ring that reaches into them shrink toward the hips until they
+  are evenly spaced up to it, smoothly (no jump as a slider passes). A bust's mound moves with the
+  chest points around it.
+
+Verified:
+
+- `test/model-maker-middle-pieces.test.js` (picking, Move sideways/up/out, Size, Rotate, nothing
+  else moves, Reset, save round trip; Mirror off on the waist changes one side only; relink keeps
+  the body; mirrored drags move both sides alike; Reset) and `test/model-maker-ring-order.test.js`
+  (every mold × the Belly slider ends × Polygons ×1 and ×64, and the reported body at each step).
+  All fail on the old code except the old-recipe guard and molds that never crossed.
+- `test/model-maker-placement.test.js` changed on purpose: Mirror back on no longer copies the left
+  side over the right. `ringOrder` joins the always-on flags the pinned-hash test leaves out; the
+  hashes are unchanged.
+- Source suites: model-maker, localization, ui-primitives, hotkey, live-drag-frames pass.
+- Packaged hidden click-through `--middle`: real mouse Mirror off on the Waist, Width drag changes
+  one side, relink moves nothing, the next drag moves both sides alike, Reset; then the belly is
+  picked with the mouse, Mirror greyed, Move sideways, Size, Rotate, Reset, camera kept; zero page
+  errors.
+
+Known limits:
+
+- The belly picks only where it stands out most (its middle, weight ½ and up): a small target at
+  Low and Medium detail. It reaches over rings `T0` to `T4` only.
+- Moved far sideways the belly stops at the flank; it does not go round to the back.
+- At Polygons ×64 a few faces still fold at the armpit on most bodies (also without a belly), the
+  right side of a bust folds more than the left, and a woman's belly above about 20 creases under
+  the bust. The owner's body went from 18 folded waist faces to 2 (at the armpit).

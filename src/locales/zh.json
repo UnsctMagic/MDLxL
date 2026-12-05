@@ -9389,5 +9389,6 @@
   "Sets the hand sliders to a closed fist.": "将手部滑块设为紧握的拳头。",
   "Sets the hand sliders to a raking claw.": "将手部滑块设为抓挠的爪形。",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "在脚趾与脚掌相接处弯曲脚趾。大于零时脚趾拱起、趾尖下压；小于零时抬起。",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "弯曲脚趾的最后一个关节。大于零时趾尖下压；小于零时抬起。"
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "弯曲脚趾的最后一个关节。大于零时趾尖下压；小于零时抬起。",
+  "Puts this part's sliders back to how the body type starts them, both sides the same. Other parts and pieces stay.": "将此部位的滑块恢复为该体型的初始值，两侧相同。其他部位和部件保持不变。"
 }

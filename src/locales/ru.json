@@ -9483,5 +9483,6 @@
   "Sets the hand sliders to a closed fist.": "Ставит ползунки руки в положение сжатого кулака.",
   "Sets the hand sliders to a raking claw.": "Ставит ползунки руки в положение раздирающей когтистой лапы.",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Сгибает пальцы ног там, где они выходят из стопы. Выше нуля они выгибаются и прижимают кончики вниз; ниже нуля поднимаются.",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются."
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются.",
+  "Puts this part's sliders back to how the body type starts them, both sides the same. Other parts and pieces stay.": "Возвращает ползунки этой части к начальным значениям типа тела, обе стороны одинаковые. Другие части и детали не меняются."
 }

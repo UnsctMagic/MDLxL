@@ -1,8 +1,8 @@
 import { digitPath, digitSections } from './model-maker-digits.js';
 import { archedHand, archSections, fingerProfile, PALM_DEPTH } from './model-maker-hand.js';
 import { recalculateNormals } from './editor-document.js';
-import { BODY_DETAILS } from './model-maker-params.js';
-import { applyPieceEdits } from './model-maker-piece-edit.js';
+import { BODY_DETAILS, builtBySide } from './model-maker-params.js';
+import { applyPieceEdits, turnPoint } from './model-maker-piece-edit.js';
 import { footSections, toedFoot } from './model-maker-foot.js';
 
 // Rings bottom to top. T4 and T5 give their side points to the armhole; H1-H4 are the head.
@@ -143,7 +143,14 @@ export function bodyFeatures(params,right,polygons={}) {
       flags[key+(flags[key]?'LOnly':'ROnly')]=true;
       flags[key]=true;
     }
+    // A piece one side of a part has (its slider above zero there) is on the body; the other side
+    // makes it at its own size.
+    for (const key of ['bust','armFur','legFur']) flags[key]||=other[key];
   }
+  // The trunk's rings stay in order up the body: none sinks under the ring below it, so the skin
+  // between them never folds (an armhole hanging under the chest, a belly pushed past the shoulders).
+  // Shaping saved before it keeps its own rings.
+  flags.ringOrder=true;
   for(const side of ['L','R']) for(const prefix of detailPieces) {
     const key=prefix+'Detail', level=Math.round((side==='R'?right?.[key]:undefined) ?? params[key] ?? 1);
     if(level>1) flags[detailFlag(prefix,level,side)]=true;
@@ -799,7 +806,68 @@ const bulkKeys = ['shoulderThickness','upperArmThickness','elbowThickness','fore
 
 const frameKeys = ['shoulderJointWidth','chestWidth','waistWidth','hipsWidth','hipJointWidth','stanceWidth'];
 
+/**
+ * The body a recipe makes. A part whose Mirror is off can have sliders of its own on the right side
+ * (`recipe.sides.R`). The pieces that are built a side at a time (ears, horns, tusks, hands, feet,
+ * the belly) read them as they are built; any other slider of a part makes the body once with each
+ * side's values, and each half of the skin comes from its own side, the middle between them.
+ */
 export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.sides?.R,recipe.polygons)) {
+  const right=recipe.sides?.R || {}, own={}, halves={};
+  for (const [key,value] of Object.entries(right)) {
+    if (builtBySide(key)) own[key]=value;
+    else if (Number.isFinite(value) && value!==recipe.params[key]) halves[key]=value;
+  }
+  if (Object.keys(own).length===Object.keys(right).length) return buildSide(recipe,features);
+  const shared={...recipe,sides:{R:own}};
+  if (!Object.keys(halves).length) return buildSide(shared,features);
+  return joinHalves(buildSide(shared,features),buildSide({...shared,params:{...recipe.params,...halves}},features));
+}
+
+// Pieces on the middle of the body: they come whole from between the two sides.
+const MIDDLE_ROWS = /^(tail\d+|tailEnd\d|tailTip|tailTuft\d+|spike\d+|mane\d+|beard\d+|moustache\d+)$/;
+function joinHalves(left, right) {
+  const count=left.counts.vertices, positions=new Float32Array(left.positions), frames=new Float32Array(left.frames);
+  const middle=new Set(Object.entries(left.rings).filter(([name]) => MIDDLE_ROWS.test(name)).flatMap(([,row]) => row));
+  // Which side's body each point comes from: the left one (+y), the right one, or between them.
+  const from=new Int8Array(count);
+  for (let v=0; v<count; v++) {
+    const y=left.positions[3*v+1];
+    from[v]=middle.has(v) || (left.mirror[v]===v && !left.unpaired?.[v]) || y===0 ? 0 : y>0 ? 1 : -1;
+    if (from[v]<0) { positions.set(right.positions.subarray(3*v,3*v+3),3*v); frames.set(right.frames.subarray(9*v,9*v+9),9*v); }
+    else if (!from[v]) for (let k=0; k<3; k++) positions[3*v+k]=(left.positions[3*v+k]+right.positions[3*v+k])/2;
+  }
+  const pick=(name,a,b) => name.endsWith('L') ? a : name.endsWith('R') ? b : a.map((n,k) => (n+b[k])/2);
+  const nodes=left.nodes.map((node,i) => ({...node,pivot:pick(node.name,node.pivot,right.nodes[i].pivot)}));
+  const joints=Object.fromEntries(Object.entries(left.joints).map(([key,point]) => [key,pick(key,point,right.joints[key])]));
+  let height=0;
+  for (let i=2; i<positions.length; i+=3) height=Math.max(height,positions[i]);
+  const neckTop=left.neckTop && left.rings.T7.map((v,k) => from[v]<0 ? right.neckTop[k] : from[v] ? left.neckTop[k] : left.neckTop[k].map((n,j) => (n+right.neckTop[k][j])/2));
+  let bumps=left.bumps;
+  if (bumps) bumps=Object.fromEntries(Object.entries(bumps).map(([id,bump]) => {
+    const other=right.bumps?.[id] || bump, side=v => from[v]<0 ? other : bump;
+    const weights=new Map([...new Set([...bump.weights.keys(),...other.weights.keys()])].map(v => [v,side(v).weights.get(v) || 0]));
+    return [id,{...bump,weights,picks:new Set([...bump.picks].filter(v => from[v]>=0).concat([...other.picks].filter(v => from[v]<=0)))}];
+  }));
+  return {...left,positions,frames,nodes,joints,height,neckTop,bumps,uvs:placeholderUVs(positions),
+    gripHandles:{...left.gripHandles,...(right.gripHandles?.R && {R:right.gripHandles.R})},
+    normals:bodyNormals(positions,left.faces,left.twin)};
+}
+
+// Picture coordinates until the body is unwrapped: straight across from the front.
+function placeholderUVs(positions) {
+  let halfWidth=0,height=0,low=Infinity;
+  for (let i=0;i<positions.length;i+=3) {
+    halfWidth=Math.max(halfWidth,positions[i+1]); height=Math.max(height,positions[i+2]); low=Math.min(low,positions[i+2]);
+  }
+  const uvs=new Float32Array(positions.length/3*2);
+  for (let v=0;v<positions.length/3;v++) {
+    uvs[2*v]=.5+positions[3*v+1]/(2*halfWidth); uvs[2*v+1]=1-(positions[3*v+2]-low)/(height-low);
+  }
+  return uvs;
+}
+
+function buildSide(recipe, features) {
   const { detail, scale } = recipe, p = { ...recipe.params };
   for (const key of bulkKeys) p[key] *= p.bulk;
   // Frame narrows or widens the body across: shoulders, chest, waist, hips and stance together.
@@ -975,10 +1043,18 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     }
   }
   const bellyMeasure={bellyWidth:1.28*WW,bellyHeight:1.18*(shoulderMid[2]-hipMid[2])};
-  if(features.bellyDome && p.belly) {
+  // The belly is a bump on the skin. Its own edit (the piece tools: move, turn, size) and a side of
+  // its own (Mirror off on the waist or hips) reshape the bump itself; without them it is built as
+  // it always was. `bump` keeps where it stands out, for picking it on the stage.
+  const bellyEdit=recipe.pieces?.belly, bellyRight=['belly','bellyHeight','bellyWidth','bellyDrop'].some(key => rightParams[key]!==p[key]);
+  const BELLY_ROWS=[['T0',0],['T1',.20],['T2',.42],['TB',.53],['T3',.66],['T4',.84]];
+  const fall=d=>Math.abs(d)>=1 ? 0 : .5+.5*Math.cos(Math.PI*d);
+  let bump=null;
+  if(features.bellyDome && p.belly && !bellyEdit && !bellyRight) {
     const wide=(p.bellyWidth || bellyMeasure.bellyWidth)/2, tall=(p.bellyHeight || bellyMeasure.bellyHeight)/2;
-    const center=spine(.38), fall=d=>Math.abs(d)>=1 ? 0 : .5+.5*Math.cos(Math.PI*d);
-    for(const [name,t] of [['T0',0],['T1',.20],['T2',.42],['TB',.53],['T3',.66],['T4',.84]]) {
+    const center=spine(.38);
+    bump={weights:new Map(),push:X,reach:tall,stands:[]};
+    for(const [name,t] of BELLY_ROWS) {
       const row=rings[name];
       if(!row) continue;
       for(let k=0;k<row.length;k++) {
@@ -987,6 +1063,96 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
         const weight=fall(dz)*fall(positions[v+1]/(scale*wide))*front;
         positions[v]+=scale*p.belly*weight;
         positions[v+2]-=scale*Math.min(.25*tall,Math.abs(p.belly))*(p.bellyDrop || 0)*weight*(1-t);
+        if(weight>0) { bump.weights.set(row[k],weight); bump.stands.push([row[k],Math.abs(p.belly)*weight]); }
+      }
+    }
+  } else if(features.bellyDome && (p.belly || rightParams.belly || bellyEdit)) {
+    bump=bellyBump(p,rightParams,bellyEdit);
+  }
+  function bellyBump(left,right,edit) {
+    // Each side's own Size, Height, Width and Drop. Each half of the bump reaches its own side's
+    // width, so a wider left side grows only the left half. Near the middle the other sliders ease
+    // from one side's value to the other's, so the two halves meet without a crease.
+    const half=q => ({amount:q.belly || 0,wide:(q.bellyWidth || bellyMeasure.bellyWidth)/2,tall:(q.bellyHeight || bellyMeasure.bellyHeight)/2,drop:q.bellyDrop || 0});
+    const L=half(left), R=half(right), size=edit?.size ?? 1, shift=edit?.move ?? [0,0,0], turn=edit?.turn ?? [0,0,0,1];
+    const acrossL=size*L.wide, acrossR=size*R.wide, middle=shift[1];
+    // Moved sideways the bump goes round the body: it faces and pushes out where its middle is.
+    const around=Math.asin(Math.max(-1,Math.min(1,middle/(WW/2)))), c=Math.cos(around), s=Math.sin(around);
+    const [px,py,pz]=turnPoint(turn,X), push=[px*c-py*s,px*s+py*c,pz];
+    // A turn about the way it pushes leans the bump; the rest of a turn tilts the way it pushes.
+    const aside=turnPoint(turn,Y), lean=Math.hypot(aside[1],aside[2]) || 1, sy=aside[1]/lean, sz=aside[2]/lean;
+    const center=spine(.38), cz=center[2]+shift[2];
+    const result={weights:new Map(),push,reach:size*(L.tall+R.tall)/2,stands:[]};
+    for(const [name,t] of BELLY_ROWS) {
+      const row=rings[name];
+      if(!row) continue;
+      for(let k=0;k<row.length;k++) {
+        const v=3*row[k], angle=2*Math.PI*(k<=row.length/2 ? k : k-row.length)/row.length;
+        const front=Math.max(0,Math.cos(angle-around));
+        const dy=positions[v+1]/scale-middle, dz=positions[v+2]/scale-cz;
+        const u=dy*sy+dz*sz, w=dz*sy-dy*sz, across=u>=0 ? acrossL : acrossR, t=across>0 ? u/across : 0;
+        const blend=Math.max(0,Math.min(1,2*t+.5)), share=blend*blend*(3-2*blend);
+        const amount=size*(R.amount+(L.amount-R.amount)*share)+shift[0], tall=size*(R.tall+(L.tall-R.tall)*share);
+        const drop=R.drop+(L.drop-R.drop)*share;
+        const weight=tall>0 && across>0 ? fall(w/tall)*fall(t)*front : 0;
+        if(!weight) continue;
+        for(let n=0;n<3;n++) positions[v+n]+=scale*amount*weight*push[n];
+        positions[v+2]-=scale*Math.min(.25*tall,Math.abs(amount))*drop*weight*(1-t);
+        result.weights.set(row[k],weight); result.stands.push([row[k],Math.abs(amount)*weight]);
+      }
+    }
+    return result;
+  }
+  // Where the belly clearly stands out: a click there picks it (its middle half, and out by more than
+  // a twenty-fifth of the waist's depth).
+  if(bump) bump.picks=new Set(bump.stands.filter(([v,out]) => bump.weights.get(v)>=.5 && out>=.04*WD).map(([v]) => v));
+  if(features.ringOrder) keepRingsInOrder();
+  // Up each column of the trunk, from the hips to the shoulders, every ring stays above the one under
+  // it. When a ring hangs down past the rings under it (an armhole below the chest under a thick
+  // shoulder), the rings between the hips and it move down together, spaced as they were, so the skin
+  // there is not squeezed into a thin crease. A ring still out of order (a belly dropped past the hips)
+  // is then moved straight up or down, clear of its neighbour by a small gap. A column in order stays
+  // as it is. The hips' and shoulders' rings stay; when the column is short the gap shrinks.
+  function keepRingsInOrder() {
+    const names=['T0','T1','T2','TB','T3',TRUNK[HOLE],TRUNK[HOLE+1]].filter(name => rings[name]);
+    // The trunk's rings lie level (a hunch leans the spine, not the rings): up is straight up.
+    const axis=Z, gap=.05*p.torsoLength*scale, count=names.length-1;
+    const along=v => positions[3*v]*axis[0]+positions[3*v+1]*axis[1]+positions[3*v+2]*axis[2], moved=new Map();
+    for(let k=0;k<rings.T0.length;k++) {
+      const column=names.map(name => rings[name][k]), at=column.map(along);
+      const room=Math.min(gap,(at[count]-at[0])/(2*count));
+      if(!(room>0)) continue;
+      const wanted=at.slice();
+      // The rings under a ring that reaches down into them (the armhole's or the bust's lowest ring;
+      // the shoulders' ring stays the top) shrink toward the hips, the highest going twice as fast as
+      // that ring comes down, until they are evenly spaced up to it. No jump: a ring that only just
+      // nearly touches moves nothing.
+      for(let top=count-1;top>1;top--) {
+        const high=Math.max(...wanted.slice(1,top)), safe=wanted[top]-room/4;
+        const even=wanted[0]+(wanted[top]-wanted[0])*(top-1)/top;
+        if(!(high>safe) || !(safe>wanted[0]+room)) continue;
+        const to=Math.max(Math.min(even,safe),safe-(high-safe));
+        for(let r=1;r<top;r++) wanted[r]=wanted[0]+(wanted[r]-wanted[0])*(to-wanted[0])/(high-wanted[0]);
+      }
+      // A ring that keeps a little room is left where it is; one that crosses or nearly touches gets the gap.
+      for(let r=count-1;r>0;r--) if(wanted[r+1]-wanted[r]<room/4) wanted[r]=wanted[r+1]-room;
+      for(let r=1;r<count;r++) if(wanted[r]-wanted[r-1]<room/4) wanted[r]=wanted[r-1]+room;
+      for(let r=1;r<count;r++) if(wanted[r]!==at[r]) {
+        const v=column[r], d=wanted[r]-at[r];
+        for(let n=0;n<3;n++) positions[3*v+n]+=d*axis[n];
+        moved.set(v,d);
+      }
+    }
+    // A bust's mound goes with the chest points around it, the nearest the most.
+    if(rings.bustL && moved.size) for(const side of ['L','R']) {
+      const edge=rings.bustEdgeL.map(v => side==='L' ? v : mirror[v]), own=new Set(edge);
+      for(const v of [...rings['bust'+side],...rings['bustTip'+side].filter(v => !moved.has(v) && !own.has(v))]) {
+        let sum=0,total=0;
+        for(const e of edge) {
+          const w=1/Math.max(1e-6,(positions[3*v]-positions[3*e])**2+(positions[3*v+1]-positions[3*e+1])**2+(positions[3*v+2]-positions[3*e+2])**2);
+          sum+=w*(moved.get(e) || 0); total+=w;
+        }
+        for(let n=0;n<3;n++) positions[3*v+n]+=sum/total*axis[n];
       }
     }
   }
@@ -2049,5 +2215,5 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   // pairing only while they share a place.
   const lips=topology.twin, twin=gape ? undefined : lips;
   const normals=bodyNormals(positions,faces,twin);
-  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure, gripHandles, neckTop };
+  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure, gripHandles, neckTop, ...(bump && { bumps:{ belly:bump } }) };
 }
