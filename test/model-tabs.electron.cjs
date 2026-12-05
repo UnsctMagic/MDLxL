@@ -65,7 +65,7 @@ const { spawn } = require('node:child_process');
     await page.getByRole('tab', { name: 'demo.mdx' }).click();
     assert.deepEqual(await page.evaluate(() => modelTabSummary()), firstBefore, 'inactive source model remains unchanged');
     await page.locator('[data-hotkey="bones"]').click();
-    await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c');
+    await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Control+c');
     await page.getByRole('tab', { name: 'demo.mdl' }).click();
     const beforeNodes = await page.evaluate(() => modelTabSummary());
     await page.keyboard.press('Control+p');

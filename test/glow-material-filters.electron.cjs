@@ -35,7 +35,7 @@ const hash = sha256File;
   try {
 
     await main.getByLabel('Select geoset 0', { exact: true }).waitFor({ timeout: 60000 });
-    await main.getByLabel('3D model viewport', { exact: true }).click(); await main.keyboard.press('Control+a');
+    await main.getByLabel('3D model viewport', { exact: true }).click(); await main.keyboard.press('ControlOrMeta+a');
     uv = main; const uvw = main.locator('.uv-tab-window'); await main.locator('[data-hotkey="uv"]').click();
     await uvw.getByLabel('Material Properties', { exact: true }).waitFor({ timeout: 60000 });
     // The UV Wrapper is an in-app dialog of the main window (f7316110).

@@ -77,7 +77,7 @@ const path = require('node:path');
     check('Ancient of Lore LER tile is 40px and synchronizes button, Ctrl+J and Settings; off stops reminders');
 
     // Reproduce the owner's crowded sidebar case: Delete must stay over its own button.
-    await pressInView('Control+a');
+    await pressInView('ControlOrMeta+a');
     const deleteButton = page.locator('button[data-hotkey="Delete vertices"]').first();
     const deleteBox = await deleteButton.boundingBox();
     await deleteButton.click(); await popup.waitFor();

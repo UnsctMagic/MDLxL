@@ -56,7 +56,7 @@ async function withBit(label, multi, run, { second = false } = {}) {
     await click(page, geoset);
     assert.equal(await page.getByLabel('Select geoset 0', { exact: true }).isChecked(), true, 'selects only target geoset');
     await click(page, page.locator('.classic-view [aria-label="3D model viewport"]'));
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.waitForFunction(() => window.__mdlxl.selection().selection[0]?.length === window.__mdlxl.model().Geosets[0].Vertices.length / 3);
     const open = () => click(page, page.locator('[data-hotkey="bitsAndParts"]'));
     const picker = page.getByRole('dialog', { name: 'BitsAndParts', exact: true });

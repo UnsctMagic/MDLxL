@@ -148,7 +148,7 @@ test('ShareX helper starts only when enabled and stops when disabled', async () 
     const geoset = page.getByLabel('Select geoset 0', { exact: true });
     if (!(await geoset.isChecked())) await click(page, geoset);
     await click(page, editor);
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await click(page, page.locator('[data-hotkey="uv"]'));
     const exitUV = page.getByRole('button', { name:'Close UV Wrapper', exact: true });
     await exitUV.waitFor();

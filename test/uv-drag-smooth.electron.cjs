@@ -27,7 +27,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
       await mainCanvas.waitFor();
       await page.locator('[data-hotkey="geosetsAll"]').click();
       await mainCanvas.click();
-      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ControlOrMeta+a');
       await page.locator('[data-hotkey="uv"]').click();
       const uv = page.locator('.uv-tab-window');
       const canvas = uv.locator('.uv-editor canvas');

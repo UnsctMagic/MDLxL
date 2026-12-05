@@ -33,7 +33,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
   const sameColor = (actual, expected) => expected.forEach((value, i) => assert.ok(Math.abs(actual[i] - value) < .00001));
   const editChannel = async (channel, value) => {
     await page.getByRole('spinbutton', { name: 'Bit ' + channel, exact: true }).click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(String(value));
   };
   try {
@@ -58,7 +58,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await button('Test Bit.mdx').click();
     await button('Rename').click();
     await page.getByRole('textbox', { name: 'Name', exact: true }).click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Renamed Bit.mdx');
     await button('Save name').click();
     await button('Renamed Bit.mdx').click();
@@ -93,7 +93,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).click();
     await viewport.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.waitForFunction(count => __mdlxl.selection().selection[0]?.length === count, selected.length);
     const tabs = page.locator('.classic-status .model-tabs');
     const dock = page.locator('.classic-toolbar > .toolbar-modules');
@@ -181,7 +181,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     assert.equal(await quadButton.getAttribute('aria-pressed'), 'false');
 
     await viewport.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.waitForFunction(count => __mdlxl.selection().selection[0]?.length === count, selected.length);
     await page.keyboard.press('5');
     await page.keyboard.press('s');

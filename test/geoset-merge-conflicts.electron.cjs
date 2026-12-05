@@ -49,7 +49,7 @@ const path = require('node:path');
     const choose = async indices => {
       await page.locator('[data-hotkey="geosetsClear"]').click();
       for (const index of indices) await page.getByLabel(`Select geoset ${index}`, { exact: true }).click();
-      await page.locator('[data-hotkey="vertices"]').first().click(); await page.keyboard.press('Control+A');
+      await page.locator('[data-hotkey="vertices"]').first().click(); await page.keyboard.press('ControlOrMeta+A');
     };
     const before = await page.evaluate(() => ({ revision: mergeState().doc.revision, sidebar: document.querySelector('.classic-sidebar').getBoundingClientRect().width }));
     assert.equal(await page.getByRole('dialog', { name: 'Merge Geosets', exact: true }).count(), 0);

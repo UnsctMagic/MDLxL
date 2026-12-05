@@ -40,7 +40,7 @@ async function fixture() {
     await main.locator('[data-hotkey="geosetsClear"]').click();
     await main.getByLabel('Select geoset 0', { exact: true }).check();
     await main.getByLabel('3D model viewport', { exact: true }).click();
-    await main.keyboard.press('Control+a');
+    await main.keyboard.press('ControlOrMeta+a');
     uv = main; const uvw = main.locator('.uv-tab-window'); // in-app dialog since f7316110
     await main.locator('[data-hotkey="uv"]').click();
     await uvw.getByLabel('Material Properties', { exact: true }).waitFor({ timeout: 60000 });

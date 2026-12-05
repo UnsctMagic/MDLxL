@@ -362,7 +362,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await settle(page, 800);
   // The owner's own edit on Second: select every vertex and uncouple them.
   await canvas.click({ position: { x: 40, y: 300 } });
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('u');
   await settle(page, 300);
   check('the owner edits Second while the AI works', (await dirty('Second.mdx')) === '●' && (await page.locator('.ai-paused').count()) === 0);

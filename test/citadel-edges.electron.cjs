@@ -57,11 +57,11 @@ async function run(){
   const view=page.locator('.paint-texture-view'),uvState=()=>page.evaluate(()=>JSON.stringify(audit().project.uvEdits));
   await view.getByRole('button',{name:'Adjust mapping',exact:true}).click();await settle();
   const scaleField=view.getByRole('spinbutton',{name:'Scale'}),uvBefore=await uvState();
-  await scaleField.click();await page.keyboard.press('Control+a');await page.keyboard.type('50');await page.keyboard.press('Enter');await settle();
+  await scaleField.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.type('50');await page.keyboard.press('Enter');await settle();
   const uvScaled=await uvState();assert.notEqual(uvScaled,uvBefore,'Enter in the Scale field applies the scale to the mesh');assert.equal(await scaleField.inputValue(),'100','applying resets the Scale field');
   result.checks.push('Paint UVs: typing a scale and pressing Enter applies it');
   // Same with the angle, after the user's last click was on the texture itself (not in a field).
-  const angleField=view.getByRole('spinbutton',{name:'Angle'});await angleField.click();await page.keyboard.press('Control+a');await page.keyboard.type('30');
+  const angleField=view.getByRole('spinbutton',{name:'Angle'});await angleField.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.type('30');
   const tex=await page.locator('.paint-texture-image').boundingBox();await page.mouse.click(tex.x+tex.width*.5,tex.y+tex.height*.5);await settle();
   const uvClicked=await uvState();await page.keyboard.press('Enter');await settle();
   assert.notEqual(await uvState(),uvClicked,'after clicking the texture, Enter still applies the typed angle (focus: '+await page.evaluate(()=>document.activeElement?.tagName+'.'+document.activeElement?.className)+')');

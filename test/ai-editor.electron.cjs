@@ -338,7 +338,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',async 
     .locator('.classic-view canvas')
     .first()
     .click({ position: { x: 120, y: 180 } });
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await settle(page, 150);
   context = await tool('mdlxl_context');
   check('normal editor selection reaches AI context', JSON.stringify(context.selection) === '{"0":[0,1,2]}', {
@@ -514,7 +514,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line',async 
     .locator('.classic-view canvas')
     .first()
     .click({ position: { x: 120, y: 180 } });
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await settle(page, 120);
   await assert.rejects(
     () =>

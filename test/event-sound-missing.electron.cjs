@@ -37,7 +37,7 @@ const path = require('node:path');
     // A model that already uses it (like WH_DOC_GreatUCO1C's SNDnDFRW) shows the note, not the red error.
     await page.locator('.re-event-settings > summary').click();
     const name = page.getByLabel('Name', { exact: true });
-    await name.click(); await page.keyboard.press('Control+A'); await page.keyboard.type('SNDnDFRW'); await page.keyboard.press('Enter');
+    await name.click(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('SNDnDFRW'); await page.keyboard.press('Enter');
     await page.locator('.re-tree-row.re-selected').filter({ hasText: 'SNDnDFRW' }).waitFor();
     await page.getByText('No sound file in the game', { exact: true }).waitFor();
     assert.equal(await page.getByText(/Sound not found/).count(), 0, 'no red error');

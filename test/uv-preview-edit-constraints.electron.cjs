@@ -33,7 +33,7 @@ const { launchApp, closeApp, settle, stubDialogs, clickMenu } = require('./helpe
     await main.locator('[data-hotkey="geosetsClear"]').click();
     await main.getByLabel('Select geoset 0', { exact: true }).check();
     await main.getByLabel('3D model viewport', { exact: true }).click();
-    await main.keyboard.press('Control+a');
+    await main.keyboard.press('ControlOrMeta+a');
     const openUV = async () => {
       // The UV Wrapper is an in-app dialog of the main window since f7316110.
       await main.locator('[data-hotkey="uv"]').click(); uv = main;

@@ -97,7 +97,7 @@ async function check(name, preferences, body, env) {
     const geoset = page.getByLabel('Select geoset 0', { exact: true });
     if (!await geoset.isChecked()) await click(page, geoset);
     await click(page, viewport);
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('KeyM');
     const constraints = page.getByLabel('Workplane Constraints', { exact: true });
     if (!await constraints.isChecked()) await click(page, constraints);

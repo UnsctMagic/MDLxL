@@ -109,7 +109,7 @@ async function run() {
     const before = await countGlows(base, 2);
     assert.deepEqual(before.glows.map(g => g.parents), [[firstAxe], [secondAxe]]);
     await click(brightness);
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('42');
     await page.keyboard.press('Enter');
     await waitFor(() => snapshot(base, true), value => Math.abs(value.glows?.[1]?.alpha - .42) < 1e-6,

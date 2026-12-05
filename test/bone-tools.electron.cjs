@@ -33,7 +33,7 @@ const path = require('node:path');
       throw Error('Vertex camera not found');
     });
     await page.evaluate(() => document.activeElement?.blur());
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.waitForFunction(() => document.querySelector('.classic-counts')?.textContent.includes('Selected: 8'));
     await page.getByRole('button', { name: 'Bones', exact: true }).click();
     await page.getByLabel('Bones controller').waitFor({ timeout: 60000 });

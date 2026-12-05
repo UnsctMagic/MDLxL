@@ -20,7 +20,7 @@ const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
     const visibleCodes = () => picker.locator('option:not([disabled]):not([hidden])').evaluateAll(options => options.map(option => option.value));
     const type = async (field, value) => {
       await field.click();
-      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.type(value);
     };
     const choose = async id => {

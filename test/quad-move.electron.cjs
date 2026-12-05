@@ -12,7 +12,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await viewport.waitFor();
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).check();
-    await viewport.click(); await page.keyboard.press('Control+a');
+    await viewport.click(); await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('m');
     await page.getByRole('button', { name: 'Quad View', exact: true }).click();
     await page.evaluate(() => {

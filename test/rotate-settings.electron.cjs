@@ -124,7 +124,7 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
     await sidebar.getByRole('button', { name: 'Select', exact: true }).click();
     const box = await surface.boundingBox();
     await page.mouse.click(box.x + box.width * .7, box.y + box.height * .7);
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await sidebar.getByRole('button', { name: 'Rotate', exact: true }).click();
     await page.waitForFunction(() => { const view = rotateView('.classic-view'); return !!view && Object.keys(view.state.entries).length > 0 && Object.values(view.props.selectionByGeoset || {}).some(ids => Array.from(ids).length > 0); });
     await page.evaluate(() => { window.__baseline = rotateDocument(); });

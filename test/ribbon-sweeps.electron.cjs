@@ -37,7 +37,7 @@ const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy
     await hit(page.getByLabel('Select geoset 25',{exact:true}));
     if (await page.getByLabel('Show all geosets',{exact:true}).isChecked()) await hit(page.getByLabel('Show all geosets',{exact:true}));
     await hit(page.locator('.viewport'));
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.waitForFunction(() => /222 verts\s*·\s*222 sel/.test(document.body.innerText));
     await hit(button('Emitter Editor'));
     await hit(button('Add ribbon'));
