@@ -10,7 +10,7 @@ import { bodyPieces } from '../src/model-maker-pieces.js';
 import { pieceTriangles, simplifyPieces } from '../src/model-maker-simplify.js';
 import { makeBody } from '../src/model-maker-make.js';
 import { readStored } from '../src/local-store.js';
-import { createRecipeHistory, normalizeRecipe, partParams, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
+import { createRecipeHistory, handPoseIs, normalizeRecipe, partParams, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys } from './Hotkeys.jsx';
 import { RangeField } from './Fields.jsx';
@@ -54,6 +54,13 @@ const manual = (id, label) => ({ 'data-hotkey': 'model-maker:' + id, 'data-hotke
 const detailTip = "How many points the body has. Low matches Blizzard's own units.";
 const faceTip = 'Gives the head a real face to shape: brow, eyes, nose, cheeks, mouth.';
 const mouthTip = 'Gives the face a mouth: a lip line that a jaw bone opens, for talking portraits. The model is made with the lips shut.';
+// Starting points for the hand: each only sets the hand's sliders, which stay free to move.
+const handPoses = [
+  ['Open','Open hand','Sets the hand sliders to an open hand.'],
+  ['Grip','Grip','Sets the hand sliders to hold a weapon handle.'],
+  ['Fist','Fist','Sets the hand sliders to a closed fist.'],
+  ['Claw','Claw','Sets the hand sliders to a raking claw.'],
+];
 const mouthPeekField = { key:'mouth-peek', label:'Open', tooltip:'Opens the mouth here only, so you can see the lips and the inside while you shape them. The model is always made with the mouth shut; its jaw bone opens it.' };
 const STAND = Symbol('stand');
 const playTip = 'Shows the body moving with the chosen animations. Shaping on the body waits until Animation is Still.';
@@ -419,6 +426,9 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
         {part==='hand' && !digit && <div><span>Hand</span> {['Fist','Fingers'].map(type=>
           <button key={type} {...manual('hand-'+type.toLowerCase(),type)} aria-pressed={panelRecipe.params.handType===type}
             onClick={()=>setRecipe(setBodyChoice(recipe,'handType',type,side))}>{type}</button>)}</div>}
+        {part==='hand' && !digit && panelRecipe.params.handType==='Fingers' && <div><span>Pose</span> {handPoses.map(([name,label,tip])=>
+          <button key={name} {...manual('hand-pose-'+name.toLowerCase(),label)} title={tip} aria-pressed={handPoseIs(active,name,side)}
+            onClick={()=>setRecipe(setHandPose(recipe,name,side))}>{label}</button>)}</div>}
         {(part === 'head' || part === 'face') && <button className="model-maker-face" {...manual('face-detail','Face detail')}
           title={faceTip} aria-pressed={features.face} onClick={() => faceDetail(!features.face)}>Face detail</button>}
         {(part === 'head' || part === 'face') && features.face && <button className="model-maker-face" {...manual('mouth','Mouth')}

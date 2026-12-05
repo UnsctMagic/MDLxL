@@ -1,4 +1,4 @@
-import { digitSetting, individualFields } from './model-maker-digits.js';
+import { digitSetting, individualFields, HAND_POSES } from './model-maker-digits.js';
 import { Buffer } from 'buffer';
 import { BODY_MOLDS } from './model-maker-molds.js';
 import { buildTopology, bodyFeatures, detailNames } from './model-maker-body.js';
@@ -19,7 +19,7 @@ for (const {key} of placementKeys) {
   else angles.add(key);
 }
 const sidePart = key => /^(ear|horn|tusk)/.test(key) ? 'head' :
-  /^(claw|finger|handType|handUnchunk)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
+  /^(claw|finger|thumb|grip|handType|handUnchunk)/.test(key) ? 'hand' : /^(toe|backToe|footType|footTaper|footLift|footSplit)/.test(key) ? 'foot' : null;
 export function partParams(recipe,side) {
   return side === 'R' ? {...recipe.params,...recipe.sides?.R} : recipe.params;
 }
@@ -33,15 +33,26 @@ export function setPartMirror(recipe,part,on,side) {
   return {...recipe,params,sides:{R:right},mirror:{...recipe.mirror,[part]:on}};
 }
 const unscaled = new Set([...angles,'hornCount','tuskCount','hornDetail','tuskDetail','clawDetail','toeClawDetail']);
-for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl']) unscaled.add(key);
-for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','handUnchunk','clawSpread','toeClawSpread']) percents.add(key);
+for(const key of ['tailDetail','toeCount','backToe','toeSpread','toeCurl','toeClawTurn','toeClawTilt','clawTurn','clawTilt','fingerCount','fingerSpread','fingerCurl','fingerKnuckle','fingerMiddle','fingerTip','thumbBend']) unscaled.add(key);
+for(const key of ['beardWidth','moustacheDroop','tailCurl','tailSway','tailTip','bellyDrop','chestArmour','waistArmour','hipsArmour','forearmArmour','shinArmour','footArmour','footTaper','footLift','footSplit','handUnchunk','clawSpread','toeClawSpread','thumbAcross','gripGap']) percents.add(key);
 const choices={beardStyle:['Full','Pointed','Forked'],tailEnd:['Point','Spade','Tuft','Club'],handType:['Fist','Fingers'],footType:['Block','Toes','Talon']};
 const partner = { neckWidth: 'neckDepth', hipsWidth: 'hipJointWidth' };
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
 
 for(const kind of ['finger','toe']) for(let index=1;index<=5;index++) for(const field of individualFields(kind,index)) {
   fields.set(field.key,field);
-  if(/(Curl|Spread|Turn)$/.test(field.key)) unscaled.add(field.key);
+  if(/(Curl|Spread|Turn|Knuckle|Middle|Tip)$/.test(field.key)) unscaled.add(field.key);
+}
+/** Sets the hand's sliders to a starting pose (Open, Grip, Fist or Claw). Sliders stay free after it. */
+export function setHandPose(recipe,name,side='L') {
+  const pose=HAND_POSES[name];
+  if(!pose) return recipe;
+  return Object.entries(pose).reduce((next,[key,value])=>setParamValue(next,key,value,side),recipe);
+}
+/** Whether the hand's sliders are at a starting pose. */
+export function handPoseIs(recipe,name,side='L') {
+  const pose=HAND_POSES[name], params=partParams(recipe,side);
+  return !!pose && Object.entries(pose).every(([key,value])=>Math.abs((params[key] ?? 0)-value)<1e-6);
 }
 export function setBodyChoice(recipe,key,value,side='L') {
   if(!choices[key]?.includes(value)) return recipe;
@@ -58,6 +69,8 @@ for(const side of ['L','R']) {
   for(let n=1;n<=3;n++) featureOrder.push('handMesh'+n+side,'footMesh'+n+side);
 }
 featureOrder.push('horn2','horn3','tusk2','tusk3');
+// A hand with jointed fingers on an arched knuckle line (before it, fingers stood in one row).
+featureOrder.push('handArch');
 featureOrder.push(...['ears','earMid','tusks','horns','claws','toeClaws','horn2','horn3','tusk2','tusk3'].flatMap(key=>[key+'LOnly',key+'ROnly']));
 const normalizedPolygons = input => Object.fromEntries(parts.map(id =>
   [id, Number.isFinite(input?.[id]) ? clamp(Math.round(input[id]),0,3) : 0]));
@@ -123,7 +136,7 @@ export function normalizeRecipe(input = {}) {
   for(const [key,allowed] of Object.entries(choices))
     if(allowed.includes(input.params?.[key])) params[key]=input.params[key];
   for(const [key,value] of Object.entries(input.params || {})) {
-    if(!/^(?:finger|toe)\d+(Length|Thickness|Spread|Curl|Turn)$/.test(key) || !fields.has(key) || !Number.isFinite(value)) continue;
+    if(!/^(?:finger|toe)\d+(Length|Thickness|Spread|Curl|Turn|Knuckle|Middle|Tip)$/.test(key) || !fields.has(key) || !Number.isFinite(value)) continue;
     const field=fields.get(key);
     params[key]=clamp(value,field.min,field.max);
   }

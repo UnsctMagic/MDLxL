@@ -111,7 +111,11 @@ test('a narrow unchunked hand tapers from wrist through the palm and every finge
   const original=makeBody(recipe), body=makeBody(unchunk(recipe,100));
   const centre=(mesh,ids)=>[0,1,2].map(k=>ids.reduce((sum,id)=>sum+mesh.positions[3*id+k],0)/ids.length);
   const a=centre(original,original.rings.finger1Ring0L), b=centre(original,original.rings.finger4Ring0L);
-  const length=Math.hypot(...a.map((v,k)=>b[k]-v)), axis=a.map((v,k)=>(b[k]-v)/length);
+  // Across the hand: from the little finger's knuckle to the index finger's, without the step
+  // along the hand that the arched knuckle line puts between them.
+  const fore=original.joints.handTipL.map((v,k)=>v-original.joints.wristL[k]), foreLength=Math.hypot(...fore);
+  const step=a.map((v,k)=>b[k]-v), along=step.reduce((sum,v,k)=>sum+v*fore[k],0)/foreLength**2;
+  const flat=step.map((v,k)=>v-along*fore[k]), length=Math.hypot(...flat), axis=flat.map(v=>v/length);
   const across=p=>axis.reduce((sum,v,k)=>sum+v*p[k],0);
   const span=ids=>{
     const values=ids.map(id=>across(point(body,id)));

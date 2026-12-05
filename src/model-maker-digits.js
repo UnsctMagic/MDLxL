@@ -1,6 +1,9 @@
 // Ring layouts from the Great Unclean One's simple digits and the Lord of Change's jointed digits.
 export const digitKeys=['Length','Thickness','Spread','Curl','Turn'];
+// A finger also has its own bend at each joint; toes keep the five above.
+export const fingerKeys=[...digitKeys,'Knuckle','Middle','Tip'];
 export const digitDefaults={handType:'Fist',fingerCount:5,fingerLength:10.571,fingerThickness:5.237,fingerSpread:0,fingerCurl:42.68,handUnchunk:0,
+  fingerKnuckle:0,fingerMiddle:0,fingerTip:0,thumbBend:0,thumbAcross:0,gripGap:.45,
   footType:'Block',toeCount:5,backToe:1,toeLength:11,toeThickness:6,toeSpread:0,toeCurl:0,
   footTaper:0,footLift:0,footSplit:0,clawTurn:0,clawTilt:0,clawSpread:0,toeClawTurn:0,toeClawTilt:0,toeClawSpread:0};
 export const digitFields=[
@@ -22,19 +25,38 @@ export const digitFields=[
   ['hand','fingerThickness','Finger thickness',.5,10,.1,'At the middle the fingers fit side by side on the palm.','fingers'],
   ['hand','fingerSpread','Spread',-8,8,.25,undefined,'fingers'],
   ['hand','fingerCurl','Curl',-10,95,.5,undefined,'fingers'],
+  // Joint bends: together with Curl they reach an open hand, a grip, a fist, a claw and anything
+  // in between. A bend stops where the finger meets the palm, the handle or the other fingers.
+  ['hand','fingerKnuckle','Knuckle bend',-90,90,1,'Bends the fingers where they leave the hand. Below zero they bend back.','fingers'],
+  ['hand','fingerMiddle','Middle bend',-90,90,1,'Bends the middle joint of the fingers.','fingers'],
+  ['hand','fingerTip','Tip bend',-90,90,1,'Bends the last joint of the fingers. With the knuckles bent back it makes a raking claw.','fingers'],
+  ['hand','thumbBend','Thumb bend',-90,90,1,'Bends the thumb toward the fingers.','fingers'],
+  ['hand','thumbAcross','Thumb across',-100,100,5,'Swings the thumb across the palm, or out to the side below zero.','fingers'],
+  ['hand','gripGap','Grip gap',0,90,5,'Room that bent fingers and thumb leave for a weapon handle. At zero they close into a fist.','fingers'],
 ];
+// Quick starting points for the hand. A pose only sets the sliders above; it is not a mode.
+export const HAND_POSES={
+  Open:{fingerKnuckle:5,fingerMiddle:10,fingerTip:5,fingerCurl:0,thumbBend:0,thumbAcross:-.3,gripGap:.45},
+  Grip:{fingerKnuckle:15,fingerMiddle:85,fingerTip:85,fingerCurl:0,thumbBend:40,thumbAcross:0,gripGap:.45},
+  Fist:{fingerKnuckle:90,fingerMiddle:90,fingerTip:80,fingerCurl:0,thumbBend:40,thumbAcross:.8,gripGap:0},
+  Claw:{fingerKnuckle:-25,fingerMiddle:45,fingerTip:55,fingerCurl:0,thumbBend:35,thumbAcross:-.1,gripGap:.45},
+};
 export const digitName=(kind,index)=>kind+index;
 export function individualFields(kind,index) {
   const part=kind==='finger'?'hand':'foot';
-  return digitKeys.map(suffix=>{
+  return (kind==='finger'?fingerKeys:digitKeys).map(suffix=>{
     const f=digitFields.find(row=>row[1]===kind+suffix);
     const [, ,label,min,max,step]=f || [null,null,'Turn',-45,45,1];
     return {part,key:digitName(kind,index)+suffix,label,min,max,step};
   });
 }
 export function digitSetting(params,key) {
-  const match=/^(finger|toe)\d+(Length|Thickness|Spread|Curl|Turn)$/.exec(key);
-  return params[key] ?? (match ? params[match[1]+match[2]] ?? 0 : undefined);
+  const match=/^(finger|toe)(\d+)(Length|Thickness|Spread|Curl|Turn|Knuckle|Middle|Tip)$/.exec(key);
+  if(params[key]!=null || !match) return params[key] ?? undefined;
+  // The thumb's own joints follow Thumb bend; Knuckle, Middle and Tip bend are the fingers'.
+  if(match[1]==='finger' && +match[2]===(params.fingerCount ?? 5) && /^(Knuckle|Middle|Tip)$/.test(match[3]))
+    return match[3]==='Knuckle' ? 0 : params.thumbBend ?? 0;
+  return params[match[1]+match[3]] ?? 0;
 }
 // The leading digit faces and thumb have different placements on the palm but share the same
 // three-joint motion. Coordinates are in the palm's frame, with across along its knuckle ridge.

@@ -52,6 +52,7 @@ export function buildManifest(root = repoRoot) {
       for (const [prefix,values] of Object.entries({beard:['Full','Pointed','Forked'],'tail-end':['Point','Spade','Tuft','Club'],foot:['Block','Toes','Talon'],hand:['Fist','Fingers']})) {
         for (const value of values) add('model-maker:'+prefix+'-'+value.toLowerCase(),value);
       }
+      for (const [id,label] of [['open','Open hand'],['grip','Grip'],['fist','Fist'],['claw','Claw']]) add('model-maker:hand-pose-'+id,label);
       for (const part of ['head','hand','foot']) {
         add('model-maker:mirror-'+part,'Mirror');
         add('model-maker:side-'+part+'-L','Left');

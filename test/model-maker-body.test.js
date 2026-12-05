@@ -72,8 +72,10 @@ function checkBody(body, detail, params) {
   const fingers = features.fingers ? params.fingerCount : 0;
   const toes = features.toes ? params.toeCount + Number(features.talon && !!params.backToe) : 0;
   // At the unrefined part setting, each digit has a closed five-sided root, four-sided joint and tip.
-  vertices += 2 * (fingers + toes) * 10;
-  triangles += 2 * (fingers + toes) * 16;
+  // A jointed finger has a closed four-sided ring at its root and at each of its two joints, and its tip.
+  const [fingerVertices, fingerTriangles] = features.handArch ? [13, 22] : [10, 16];
+  vertices += 2 * fingers * fingerVertices + 2 * toes * 10;
+  triangles += 2 * fingers * fingerTriangles + 2 * toes * 16;
   for (const [piece, count, digits] of [['claw', fingers || 3, fingers], ['toeClaw', toes || 3, toes]]) {
     if (!features[piece + 's']) continue;
     const level = params[piece + 'Detail'] || 1;
@@ -444,8 +446,10 @@ test('facial hair, digit, hoof and claw sliders move only their own surfaces', (
   const cases = [
     { keys: ['beardWidth'], setup: { beard: 10 }, rings: /^beard\d+$/ },
     { keys: ['moustacheDroop'], setup: { moustache: 6 }, rings: /^moustache\d+$/ },
-    { keys: ['fingerLength', 'fingerThickness', 'fingerSpread', 'fingerCurl'],
+    { keys: ['fingerLength', 'fingerThickness', 'fingerSpread', 'fingerCurl', 'fingerKnuckle', 'fingerMiddle', 'fingerTip', 'thumbBend', 'thumbAcross'],
       setup: { handType: 'Fingers' }, rings: /^finger\d+(?:Ring\d+|Tip)[LR]$/ },
+    // The handle only stops fingers that close on it.
+    { keys: ['gripGap'], setup: { handType: 'Fingers', fingerMiddle: 85, fingerTip: 85, fingerCurl: 0 }, rings: /^finger\d+(?:Ring\d+|Tip)[LR]$/ },
     { keys: ['toeLength', 'toeThickness', 'toeSpread', 'toeCurl'],
       setup: { footType: 'Toes' }, rings: /^toe\d+(?:Ring\d+|Tip)[LR]$/ },
     { keys: ['footTaper', 'footLift'], setup: { footType: 'Block' }, rings: /^(?:Ft[12]|sole)[LR]$/ },

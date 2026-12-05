@@ -1148,6 +1148,18 @@ async function main() {
       await expectChange(part + ' ' + type);
       await exerciseSliders([part]);
     }
+    // The hand's pose buttons only set its sliders: each shows pressed after its click and moves
+    // the fingers, and moving one of those sliders afterwards leaves no pose pressed.
+    await pickPart('hand');
+    for (const pose of ['open', 'grip', 'fist', 'claw']) {
+      const button = action('hand-pose-' + pose);
+      await click(page, button);
+      await expectChange('hand pose ' + pose);
+      assert.equal(await button.getAttribute('aria-pressed'), 'true', pose + ' must show pressed');
+    }
+    await click(page, action('slider-fingerKnuckle').locator('..').locator('.range-step-up'));
+    await expectChange('Knuckle bend after Claw');
+    assert.equal(await action('hand-pose-claw').getAttribute('aria-pressed'), 'false', 'Claw stays pressed after a slider moved');
     // The sliders above left claws, spikes, a mane and fur on the body. It now fills the stage, so
     // there is no room beside it to click: the picture is taken with the last part still picked.
     await sleep(300);

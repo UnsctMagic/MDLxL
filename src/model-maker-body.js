@@ -1,4 +1,5 @@
 import { digitPath, digitSections } from './model-maker-digits.js';
+import { archedHand, archSections, fingerProfile, PALM_DEPTH } from './model-maker-hand.js';
 import { recalculateNormals } from './editor-document.js';
 import { BODY_DETAILS } from './model-maker-params.js';
 
@@ -158,6 +159,8 @@ export function bodyFeatures(params,right,polygons={}) {
     } else if(value.footSplit>0) flags['split'+side]=true;
     if(value.handType==='Fingers') {
       flags['fingers'+(value.fingerCount ?? 5)+side]=true;
+      // Jointed fingers on an arched knuckle line; saved shaping from before it keeps its own hand.
+      flags.handArch=true;
       if(polygons.hand) flags['handMesh'+polygons.hand+side]=true;
       if(value.handUnchunk>0) flags['handWeb'+side]=true;
     }
@@ -188,7 +191,7 @@ export function buildTopology(detail, features = {}) {
   const tailLevel=[2,3,4].find(n=>features['tailDetail'+n]) || 1;
   const tailRows=Array.from({length:3+2*(tailLevel-1)},(_,i)=>'tail'+i);
   if(features.tailClub || features.tailSpade) tailRows.push('tailEnd0','tailEnd1');
-  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
+  const cacheKey = detail + ':' + [...flags,...Object.keys(features).filter(k=>(k.startsWith('tail') || k.endsWith('Only') || k.includes('Detail') || /^(fist|handArch|(?:fingers|handMesh|footMesh|toes)\d[LR]|(?:split|backToe|talon|handWeb)[LR])$/.test(k) || /^(horn|tusk)[23]$/.test(k)) && features[k]).sort()].join(',');
   if (cached.has(cacheKey)) return cached.get(cacheKey);
   const h = BODY_DETAILS[detail].columns;
   const N = 2*h + 2, A = 2*h, G = h+3;
@@ -315,7 +318,7 @@ export function buildTopology(detail, features = {}) {
     const made={}, count=kind==='finger'?fingersOn(features,side):toesOn(features,side)+Number(!!features['backToe'+side]);
     const level=kind==='finger'?handMesh(features,side):footMesh(features,side);
     for(let i=1;i<=count;i++) {
-      const key=kind+i, layout=digitSections(level), bones=[sided(bone,side)];
+      const key=kind+i, layout=kind==='finger' && features.handArch ? archSections(level).map(()=>4) : digitSections(level), bones=[sided(bone,side)];
       const names=layout.map((_,j)=>key+'Ring'+j);
       // A digit with a claw ends in the claw's point: it has no tip of its own.
       const flag=kind==='finger'?'claws':'toeClaws', clawed=features[flag] && !features[flag+(side==='L'?'R':'L')+'Only'];
@@ -762,6 +765,8 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   const positions = new Float32Array(counts.vertices*3), frames = new Float32Array(counts.vertices*9);
   const rightParams={...p,...recipe.sides?.R};
   const digitTips={};
+  // The handle a jointed hand closes around (Grip gap), per side, in the left side's frame.
+  const gripHandles={};
   const joints = bodyJoints(p);
   const {hipMid,hipL,ankleL,kneeL,shoulderMid,shoulderL,elbowL,wristL,handTipL,headPivot} = joints;
   const h = BODY_DETAILS[detail].columns;
@@ -1109,7 +1114,8 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     const params=side==='L'?p:rightParams,count=fingersOn(features,side);
     const unchunk=params.handUnchunk || 0, web=features['handWeb'+side];
     const webWidth=HWd*(.94-.13*unchunk), socketWidth=web ? webWidth/count : 0;
-    const knuckleDepth=web ? Math.min(.20*HT,.55*socketWidth) : .36*HT;
+    const arch=!!features.handArch;
+    const knuckleDepth=(web ? Math.min(.20*HT,.55*socketWidth) : .36*HT)*(arch ? PALM_DEPTH[1]/.9 : 1);
     const inward=armW.map(n=>-n);
     // Fist knuckles form one distal ridge. The inner thumb pad is part of the palm ring.
     const u=ringU(fore);
@@ -1119,11 +1125,14 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
         const theta=Math.PI/(2*h)+2*Math.PI*k/row.length, x=Math.cos(theta), y=Math.sin(theta);
         const inset=!count && y<0 && x>0 ? .12*HT*Math.min(-y,x) : 0;
         const oldAlong=j ? (count?.75:.86)+(!count?.12*(1-Math.abs(y)):0) : .35;
-        const along=web && j ? .46 : oldAlong-.07*unchunk*Number(!j);
-        const center=move(wristL,fore,HL*along);
         const xShape=signedPower(x,3), yShape=signedPower(y,3);
+        // Jointed fingers: the palm's front follows the arched knuckle line and the palm thins
+        // toward the knuckles.
+        const front=arch && j && count && !web ? fingerProfile('along',(xShape+1)/2) : 0;
+        const along=(web && j ? .46 : oldAlong-.07*unchunk*Number(!j))+front;
+        const center=move(wristL,fore,HL*along);
         let across=xShape*(j?.47:.5)*HWd;
-        let depth=yShape*(j?.45:.5)*HT;
+        let depth=yShape*(j?.45:.5)*HT*(arch ? PALM_DEPTH[j] : 1);
         if(unchunk) {
           // Follow the actual wrist diameter toward the chosen knuckle span. A
           // narrow palm then tapers over its length instead of stepping in at the wrist.
@@ -1144,7 +1153,7 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
       for(let i=0;i<top.length;i++) {
         const across=(.5-i/count)*webWidth;
         // The inner thumb exits earlier than the knuckle line.
-        const along=HL*(i===0?.52:i===1?.71:.77-.04*(i/count)**2);
+        const along=HL*(i===0?.52:i===1?.71:.77-.04*(i/count)**2+(arch ? fingerProfile('along',1-i/count) : 0));
         const center=move(move(wristL,fore,along),u,across);
         const oldRadius=HT*(i===0 || i===count ? .24 : .20);
         const radius=oldRadius+(knuckleDepth-oldRadius)*unchunk;
@@ -1155,7 +1164,21 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     }
     const palmTip=move(wristL,fore,(count?.78:1)*HL);
     if(!web) cap(rings['handTip'+side][0],palmTip,fore,u);
+    const winding=dot(cross(fore,inward),handU)>0 ? 1 : -1;
+    // Jointed fingers: knuckles on an arched line, a thumb set low and opposed, bends that stop
+    // where a finger meets the palm, the handle or another finger.
+    const jointed=arch && archedHand({wrist:wristL,F:fore,U:handU,I:inward,HL,HWd,HT,WT,count,params,level:handMesh(features,side),
+      claw:features.claws && !features[side==='L'?'clawsROnly':'clawsLOnly'] ? params.claws || 0 : 0,clawRows:pieceLevel(features,'claw',side),
+      web:web && {centers:webCenters,socketWidth,fit:unchunk,ringPhase:winding>0?Math.PI/4:3*Math.PI/4,ringWinding:winding}});
+    if(jointed) gripHandles[side]=jointed.handle;
     for(let i=1;i<=count;i++) {
+      if(jointed) {
+        const digit=jointed.digits[i], key='finger'+i;
+        digit.rings.forEach((row,j)=>row.forEach((pt,k)=>sample(rings[key+'Ring'+j+side][k],...pt,digit.root,digit.axis,handU)));
+        if(rings[key+'Tip'+side]) cap(rings[key+'Tip'+side][0],digit.tip,digit.axis,handU);
+        digitTips[key+side]=digit;
+        continue;
+      }
       const thumb=i===count, pos=count===2?0:2*(i-1)/(count-2)-1;
       const axis=thumb?unit(move(fore,handU,.8)):fore;
       const column=count-i;
@@ -1558,7 +1581,8 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     const before=digit.rings.length>1 ? digit.rings.at(-2) : null;
     const previous=before && before.reduce((sum,pt)=>move(sum,pt,1/before.length),[0,0,0]);
     const reach=Math.hypot(...sub(digit.tip,centre));
-    let d=previous && Math.hypot(...sub(centre,previous))>1e-6 ? unit(sub(centre,previous)) : reach>1e-6 ? unit(sub(digit.tip,centre)) : digit.direction;
+    // A jointed finger names its last stretch itself, so the claw carries on its tip bend.
+    let d=digit.clawWay || (previous && Math.hypot(...sub(centre,previous))>1e-6 ? unit(sub(centre,previous)) : reach>1e-6 ? unit(sub(digit.tip,centre)) : digit.direction);
     const side=unit(move(digit.across,d,-dot(digit.across,d)));
     let inward=unit(move(digit.inward,d,-dot(digit.inward,d)));
     if(!Number.isFinite(inward[0])) inward=unit(cross(d,side));
@@ -1690,5 +1714,5 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   // pairing only while they share a place.
   const lips=topology.twin, twin=gape ? undefined : lips;
   const normals=bodyNormals(positions,faces,twin);
-  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure };
+  return { ...topology, lips, twin, positions, normals, uvs, frames, nodes, joints, height, bustMeasure, bellyMeasure, gripHandles };
 }
