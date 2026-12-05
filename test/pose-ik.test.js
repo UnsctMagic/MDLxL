@@ -449,7 +449,7 @@ test('Knight SD arm native solve, atomic Undo/Redo and MDX reopen preserve all o
 });
 
 const nativeFixture = process.env.MDLXL_POSE_FIXTURE || testModel('pose/Footman.mdx');
-test('bracketed body edit keeps both Footman feet on the original Stand - 1 motion', t => {
+test('bracketed body edit keeps both Footman feet on the original Stand - 1 motion', { skip: !fs.existsSync(testModel('pose/Footman.mdx')) }, t => {
   const doc = openDocument(fs.readFileSync(testModel('pose/Footman.mdx')), 'Footman.mdx');
   const original = structuredClone(doc.model), sequence = 0, time = 500;
   assert.equal(original.Sequences[sequence].Name, 'Stand - 1');
@@ -517,7 +517,7 @@ test('a body edit keys the driver and every compensating limb at one shared brac
   }
 });
 
-test('Footman body drag with arms and legs compensating, as in the app, keeps the feet no worse than before the bracket', () => {
+test('Footman body drag with arms and legs compensating, as in the app, keeps the feet no worse than before the bracket', { skip: !fs.existsSync(testModel('pose/Footman.mdx')) }, () => {
   const doc = openDocument(fs.readFileSync(testModel('pose/Footman.mdx')), 'Footman.mdx'), original = structuredClone(doc.model);
   const rig = suggestPoseRig(doc.model, 500, 0), legs = rig.chains.filter(chain => chain.kind === 'leg');
   assert.ok(rig.chains.some(chain => chain.kind === 'arm') && legs.length === 2);
