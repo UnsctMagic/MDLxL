@@ -233,10 +233,23 @@ export const PIECE_MAP = [
   ['claws', 'Claws', ['hand', 'foot']], ['toes', 'Toes', ['foot']],
 ].map(([id, title, parts]) => ({ id, title, parts }));
 
-/** The piece section a picked horn, tusk or ear copy belongs to. */
+// The piece section a picked piece belongs to. A finger or toe opens its own panel instead.
+const COPY_SECTIONS = [[/^(ear|horn|tusk)/, piece => piece[1] + 's'], [/^(claw|toeClaw)\d/, () => 'claws'], [/^tail/, () => 'tail'],
+  [/^spike\d/, () => 'spikes'], [/^mane\d/, () => 'mane'], [/^(armFur|legFur)\d/, () => 'fur'], [/^(beard|moustache)$/, piece => piece[1]]];
+
+/** The piece section a picked piece belongs to, or null. */
 export function copySection(copy) {
-  const piece = /^(ear|horn|tusk)/.exec(copy || '');
-  return piece ? piece[1] + 's' : null;
+  for (const [pattern, section] of COPY_SECTIONS) {
+    const piece = pattern.exec(copy || '');
+    if (piece) return section(piece);
+  }
+  return null;
+}
+
+/** The part whose panel holds a picked piece's section: the clicked part when it has it. */
+export function copyPart(copy, part) {
+  const section = copySection(copy), entry = PIECE_MAP.find(item => item.id === section);
+  return entry && !entry.parts.includes(part) ? entry.parts[0] : part;
 }
 
 /** Whether a section is open: what the user last chose for it, or how it starts. */

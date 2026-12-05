@@ -9,21 +9,18 @@ import { pickEditHandle, projectEditHandle } from './viewport-edit-handles.js';
 import { normalDragTranslation, screenPlaneTranslation } from './viewport-math.js';
 import Viewport from './Viewport.jsx';
 import ModelMakerPieceTools, { createCameraFeed } from './ModelMakerPieceTools.jsx';
-import { pieceCopyAt, pieceCopyRows } from '../src/model-maker-piece-edit.js';
+import { pieceCopyAt, pieceOutline } from '../src/model-maker-piece-edit.js';
 
 const GOLD = '#ffd166', PALE = '#f6f1e9';
 // The shut lips' line: dark, as a mouth reads on clay.
 const MOUTH_LINE = '#3a1d14';
-// A picked horn, tusk or ear copy shows in the theme's accent colour.
+// A picked piece shows in the theme's accent colour.
 const accent = () => getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim() || '#71b5f3';
 
-// A copy's rings as closed loops, and the lines from its last ring to its tip.
+// A piece's rings and the lines to its tip.
 function copyOutline(body, id, color, dashed) {
-  const rows = pieceCopyRows(body.rings, id);
-  if (!rows) return [];
-  const at = v => Array.from(body.positions.subarray(3*v, 3*v+3)), tip = rows.at(-1)[0], last = rows.at(-2);
-  return [...rows.slice(0,-1).map(row => ({ points: [...row, row[0]].map(at), color, dashed })),
-    ...last.map(v => ({ points: [at(v), at(tip)], color, dashed }))];
+  const at = v => Array.from(body.positions.subarray(3*v, 3*v+3));
+  return pieceOutline(body.rings, id).map(line => ({ points: line.map(at), color, dashed }));
 }
 
 function hitAt(body, { x, y, width, height }, camera) {
@@ -189,10 +186,11 @@ export default function ModelMakerStage({ piece, pieceTools, seam, onOutline, mo
       dashed:!recipe.cuts.includes(l.seam)}))};
     if (brushing) return {points:[],lines:circle(Object.hasOwn(body,'brushHit') ? body.brushHit : hover?.hit, brush.size*body.height/100)};
     const outline = (name, color, dashed) => partOutline(body, name).map(points => ({ points, color, dashed }));
-    const selectedLoops=digit ? Object.entries(body.rings)
+    // A picked piece (a finger or toe too) shows in the accent colour, with its tools.
+    const selectedLoops=piece ? copyOutline(body,piece,accent(),false) : digit ? Object.entries(body.rings)
       .filter(([name])=>name.startsWith(digit.kind+digit.index+'Ring') && name.endsWith(recipe.mirror[part] ? digit.side : side))
       .map(([,row])=>({points:[...row,row[0]].map(v=>Array.from(body.positions.subarray(3*v,3*v+3))),color:GOLD,dashed:false}))
-      : piece ? copyOutline(body,piece,accent(),false) : part ? outline(part,GOLD,false) : [];
+      : part ? outline(part,GOLD,false) : [];
     return {
       points: handles.map(({ key, label, position }) => ({ id: key, position, color: GOLD,
         label: dragging === key || !dragging && hover?.handle === key ? label : '' })),

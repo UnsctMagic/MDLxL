@@ -7,12 +7,13 @@ import {useStageRotate} from './StageRotate.jsx';
 import {createFrameCoalescer} from './viewport-performance.js';
 import {dragKeys} from '../src/modifier-bindings.js';
 import {viewportAppearanceOptions} from '../src/preferences.js';
-import {movedPieceEdit,pieceCopyRows,pieceEdit,piecePivot,setPieceEdit,sizedPieceEdit,turnedPieceEdit,twinCopy} from '../src/model-maker-piece-edit.js';
+import {movedPieceEdit,pieceEdit,piecePivot,pieceTip,setPieceEdit,sizedPieceEdit,turnedPieceEdit,twinCopy} from '../src/model-maker-piece-edit.js';
 
-// The picked horn, tusk or ear copy's own tools, in the stage's top-right corner: Move, Rotate and
-// Size with the main editor's handles (arrows and squares, rings, a free-size handle), Mirror and
-// Reset. The sliders stay the quick mirrored moves for all copies; these edit one copy (and its twin
-// with Mirror). A drag previews once per frame and is one Undo step; the camera stays where it is.
+// The picked piece's own tools (a horn, a finger or toe, a claw, the tail, a spike...), in the
+// stage's top-right corner: Move, Rotate and Size with the main editor's handles (arrows and
+// squares, rings, a free-size handle), Mirror and Reset. The sliders stay the quick mirrored moves
+// for all copies; these edit one piece (and its twin with Mirror; a piece on the middle has none).
+// A drag previews once per frame and is one Undo step; the camera stays where it is.
 const manual=(id,label)=>({'data-hotkey':'model-maker:'+id,'data-hotkey-manual':'','data-hotkey-label':label});
 export const PIECE_TOOLS={
   Move:'Shows arrows on the picked piece. Drag an arrow or a square to move it.',
@@ -61,10 +62,10 @@ export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setToo
   if(tool==='Move'&&shown){
     handles=movementAxisHandles({world:new Vector3(...at),x:centre.x,y:centre.y,visible:centre.visible},camera,width,height,body.height/2,'world','move',appearance);
   }
-  // Size: one handle at the copy's tip, kept clear of its base on screen.
+  // Size: one handle at the piece's tip, kept clear of its base on screen.
   let grip=null;
   if(tool==='Size'&&shown){
-    const tip=pieceCopyRows(body.rings,piece).at(-1)[0],end=project(Array.from(body.positions.subarray(3*tip,3*tip+3)),camera,width,height);
+    const end=project(pieceTip(body,piece),camera,width,height);
     const dx=end.x-centre.x,dy=end.y-centre.y,length=Math.hypot(dx,dy),reach=Math.max(36,length);
     grip=(length>1?{x:centre.x+dx/length*reach,y:centre.y+dy/length*reach}:{x:centre.x+reach,y:centre.y-reach});
   }
@@ -125,7 +126,7 @@ export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setToo
     delta['XYZ'.indexOf(axis)]=sign*10*handle.unitsPerPixel;
     commit(write(from,movedPieceEdit(from.edit,delta,scale)));
   }
-  const edited=!!(recipe.pieces?.[piece]||mirror&&recipe.pieces?.[twinCopy(piece)]);
+  const twin=twinCopy(piece),edited=!!(recipe.pieces?.[piece]||mirror&&twin&&recipe.pieces?.[twin]);
   const events={onPointerMove:move,onPointerUp:end,onPointerCancel:abort};
   // The handles follow the piece as it moves; their invisible targets stay the ones the drag started
   // on, so the pressed one is never taken away under the pointer.
@@ -139,7 +140,7 @@ export default function ModelMakerPieceTools({feed,body,recipe,piece,tool,setToo
     <div className="model-maker-piece-tools" role="toolbar" aria-label="Piece tools" data-piece={piece}>
       {Object.entries(PIECE_TOOLS).map(([name,tip])=><button key={name} {...manual('piece-'+name.toLowerCase(),name)} aria-pressed={tool===name}
         title={tip} onClick={()=>setTool(name)}>{name}</button>)}
-      <label title={mirrorTip}><input type="checkbox" {...manual('piece-mirror','Mirror')} checked={mirror}
+      <label title={mirrorTip}><input type="checkbox" {...manual('piece-mirror','Mirror')} checked={mirror} disabled={!twin}
         onChange={event=>setMirror(event.target.checked)}/>Mirror</label>
       <button {...manual('piece-reset','Reset')} title={resetTip} disabled={!edited}
         onClick={()=>commit(setPieceEdit(recipe,piece,null,mirror))}>Reset</button>

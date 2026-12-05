@@ -1814,8 +1814,6 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
   }
   }
   writingSide=null;
-  // A copy's own move, turn and size (the stage's piece tools) go on top of the sliders' placement.
-  applyPieceEdits(positions,frames,rings,recipe.pieces,scale);
   let tailPivots=null;
   if (rings.tail0) {
     const size=p.tail, r=p.tailThickness;
@@ -2009,6 +2007,9 @@ export function buildBody(recipe, features = bodyFeatures(recipe.params,recipe.s
     const u=ringU(shin), calf=move(between(kneeL,ankleL,.28),u,-.66*CT), ankle=move(ankleL,X,-.55*AT);
     tufts('legFur',[.25,.60,.95].map(f => between(calf,ankle,f)),p.legFur,.12*p.shinLength,.20*CT,shin,u);
   }
+  // Each piece's own move, turn and size (the stage's piece tools) go on top of the sliders, once
+  // every piece is placed: a finger or toe carries its claw, the tail its tufts and its bones.
+  applyPieceEdits(positions,frames,rings,recipe.pieces,scale,tailPivots && {tail:tailPivots});
 
   // ------------------------------------------------------------ skeleton
   const pivots=[['Root',null,hipMid],['Pelvis',ROOT,spine(.10)],['Chest',ROOT,spine(.55)],['Head',CHEST,headPivot]];

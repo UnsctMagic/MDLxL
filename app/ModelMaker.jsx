@@ -2,7 +2,7 @@ import { usePaintedWork } from './painted-work.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
-import { copySection, panelSections, sectionNote, sectionOpen } from '../src/model-maker-panel.js';
+import { copyPart, copySection, panelSections, sectionNote, sectionOpen } from '../src/model-maker-panel.js';
 import { PanelHeading, PanelSection, PartsMap, PiecesMap } from './ModelMakerPanel.jsx';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
 import { bodyFeatures, bodyNormals, closedMouthRecipe, mouthSeam, mouthTestModel } from '../src/model-maker-body.js';
@@ -15,7 +15,7 @@ import { readStored } from '../src/local-store.js';
 import { createRecipeHistory, handPoseIs, normalizeRecipe, partParams, setHandPose, setPartMirror, setBodyChoice, normalizedCuts, polygonStep, sculptMesh, setBodyParam, setPolygonStep, sliderValues } from '../src/model-maker-recipe.js';
 import { windowCommandActions } from '../src/commands.js';
 import { useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
-import { pieceCopyRows } from '../src/model-maker-piece-edit.js';
+import { parsePieceId, pieceCopyRows, pieceSide } from '../src/model-maker-piece-edit.js';
 import { RangeField } from './Fields.jsx';
 import { createFrameCoalescer } from './viewport-performance.js';
 import useStoredState from './useStoredState.js';
@@ -145,10 +145,15 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     setReveal({id,at:Date.now()});
   }
   function pickPart(part,digit=null,copy=null) {
+    // A claw is a piece of its own: it opens the hand's or foot's Claws, not its finger's panel.
+    const kind=parsePieceId(copy)?.kind;
+    if(copy && kind!=='finger' && kind!=='toe') digit=null;
+    // A piece's section lives on one part's panel: a spike picks the chest, a mane tuft the neck.
+    if(copy) part=copyPart(copy,part);
     setPart(part); setPickedDigit(digit); setPiece(copy);
     if(digit) setSides(previous=>({...previous,[part]:digit.side}));
-    if(copy) setSides(previous=>({...previous,[part]:copy.slice(-1)}));
-    // A horn, tusk or ear clicked on the body opens its section in the panel.
+    if(pieceSide(copy)) setSides(previous=>({...previous,[part]:pieceSide(copy)}));
+    // A piece clicked on the body opens its section in the panel.
     if(part && copySection(copy)) openSection(part,copySection(copy));
   }
   // An opened section is scrolled into the panel's view; nothing else moves.
@@ -341,8 +346,8 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
     preview: (key,value) => { handled.current = value != null; preview(key,value); },
     commit: (key,value) => { handled.current = false; commit(key,value); },
   };
-  // The piece tools show while the copy is on the body and its head is the picked part.
-  const pickedPiece=tool==='Parts' && part==='head' && piece && pieceCopyRows(body.rings,piece) ? piece : null;
+  // The piece tools show while the picked piece is on the body.
+  const pickedPiece=tool==='Parts' && part && piece && pieceCopyRows(body.rings,piece) ? piece : null;
   const pieceTools={recipe,tool:pieceTool,setTool:setPieceTool,mirror:pieceMirror,setMirror:setPieceMirror,
     // A piece drag shows its draft once per frame (the tools coalesce it) and is one Undo step at release.
     draft:next=>{frame.current.cancel(); pending.current=null; setDraft(next);},
