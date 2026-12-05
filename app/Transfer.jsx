@@ -104,13 +104,19 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
   const overlay = useMemo(() => path?.points.length > 1 ? [{ points: path.points, motion: true, width: 3, alpha: .95, marker: pathMarker(path.frames, time) }] : undefined, [path, time]);
   const view = useRef(null), onViewReady = useCallback(api => { view.current = api; }, []);
   // Another form of the same donor (the crow of a druid) is a new body to look at: it is framed like a new model.
-  const framedKey = useRef(frameKey);
-  useEffect(() => { if (framedKey.current === frameKey) return; framedKey.current = frameKey; view.current?.resetView(); }, [frameKey]);
+  const previewKey = useRef(donor.id);
+  if (!keepView) previewKey.current = donor.id;
+  const framedKey = useRef(frameKey), wasTuning = useRef(keepView);
+  useEffect(() => {
+    const changed = framedKey.current !== frameKey;
+    if (changed && !keepView && !wasTuning.current) view.current?.resetView();
+    framedKey.current = frameKey; wasTuning.current = keepView;
+  }, [frameKey,keepView]);
   const options = useMemo(() => (donor.model.Sequences || []).map((s, i) => ({ value: String(i), label: sequenceName(donor.model, i), own: true })), [donor.model]);
   return <>
     <div className="xf-preview">
       <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-        <GamePreview key={keepView ? 'tune' : donor.id} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing} playbackSpeed={speed} turnCamera={turnCamera}
+        <GamePreview key={previewKey.current} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing} playbackSpeed={speed} turnCamera={turnCamera}
           cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={poseConfig} poseDocumentModel={donor.model} onPoseSelect={onPoseSelect} onPoseCommit={noop} onCaptureReady={onViewReady} overlayPaths={overlay}/>
       </Suspense>
       {notes}
@@ -379,8 +385,14 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [viewSeq, setViewSeq] = useState(null);
   const showNew = () => { if (viewSeq == null) return; setViewSeq(null); if (preview) setTime(preview.start); };
   const sourceByMode = useRef({});
+  const carryCamera = useRef(false);
+  const resultHandoff = useMemo(() => {
+    let saved;
+    return {get current() { return carryCamera.current ? saved : null; }, set current(value) { saved = value; }};
+  },[]);
   const activateMode = next => {
     if (mode === next) return;
+    carryCamera.current = tuning || next === 'tune';
     endDrag(); setRtChip(null); setHoverFeature(null); setWholeReason('');
     if ((next === 'tune') !== tuning) {
       sourceByMode.current[tuning ? 'tune' : 'other'] = { donorId, donorSeqs, selected, viewSeq };
@@ -1032,7 +1044,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                 animation={engineAnimation} more={moreItems} onMore={changeRepair} warnings={tpWarnings.map(([key, part]) => ({ key, label: translate(transferPartLabel(key)), reason: part.still ? translate('This part did not follow the donor.') : translate('The donor has no {0}. Keeps its own movement.').replace('{0}', () => translate(transferPartLabel(key)).toLowerCase()) }))} disabled={!methodParts.length}/>}
               <div className="xf-preview" data-transplant-view="" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); tpPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; }}>
                 {tpShown && tpSeq >= 0 ? <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitBox showGrid={false} showAxes={false} preserveCameraView model={tpShown.model} revision={tpShown.own ? `own|${doc.revision}` : tpShowsModel ? `doc|${doc.revision}` : tpBuilt.key} textureAssets={tpAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={tpSeq} time={tpTime} onTimeChange={setTpTime} playing={tpPlaying} onPlayingChange={setTpPlaying} playbackSpeed={tpSpeed} turnCamera={turnCamera.current}
+                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={tpShown.model} revision={tpShown.own ? `own|${doc.revision}` : tpShowsModel ? `doc|${doc.revision}` : tpBuilt.key} textureAssets={tpAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={tpSeq} time={tpTime} onTimeChange={setTpTime} playing={tpPlaying} onPlayingChange={setTpPlaying} playbackSpeed={tpSpeed} turnCamera={turnCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={tpShowsModel || tpBuilding ? null : tpMarks} poseDocumentModel={tpShown.model} onPoseSelect={onTpHandle} onPoseCommit={noop} onCaptureReady={onResultCapture}/>
                 </Suspense> : <div className="xf-placeholder">{!tpDonor ? 'Choose a model under From.' : tpBuilding ? 'Building…' : 'Loading preview…'}</div>}
                 {tpChip && <PartChip chip={{ label: transferPartLabel(tpChip.key), x: tpChip.x, y: tpChip.y, avoid: tpChip.avoid, region: tpChip.region, value: tpEngines[tpChip.region] === 2 ? 2 : 1, weapon: tpChip.weapon, weaponValue: tpEngines.weapon === 2 ? 2 : 1, reason: tpChip.reason }}
@@ -1056,7 +1068,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
               {!tuning && methodLimbs.length > 0 && <MethodRow method={rtMethod} suggested={rtSuggested} onMethod={chooseRtMethod}/>}
               <div className="xf-preview" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); rtPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; aimDown(event); }} onPointerMoveCapture={aimMove} onPointerUpCapture={aimUp} onPointerCancelCapture={aimUp}>
                 {preview && <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} time={time} onTimeChange={setTime} playing={playing} onPlayingChange={setPlaying} playbackSpeed={resultSpeed} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
+                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} time={time} onTimeChange={setTime} playing={playing} onPlayingChange={setPlaying} playbackSpeed={resultSpeed} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={viewSeq == null ? resultPose : null} poseDocumentModel={preview.model} onPoseSelect={onResultHandle} onPoseCommit={noop} onCaptureReady={onResultCapture} overlayPaths={viewSeq == null ? resultOverlay : undefined}/>
                 </Suspense>}
                 {tuning && feelBuild.building && <div className="xf-overlay-note" role="status">Building…</div>}
@@ -1115,7 +1127,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             {chipOrder(Object.keys(rigB.parts)).map(key => {
               const part = effective.parts[key], lacks = !part && donorLacks(key);
               if (tuning) return <div key={key} className={'gf-row xf-part' + (selected === key ? ' selected' : '')}>
-                <button data-part={key} data-hotkey={'transfer:tune-part-' + key} data-hotkey-label={transferPartLabel(key)} aria-pressed={selected === key} className="xf-part-name" onClick={() => select(key)}>{transferPartLabel(key)}
+                <button data-part={key} data-hotkey={'transfer:tune-part-' + key} data-hotkey-manual data-hotkey-label={transferPartLabel(key)} aria-pressed={selected === key} className="xf-part-name" onClick={() => select(key)}>{transferPartLabel(key)}
                   <small>{part ? translate('From {0}').replace('{0}', () => sequenceName(modelOf(part.source), part.sequence)) : activeTune?.parts[key] ? 'Edited' : ''}</small>
                 </button></div>;
               return <div key={key} className={'gf-row xf-part' + (selected === key ? ' selected' : '')}>
@@ -1160,9 +1172,9 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             <label className="xf-check" title={RANGE_TIP}><input data-hotkey="transfer:own-range" data-hotkey-manual data-hotkey-label="Stay in own range" type="checkbox" checked={selectedTaken.range > 0} onChange={event => setPart(selected, { range: event.target.checked ? 1 : 0 })}/> Stay in own range</label>
             {/^arm/.test(selected) && kind === 'limb' && <label className="xf-check" title={AVOID_TIP}><input data-hotkey="transfer:avoid-body" data-hotkey-manual data-hotkey-label="Keep arm out of the body" type="checkbox" checked={selectedTaken.avoid > 0} onChange={event => setPart(selected, { avoid: event.target.checked ? 1 : 0 })}/> Keep arm out of the body</label>}
             <Section className="xf-timing" title="Timing" defaultOpen={false}>{slidersFor(true)}</Section>
-            {tuning && <>{bends}<button data-hotkey="transfer:use-own-motion" data-hotkey-label="Use own motion" title="Drop the taken movement and go back to this animation's own" onClick={() => remove([selected])}>Use own motion</button></>}
+            {tuning && <>{bends}<button data-hotkey="transfer:use-own-motion" data-hotkey-manual data-hotkey-label="Use own motion" title="Drop the taken movement and go back to this animation's own" onClick={() => remove([selected])}>Use own motion</button></>}
           </div> : tuning ? ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
-          {tuning && selectedPart && <button data-hotkey="transfer:reset-part" data-hotkey-label="Reset part" title="Remove every change to this part" onClick={() => writeTune(withTunePart(ownTune, selected, null))}>Reset part</button>}
+          {tuning && selectedPart && <button data-hotkey="transfer:reset-part" data-hotkey-manual data-hotkey-label="Reset part" title="Remove every change to this part" onClick={() => writeTune(withTunePart(ownTune, selected, null))}>Reset part</button>}
           {tuning && <TuneFeel model={model} sequence={sequence} revision={doc.revision} tune={ownTune} writeTune={writeTune} endDrag={endDrag} time={Math.round(time0-(preview?.start || 0))}/>}
         </aside>}
       </div>
@@ -1174,8 +1186,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       </footer> : tuning ? <footer className="xf-footer">
         {saved === sequence && <span className="xf-added" role="status">Saved</span>}
         <span className="xf-spacer"/>
-        <button data-hotkey="transfer:tune-cancel" data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
-        <button data-hotkey="transfer:tune-save" data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly || feelBuild.building || !!feelBuild.error} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
+        <button data-hotkey="transfer:tune-cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
+        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly || feelBuild.building || !!feelBuild.error} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
       </footer> : <footer className="xf-footer">
         <label className="xf-name" title="Name of the new animation.">Name <input data-hotkey="transfer:name" data-hotkey-manual data-hotkey-label="Animation name" aria-label="Name" value={shownName} maxLength={79} onChange={event => setName(event.target.value)}/></label>
         {added && <span className="xf-added" role="status">{added.count ? `Added ${added.count} animations` : <>Added <span translate="no">{added.name}</span></>}</span>}

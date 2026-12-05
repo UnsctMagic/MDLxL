@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createTransplantBuilder } from '../app/transplant-builder.js';
 import { Worker } from 'node:worker_threads';
 import { allNodes, sampleTrack } from '../src/animation.js';
 import { buildTune } from '../src/anim-tune.js';
@@ -102,4 +103,15 @@ real('the Feel worker holds the model and returns the direct dense Stage C resul
     const message = await response;
     assert.deepEqual(message.model, expected, 'worker Stage C dense result equals direct buildTuneFeel');
   } finally { await worker.terminate(); }
+});
+
+test('the window starts its Feel worker with only the recipient model', () => {
+  const messages = [], worker = { postMessage: value => messages.push(value), terminate() {} };
+  const builder = createTransplantBuilder({ spawn: () => worker, onResult() {} });
+  const model = { Sequences: [] }, options = { sequence: 0 };
+  try {
+    builder.request({ key:'first', model, modelKey:1, options });
+    assert.deepEqual(messages.filter(m => m.hold), [{hold:'model',value:model}]);
+    assert.deepEqual(messages.at(-1).options, options);
+  } finally { builder.dispose(); }
 });

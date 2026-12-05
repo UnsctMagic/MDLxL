@@ -96,7 +96,7 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
         })}
         <i className="xt-cursor" style={{ left: pct(time) }}/>
         {(lane.hits || []).map(hit => <button type="button" className="xt-fix" key={hit.kind+hit.index} data-hit={hit.kind+':'+hit.index}
-          data-hotkey={'transfer:hit-'+hit.kind} aria-label={hit.kind==='thunks' ? 'THUNK' : 'Flinch'} style={{left:pct(hit.time)}}
+          data-hotkey={'transfer:hit-'+hit.kind} data-hotkey-manual data-hotkey-label={hit.kind==='thunks' ? 'THUNK' : 'Flinch'} aria-label={hit.kind==='thunks' ? 'THUNK' : 'Flinch'} style={{left:pct(hit.time)}}
           onPointerDown={event => {
             if (event.button !== 0) return;
             event.stopPropagation(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);

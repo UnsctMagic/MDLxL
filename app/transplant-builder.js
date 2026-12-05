@@ -48,6 +48,7 @@ export function createTransplantBuilder({ spawn, buildHere, onResult, onSuggesti
     if (!worker && !start()) { here(request); return; }
     // A model edited in place keeps its object: `modelKey` / `donorKey` (a revision) say it changed.
     for (const part of ['model', 'donor']) {
+      if (!Object.hasOwn(request, part)) continue;
       const was = held[part], key = request[part + 'Key'];
       if (was?.value === request[part] && was.key === key) continue;
       worker.postMessage({ hold: part, value: request[part] }); held[part] = { value: request[part], key };

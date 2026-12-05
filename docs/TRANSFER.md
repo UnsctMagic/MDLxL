@@ -1,11 +1,9 @@
 # Transfer
 
-Transfer gives the open model movement from another model, or from another of its own
-animations, one body part at a time. The result is added as a new animation. The open model
-keeps its bones, mesh and every animation it already has; one Undo removes the new one.
+Transfer can put the open model on a donor skeleton, add a new animation from selected donor parts, or fine-tune an animation already on the model. One editor Undo restores the previous model after applying any of the three modes.
 
 Open it with the **XFER** module button, Modules → Transfer…, or F11. It opens in Transplant mode
-(see [Transplant mode](#transplant-mode)); click **Retarget** in its title bar for the part-by-part tools below.
+(see [Transplant mode](#transplant-mode)); click **Retarget** for the part-by-part tools below or **Tune** to edit an existing animation.
 
 ## The window
 
@@ -65,6 +63,30 @@ camera stays. Retarget keeps its taken parts while Transplant is shown.
 | Keep | One box per loose piece of the model (a belt, a weapon). On: the piece stays on its own bone instead of the donor's. Off at first. |
 | Transplant / Cancel | Transplant makes the open model the result, in place (no new tab), as one Undo step. The window stays open and says Transplanted; Transplant is then off until a setting or the donor changes (or Undo restores the model). Cancel closes. |
 | Ctrl+Z / Ctrl+Y | Do nothing inside the window in Transplant mode (its settings have no Undo); the editor's Undo removes an applied Transplant. |
+
+## Tune mode
+
+Choose **Tune** to edit an animation on the open model. The same controls work on its original animations and on animations added by Retarget or Transplant.
+
+| Control | What it does |
+|---|---|
+| Result view | Choose the animation to edit in the dropdown. Tune starts on the last animation added in XFER, or the one the result view was showing. Switching animations or modes keeps the edits for each animation. |
+| Donor view | Starts with **This model** playing the chosen animation. Use **From**, **Animations**, **Mirror**, and **Both / Rider / Mount** as in Retarget. Click a donor handle to take its movement. When the donor is the original animation, the click selects the part. Drag empty space to turn both views. |
+| Parts and handles | Click a result handle or a part name to select it. **Edited** marks an own-motion edit. **From** shows the donor animation. The path shows where the selected limb travels. |
+| Motion | At 100% the part keeps its motion. Lower it for smaller movements, raise it for larger movements, or set it to 0% to hold the average pose. |
+| Raise, Turn, Roll | Turn a limb’s movement up or down, around the vertical, or about its own length. The corresponding body controls are **Lean**, **Tilt**, and **Turn**. Double-click a slider to restore its default. |
+| Elbow, Knee, Bend | Fold an inner joint with a positive value or open it with a negative value. Each inner joint has its own slider. |
+| Whole movement, This moment, Clear fixes | Drag the selected hand or foot. **Whole movement** can bend the limb to reach a nearer or farther target and turns the whole movement. **This moment** adds a local correction. **Clear fixes** removes that part’s corrections. |
+| Take from, Use own motion | Take the part from the animation playing in the donor view. The clip has Retarget’s **Strength**, **Pose**, rotation, **Timing**, side, range, avoidance and weapon settings. Its Bend sliders work on top. **Use own motion** drops the clip. |
+| Keep foot on the ground, Both hands on the weapon | Preserve a planted foot while rotating the trunk, or let the other hand follow a two-handed weapon as in Retarget. |
+| Reset part | Discard all edits to the selected part. |
+| Feel | Open the fold and check a row to apply it to the whole animation. Adjust its slider. Unchecking remembers its value. A disabled row has no matching part on this model. **Building…** means the last finished result is playing while the next one is calculated. |
+| Smooth, Follow-through, Wobble, Weight | Ease between poses, delay parts farther from the body, add overshoot, or slow the body’s starts and stops. |
+| Weapon drag, Cloth & hair, Heavy steps | Let the weapon trail the swing, let loose parts swing freely, or drop the body as a foot lands. |
+| Wind-up, Punch it up, Breathing | Pull back before a large movement, exaggerate poses, or add movement to a held pose. |
+| Hits | **THUNK** controls the hold on impact. **Flinch** controls the recoil. **THUNK here** and **Flinch here** mark the current time. Click a star or red bar to seek, drag it sideways to move it, or press Delete to remove it. |
+| Timeline | The first lane spans the chosen animation. Click a fix diamond to select its part and time. Delete removes it. Donor lanes underneath keep Retarget’s delay, trim and ease controls. |
+| Save, Cancel, Undo | **Save** overwrites the chosen animation and leaves Tune open. The editor’s Undo restores the previous animation. Before saving, Ctrl+Z and Ctrl+Y step through Tune edits for this animation. **Cancel** closes the window. |
 
 ## A rider on a mount
 
