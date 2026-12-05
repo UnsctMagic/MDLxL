@@ -343,27 +343,20 @@ async function chooseDonorAnimation(label) {
     await control('choose Grunt Attack - 1',()=>chooseDonorAnimation('Attack - 1'));
     const mirror = dialog.locator('button[data-hotkey="transfer:mirror"]');
     if (await mirror.getAttribute('aria-pressed') === 'true') await control('align donor right with model right',()=>mirror.click());
-    // Both views share one clock in Tune: go to the start, where the Grunt's hands are apart.
-    await control('seek both views to the start', async () => {
-      const box = await dialog.locator('.xt-ruler').boundingBox();
-      await page.mouse.click(box.x+1,box.y+box.height/2);
-      await page.waitForFunction(() => Number(document.querySelector('section[aria-label="Donor"] input.xs-scrub')?.value) - Number(document.querySelector('section[aria-label="Donor"] input.xs-scrub')?.min) <= 2);
-    });
-    const gruntBytes = fs.readFileSync(gruntFile), gruntModel = parseCompatibleMdx(gruntBytes.buffer.slice(gruntBytes.byteOffset, gruntBytes.byteOffset + gruntBytes.byteLength));
-    const donorSequence = gruntModel.Sequences.findIndex(item => item.Name === 'Attack - 1');
-    const transferWindow = await import('../src/transfer-window.js');
-    const donorRig = transferWindow.rigFor(gruntModel, donorSequence, 'both');
-    const donorPose = (await import('../src/pose-ik.js')).suggestPoseRig(gruntModel, donorRig.reference.frame, Math.max(0, donorRig.reference.sequence));
-    const donorView = await readView('Donor'), { ObjectLoader } = await import('three'), { projectPoseHandles } = await import('../app/pose-overlay.js');
-    const donorCamera = new ObjectLoader().parse(donorView.camera); donorCamera.updateProjectionMatrix(); donorCamera.updateMatrixWorld(true);
-    const donorHandle = projectPoseHandles(gruntModel, donorView.config, donorView.frame, donorView.sequence, donorCamera,
-      donorView.box.width, donorView.box.height, donorView.frame, undefined, undefined, donorView.transformMode)
-      .find(handle => handle.kind === 'endpoint' && handle.visible && handle.key === transferWindow.partHandle(donorRig, donorPose, 'armR')?.key);
-    assert.ok(donorHandle, 'Grunt right arm endpoint is visible');
+    // The left view stays the comparison: this model's own animation, not the Grunt.
+    assert.equal(await dialog.locator('section[aria-label="Donor"] .xf-caption > span').first().innerText(), 'This model', 'the left view stays This model while borrowing');
+    assert.equal(await page.evaluate(() => (names => names(window.__mdlxl.preview(document.querySelector('section[aria-label="Donor"] .game-preview-root')).props.model) === names(window.__mdlxl.model()))(m => m.Sequences.map(s => s.Name).join('|') + '#' + (m.Bones || []).length)), true, 'the left view shows the open model');
+    await control('select armR to borrow', () => dialog.locator('button[data-part="armR"]').click());
+    {
+      const targets = await page.evaluate(() => ['Donor','Result'].map(name => JSON.stringify(window.__mdlxl.preview(document.querySelector(`section[aria-label="${name}"] .game-preview-root`)).props.poseConfig?.target ?? null)));
+      assert.notEqual(targets[1], 'null', 'the result view rings the selected hand');
+      assert.equal(targets[0], targets[1], 'the left view rings the same hand as the result view');
+    }
     await control('take Grunt right arm from Attack - 1', async () => {
-      await page.mouse.click(donorView.box.x + donorHandle.x, donorView.box.y + donorHandle.y);
+      await dialog.locator('aside[aria-label="Parts"] button[data-hotkey="transfer:take-from"]').click();
       await page.waitForFunction(() => document.querySelector('button[data-part="armR"]')?.innerText.includes('Attack - 1'));
     });
+    assert.equal(await page.evaluate(() => (names => names(window.__mdlxl.preview(document.querySelector('section[aria-label="Donor"] .game-preview-root')).props.model) === names(window.__mdlxl.model()))(m => m.Sequences.map(s => s.Name).join('|') + '#' + (m.Bones || []).length)), true, 'borrowing keeps the left view on the open model');
     await control('Use own motion', async () => {
       await dialog.getByRole('button', { name: 'Use own motion', exact: true }).click();
       await page.waitForFunction(() => !document.querySelector('button[data-part="armR"]')?.innerText.includes('Attack - 1'));

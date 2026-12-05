@@ -11,7 +11,12 @@ Owner go 5 Dec ("Build 1 and 2"): moment fixes show a band for how long they las
 that drag like clip edges (Tune and Retarget, `onFixWidth` in `TransferTimeline.jsx`), and Tune's
 **Copy to the other side** mirrors a limb's changes (`mirrorTunePart` in `src/tune-window.js`:
 Raise kept, Turn and Roll negated). Not built (offered, not chosen): arrow-key frame stepping.
-Owner test build `TestBuilds\xfer-tune-04` with `TEST XFER TUNE 04.mdx`; hidden click-through 70
+Owner go 5 Dec ("Go, all three"): Motion reaches 500% (it scales only the part's own rotations;
+on ThrowStandReadyStuff Stand the left hand moves 1.77 of which 0.50 is the arm's own, so 200%
+barely showed); in Tune the left view is the fixed comparison (this model, the edited animation,
+the result's handles and selected ring; "it has to be a borrow - it cant take over the preview"),
+and From/Animations only choose what Take from borrows.
+Owner test build `TestBuilds\xfer-tune-05` with `TEST XFER TUNE 05.mdx`; hidden click-through 70
 actions, 0 errors; Retarget/Transplant stories pass. Waiting for the owner's hand test. Known and kept: the Tauren's
 off hand slides along the shaft when out of reach, exactly as Retarget does; Retarget's own hand
 drag on a limb ending in a tip aims the elbow (not fixed here). Round 1 evidence:

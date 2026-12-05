@@ -99,7 +99,7 @@ const FIELDS = [
  * with the result view's (turnCamera). `notes` are drawn over the view. With `sync` (Tune) it has
  * no clock of its own: it shows the result view's moment (`sync.offset` ms into the animation,
  * looping when the donor animation is shorter), and its Play, seek and Speed drive both views. */
-const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null, keepView = false, sync = null }) {
+const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null, keepView = false, sync = null, selectTitle = 'The donor animation to look at and take from. The same choice as the Animations list.' }) {
   const interval = donor.model.Sequences?.[sequence]?.Interval;
   const [ownTime, setTime] = useState(interval?.[0] ?? 0), [ownPlaying, setPlaying] = useState(true), [ownSpeed, setSpeed] = useState(100);
   useEffect(() => { setTime(interval?.[0] ?? 0); }, [donor.model, sequence]);
@@ -129,7 +129,7 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
     </div>
     <TransferViewStrip name="Donor view" playing={playing} onPlay={sync ? sync.onPlay : () => setPlaying(v => !v)} donor onReset={() => view.current?.resetView()} playTitle={sync ? 'Play or pause both views.' : 'Play or pause the donor view.'}
       interval={interval} time={time} onSeek={sync ? value => sync.onSeek(value - interval[0]) : value => { setPlaying(false); setTime(value); }} speed={speed} onSpeed={sync ? sync.onSpeed : setSpeed}
-      value={String(sequence)} options={options} onChange={value => onSequence(Number(value))} selectTitle="The donor animation to look at and take from. The same choice as the Animations list."/>
+      value={String(sequence)} options={options} onChange={value => onSequence(Number(value))} selectTitle={selectTitle}/>
   </>;
 });
 
@@ -584,6 +584,16 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const onDonorSequence = useCallback(index => setDonorSeqs(old => ({ ...old, [shownDonorId]: index })), [shownDonorId]);
   const donorNotes = useMemo(() => <>{!rigA?.ok && <div className="xf-overlay-note" role="status">{(rigA?.problems || []).map(text => <p key={text}>{text}</p>)}</div>}{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</>, [rigA, loading, message]);
   const onResultHandle = useCallback(target => latestHandlers.current.resultHandle(target), []);
+  // In Tune the left view is the comparison: always this model's own animation as it is (unsaved
+  // edits show only on the right), whatever From and Animations pick to borrow from. It shows the
+  // same handles, selection and hand or foot path as the result; its menu picks the animation to edit.
+  const compareDonor = useMemo(() => tuning ? { id: 'self', name: 'This model', model, assets: textureAssets, revision: doc.revision } : null, [tuning, model, textureAssets, doc.revision]);
+  const comparePath = useMemo(() => {
+    if (!tuning || selectedPart?.kind !== 'limb' || !model.Sequences[sequence]) return null;
+    try { return jointPath(model, sequence, selectedPart.marker); } catch { return null; }
+  }, [tuning, model, doc.revision, sequence, selectedPart]);
+  latestHandlers.current.compareSequence = index => chooseTuneSequence(index);
+  const onCompareSequence = useCallback(index => latestHandlers.current.compareSequence(index), []);
 
   // Weapons (N8): the selected arm's weapon, the donor arm's, the effective "point like theirs", and
   // untaken arms the build drives because they hold the weapon.
@@ -718,7 +728,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const ownControls = tuning && selectedPart && !selectedTaken && <div className="xf-part-controls" role="group" aria-label={transferPartLabel(selected)}>
     <div className="xf-part-title"><b>{transferPartLabel(selected)}</b></div>
     {kind === 'limb' && aimControls}
-    {ownSlider({ id:'motion', label: () => 'Motion', tip: () => 'How much this part moves. Under 100% calmer, over 100% bigger. 0% holds its average pose.', min:0, max:200, step:5, unit:'%', reset: () => 100 },
+    {ownSlider({ id:'motion', label: () => 'Motion', tip: () => 'How much this part moves. Under 100% calmer, over 100% bigger. 0% holds its average pose.', min:0, max:500, step:5, unit:'%', reset: () => 100 },
       (tunePart.motion ?? 1)*100, v => ({ motion: v/100 }))}
     {FIELDS.filter(f => f.id.startsWith('offset')).map(f => ownSlider(f, f.get(tunePart), v => ({ offset: f.set(tunePart,v).offset })))}
     {bends}
@@ -961,7 +971,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   // In Tune the donor (left) and result (right) views share this one clock, Play/Pause and Speed, so
   // both show the same moment of their animation. It steps once per display frame while playing.
   const shownInterval = preview ? preview.model.Sequences[viewSeq ?? preview.sequenceIndex]?.Interval : null;
-  const syncViews = tuning && !!donor && !!shownInterval, syncStart = shownInterval?.[0], syncEnd = shownInterval?.[1];
+  const syncViews = tuning && !!shownInterval, syncStart = shownInterval?.[0], syncEnd = shownInterval?.[1];
   useEffect(() => {
     if (!syncViews || !playing) return;
     let request, previous;
@@ -1072,7 +1082,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
         <main className="xf-center">
           <div className="xf-stage">
             <section className="xf-view" aria-label="Donor">
-              <div className="xf-caption">{donor ? <span translate="no">{nameOf(donor.id)}</span> : <span>Donor</span>}
+              <div className="xf-caption">{tuning ? <span>This model</span> : donor ? <span translate="no">{nameOf(donor.id)}</span> : <span>Donor</span>}
                 {donor && <button data-hotkey="transfer:mirror" data-hotkey-manual data-hotkey-label="Mirror" aria-pressed={transplanting ? shownMirror : donorMirror} disabled={!rigA?.ok} title="Swap left and right for this whole donor. On by itself when the two models hold their weapon in opposite hands." onClick={toggleMirror}>Mirror</button>}
                 {donorForms.length > 1 && donorForms.map(form => <button key={form.key} data-form={form.number} aria-pressed={shownForm?.key === form.key} title={translate('The donor form to show and use.')} onClick={() => setDonorSeqs(old => ({ ...old, [donor.id]: form.stand }))}>{form.label ? translate(form.label) : translate('Form {0}').replace('{0}', String(form.number))}</button>)}
                 {donor && rigA?.actors?.length > 1 && <>
@@ -1080,7 +1090,9 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:donor-rider" data-hotkey-manual data-hotkey-label="Donor: Rider" data-actor="seated" aria-pressed={donorActor === 'seated'} title={ACTORS[1][2]} onClick={() => chooseActor('seated')}>Rider</button>
                   <button data-hotkey="transfer:donor-mount" data-hotkey-manual data-hotkey-label="Donor: Mount" data-actor="walker" aria-pressed={donorActor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseActor('walker')}>Mount</button>
                 </>}</div>
-              {donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
+              {tuning ? <DonorStage donor={compareDonor} keepView sequence={sequence} onSequence={onCompareSequence} poseConfig={resultPose} onPoseSelect={onResultHandle} path={comparePath} turnCamera={turnCamera.current}
+                  sync={donorSync} notes={donorNotes} selectTitle="Edit an animation"/>
+                : donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
                   sync={donorSync} notes={donorNotes}/>
                 : <><div className="xf-preview"><div className="xf-placeholder">Choose a model under From.</div>{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</div>
                   <TransferViewStrip name="Donor view" donor playing={false} onPlay={noop} onReset={noop} playTitle="Play or pause the donor view." interval={[0, 1]} time={0} onSeek={noop} speed={100} onSpeed={noop} value="" options={[]} onChange={noop} selectTitle="The donor animation to look at and take from. The same choice as the Animations list." disabled/></>}
