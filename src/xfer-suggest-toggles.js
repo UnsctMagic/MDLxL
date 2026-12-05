@@ -10,6 +10,7 @@ import { spareFrontLegs } from './transplant-gait.js';
 import { attackExcess, gripReading, handGapRows, leavesHand, readWeapon, rollFromOwn, seatWithheld, secondHandShare, shaftAngle, TWO_HANDED_SHARE, weaponTurn } from './transplant-weapon-seat.js';
 import { worldPivot, sampleNodeMatrices } from './animation.js';
 import { verdict } from './xfer-look-verdict.js';
+import { headAndChest, headSinking } from './xfer-head-sink.js';
 
 export const SUGGESTION_SAMPLING = Object.freeze({
   maxMoments: 21,
@@ -35,6 +36,8 @@ function keysWithNeeds(keys) {
 // reference) was the step 5b rule and is still read for the record: Cold One 76, Ghoul 74, Abomination 30, Kobold 11,
 // Footman 5, Grunt 4.
 export const BEAST_LEAN = 45;
+// Keep head on body is suggested when it lowers the worst share of sunk head points by this much (xfer-head-sink.js).
+export const HEAD_SINK_GAIN = 0.05;
 
 /** Degrees from upright of the line from the middle of the rig's leg roots to the middle of its arm roots; null
  * without both. */
@@ -307,8 +310,17 @@ export function suggestToggles(model, donor, options = {}, {
       donorArms: !!(theirs?.parts?.armL && theirs?.parts?.armR), lean: bodyLean(donor, theirs) });
     if (pick && visible.includes(pick)) chosen = toggleRepair(chosen, pick, true);
   }
-  // Keep head on body is ticked by rule wherever its box is shown (owner, 5 Dec 2026: ticked by default).
-  if (visible.includes('headOnBody')) chosen = toggleRepair(chosen, 'headOnBody', true);
+  // Keep head on body (owner, 5 Dec 2026: on by default only where it is better). Off, the head already looks where the
+  // donor's head looks; the box helps only where the plain head sinks into the body (a beard in the robe). Built without
+  // and with it on the chosen ticks: ticked when it lowers the worst share of sunk head points by HEAD_SINK_GAIN or more.
+  if (visible.includes('headOnBody') && !blocked.has('headOnBody')) {
+    const points = headAndChest(model, ownRig ?? undefined), without = chosen.filter(key => key !== 'headOnBody');
+    const before = points ? headSinking(model, build(without).model, points) : null;
+    const after = before != null ? headSinking(model, build(toggleRepair(without, 'headOnBody', true)).model, points) : null;
+    const take = before != null && after != null && before - after >= HEAD_SINK_GAIN;
+    scores.headOnBody = { without: before, with: after, suggested: take };
+    chosen = toggleRepair(without, 'headOnBody', take);
+  }
   const kept = allowed(chosen);
   if (kept.join(',') !== suggested.join(',')) comboScore = scoreCombo(kept);
   scores.suggested = comboScore;
