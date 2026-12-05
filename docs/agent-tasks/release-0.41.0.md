@@ -34,15 +34,20 @@ Updated: 5 Dec 2026
 
 - [x] Read AGENTS/CLAUDE/RELEASING/QA kit/AUTO_UPDATES/next-release-items
 - [x] Cherry-pick AI fix; version 0.41.0; README
-- [ ] Build + package `out/pkg` (log `out/build-package.log`)
-- [ ] Main CI red on #722: `test/model-maker-animations.test.js`, `test/pose-ik.test.js` (two Footman
-      bracket tests). Check on 9bbee482, fix if still failing
+- [x] Build + package `out/pkg` (log `out/build-package.log`); copy for pictures `D:/Claude/tmp/rel041/pkg-shots`
+- [x] Main CI red since #718/#722: `test/model-maker-animations.test.js`, `test/pose-ik.test.js` (two Footman
+      bracket tests) read the private Footman with no skip; `46a08ef9` makes them skip without it
 - [ ] Full packaged suite `default all`; then `no-gpu-warp`, `slow-cpu`, `hidpi` core; then click
-      sweep footman; flail regression
-- [ ] Classify non-passes against a 0.40.4 build
-- [ ] Six-language notes `docs/RELEASE-0.41.0*.md`
-- [ ] Guides: Tune, Make (+ Bone names on hover page) in six languages, screenshots from the package
-- [ ] `node scripts/release-material.mjs 0.41.0 D:\Claude\tmp\rel041\material`
+      sweep footman (one chain: `D:/Claude/tmp/rel041/run-suite.ps1`, progress `out/qa-chain.log`,
+      per-step logs `out/qa-*.log`; resume a stopped step with `SUITE_RESUME=1`); flail regression
+- [ ] Classify non-passes against a 0.40.4 build (`.claude/worktrees/v0-40-4-check/out/pkg`)
+- [ ] Six-language notes `docs/RELEASE-0.41.0*.md` (EN written: body 3,783 of 4,096 with both guides)
+- [ ] Guides `MDLxL-0.41.0-Tune-Guide-<LANG>.pdf` (14 pages; last three = Bone names on hover) and
+      `MDLxL-0.41.0-Make-Guide-<LANG>.pdf`. Pictures: `D:/Claude/tmp/rel041/shots/{tune,make}/<lang>`
+      (scripts `tune-shots.cjs`, `make/make-shots.cjs`, run hidden by `run-tune.ps1`); text
+      `D:/Claude/tmp/rel041/guides/text/<guide>.<lang>.json`; PDF `guides/build-guide.cjs <guide> <lang> <out.pdf>`.
+      `scripts/release-material.mjs` knows Tune-Guide and Make-Guide titles
+- [ ] `node scripts/release-material.mjs 0.41.0 D:/Claude/tmp/rel041/material`
 - [ ] Release PR, CI green, merge, verify on main
 - [ ] Tag v0.41.0, draft workflow, FFmpeg source zip, body links, test CI ZIP
 - [ ] LowPolyWorks `dist/mdlxl/releases/0.41.0.json` on main + `mdlxl/releases/` on gh-pages
