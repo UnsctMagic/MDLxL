@@ -9305,21 +9305,5 @@
   "Folds the joint further (plus) or opens it (minus).": "Плюс сильнее сгибает сустав, минус разгибает его.",
   "Reset part": "Сбросить часть",
   "Remove every change to this part": "Отменить все изменения этой части",
-  "Save over {0}. Undo brings the old one back.": "Заменить {0}. Отмена вернёт исходную анимацию.",
-  "Feel": "Характер движения",
-  "THUNK": "УДАР",
-  "THUNK here": "УДАР здесь",
-  "Flinch here": "Вздрагивание здесь",
-  "This model has nothing for this.": "В этой модели нет подходящих частей.",
-  "Speeds up out of each pose and slows into the next.": "Ускоряет выход из каждой позы и замедляет переход в следующую.",
-  "Parts further from the body follow a moment later.": "Удалённые от корпуса части повторяют движение чуть позже.",
-  "Parts overshoot a pose slightly and wobble back into it.": "Части слегка проскакивают позу и возвращаются в неё с покачиванием.",
-  "The body is slower to start and stop.": "Корпус медленнее начинает и заканчивает движение.",
-  "The weapon trails the swing and drags the arm holding it.": "Оружие запаздывает при замахе и тянет за собой руку.",
-  "Capes, hair, tails and plumes swing freely.": "Плащи, волосы, хвосты и плюмажи свободно раскачиваются.",
-  "Each footfall drops the body into the step.": "Корпус опускается при каждом шаге.",
-  "Before each big move, parts first pull back the other way.": "Перед каждым широким движением части сначала отводятся в противоположную сторону.",
-  "Pushes every pose further.": "Делает каждую позу более выраженной.",
-  "Held poses drift a little so the unit never freezes.": "Удерживаемые позы слегка меняются, чтобы боец не замирал.",
-  "THUNK holds the pose for a beat where the weapon connects; Flinch knocks the body back.": "УДАР ненадолго задерживает позу при попадании оружия. Вздрагивание отбрасывает корпус назад."
+  "Save over {0}. Undo brings the old one back.": "Заменить {0}. Отмена вернёт исходную анимацию."
 }

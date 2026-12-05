@@ -2048,8 +2048,6 @@ export default function GamePreview(inputProps) {
       fit(points) { fit({ points, exact: true }); },
       /** Where the POSE handles are drawn now, in view pixels (a window places its popups clear of them). */
       handlePoints() { return poseHandles.filter(handle => handle.visible && !handle.hidden && !handle.quiet).map(handle => ({ x: handle.x, y: handle.y })); },
-      /** Where the selected limb's hand or foot handle is drawn now, in view pixels, or null. */
-      selectedEndpoint() { const handle = poseHandles.find(item => item.visible && !item.hidden && item.selected && item.kind === 'endpoint'); return handle ? { x: handle.x, y: handle.y } : null; },
       // Back to the view as the window framed it, before the user turned, zoomed or moved it.
       resetView() {
         if (disposed) return;

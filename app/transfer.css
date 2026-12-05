@@ -226,6 +226,3 @@
 .transfer-xl .xf-warn-list{left:0;right:auto;min-width:220px;font-size:11px}
 .transfer-xl .xf-method-switch .xf-more{margin-left:0}
 .transfer-xl .xf-method-switch>button,.transfer-xl .xf-chip-row>button,.transfer-xl .xf-method-scope>button{white-space:nowrap}
-
-.transfer-xl .xt-fix[data-hit]{width:13px;height:14px;transform:none;border:0!important;background:transparent!important;color:var(--ui-accent,#71b5f3);line-height:13px;touch-action:none}
-.transfer-xl .xt-fix[data-hit^="flinches"]{top:5px;width:4px;height:9px;margin-left:-2px;background:var(--ui-danger)!important}

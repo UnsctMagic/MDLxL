@@ -1,7 +1,6 @@
 // Builds src/hotkey-manifest.json: every data-hotkey-manual control (a control with no default key that
 // the user can bind), so Settings lists windows never opened on this PC.
 // Usage: node scripts/hotkey-manifest.mjs   (test/hotkey-default-overlaps.test.js fails when it is stale)
-import { FEEL_ROWS } from '../src/tune-feel.js';
 import { TRANSFER_PART_LABELS } from '../src/anim-transfer.js';
 import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
@@ -50,9 +49,6 @@ export function buildManifest(root = repoRoot) {
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
     if (file === 'Transfer.jsx') {
       for (const [part,label] of Object.entries(TRANSFER_PART_LABELS)) add('transfer:tune-part-' + part, label);
-      for (const [key,label] of FEEL_ROWS) add('transfer:feel-' + key, label);
-      add('transfer:hit-thunks','THUNK');
-      add('transfer:hit-flinches','Flinch');
     }
     if (file === 'ModelMaker.jsx') {
       add('model-maker:play','Play'); add('model-maker:animation','Animation'); add('model-maker:face-detail','Face detail'); add('model-maker:mouth','Mouth');

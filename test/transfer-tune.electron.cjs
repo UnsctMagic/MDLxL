@@ -174,7 +174,6 @@ async function dragSelectedEndpoint(dx, dy) {
   for (let i = 1; i <= 10; i++) await page.mouse.move(x + dx * i / 10, y + dy * i / 10);
   await page.mouse.up(); await waitBuilt();
 }
-async function markValues() { return dialog.locator('[data-hit]').evaluateAll(nodes => nodes.map(node => ({ id: node.dataset.hit, x: node.getBoundingClientRect().x }))); }
 async function chooseDonorAnimation(label) {
   const button = dialog.locator('aside[aria-label="From"] .xf-animations button[data-animation]').filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }).first();
   await button.click();
@@ -186,11 +185,6 @@ async function chooseDonorAnimation(label) {
   const bytes = fs.readFileSync(modelFile);
   const { parseCompatibleMdx } = await import('../src/mdx-compatibility.js');
   model = parseCompatibleMdx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-  const { suggestFeelBones } = await import('../src/anim-feel.js');
-  const { motionRig } = await import('../src/motion-rig.js');
-  const footmanPicks = suggestFeelBones(model), footmanRig = motionRig(model, 0);
-  assert.equal(footmanPicks.looseIds.length, 0, 'work-order Footman has no suggested Cloth & hair bones');
-  assert.ok(footmanRig.body != null && footmanRig.legs.length > 0, 'work-order Footman has a body and feet for enabled Feel rows');
   const errors = results.errors;
   try {
     ({ app, page } = await launchApp({ fixture: modelFile, out, errors, timeout: 90000, pageTimeout: 30000 }));
@@ -241,31 +235,18 @@ async function chooseDonorAnimation(label) {
     for (const key of keys) await control(`select ${key} by result handle`, () => clickPartHandle(key));
 
     // Capture the requested edit on its own, before exercising the other body parts.
-    const pictureFold = dialog.locator('summary').filter({ hasText:/^Feel$/ });
     const pictureArm = dialog.locator('button[data-part="armR"]');
     await control('select the right arm for the reference pictures',()=>pictureArm.click());
     const pictureRaise = dialog.locator('input[data-field="offset0"]');
     await control('set isolated right arm Raise 45',()=>setRangeByMouse(pictureRaise,45));
     assert.equal(Number(await pictureRaise.inputValue()),45);
     assert.deepEqual(await page.evaluate(()=>Object.keys(window.__mdlxl.transfer().tune.parts)),['armR']);
-    assert.equal(await pictureFold.evaluate(el=>el.parentElement.open),false);
     await pictureArm.scrollIntoViewIfNeeded();
     const capturePicture = async name => {
       const file = path.join(root,'qa',name);
       await page.screenshot({path:file}); results.screenshots.push(file); log();
     };
     await capturePicture('tune-window.png');
-    await control('open Feel for the reference picture',()=>pictureFold.click());
-    for (const key of ['overlap','weight']) {
-      const checkbox=dialog.locator('input[data-feel="'+key+'"]');
-      await control('enable '+key+' for the reference picture',()=>checkbox.click());
-      assert.equal(await checkbox.isChecked(),true);
-    }
-    await dialog.locator('input[data-feel="weight"]').scrollIntoViewIfNeeded();
-    assert.equal(await pictureFold.evaluate(el=>el.parentElement.open),true);
-    await capturePicture('tune-feel.png');
-    for (const key of ['overlap','weight']) await control('clear reference '+key,()=>dialog.locator('input[data-feel="'+key+'"]').click());
-    await control('close the reference Feel fold',()=>pictureFold.click());
     await control('reset the reference arm',()=>dialog.getByRole('button',{name:'Reset part',exact:true}).click());
 
     const exerciseParts = ['armR', 'legL', 'hips', 'chest', 'head'];
@@ -337,63 +318,6 @@ async function chooseDonorAnimation(label) {
       await page.waitForFunction(() => !document.querySelector('button[data-part="armR"]')?.innerText.includes('Attack - 1'));
     });
 
-    const feelSummary = dialog.locator('summary').filter({ hasText: /^Feel$/ });
-    await control('open Feel fold', async () => { await feelSummary.click(); await dialog.locator('input[data-feel]').first().waitFor(); });
-    const feelKeys = await dialog.locator('input[data-feel]').evaluateAll(nodes => [...new Set(nodes.map(node => node.dataset.feel).filter(Boolean))]);
-    assert.ok(feelKeys.length, 'Feel exposes rows');
-    let needsLooseFixture = false;
-    for (const key of feelKeys) {
-      const checkbox = dialog.locator(`input[data-feel="${key}"]`);
-      if (await checkbox.isDisabled()) {
-        assert.equal(await checkbox.evaluate(input=>input.closest('label.xf-check')?.title), 'This model has nothing for this.', `disabled Feel ${key} explains the missing model capability`);
-        if (key === 'loose') needsLooseFixture = true;
-        else assert.fail(`unexpected disabled Feel ${key} row on Footman; no alternate fixture was prepared`);
-        continue;
-      }
-      if (!await checkbox.isChecked()) await control(`Feel ${key} on`, async () => { await checkbox.click(); assert.equal(await checkbox.isChecked(), true); });
-      await control(`Feel ${key} off`, async () => { await checkbox.click(); assert.equal(await checkbox.isChecked(), false); });
-    }
-    // Enable the Hits row if it is independently toggled on this UI build.
-    for (const key of ['hits', 'thunk', 'flinch']) {
-      const checkbox = dialog.locator(`input[data-feel="${key}"]`);
-      if (await checkbox.count()) {
-        assert.equal(await checkbox.isDisabled(), false, `Feel ${key} can be toggled for hit controls`);
-        if (!await checkbox.isChecked()) await control(`Feel ${key} on for hit controls`, async () => { await checkbox.click(); assert.equal(await checkbox.isChecked(), true); });
-      }
-    }
-    const thunkButton = dialog.locator('button[data-hotkey="transfer:thunk-here"]');
-    const flinchButton = dialog.locator('button[data-hotkey="transfer:flinch-here"]');
-    let hitsBefore = await markValues();
-    const hitRuler = dialog.locator('.xt-ruler');
-    const seekHit = async fraction => {
-      const box = await hitRuler.boundingBox(); await page.mouse.click(box.x+box.width*fraction,box.y+box.height/2);
-    };
-    await control('seek THUNK time',()=>seekHit(.3));
-    await control('THUNK here', async () => { await thunkButton.click(); await page.waitForFunction(() => document.querySelector('[data-hit^="thunk"]')); });
-    await control('seek Flinch time',()=>seekHit(.65));
-    await control('Flinch here', async () => { await flinchButton.click(); await page.waitForFunction(() => document.querySelector('[data-hit^="flinch"]')); });
-    const hitCount = await dialog.locator('[data-hit]').count();
-    assert.ok(hitCount >= hitsBefore.length + 2, `THUNK and Flinch marks exist (${hitCount})`);
-    const thunkMark = dialog.locator('[data-hit^="thunk"]').first(), oldBox = await thunkMark.boundingBox();
-    await control('move THUNK hit', async () => {
-      await page.mouse.move(oldBox.x + oldBox.width / 2, oldBox.y + oldBox.height / 2); await page.mouse.down();
-      for (let i = 1; i <= 8; i++) await page.mouse.move(oldBox.x + oldBox.width / 2 + 25 * i / 8, oldBox.y + oldBox.height / 2);
-      await page.mouse.up();
-      await page.waitForFunction(({ selector, oldX }) => Math.abs(document.querySelector(selector)?.getBoundingClientRect().x - oldX) > 3,
-        { selector: '[data-hit^="thunk"]', oldX: oldBox.x });
-    });
-    await control('delete THUNK hit', async () => {
-      await thunkMark.click(); await page.keyboard.press('Delete');
-      await page.waitForFunction(count => document.querySelectorAll('[data-hit]').length < count, hitCount);
-    });
-    const afterDelete = await dialog.locator('[data-hit]').count();
-    await control('window Ctrl+Z restores deleted hit', async () => {
-      await page.keyboard.press('Control+z'); await page.waitForFunction(count => document.querySelectorAll('[data-hit]').length === count, hitCount);
-    });
-    await control('window Ctrl+Y deletes hit again', async () => {
-      await page.keyboard.press('Control+y'); await page.waitForFunction(count => document.querySelectorAll('[data-hit]').length === count, afterDelete);
-    });
-
     await control('select armR before Reset part', () => dialog.locator('button[data-part="armR"]').click());
     await control('Reset part', async () => {
       await dialog.getByRole('button', { name: 'Reset part', exact: true }).click();
@@ -405,7 +329,6 @@ async function chooseDonorAnimation(label) {
       await setRangeByMouse(raise, 45);
       assert.equal(Number(await raise.inputValue()), 45, 'right arm Raise field is exactly 45');
     });
-    await control('close Feel before Save',()=>feelSummary.click());
     const modelSignature = () => page.evaluate(() => {
       const model = window.__mdlxl.model();
       const sequence = model.Sequences.find(clip => clip.Name === 'Attack - 1');
@@ -478,36 +401,6 @@ async function chooseDonorAnimation(label) {
     }, emptyBefore);
     results.actions.push('empty-view mouse drag turns both cameras');
     await assertNoCrash('empty-view camera drag');
-
-    if (needsLooseFixture) {
-      // The Footman has no loose suggestions; exercise that disabled row on a
-      // second real model whose suggested loose bones and motion rig are present.
-      await closeApp(app); app = null;
-      const ghoulFile = fixturePath('transfer-ghoul');
-      assert.ok(ghoulFile && fs.existsSync(ghoulFile), 'second Cloth & hair fixture exists locally');
-      const ghoulBytes = fs.readFileSync(ghoulFile), ghoulModel = parseCompatibleMdx(ghoulBytes.buffer.slice(ghoulBytes.byteOffset, ghoulBytes.byteOffset + ghoulBytes.byteLength));
-      const ghoulPicks = suggestFeelBones(ghoulModel), ghoulRig = motionRig(ghoulModel, 0);
-      assert.ok(ghoulPicks.looseIds.length > 0, `second model suggests loose bones (${ghoulPicks.looseIds.join(', ')})`);
-      assert.ok(ghoulRig.body != null && ghoulRig.legs.length > 0, 'second model has a body and motion rig');
-      ({ app, page } = await launchApp({ fixture: ghoulFile, out: path.join(root, 'out', 'item9-loose'), errors, timeout: 90000, pageTimeout: 30000 }));
-      page.on('console', message => {
-        if (message.type() === 'error') results.consoleErrors.push({ text: message.text(), location: message.location() });
-      });
-      await page.waitForFunction(() => !!window.__mdlxl?.model?.(), null, { timeout: 60000 });
-      await page.locator('button.transfer-tool').click();
-      dialog = page.getByRole('dialog', { name: 'Transfer' }); await dialog.waitFor({ timeout: 30000 });
-      await dialog.locator('button[data-mode="tune"]').click();
-      await page.waitForFunction(() => document.querySelector('button[data-mode="tune"]')?.getAttribute('aria-pressed') === 'true');
-      const ghoulFeel = dialog.locator('summary').filter({ hasText: /^Feel$/ });
-      await ghoulFeel.click();
-      const loose = dialog.locator('input[data-feel="loose"]'); await loose.waitFor();
-      assert.equal(await loose.isDisabled(), false, 'Cloth & hair is enabled on the loose-bone fixture');
-      await loose.click(); assert.equal(await loose.isChecked(), true, 'Cloth & hair toggles on with suggested bones');
-      await loose.click(); assert.equal(await loose.isChecked(), false, 'Cloth & hair toggles off with suggested bones');
-      results.actions.push('Cloth & hair on/off on Ghoul with suggested loose bones');
-      await assertNoCrash('second model Cloth & hair');
-      log();
-    }
     log();
     assert.deepEqual(errors, [], 'item 9: zero page errors');
   } catch (error) {
@@ -521,7 +414,6 @@ async function chooseDonorAnimation(label) {
         return {
           mode: dialog?.querySelector('button[data-mode][aria-pressed="true"]')?.dataset.mode || null,
           selectedParts: [...(dialog?.querySelectorAll('button[data-part]') || [])].map(button => ({ key: button.dataset.part, pressed: button.getAttribute('aria-pressed'), text: button.innerText.trim() })),
-          feel: [...(dialog?.querySelectorAll('input[data-feel]') || [])].map(input => ({ key: input.dataset.feel, checked: input.checked, disabled: input.disabled, title: input.closest('label.xf-check')?.title || input.title })),
           boundary: boundary?.innerText || null,
           bodyText: (document.body?.innerText || '').slice(0, 4000),
         };

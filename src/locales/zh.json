@@ -9211,21 +9211,5 @@
   "Folds the joint further (plus) or opens it (minus).": "正值使关节进一步弯曲，负值使关节伸展。",
   "Reset part": "重置部位",
   "Remove every change to this part": "撤销对此部位的全部修改",
-  "Save over {0}. Undo brings the old one back.": "覆盖 {0}。撤销可恢复原动画。",
-  "Feel": "动感",
-  "THUNK": "重击",
-  "THUNK here": "在此重击",
-  "Flinch here": "在此受击",
-  "This model has nothing for this.": "此模型没有适用于此项的部位。",
-  "Speeds up out of each pose and slows into the next.": "离开当前姿势时加速，进入下一姿势时减速。",
-  "Parts further from the body follow a moment later.": "距躯干较远的部位稍后跟随运动。",
-  "Parts overshoot a pose slightly and wobble back into it.": "部位会略微越过目标姿势，再晃动回位。",
-  "The body is slower to start and stop.": "躯干启动和停止得更慢。",
-  "The weapon trails the swing and drags the arm holding it.": "武器挥动时滞后，并牵动持握它的手臂。",
-  "Capes, hair, tails and plumes swing freely.": "披风、头发、尾巴和羽饰会自由摆动。",
-  "Each footfall drops the body into the step.": "每次落脚时躯干随之下沉。",
-  "Before each big move, parts first pull back the other way.": "每个大动作之前，部位会先向反方向回收。",
-  "Pushes every pose further.": "使每个姿势更加夸张。",
-  "Held poses drift a little so the unit never freezes.": "保持姿势时仍有轻微起伏，使单位不会完全静止。",
-  "THUNK holds the pose for a beat where the weapon connects; Flinch knocks the body back.": "重击会在武器命中时短暂停住姿势，受击会使躯干向后退。"
+  "Save over {0}. Undo brings the old one back.": "覆盖 {0}。撤销可恢复原动画。"
 }

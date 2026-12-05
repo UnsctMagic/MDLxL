@@ -33,23 +33,14 @@ export function withTunePart(tune, key, edit) {
 }
 
 export function tuneHasEdits(tune) {
-  return !!tune && (Object.keys(tune.parts || {}).some(key => cleanTunePart(tune.parts[key])) || Object.values(tune.on || {}).some(Boolean));
+  return !!tune && (Object.keys(tune.parts || {}).some(key => cleanTunePart(tune.parts[key])));
 }
 
 /** The recipient lane always covers T. A borrowed part carries its corrections on its clip lane. */
 export function tuneBodyLane(tune,label,length) {
   const fixes = Object.entries(tune.parts).flatMap(([key,part]) => part.donor ? [] :
     (part.fixes || []).map((fix,index) => ({...fix,key,index})));
-  const hits = tune.on?.hits ? ['thunks','flinches'].flatMap(kind =>
-    (tune.feel?.[kind] || []).map((time,index) => ({ kind,index,time }))) : [];
-  return { id:'body',label,title:label,blocks:[{from:0,to:length}],fixes,hits };
-}
-
-export function changeTuneHit(tune,hit,time,length) {
-  const marks = [...tune.feel[hit.kind]];
-  if (time == null) marks.splice(hit.index,1);
-  else marks[hit.index] = Math.round(Math.max(0,Math.min(length,time)));
-  return {...tune,feel:{...tune.feel,[hit.kind]:marks}};
+  return { id:'body',label,title:label,blocks:[{from:0,to:length}],fixes };
 }
 
 /** One key per animation: its name and interval. */

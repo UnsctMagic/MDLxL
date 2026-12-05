@@ -17,13 +17,13 @@ const rulerStep = length => [100, 250, 500, 1000, 2000, 5000, 10000].find(step =
  * `dimmed`: the result view shows another animation; any press on the timeline first calls `onUse`
  * (which brings the view back to the new animation) and then works as usual.
  */
-export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes, selectedLanes = [], onLaneSelect, onLaneChange, onLaneRemove, onFixSelect, onFixDelete, onHitSeek, onHitChange, limitClips = false, readout, dimmed = false, onUse }) {
+export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes, selectedLanes = [], onLaneSelect, onLaneChange, onLaneRemove, onFixSelect, onFixDelete, limitClips = false, readout, dimmed = false, onUse }) {
   const track = useRef(null), drag = useRef(null), apply = useRef(null), frame = useRef(null);
   frame.current ||= createFrameCoalescer(() => apply.current());
   useEffect(() => () => frame.current.cancel(), []);
   const span = Math.max(1, length), pct = t => `${Math.max(0, Math.min(100, t / span * 100))}%`, widthPct = (a, b) => `${Math.max(0, (Math.min(b, span) - Math.max(a, 0)) / span * 100)}%`;
   const timeAt = (clientX, box) => Math.max(0, Math.min(span, (clientX - box.left) / Math.max(1, box.width) * span));
-  const cancel = () => { const d = drag.current; drag.current = null; frame.current.cancel(); if (d?.lane) onLaneChange(d.lane, null, false); if (d?.hit) onHitChange(d.hit, null, true); };
+  const cancel = () => { const d = drag.current; drag.current = null; frame.current.cancel(); if (d?.lane) onLaneChange(d.lane, null, false); };
   useWindowKeyClaim(({ event }) => { if (event.key !== 'Escape' || !drag.current) return false; cancel(); return true; }, 0);
   useMousePressLost(() => { if (drag.current) cancel(); });
 
@@ -57,7 +57,6 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
   function applyMove() {
     const d = drag.current;
     if (!d) return;
-    if (d.hit) { d.value=Math.round(timeAt(d.x,d.box)); onHitSeek(d.value); onHitChange(d.hit,d.value,true); return; }
     if (d.seek) { onSeek(timeAt(d.x, d.box)); return; }
     const dt = (d.x - d.origin) / Math.max(1, d.box.width) * span;
     d.value = d.edge
@@ -70,10 +69,6 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
   const up = () => {
     frame.current.flush();
     const d = drag.current; drag.current = null;
-    if (d?.hit && d.value != null) {
-      if (d.value !== d.hit.time) onHitChange(d.hit,d.value);
-      else onHitChange(d.hit,null,true);
-    }
     if (d?.lane) onLaneChange(d.lane, d.value, false);
   };
   const ticks = [];
@@ -95,15 +90,6 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
           </div>;
         })}
         <i className="xt-cursor" style={{ left: pct(time) }}/>
-        {(lane.hits || []).map(hit => <button type="button" className="xt-fix" key={hit.kind+hit.index} data-hit={hit.kind+':'+hit.index}
-          data-hotkey={'transfer:hit-'+hit.kind} data-hotkey-manual data-hotkey-label={hit.kind==='thunks' ? 'THUNK' : 'Flinch'} aria-label={hit.kind==='thunks' ? 'THUNK' : 'Flinch'} style={{left:pct(hit.time)}}
-          onPointerDown={event => {
-            if (event.button !== 0) return;
-            event.stopPropagation(); event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId);
-            drag.current={hit,box:track.current.getBoundingClientRect(),x:event.clientX,value:null}; onHitSeek(hit.time);
-          }} onPointerMove={event=>{event.stopPropagation();move(event);}} onPointerUp={event=>{event.stopPropagation();up();}}
-          onPointerCancel={up} onKeyDown={event=>{if (event.key==='Delete'||event.key==='Backspace'){event.preventDefault();event.stopPropagation();onHitChange(hit,null);}}}>
-          {hit.kind === 'thunks' ? '★' : ''}</button>)}
         {(lane.fixes || []).map(fix => <button type="button" key={fix.key + fix.index} className="xt-fix" data-fix={`${fix.key}:${fix.index}`} style={{ left: pct(fix.time) }} title="A moment fix. Click to go there; Delete removes it." onPointerDown={event => event.stopPropagation()} onClick={() => onFixSelect(fix)} onKeyDown={event => { if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); onFixDelete(fix); } }}/>)}
       </div>
       {!body && lane.index > 0 ? <span className="xt-gap"><button type="button" className="xt-remove" aria-label="Remove this clip" title="Remove this clip" onClick={() => onLaneRemove?.(lane)}>×</button></span> : <span className="xt-gap"/>}

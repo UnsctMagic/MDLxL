@@ -4,8 +4,6 @@ import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, u
 import ToolWindow from './ToolWindow.jsx';
 import { RangeField, Section } from './Fields.jsx';
 import GameLibraryRow from './GameLibraryRow.jsx';
-import TuneFeel from './TuneFeel.jsx';
-import { useTuneFeel } from './use-tune-feel.js';
 import TransferTimeline from './TransferTimeline.jsx';
 import LibraryPicker from './TransferLibraryPicker.jsx';
 import TransferViewStrip from './TransferViewStrip.jsx';
@@ -23,7 +21,7 @@ import { suggestPoseRig } from '../src/pose-ik.js';
 import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
-import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, changeTuneHit, tuneSequenceKeys, movedSequence, remapTunes } from '../src/tune-window.js';
+import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
 import { transplantSkeleton } from '../src/skeleton-transplant.js';
@@ -151,7 +149,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [retarget, setRetarget] = useState(() => ({ base: { sequence: initialBase }, length: null, sources: {}, parts: {} }));
   const [target, setTarget] = useState(null), [tunes, setTunes] = useState({});
   const sequence = sequences[target] ? target : Math.max(0, initialBase);
-  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {}, feel: {}, on: {} }, [tunes, sequence]);
+  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {} }, [tunes, sequence]);
   const recipe = useMemo(() => tuning && sequences[sequence] ? tuneWindowRecipe(model, ownTune) : retarget,
     [tuning, model, ownTune, retarget, doc.revision]);
   const [draft, setDraft] = useState(null);
@@ -342,14 +340,11 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const regionOfKey = key => /^(arm|wing)L/.test(key) ? 'armL' : /^(arm|wing)R/.test(key) ? 'armR' : /^legL/.test(key) ? 'legL' : /^legR/.test(key) ? 'legR' : null;
   methodDefaults.current = key => rtSuggestion?.suggested?.[regionOfKey(key)] === 2 ? 'B' : 'A';
   // Built motion. Slider drags change `draft` at most once per display frame.
-  const stageKey = activeTune ? JSON.stringify([activeTune.sequence, activeTune.actor, activeTune.sources, activeTune.parts]) : null;
   const outcome = useMemo(() => {
     if (!rigB.ok) return { error: '' };
     try { return { built: activeTune ? buildTune(model, sequence, tuneFromRecipe(withMethods(effective)), { sources }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
-  // In Tune, Feel rows and hit marks change only Stage C: Stages A+B rebuild only when the rest changes.
-  }, [model, rigB, sources, activeTune ? stageKey : effective, rtSuggestion, doc.revision]);
-  const feelBuild = useTuneFeel(model, doc.revision, activeTune, outcome.built, draft != null);
-  const built = feelBuild.built;
+  }, [model, rigB, sources, effective, rtSuggestion]);
+  const built = outcome.built;
 
   // The result view plays a private copy. It is rebuilt only when the body animation or
   // the result's length changes, and never during a drag; otherwise node tracks are swapped.
@@ -621,11 +616,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     const canvas = event.currentTarget.querySelector('canvas'), box = canvas?.getBoundingClientRect();
     if (!box) return;
     const [x, y] = capture.current.project(at.end), scale = canvas.width / Math.max(1, box.width);
-    // With Feel on the view draws the Feel result, so in Tune the handle is also grabbed where it is drawn.
-    const drawn = tuning ? capture.current.selectedEndpoint?.() : null;
-    const onHandle = Math.hypot(box.left + x / scale - event.clientX, box.top + y / scale - event.clientY) <= 20
-      || (!!drawn && Math.hypot(box.left + drawn.x - event.clientX, box.top + drawn.y - event.clientY) <= 20);
-    if (!onHandle) return;
+    if (Math.hypot(box.left + x / scale - event.clientX, box.top + y / scale - event.clientY) > 20) return;
     event.preventDefault(); event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     setPlaying(false);
@@ -778,7 +769,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   useEffect(() => { if (added && addedRecipe.current !== JSON.stringify(recipe)) setAdded(''); }, [recipe]);
   const unapplied = !doc.readOnly && (Object.values(tunes).some(tuneHasEdits) || Object.keys(retarget.parts).length > 0 && addedRecipe.current !== JSON.stringify(retarget));
   const saveTune = () => {
-    if (!built || !tuneHasEdits(ownTune) || doc.readOnly || feelBuild.building || feelBuild.error) return;
+    if (!built || !tuneHasEdits(ownTune) || doc.readOnly) return;
     if (edit('Tune: ' + sequenceName(model, sequence), SECTIONS, m => applyTune(m, sequence, built)) === false) return;
     clearTransferCache(model); endDrag();
     setTunes(old => { const next = { ...old }; delete next[sequence]; return next; });
@@ -1010,12 +1001,6 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       return;
     }
     const part = recipe.parts[fix.key]; if (part?.fixes) setPart(fix.key, { fixes: part.fixes.filter((_, i) => i !== fix.index) }); };
-  const changeHit = (hit,t,live) => {
-    if (live && t == null) { setDraft(null); return; }
-    const next = changeTuneHit(ownTune,hit,t,axis);
-    if (live) setDraft(tuneWindowRecipe(model,next));
-    else writeTune(next);
-  };
   const lacksTip = key => !donor ? 'Choose a model to take animation from first.' : `The donor has no ${transferPartLabel(feedsFrom(key))}.`;
   // The three modes are a segmented switch in the caption bar beside the title: Transplant first.
   const caption = <span className="xf-caption-title"><span>Transfer</span>
@@ -1093,8 +1078,6 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} time={time} onTimeChange={setTime} playing={playing} onPlayingChange={setPlaying} playbackSpeed={resultSpeed} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={viewSeq == null ? resultPose : null} poseDocumentModel={preview.model} onPoseSelect={onResultHandle} onPoseCommit={noop} onCaptureReady={onResultCapture} overlayPaths={viewSeq == null ? resultOverlay : undefined}/>
                 </Suspense>}
-                {tuning && feelBuild.building && <div className="xf-overlay-note" role="status">Building…</div>}
-                {tuning && feelBuild.error && <div className="xf-overlay-note" role="status">{feelBuild.error}</div>}
                 {outcome.error && <div className="xf-overlay-note" role="status">{outcome.error}</div>}
                 {rtChip && <PartChip chip={{ label: transferPartLabel(rtChip.key), x: rtChip.x, y: rtChip.y, avoid: rtChip.avoid, region: rtChip.key, value: partMethod(rtChip.key, recipe.parts[rtChip.key]) === 'B' ? 2 : 1 }}
                   onPick={(key, value, both) => setPartMethods(both && /^(arm|leg)[LR]/.test(key) ? methodLimbs.filter(other => other.slice(0, 3) === key.slice(0, 3)) : [key], value === 2 ? 'B' : 'A')} onClose={() => setRtChip(null)}/>}
@@ -1106,7 +1089,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             </section>}
           </div>
           {!transplanting && <TransferTimeline length={axis} time={viewSeq == null ? time0 - (preview?.start || 0) : 0} onSeek={t => { setPlaying(false); if (preview) setTime(preview.start + t); }} dimmed={viewSeq != null} onUse={showNew}
-            bodyLane={bodyLane} lanes={lanes} limitClips={tuning} onHitSeek={t=>{setPlaying(false);setTime(preview.start+t);}} onHitChange={changeHit} selectedLanes={selectedLanes} onLaneSelect={selectLane} onLaneChange={changeLane} onLaneRemove={removeClip} onFixSelect={selectFix} onFixDelete={deleteFix}
+            bodyLane={bodyLane} lanes={lanes} limitClips={tuning} selectedLanes={selectedLanes} onLaneSelect={selectLane} onLaneChange={changeLane} onLaneRemove={removeClip} onFixSelect={selectFix} onFixDelete={deleteFix}
             readout={`${preview && viewSeq == null ? ((time0 - preview.start) / 1000).toFixed(2) : '0.00'} s`}/>}
         </main>
         {transplanting ? <aside className="xf-controls xf-transplant" aria-label="Transplant">
@@ -1197,7 +1180,6 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             {tuning && <>{bends}<button data-hotkey="transfer:use-own-motion" data-hotkey-manual data-hotkey-label="Use own motion" title="Drop the taken movement and go back to this animation's own" onClick={() => remove([selected])}>Use own motion</button></>}
           </div> : tuning ? ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
           {tuning && selectedPart && <button data-hotkey="transfer:reset-part" data-hotkey-manual data-hotkey-label="Reset part" title="Remove every change to this part" onClick={() => writeTune(withTunePart(ownTune, selected, null))}>Reset part</button>}
-          {tuning && <TuneFeel model={model} sequence={sequence} revision={doc.revision} tune={ownTune} writeTune={writeTune} endDrag={endDrag} time={Math.round(time0-(preview?.start || 0))}/>}
         </aside>}
       </div>
       {transplanting ? <footer className="xf-footer">
@@ -1209,7 +1191,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
         {saved === sequence && <span className="xf-added" role="status">Saved</span>}
         <span className="xf-spacer"/>
         <button data-hotkey="transfer:tune-cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
-        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly || feelBuild.building || !!feelBuild.error} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
+        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
       </footer> : <footer className="xf-footer">
         <label className="xf-name" title="Name of the new animation.">Name <input data-hotkey="transfer:name" data-hotkey-manual data-hotkey-label="Animation name" aria-label="Name" value={shownName} maxLength={79} onChange={event => setName(event.target.value)}/></label>
         {added && <span className="xf-added" role="status">{added.count ? `Added ${added.count} animations` : <>Added <span translate="no">{added.name}</span></>}</span>}
