@@ -3,7 +3,7 @@
 - Créateur de modèles (MAKE) : modelez un corps à partir d'un moule (Humain, Orc, Troll, Tauren, Ogre, Nain, Elfe de la nuit, Démon et plus) avec des curseurs, des poignées et des pinceaux ; ajoutez cornes, défenses, queues et plus ; texturez les parties ; découpez des pièces ; Terminer le modelage en fait un modèle. Voir le guide du Créateur de modèles.
 - XFER Ajuster : modifiez une animation sur le modèle, partie par partie : Mouvement, Synchro, Lever, Tourner, Enrouler, Coude, Genou, glissements des mains et des pieds, Copier de l'autre côté, Prendre d’un autre modèle. Voir le guide d'Ajuster.
 - XFER : les transferts ne gonflent plus la taille des fichiers. Garder la tête sur le corps. Capuches, cavaliers et armes tenues mieux lus.
-- Os : survolez un os pour voir son nom (Réglages > Apparence > Os et squelette).
+- Os : survolez un os pour voir son nom (Réglages > Apparence > Os et squelette > Noms des os au survol).
 - POSE : les mouvements du corps gardent pieds et mains plus proches de l'original. Ctrl+C copie seulement le membre sélectionné.
 - Tourner : Simplifié est un glissement droit qui ne s'inverse jamais avec la caméra. Les plans de travail tournent avec leur propre poignée.
 - FX : attaque Frappe spectrale en dix looks. Couches de peau (Traces de brûlure, Toile, Chaînes, Éclaboussures de sang et plus) avec Densité.
