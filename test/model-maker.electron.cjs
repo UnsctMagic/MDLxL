@@ -774,6 +774,8 @@ function pieceHandles() {
   const box = svg.getBoundingClientRect(), view = svg.viewBox.baseVal;
   const at = (x, y) => [box.left + x * box.width / view.width, box.top + y * box.height / view.height];
   const handles = {};
+  // Handles overlap (an arrow runs under a square): press where this handle is the one on top.
+  const onTop = (g, points) => points.find(p => document.elementFromPoint(...p)?.closest('[role=slider]') === g) || points[0];
   for (const g of svg.querySelectorAll('[role=slider]')) {
     const line = g.querySelector('line'), ring = g.querySelector('polyline'), grip = g.querySelector('circle:not(.model-maker-piece-grab)');
     const number = (element, name) => element.getAttribute(name) * 1;
@@ -793,11 +795,11 @@ function pieceHandles() {
       // Rotate lines are turned across their length; Move arrows are pulled along it.
       const rotate = g.getAttribute('aria-label').startsWith('Rotate');
       size = Math.hypot(x2 - x1, y2 - y1);
-      press = at(x1 + .75 * (x2 - x1), y1 + .75 * (y2 - y1)); toward = rotate ? [y1 - y2, x2 - x1] : [x2 - x1, y2 - y1];
+      press = onTop(g, [.75, .85, .65, .9, .55, .95, .45, .35].map(t => at(x1 + t * (x2 - x1), y1 + t * (y2 - y1)))); toward = rotate ? [y1 - y2, x2 - x1] : [x2 - x1, y2 - y1];
     } else {
       const points = g.querySelector('polygon').getAttribute('points').split(' ').map(pair => pair.split(',').map(Number));
       const middle = [0, 1].map(k => points.reduce((sum, p) => sum + p[k], 0) / points.length);
-      press = at(...middle); toward = [1, 1];
+      press = onTop(g, [middle, ...points.map(p => [0, 1].map(k => (middle[k] + p[k]) / 2))].map(p => at(...p))); toward = [1, 1];
     }
     const length = Math.hypot(...toward) || 1;
     handles[g.getAttribute('aria-label')] = { press, toward: toward.map(n => n / length), size };
@@ -844,6 +846,9 @@ async function verifyPieceTools(page, maker, action) {
     const before = await page.evaluate(pieceState);
     const handles = await result(page, pieceHandles, h => h && h[name], 'No ' + name + ' handle');
     const { press: [x, y], toward: [dx, dy] } = handles[name];
+    // The press must land on that handle: a handle that is drawn but hidden or covered cannot be grabbed.
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role=slider]')?.getAttribute('aria-label') || document.elementFromPoint(x, y)?.tagName || 'nothing', [x, y]);
+    assert.equal(under, name, label + ': the press at ' + Math.round(x) + ',' + Math.round(y) + ' lands on ' + under);
     await page.mouse.move(x, y); await page.mouse.down();
     await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
     const after = await result(page, pieceState, s => !same(s.copies[id], before.copies[id]), label + ' did not change the picked copy');

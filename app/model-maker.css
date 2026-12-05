@@ -37,7 +37,8 @@
 .model-maker-piece-tools { position: absolute; top: 6px; right: 6px; z-index: 4; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--ui-panel); color: var(--ui-text); border: 1px solid var(--ui-border); }
 .model-maker-piece-tools label { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px; }
 .model-maker-stage .pe-rotate-gizmo, canvas.model-maker-piece-gizmo { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-svg.model-maker-piece-gizmo { position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+/* The window hides its other svgs (.resource-editor svg); the piece handles must show to be grabbed. */
+.model-maker-stage svg.model-maker-piece-gizmo { display: block; position: absolute; z-index: 3; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
 .model-maker-piece-gizmo line, .model-maker-piece-gizmo polyline { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: grab; }
 .model-maker-piece-gizmo polygon { fill: transparent; stroke: none; pointer-events: fill; cursor: grab; }
 .model-maker-piece-gizmo .pe-rotate-handle circle { fill: transparent; stroke: none; pointer-events: all; cursor: grab; }
