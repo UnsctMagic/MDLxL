@@ -1473,8 +1473,8 @@ What changed:
   per piece in body order. Texture (and on the whole body Parts and Pieces) are the window's own.
   A key the table does not name falls back by name: a bend, angle, curl, spread, splay, gap... to
   Pose, a piece's own slider (`needs`) to that piece, the rest to Shape. The hand's coming bend
-  sliders are listed in Pose by guessed key (`fingerKnuckleBend`, `fingerMiddleBend`,
-  `fingerTipBend`, `thumbBend`, `thumbAcross`, `fingerSplay`, `gripGap`); fix the names at merge.
+  sliders are listed in Pose by key (`fingerKnuckle`, `fingerMiddle`, `fingerTip`, `thumbBend`,
+  `thumbAcross`, `gripGap`; see Round 12).
 - **Limb pose everywhere** (owner-pending, built on): `LIMB_POSE_EVERYWHERE` in the same file. Arm
   angle shows in the Pose of upper arm, forearm and hand; Knee bend, Bow legs, Stance in thigh, shin
   and foot. Set it to false to show each only on its own part.
@@ -1508,3 +1508,32 @@ saves `built_<part>.png` panel pictures. It also puts down an ear or tusk copy t
 (Round 10 hides the head handles then), which made the first run fail. The piece tools passed packaged.
 
 Known: on 260 px the heading of Head and Arm wraps its last part name onto a second line.
+
+## Round 12: jointed hands that grip, close and rake (5 December 2026, Claude Code, branch `claude/mm-hands`)
+
+The owner: fingers sat on one straight line and looked like sausages; he needs hands he can bake
+into gripping, fist and claw poses, with "good controls to achieve both and anything in between".
+References and pictures: `D:\Claude\research\model-maker-hands\` (`notes.md`, `before_1.png`,
+`after_*.png`).
+
+- **Shape** (`src/model-maker-hand.js`, `archedHand`): knuckles on an arch with the middle finger
+  furthest forward, fingers of their own lengths with a slight splay, the thumb set low and turned
+  toward the palm. Polygons adds rings to the two outer stretches; claws grow from the fingertips the
+  way `placeDigitClaw` places them. Saved recipes keep the old hands: the `handArch` feature flag.
+- **Sliders** (`src/model-maker-digits.js`): Knuckle bend, Middle bend, Tip bend, Thumb bend, Thumb
+  across and Grip gap, on top of Curl and Spread; each finger panel overrides them for that finger
+  (`finger<n>Knuckle/Middle/Tip`). Open, Grip, Fist and Claw (`HAND_POSES`, `setHandPose`) only set
+  the sliders and sit at the top of the hand's Pose section.
+- **Nothing cuts through**: every bend is swept and stops where it would meet the palm, the grip
+  handle, the thumb, another finger or a claw (`bendChain`). `test/helpers/model-maker-hand-check.js`
+  tests real triangle crossings.
+
+Verified: `test/model-maker-hand-pose.test.js` (arch, lengths, thumb, poses, sliders, mirror, no
+crossings on every mold x pose x 2-5 fingers x five sizes, plus claws, Blend and Spread). Private
+sweeps: no crossings at Polygons 0-3, claws up to 24, Unchunk, Spread, Turn and claw turn 45.
+Source suites after merging Round 11: 698 pass. The packaged click-through clicks the four pose
+buttons and steps Knuckle bend (not run here).
+
+Known limits: at the default Grip gap the handle is wider than a finger's first stretch, so fingers
+hook round its front rather than wrapping it; a smaller Grip gap closes further, down to a fist at
+zero. Claw turn of 60 degrees or more sideways can lay claws across neighbours (old hands too).
