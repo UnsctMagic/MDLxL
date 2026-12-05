@@ -4,7 +4,7 @@ import { pickBodyPoint } from './model-maker-sculpt.js';
 import { bustSize, bustValue } from './model-maker-body.js';
 import { makeBody } from './model-maker-make.js';
 import { BODY_PARAMS } from './model-maker-params.js';
-import { setBodyParam, sliderValues } from './model-maker-recipe.js';
+import { partParams, setBodyParam, sliderValues } from './model-maker-recipe.js';
 
 const X = [1,0,0], Y = [0,1,0], BACK = [-1,0,0];
 const fields = new Map(BODY_PARAMS.map(field => [field.key, field]));
@@ -20,6 +20,17 @@ const far = (ring, direction, skip = () => []) => body => {
   return at;
 };
 const vertex = pick => body => pick(body) ?? null;
+// The neck's handles stand where the top of the neck is before it goes up into the head: that place
+// follows the neck's sliders evenly and stays clear of the jaw.
+const neckTop = direction => body => {
+  if (!body.neckTop) return far('T7', direction)(body);
+  let best = -Infinity, point = null;
+  for (const p of body.neckTop) {
+    const d = p[0]*direction[0] + p[1]*direction[1] + p[2]*direction[2];
+    if (d > best) { best = d; point = p; }
+  }
+  return { point };
+};
 // Sliders whose piece grows unevenly with them: `size` gives how far the piece reaches for a value.
 const CURVES = { bust: { size: bustSize, value: bustValue } };
 const joint = name => body => ({ point: body.joints[name] });
@@ -41,9 +52,9 @@ const HANDLES = [
   ['face', 'cheekbones', 'Cheekbones', vertex(body => body.rings.cheekbone?.[0])],
   ['face', 'mouthWidth', 'Mouth width', vertex(body => body.rings.mouthCorner?.[0])],
   ['face', 'forehead', 'Forehead', vertex(body => body.rings.F8?.[0])],
-  ['neck', 'neckLength', 'Length', far('T7', BACK)],
-  ['neck', 'headForward', 'Head forward', far('T7', X)],
-  ['neck', 'neckWidth', 'Thickness', far('T7', Y)],
+  ['neck', 'neckLength', 'Length', neckTop(BACK)],
+  ['neck', 'headForward', 'Head forward', neckTop(X)],
+  ['neck', 'neckWidth', 'Thickness', neckTop(Y)],
   ['chest', 'shoulderJointWidth', 'Shoulder width', joint('shoulderL')],
   // A bust moves the chest points around it out of its way: the width stays on the side the chest itself sets.
   ['chest', 'chestWidth', 'Width', far('T3', Y, body => body.rings.bustEdgeL || [])],
@@ -51,7 +62,7 @@ const HANDLES = [
   ['chest', 'bust', 'Bust', vertex(body => body.rings.bustTipL?.[0])],
   ['chest', 'torsoLength', 'Length', joint('shoulderMid')],
   ['waist', 'waistWidth', 'Width', far('T2', Y)],
-  ['waist', 'belly', 'Belly', far('T2', X)],
+  ['waist', 'belly', 'Belly', vertex(body => body.rings.T2[0])],
   ['waist', 'waistDepth', 'Depth', far('T2', BACK)],
   ['hips', 'hipsWidth', 'Width', far('T0', Y)],
   ['hips', 'hipsDepth', 'Depth', far('T1', BACK)],
@@ -73,7 +84,7 @@ const HANDLES = [
   ['shin', 'calfThickness', 'Calf', far('L3L', BACK)],
   ['foot', 'footLength', 'Length', far('Ft2L', X)],
   ['foot', 'footWidth', 'Width', far('Ft2L', Y)],
-  ['foot', 'ankleHeight', 'Height', far('L4L', X)],
+  ['foot', 'ankleHeight', 'Ankle height', far('L4L', X)],
 ].map(([part, key, label, where]) => ({ part, key, label, where }));
 
 function place(body, anchor) {
@@ -83,9 +94,15 @@ function place(body, anchor) {
 }
 
 /** The handles of one part (`body` for the whole body): [{ key, label, position }]. */
-export function bodyHandles(body, part) {
-  return HANDLES.filter(handle => handle.part === part).map(({ key, label, where }) => {
-    const position = place(body, where(body));
+const pieceHandles={ears:['ear',3],horns:['hornTip',0],tusks:['tuskTip',0]};
+function handleAnchor(handle,body,side) {
+  const piece=pieceHandles[handle.key];
+  return piece ? body.rings[piece[0]+side]?.[piece[1]] : handle.where(body);
+}
+export function bodyHandles(body, part, side='L') {
+  return HANDLES.filter(handle => handle.part === part).map(handle => {
+    const {key,label}=handle;
+    const position = place(body, handleAnchor(handle,body,side));
     return position && { key, label, position };
   }).filter(Boolean);
 }
@@ -93,24 +110,27 @@ export function bodyHandles(body, part) {
 /** What a drag of one handle needs: the line the handle really moves along as its slider changes,
  * and how far it moves for one slider unit. Measured on the body itself, so the handle stays under
  * the pointer whatever else the slider moves. Null for a handle that does not move. */
-export function startHandleDrag(recipe, body, key, height) {
+export function startHandleDrag(recipe, body, key, height, side='L') {
   const handle = HANDLES.find(item => item.key === key), field = fields.get(key);
-  const anchor = handle.where(body), origin = place(body, anchor);
+  const anchor = handleAnchor(handle,body,side), origin = place(body, anchor);
   if (!origin) return null;
-  const slider = sliderValues(recipe, field, height, body);
+  const slider = sliderValues({...recipe,params:partParams(recipe,side)}, field, height, body);
   // A slider whose piece does not grow evenly with it is measured by how far the piece grows.
   const curve = CURVES[key], unit = slider.max / field.max;
   const grow = curve ? value => curve.size(value / unit) * unit : value => value;
   const value = curve ? size => curve.value(size / unit) * unit : size => size;
   // Measure toward the roomier side of the range, so a slider at its limit still gives a direction.
   const sign = slider.max - slider.value >= slider.value - slider.min ? 1 : -1, step = sign * slider.step;
-  const probe = makeBody(setBodyParam(recipe, key, value(grow(slider.value) + step), height));
+  const probe = makeBody(setBodyParam(recipe, key, value(grow(slider.value) + step), height, side));
   const moved = place(probe, anchor?.point ? handle.where(probe) : anchor);
   if (!moved) return null;
   const delta = [0,1,2].map(i => (moved[i] - origin[i]) / step), rate = Math.hypot(...delta);
   if (rate < 1e-4) return null;
   // Feature pieces vanish at zero; a drag stops one step above it so the handle never loses its piece.
-  const min = ['ears','tusks','horns','tail','bust'].includes(key) ? slider.min + slider.step : slider.min;
+  // Below zero the cheekbones sink back and meet the nose, where they stop coming in: the handle
+  // stops at zero and the slider takes them further back.
+  const min = ['ears','tusks','horns','tail','bust'].includes(key) ? slider.min + slider.step
+    : key === 'cheekbones' ? Math.max(slider.min, 0) : slider.min;
   // `travel`: how far the handle goes for a slider value; `value`: the slider value for a travel.
   return { key, origin, axis: delta.map(n => n / rate), rate, start: slider.value, min, max: slider.max,
     travel: v => (grow(v) - grow(slider.value)) * rate, value: distance => value(grow(slider.value) + distance / rate) };

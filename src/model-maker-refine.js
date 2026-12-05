@@ -33,10 +33,11 @@ export function refineTopology(topology, levels = {}) {
   if (!variants) { variants = new Map(); cache.set(topology.faces,variants); }
   const key = levelKey(levels);
   if (variants.has(key)) return variants.get(key);
-  let faces = topology.faces, facePart = topology.facePart;
+  let faces = topology.faces, facePart = topology.facePart, faceDigit=topology.faceDigit || [], ownDetail=topology.ownDetail || [];
   const mirror = Array.from(topology.mirror), vertexPart = [...topology.vertexPart];
   const vertexGroup = Array.from(topology.vertexGroup), groups = [...topology.groups];
   const groupIds = new Map(groups.map((bones,index) => [bones.join(','),index]));
+  const unpaired=[...(topology.unpaired || [])];
   const parents = mirror.flatMap((_,i) => [i,i]), passes = [];
   // The lip pairs of the mesh, also of a body whose open mouth keeps none in one place.
   const lips = topology.lips || topology.twin, twin = lips && Array.from(lips);
@@ -45,7 +46,7 @@ export function refineTopology(topology, levels = {}) {
     const edges = new Map();
     for (let i=0; i<faces.length; i++) {
       const a = faces[i], b = faces[i%3 === 2 ? i-2 : i+1], e = edgeKey(a,b);
-      const part = facePart[Math.floor(i/3)], eligible = (levels[part] || 0) >= k;
+      const part = facePart[Math.floor(i/3)], eligible = (levels[part] || 0) >= k && !faceDigit[Math.floor(i/3)] && !ownDetail[Math.floor(i/3)];
       if (!edges.has(e)) edges.set(e,{ a, b, part, split: eligible });
       else if (!eligible) edges.get(e).split = false;
     }
@@ -61,23 +62,33 @@ export function refineTopology(topology, levels = {}) {
       vertexGroup.push(groupIds.get(id));
     }
     if (before === mirror.length) break;
-    for (const edge of edges.values()) if (edge.split)
-      mirror[edge.mid] = edges.get(edgeKey(mirror[edge.a],mirror[edge.b])).mid;
+    for (const edge of edges.values()) if (edge.split) {
+      const other=!unpaired[edge.a] && !unpaired[edge.b] && edges.get(edgeKey(mirror[edge.a],mirror[edge.b]));
+      mirror[edge.mid]=other?.mid ?? edge.mid;
+      if(other?.mid==null) unpaired[edge.mid]=true;
+    }
     // The new point between two twins' own points is the twin of the one between those twins.
     if (twin) for (const edge of edges.values()) if (edge.split) {
       const other = (twin[edge.a] !== edge.a || twin[edge.b] !== edge.b) && edges.get(edgeKey(twin[edge.a],twin[edge.b]));
       twin[edge.mid] = other?.split ? other.mid : edge.mid;
+      if(other?.split && edge.mid!==other.mid && vertexGroup[edge.mid]===vertexGroup[other.mid]) {
+        // A shared corner or pocket back follows both head and jaw. Unioning its bones into
+        // both sides sews this new pair shut during speech. Keep the roof on the head here
+        // and let the floor keep its half-jaw binding as it approaches the shared point.
+        const roof=[edge.a,edge.b].find(v=>twin[v]!==v && !groups[vertexGroup[v]].includes(topology.jaw));
+        if(roof!==undefined) vertexGroup[edge.mid]=vertexGroup[roof];
+      }
     }
     passes.push({ faces, before, after: mirror.length });
-    const children = [], parts = [];
+    const children = [], parts = [], digits=[], authored=[];
     for (let i=0; i<faces.length; i+=3) {
       const a=faces[i], b=faces[i+1], c=faces[i+2];
       splitTriangle(a,b,c,edges.get(edgeKey(a,b)).mid,edges.get(edgeKey(b,c)).mid,
-        edges.get(edgeKey(c,a)).mid,mirror,(x,y,z) => { children.push(x,y,z); parts.push(facePart[i/3]); });
+        edges.get(edgeKey(c,a)).mid,mirror,(x,y,z) => { children.push(x,y,z); if(faceDigit[i/3]) digits[parts.length]=faceDigit[i/3]; if(ownDetail[i/3]) authored[parts.length]=1; parts.push(facePart[i/3]); });
     }
-    faces = Uint16Array.from(children); facePart = parts;
+    faces = Uint16Array.from(children); facePart = parts; faceDigit=digits; ownDetail=authored;
   }
-  const result = { faces, facePart, groups, vertexPart, passes, parents: Uint16Array.from(parents),
+  const result = { faces, facePart, faceDigit, unpaired, groups, vertexPart, passes, parents: Uint16Array.from(parents),
     mirror: Uint16Array.from(mirror), vertexGroup: Uint8Array.from(vertexGroup),
     ...(twin && { twin: Uint16Array.from(twin) }),
     counts: { vertices: mirror.length, triangles: faces.length/3 } };
@@ -103,7 +114,7 @@ export function refineBody(body, levels = {}) {
   positions.set(body.positions); frames.set(body.frames); uvs.set(body.uvs);
   for (const {before,after,faces} of passes) {
     const normals = bodyNormals(positions.subarray(0,3*before),faces,twin);
-    for (let v=0; v<before; v++) if (mirror[v] === v) {
+    for (let v=0; v<before; v++) if (mirror[v] === v && !topology.unpaired[v]) {
       const i=3*v, length = Math.hypot(normals[i],normals[i+2]);
       normals[i+1]=0;
       if (length) { normals[i]/=length; normals[i+2]/=length; }
@@ -113,7 +124,9 @@ export function refineBody(body, levels = {}) {
       const n=read(normals,3*a), m=read(normals,3*b), d=[q[0]-p[0],q[1]-p[1],q[2]-p[2]];
       const dn=dot(d,n), dm=dot(d,m);
       for (let j=0;j<3;j++) positions[3*v+j]=(p[j]+q[j])/2-(dn*n[j]-dm*m[j])/8;
-      if (mirror[v] === v) positions[3*v+1]=0;
+      if (mirror[v] === v && !topology.unpaired[v] && Math.abs(p[1]+q[1])<1e-7) positions[3*v+1]=0;
+      if(topology.vertexPart[v]==='foot' && (positions[3*v+1]>=0?body.rings.toe1TipL:body.rings.toe1TipR))
+        positions[3*v+2]=Math.max(0,positions[3*v+2]);
       midpointFrame(frames,v,a,b);
       for (let j=0;j<2;j++) uvs[2*v+j]=(uvs[2*a+j]+uvs[2*b+j])/2;
     }

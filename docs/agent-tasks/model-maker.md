@@ -1,8 +1,8 @@
 # Model Maker: humanoid base bodies with sliders and sculpting
 
-Status: Local round 3 complete on `codex/model-maker-3`. The branch includes Claude’s detailed face, Bust, shape controls, playback and stage cursor. Build 07 combines them with the sculpt, Cut and Texture tools. The packaged checks passed. Owner hand-test and Claude’s review are pending.
+Status: Round 9 (owner feedback on build 13) done locally on `claude/model-maker` at the commit after `64a8211e`. Test build 14 is ready for the owner. Round 8 (Codex) is in [model-maker-round8-codex.md](model-maker-round8-codex.md).
 Owner / consolidator: Claude Code (Fable) plans and reviews; "astra ultra" builds; Codex did the studies
-Updated: 3 December 2026
+Updated: 5 December 2026
 
 ## Goal and completion criteria
 
@@ -1372,3 +1372,486 @@ is used, never the owner's. The script also has `all` (the post set), `face` and
 
 Known: each horn is three straight pieces; at Polygons ×1 the curl shows as corners. More horn pieces
 were offered, not ordered.
+
+## Round 9: a mouth that is a seam, tool options on top, digits that fit, embedded claws (5 December 2026, Claude Code)
+
+The owner on build 13 (Codex): the mouth must be a closed seam that a jaw bone opens later; the
+maker only previews the opening so the user sees what moves. Tool controls were far from where he
+looks (the top). Claws were chunks; they only work growing out of the finger or toe. Tusks were flat,
+horn and tusk roots not embedded. Face sliders could not make narrow or odd faces. Fingers looked like
+claws. Polygons belongs at the top of every part. "Don't gate users."
+
+What changed:
+
+- **Mouth.** The saved model is always shut (`params.mouthOpen` is forced to 0 in `normalizeRecipe`;
+  the old Mouth open slider is gone). The face panel has **Open** (stage only, `mouthPeek`), **Test
+  mouth**, **Mouth corners** and **Mouth inside** (`mouthDepth`, how far back `mouthBack` sits). The
+  lip line is drawn on the stage in Parts mode (`mouthSeam`). The opening is a lens: chin and lower
+  lip ride the jaw, corners stay. Rule kept: no geoset pose has an open mouth.
+- **Face.** Width, Length and Depth (40-160%, centred at 100%), Jaw and Chin, and every face slider
+  starts in the middle and goes both ways. They narrow the face below the brow; they never flatten it.
+- **Top bar.** A shaping tool's options (Size, Strength, Mirror, Clear shaping; for Outline a hint
+  and New outline) sit in the top bar next to the tools. Their room is kept for every tool, so the
+  stage never moves when a tool is picked. Clicking a point the outline cannot reach starts a new outline.
+- **Polygons** is the first slider of every part.
+- **Fingers and toes** are sized from the palm and foot (`DIGIT_NORMAL`, `lengthScale`,
+  `thicknessScale`), so at the middle setting they fit side by side with blunt tips.
+- **Claws** on Fingers, Toes and Talon feet grow out of the last ring of the digit (no separate tip
+  vertex: `digitClaw`/`placeDigitClaw`), curved, tapered. Fist hands and Block feet keep the old claws.
+- **Tusks** are round from the root (`roundTusks` feature flag keeps old sculpt blocks decodable),
+  sunk into the jaw, with **Tusk curl** and **Tusk tip**. Horn bases start inside the skull.
+- **Raise below the skull.** `skinAt` takes the skin at the nearest height that has some, so a piece
+  lowered under the jaw stays on the skin and Apart still moves it (before, it fell to the head's axis
+  and Apart did nothing). Bodies whose ray already hit are unchanged.
+- The cheekbone handle stops at zero (below that the cheekbones meet the nose); the slider goes further.
+- 26 new strings in all five catalogs.
+
+Verified:
+
+- Source tests: 537 pass (`test/model-maker-*.test.js`, localization catalogs, UI primitives, hotkey
+  overlaps). 30 uncut hashes (Orc, Troll, Tauren, Ogre, Demon) and 14 gate files re-pinned for the
+  new tusks and horn roots.
+- Hidden packaged click-through on build 14 (`test/model-maker.electron.cjs`): pass, zero page
+  errors, 14 molds, 159 slider drags, 318 step clicks, 45 handle drags. It now also clicks Open, Mouth
+  corners, Mouth inside, Test mouth, Outline and New outline, Fingers, Toes and Talon and their sliders.
+
+Test build: `D:\Claude\MDLxL\TestBuilds\model-maker-14` (`Open Model Maker Test.cmd`, model
+`TestBuilds\test-models\TEST MODEL MAKER 14.mdx`).
+
+Known: Fist and Block claws are still the old spikes. Per-finger panels (a click on one finger) were
+not part of the click-through.
+
+## Round 10: piece tools for one horn, tusk or ear copy (5 December 2026, Claude Code, branch `claude/mm-piece-tools`)
+
+The owner: "If I cannot take and move the horns what is it good to have multiple items? [...] I want
+to click and move stuff, but I want accurate moves - so a small toolset where I put the green box
+[top-right corner of the 3D stage]". Then: "Keep some sliders for mirrored quick moves, but give full
+control with editing tools".
+
+What changed:
+
+- **Edits per copy.** `src/model-maker-piece-edit.js`: each copy (`earL/R`, `hornL`, `horn2L`,
+  `horn3L`, `tuskL`, `tusk2L`, `tusk3L` and the R ones) can have `{move, turn (quaternion), size}`
+  in `recipe.pieces`. `buildBody` applies them right after the placement loop
+  (`applyPieceEdits`, one line after `writingSide=null`), about the copy's base ring centre, so the
+  base stays sunk where it was; positions and point frames turn together. The placement sliders
+  (Raise, Apart, Turn, Tilt, Horn place) are untouched and still move every copy; an edit rides on
+  top. `normalizeRecipe` keeps only real edits and leaves `pieces` out when there are none, so
+  recipes without edits build byte-identical bodies (pinned hashes unchanged).
+- **Picking.** In Parts, a click on a horn, tusk or ear picks that copy (`pieceCopyAt`, which also
+  climbs Polygons midpoints to their cage points). The copy is outlined in the theme accent
+  (`--ui-accent`); a hovered copy shows dashed. The gold head handles hide while a copy is picked.
+  Escape or a click on empty space puts it down.
+- **Tools.** `app/ModelMakerPieceTools.jsx`, top-right of the stage: Move (the main editor's
+  arrows and plane squares, `movementAxisHandles` + `gizmoMoveTranslation`, Shift keeps one
+  direction), Rotate (`useStageRotate`, Vertices rotate settings, degree readout, Shift fine),
+  Size (free-size handle at the tip, `movementFreeScaleValues`, % readout), Mirror (on by default:
+  the twin gets the mirrored edit) and Reset (this copy's edit; with Mirror its twin's too). Arrow
+  keys nudge a focused handle. Drags are coalesced per frame, one Undo step each.
+- **Camera to the overlay.** `Viewport` reports its camera through `onStageCamera` once per drawn
+  frame and only when it changed; the stage hands it to the tools through a small feed so the stage
+  does not re-render while the view turns.
+- 13 new strings in all five catalogs; hotkey manifest lists the five tool controls.
+
+Verified: source tests `test/model-maker-piece-edit.test.js` (per-copy move/turn/size, Mirror,
+Reset, Polygons picking, save/undo round trip, no-edit byte identity) and
+`test/model-maker-piece-tools.test.js` (renders the real component for Move, Rotate and Size).
+`test/model-maker.electron.cjs` has `verifyPieceTools` (also `--pieces`): pick a horn copy with the
+mouse, drag an arrow, a square, a ring and the size handle, Undo/Redo, Mirror off, Reset, Escape.
+Not yet run packaged.
+
+## Round 11: one tidy right panel (5 December 2026, Claude Code, branch `claude/mm-panel`)
+
+The owner: "for ALL menus and controls ITS A MESS!! finding stuff takes ages, where do I add claws?
+ok, where do I move and edit claws? where is the leg itself?". Built from the plan shown to him
+(`D:\Claude\research\model-maker-layout\plan.md`, `inventory.md`, `mockup.html`).
+
+What changed:
+
+- **Sorting is data.** `src/model-maker-panel.js` gives every slider key a section and a short word
+  (`PANEL`); `panelSections(part, features)` returns the sections in the fixed order Shape, Pose, one
+  per piece in body order. Texture (and on the whole body Parts and Pieces) are the window's own.
+  A key the table does not name falls back by name: a bend, angle, curl, spread, splay, gap... to
+  Pose, a piece's own slider (`needs`) to that piece, the rest to Shape. The hand's coming bend
+  sliders are listed in Pose by key (`fingerKnuckle`, `fingerMiddle`, `fingerTip`, `thumbBend`,
+  `thumbAcross`, `gripGap`; see Round 12).
+- **Limb pose everywhere** (owner-pending, built on): `LIMB_POSE_EVERYWHERE` in the same file. Arm
+  angle shows in the Pose of upper arm, forearm and hand; Knee bend, Bow legs, Stance in thigh, shin
+  and foot. Set it to false to show each only on its own part.
+- **Heading.** `app/ModelMakerPanel.jsx`: "Body › Leg: Thigh · Shin · Foot", each a button calling
+  the same `pickPart` as a click on the body (ids `go-<part>`), then the part's name with Mirror (and
+  Left / Right) beside it. A finger or toe reads "Hand › Finger 2" (`back-hand` / `back-foot`).
+- **Sections** are the shared `Section` from `app/Fields.jsx` (now with `onToggle` and extra props).
+  A folded section builds no sliders. Open or folded is stored per part and section in
+  `mdlxl-model-maker-sections` ("hand/claws"). They start: Shape open, Pose open when the part has
+  its own pose rows, a piece open when the body has it, Texture and the Parts map folded. A folded
+  heading keeps a note (`none`, `2 each side`, the tail end, the beard style, claw count, `clay`).
+- **Pieces hold everything of theirs**: Length (the slider that adds it) first, count, look, then
+  "Placement (both sides)" for horns, tusks and ears. Beard style and Tail end buttons sit under
+  their Length. Mouth holds Width, Lips, Corners, Inside, Open and Test mouth.
+- **Clicking a horn, tusk or ear on the body** opens its section and scrolls it into view
+  (`copySection`). The body map's Pieces ("Claws: Hand · Foot") picks that part and opens the piece.
+- **Pull together** moved to the top bar after Detail.
+- **Words.** Short words in sections (Length, Each side, Upright, Lean out, Base, Round, Ankle
+  height, Blend...). The slider's own label is now the full name for the hotkey list and screen
+  reader ("Horn raise", "Ear base", "Claw length"); no "Head Raise" twice any more. Keys, ranges and
+  values are unchanged. 60 new strings in all five catalogs; ambiguous words carry a `maker\u0004`
+  context. Six sliders got tooltips (Detail rows, Tail tip, finger and toe Spread, Split).
+
+Verified: `test/model-maker-panel.test.js` (every slider in exactly one section, fixed order,
+fallback, limb pose switch, unique words, translations, heading and map buttons executed, fold
+memory). Source suites: 690 pass. Hidden packaged click-through (`test/model-maker.electron.cjs`):
+pass, zero page errors, 161 slider drags, 322 steps, 45 handle drags; it now opens folded sections
+with real clicks (`openSections`), checks the heading, fold memory, the body map and Pull together in
+the top bar (`verifyPanel`), that a picked horn opens Horns, and with `MDLXL_MODEL_MAKER_PANEL_SHOTS`
+saves `built_<part>.png` panel pictures. It also puts down an ear or tusk copy that a head pick lands on
+(Round 10 hides the head handles then), which made the first run fail. The piece tools passed packaged.
+
+Known: on 260 px the heading of Head and Arm wraps its last part name onto a second line.
+
+## Round 12: jointed hands that grip, close and rake (5 December 2026, Claude Code, branch `claude/mm-hands`)
+
+The owner: fingers sat on one straight line and looked like sausages; he needs hands he can bake
+into gripping, fist and claw poses, with "good controls to achieve both and anything in between".
+References and pictures: `D:\Claude\research\model-maker-hands\` (`notes.md`, `before_1.png`,
+`after_*.png`).
+
+- **Shape** (`src/model-maker-hand.js`, `archedHand`): knuckles on an arch with the middle finger
+  furthest forward, fingers of their own lengths with a slight splay, the thumb set low and turned
+  toward the palm. Polygons adds rings to the two outer stretches; claws grow from the fingertips the
+  way `placeDigitClaw` places them. Saved recipes keep the old hands: the `handArch` feature flag.
+- **Sliders** (`src/model-maker-digits.js`): Knuckle bend, Middle bend, Tip bend, Thumb bend, Thumb
+  across and Grip gap, on top of Curl and Spread; each finger panel overrides them for that finger
+  (`finger<n>Knuckle/Middle/Tip`). Open, Grip, Fist and Claw (`HAND_POSES`, `setHandPose`) only set
+  the sliders and sit at the top of the hand's Pose section.
+- **Nothing cuts through**: every bend is swept and stops where it would meet the palm, the grip
+  handle, the thumb, another finger or a claw (`bendChain`). `test/helpers/model-maker-hand-check.js`
+  tests real triangle crossings.
+
+Verified: `test/model-maker-hand-pose.test.js` (arch, lengths, thumb, poses, sliders, mirror, no
+crossings on every mold x pose x 2-5 fingers x five sizes, plus claws, Blend and Spread). Private
+sweeps: no crossings at Polygons 0-3, claws up to 24, Unchunk, Spread, Turn and claw turn 45.
+Source suites after merging Round 11: 698 pass. The packaged click-through clicks the four pose
+buttons and steps Knuckle bend (not run here).
+
+Known limits: at the default Grip gap the handle is wider than a finger's first stretch, so fingers
+hook round its front rather than wrapping it; a smaller Grip gap closes further, down to a fist at
+zero. Claw turn of 60 degrees or more sideways can lay claws across neighbours (old hands too).
+
+## Round 13: piece tools for every separate piece (5 December 2026, Claude Code, branch `claude/mm-tools-all`)
+
+The owner, after clicking a toe and getting no tools: he had asked for click-and-move tools "for all
+objects like horns, tusks etc", and Round 10 covered only horns, tusks and ears.
+
+What changed:
+
+- **Every separate piece** has the Round 10 toolbox (Move, Rotate, Size, Mirror, Reset): each ear,
+  horn and tusk copy, each finger (the thumb is the last finger) and toe (the back toe is the last
+  toe), each claw (fingers, toes, fist and block foot, every count), the tail, each tail tuft, back
+  spike and mane tuft, each arm and leg fur tuft, the beard and the moustache. Names:
+  `finger3L`, `toe1R`, `claw0L`, `toeClaw2R`, `armFur1L`, `legFur0R`, `tail`, `tailTuft0`,
+  `spike2`, `mane1`, `beard`, `moustache` (`parsePieceId` in `src/model-maker-piece-edit.js`).
+- **Generic.** A piece's rows are read from the body's named rings (`pieceCopyRows`), base first;
+  `applyPieceEdits` now runs once every piece is placed (after the fur tufts in `buildBody`), so it
+  keeps working when a piece's shape code changes. A finger or toe carries the claw on its end and
+  the tail its tufts and its two bone pivots (`pieceFollowers`); a claw's own edit rides on top, in
+  the fixed order (`KINDS`). Rotate and Size go about the first ring's middle: for a digit, the
+  knuckle ring where it leaves the hand or foot.
+- **Picking.** A click on a finger or toe still opens its own panel ("Hand › Finger 2") and now also
+  picks it for the tools. A click on a claw picks the claw (not its finger) and opens the hand's or
+  foot's Claws. Other pieces open their section on the part that holds it (`copySection`,
+  `copyPart`: a spike picks the chest, a mane tuft the neck). The picked piece is outlined in the
+  accent colour (`pieceOutline`; the beard and moustache as open rows).
+- **Mirror** gives the other side's twin the mirrored edit; a piece on the middle (tail, tufts,
+  spikes, mane, beard, moustache) has no twin, so Mirror is greyed out for it.
+- Recipes without edits build byte-identical bodies (pinned hashes untouched); horn, tusk and ear
+  edits keep their saved order and result. No new strings.
+
+Skipped, not separate pieces: the bust, belly, eyes, nose and mouth are shapes of the skin; a split
+hoof and the hand's webs are part of the foot and hand.
+
+Verified: `test/model-maker-piece-all.test.js` (every kind on the list and pickable, also after
+Polygons; a claw picks itself; move, turn and size of each kind change only it and what rides on
+it; Mirror; a claw follows its digit and edits on its own; the tail carries tufts and bones; save
+round trip, fixed order, junk dropped, no-edit hash; panel section and part). Source suites (model-maker, localization, ui-primitives, hotkey, live-drag-frames): 730 pass.
+Packaged hidden click-through: `verifyEveryPieceTools` (after `verifyPieceTools`) turns on fingers
+with claws and toes through the panel, then with the real mouse picks a finger, a toe and a claw
+and drags a Move arrow and a Rotate ring on each (mirrored, nothing else moves, camera still), two
+Undo steps, Escape. The whole default click-through passed hidden in the packaged build with zero page errors (45 handle drags, 167 slider drags). The slider check's part picks now click beside a piece standing on the part (a spike on the waist), since a click on the piece picks the piece.
+
+## Round 14: real feet, toes and talons (5 December 2026, Claude Code, branch `claude/mm-feet`)
+
+The owner, about the Toes and Talon feet: Toes was a flat box with thin sticks poking out of its
+bottom front edge, and Talon a box with blobs. References and pictures:
+`D:\Claude\research\model-maker-feet\` (`notes.md`, `ref_*.png`, `before_after_toes.png`,
+`before_after_talon.png`).
+
+- **Shape** (`src/model-maker-foot.js`):
+  - `footSections` gives the foot's own rings (`Ft1`, `Ft2`, the sole):
+    - Toes: a round heel narrower than the ball, an arched inside, and a top that slopes down to a
+      low front just behind the toes, however long the foot or thick the ankle.
+    - Talon: a mound under the ankle, widest on the ground.
+  - `toedFoot` lays out the toes:
+    - Toes: side by side across the front, graded from the big toe (lengths 1, .82, .70, .56; widths
+      1.3, 1, .94, .84).
+    - Talon: three front toes fanned about 20 degrees either side, the middle longest, and a back toe
+      about 60% as long.
+  - Each toe is a 4-sided ring at its root and two joints, and a tip (`archSections`, like the
+    fingers). Claws grow from the tips as before.
+  - Saved recipes keep the old foot: the `footArch` feature flag. Choosing Talon now starts with
+    three front toes.
+- **Sliders** (`src/model-maker-digits.js`, foot Pose section): Knuckle bend (`toeKnuckle`) and Tip
+  bend (`toeTip`), with tooltips in all five catalogs. Curl splits between the two joints.
+- **Nothing cuts through:**
+  - A toe that would go into the ground lifts its last joint first, then the whole toe at its root.
+  - Turns and bends are swept and stop before a toe meets another toe, a claw, the foot (counting the
+    extra rounding Polygons gives it) or the other foot.
+  - A claw that cannot sit clear turns less (`clawEase` in `placeDigitClaw`).
+  - `test/helpers/model-maker-foot-check.js` tests real triangle crossings.
+- Toe ring names are unchanged (`toe{i}Ring{j}{side}`, `toe{i}Tip{side}`), so the Round 13 piece
+  tools find every toe.
+
+Verified:
+
+- `test/model-maker-feet.test.js` covers:
+  - slope, jointed toes, graded lengths and coverage on every mold;
+  - the talon's front and back toes;
+  - Knuckle and Tip bend moving only toes;
+  - no crossings on every mold for four feet, six slider extremes and Polygons 0 and 2;
+  - old shaping still opening on the old foot.
+- All five of those tests fail on the old code.
+- A private sweep of 4200 bodies (14 molds, 6 feet, 25 slider mixes, Polygons 0 and 2) found no
+  crossings.
+- Source suites after merging Round 13: 735 pass.
+
+Known limits:
+
+- The Toes foot still reads a little boxy at the sides, and its toes are lower than the foot's
+  front above them.
+- Extreme mixes (long claws with full bends on five toes) take about 35-40 ms to build; a normal
+  foot takes 5-15 ms.
+
+## Round 15: Size follows the piece, Test mouth on the stage (5 December 2026, Claude Code, branch `claude/mm-r15`)
+
+The owner on build 16: "I think controls are mirrored, at least for size - towards should be
+smaller", and "You removed Test mouth?", then "test mouth button should be on the mouth itself -
+when i size and play with it (as well as in the mouth panel)".
+
+- **Size** (`app/ModelMakerPieceTools.jsx`): the handle at the tip now works by distance from the
+  piece's base on screen, along the handle's line (`sizeRuler`, `sizeFactor`): away from the base
+  is bigger, toward it smaller, whichever way the piece points and on either side. The factor is
+  the distance now over the distance at the press, never below 0.1, so going past the base never
+  flips or grows it again. It used the main editor's free scale (right or up = bigger) before.
+  Arrow-key nudges are unchanged. Tooltip changed in all five catalogs (same key position, so the
+  catalog sizes did not change).
+- **Move and Rotate were checked, not reversed**: on a horn, finger, toe and claw, left and right,
+  Mirror on and off, from five views, an arrow drag moves the picked piece the way the arrow points
+  on screen, and a ring turns it exactly as the main editor's Euler turn about the same world axis.
+- Layout and drag maths are exported (`pieceToolHandles`, `pieceDragRecipe`) so the source test
+  drives the component's own code.
+- **Test mouth on the stage** (`StageMouthTest`, `mouthTestPlace`): a small window button beside
+  the lip line (its right end, or left when there is no room), shown whenever the body has a mouth
+  and the Head or the Face is picked (`showsMouthTest` in `src/model-maker-panel.js`). It follows
+  the camera through the piece tools' camera feed (once per drawn frame, only when it changed),
+  has the panel button's tooltip and toggles the same state (both show pressed). Its press and
+  release stop at the button, so the stage neither picks a part nor turns. Test mouth now also
+  plays with the Head picked. Open and Test mouth stay in the face's Mouth section.
+
+Verified: `test/model-maker-piece-tools.test.js` (Size away/toward for left and right pieces from
+five views, plus on-screen tip distance; Move arrow direction; Rotate against the main editor;
+stage Test mouth shown on head and face only with a mouth, beside the lips, pressed state). The
+Size test fails on the old maths (`hornL front mirrored: past the base it stays at its least`);
+the Move test passes on the old code (it was right) and fails when the move is reversed. The
+packaged click-through drags Size away and toward on a right-side horn and clicks the stage Test
+mouth with the real mouse on the Face and the Head.
+
+## Round 15e: Pull together sizes neighbours per move (5 December 2026, Claude Code, branch `claude/mm-pull`)
+
+The owner: "Pull together - it does not work right. Clicking it should affect 1 movement, not the
+entire model"; "when it's toggled and I pull a part all connected parts move with it - so when I
+size the arm, the shoulder above it and what's below it also increase ... it does not change back
+when I turn it off." His case: the Human's upper arm Thickness dragged to about 40.
+
+- **Pull together** (top bar, `model-maker:joined`) is now a way of moving, not part of the body.
+  It is a stored window choice (`mdlxl-model-maker-pull`), not in the recipe, so ticking or
+  unticking it never changes the body.
+- While it is on, a slider drag, handle drag or step runs through `pullTogether(before, after, key)`
+  (`src/model-maker-recipe.js`): the places joined to the moved slider's place (`PULL_PLACES`,
+  `PULL_JOINS`) take the same factor to the power `0.7^steps`, up to 4 steps; a limb-to-trunk join
+  counts 2 steps. Width moves pull widths, depth pulls depths, a limb Thickness pulls both, lengths
+  pull limb lengths, a limb Depth percent pulls the neighbouring Depth percent. The result is plain
+  slider values: one Undo step, saved with the body, kept after unticking. Each drag frame is worked
+  from the body before the drag, so a long drag pulls once.
+- Chains: head-neck-chest-waist-hips; chest-shoulder-upper arm-elbow-forearm-wrist-hand;
+  hips-thigh-knee-calf-ankle-foot. The neck, wrist, ankle and the trunk seams share one ring
+  between parts (no step can open there), so pulling is done by sizing the neighbours, not by
+  moving seams.
+- **Smooth armpits and hips** (owner's choice, whole body's Shape section, `model-maker:smooth-joins`)
+  is the old `recipe.joined` blend of the armpit and hip openings, unchanged: a body setting saved in
+  the recipe; old `joined:true` bodies open with it ticked and byte-identical.
+
+Verified: `test/model-maker-pull.test.js` (owner's case, forearm case, on/off/untick, Undo/Redo,
+old joined bodies; fails on the old code); focused source suites 742 pass; packaged hidden
+click-through `verifyPullTogether` in the default run (and `--pull` alone).
+
+## Round 15c: hooves (5 December 2026, Claude Code, branch `claude/mm-hooves`)
+
+The owner on build 16: his Block foot (Length 19, Width 16.5, Ankle height 18.57, Front taper 20,
+Split 50) was a short square stump with a faint split; he asked for slight more adjustability to reach
+proper hooves, from the SD satyrs and demons and the reference beastmen. Study files and pictures:
+`D:\Claude\research\model-maker-hooves\` (`hooves_compare_x1.png`, `hooves_compare_x4.png`,
+`legs_compare.png`, scripts in `work\`).
+
+- **Measured** (SD satyr, doom guard, eredar warlock, fel guard, dreadlord; reference gor, bestigor,
+  bray shaman, ungor):
+  - Every hoof is a wedge with straight walls: a top ring and a ground ring, 8-10 points, 8-14
+    triangles. Back wall near upright; front wall 35-72° (most 50-60°); flat sole; a diamond sole
+    with one toe point; no heel bulb, no dewclaws.
+  - Hoof wall .14-.22 of the hip height; the satyr and dreadlord foot (hoof and pastern in one) .32,
+    with a steep hoof wall below and a shallower pastern front above. Length about 2.3 times the
+    hoof height (1.1-1.5 for the tall satyr foot).
+  - No mesh has a cut cleft; it is painted. The fel guard lifts the middle of the front instead.
+  - The pastern tilt comes from the leg: satyr and dreadlord bend the knee forward (-44°, -47°).
+- **Built** (`src/model-maker-body.js`, Block foot only):
+  - **Hoof slope** (`footSlope`, Foot → Shape, 0-100, default 0): moves the foot's middle ring
+    onto the straight line from the ankle ring down to the sole, all round. 100 is a straight wedge.
+  - **Split** now goes to 200: up to 100 unchanged; past it the notch keeps deepening and the middle
+    of the front lifts off the ground (up to .3 of the ankle height), so the two toes stand apart from
+    the front.
+  - Pastern tilt reuses Knee bend (Thigh → Pose). No new foot type, panel or button. Tooltips and
+    labels in all five catalogs; hotkey manifest regenerated; gate recipes gain `"footSlope":0`.
+- **Satyr hoof** (Human, x1): Foot Length 26, Width 17, Ankle height 17, Front taper 60, Hoof slope
+  100, Split 140; Shin Ankle 10; Thigh Knee bend 60. Measures hoof .35 of the leg (satyr .32),
+  length 1.39 of its height (1.12), front wall 45° (41°), pastern -37° (-44°).
+- **Old recipes:** no mesh change, so no feature flag. 1008 bodies (14 molds, 8 saved foot settings,
+  x1/x4/x16, three details) build identically on the old and new code; the owner's build-16 foot is
+  pinned by hash in `test/model-maker-feet.test.js`.
+
+Verified:
+
+- `test/model-maker-feet.test.js`: Hoof slope straightens the foot on every mold (ankle and sole
+  stay); Split past 100 parts the toes at the bottom with the tips on the ground; the saved build-16
+  foot keeps every point. The first two fail on the old code.
+- The click-through (`test/model-maker.electron.cjs`) checks Hoof slope and Split show on the Block
+  foot and Hoof slope not on a talon; its slider sweep drags and steps both. Not run here (the owner
+  packages and clicks through).
+- `node --test test/model-maker-*.test.js test/localization-catalogs.test.js`: 578 pass; hotkey,
+  live-drag and UI primitive tests: 126 pass.
+
+Known limits:
+
+- The sole outline stays a rounded block, not the SD diamond; at x1 each cloven toe is a thin point.
+- The lifted cleft point leaves the sole not quite flat in the middle (as on the fel guard).
+- 25 points and 42 triangles at x1 against the references' 8-10 and 8-14.
+
+## Round 15b thumb: a seated thumb and tapered digits (5 December 2026, Claude Code, branch `claude/mm-thumb`)
+
+The owner, on build 16 (Hand piece, Grip, Polygons x1): "a thumb cannot stick out like that even on
+the lowest setting". The thumb was a long square box sticking out sideways with a claw; the fingers
+ended flat. Reference study and before/after pictures: `D:\Claude\research\model-maker-thumb\`
+(`before\hands.png`, `after\hands.png`, `ref_1.png`, `refview_1.png`, `wire_*.png`).
+
+- **Measured on the reference hands:** the thumb grows from about 0.2-0.3 of the palm from the wrist
+  on its inner side, lies nearly along the fingers (about 10-25 degrees out), and is about 0.6-0.8
+  of a finger long. Every digit narrows to a point.
+- **Seated thumb** (`seatedThumb` in `src/model-maker-hand.js`, `SEAT_*` constants):
+  - Root on the ball of the thumb low on the palm's side, moved out only until its first joint
+    clears the palm. With Blend, at the socket nearest the wrist.
+  - Resting way about 22 degrees out from the fingers and 25 toward the palm. Thumb across swings
+    it out to at most 48 degrees, or over the palm; never square to the hand.
+  - Ways are tried best first: as asked, dipped toward the palm under bent fingers, then swung out
+    a step at a time. The first one that bends as asked without turning back out and stays out of
+    the grip handle wins. Ways whose first bone is blocked are skipped at once (speed).
+  - Fingers so thick they leave no room (three fingers at the longest and thickest sizes): the root
+    steps out from the palm side, then falls back to the earlier placement.
+- **Tapering:** fingers end at about half their root width and the thumb at 0.58; claws grow from
+  further out on the tip, so digits end in points, not blocks.
+- **Saved recipes:** the `thumbTaper` feature flag (`featureOrder` in `src/model-maker-recipe.js`,
+  set for Fingers hands in `bodyFeatures`). Shaping saved without it builds the old hand exactly;
+  `placeDigitClaw` reads the digit's own `clawBase`.
+- Every hand control is unchanged.
+
+Verified:
+
+- `test/model-maker-thumb.test.js`: the owner's values at Polygons 0 and 2 in every pose; every
+  mold, pose and 3-5 fingers; fingers taper; the flag and four pinned old-hand hashes. All four
+  fail on the old code.
+- Owner's case: the thumb now reaches 0.40 hand lengths past the hand's side (was 1.03) and turns
+  19 degrees out from the fingers (was 48).
+- `node --test test/model-maker-*.test.js`: 571 pass, including the crossing test on every mold.
+  A private sweep of the same 1600 hands finds no crossings.
+- Build time: about 2.2 ms a body (2.0 before); the owner's hand 3.7 ms (3.0 before).
+
+Known limits:
+
+- With Blend the thumb's socket sits at about 0.45-0.5 of the hand's length: the palm ring it joins
+  cannot move further back.
+- In Grip with Thumb bend 40 the thumb's claw hooks back toward the wrist, as the finger claws do.
+- On a very wide palm the thumb is thick; at the extreme three-finger size it uses the earlier
+  sideways placement.
+
+## Round 15d: middle pieces, Mirror on every part, no folded waist (5 December 2026, Claude Code, branch `claude/mm-belly`)
+
+The owner: "I find it limited - because im forced to mirror - i cant just pull the belly out with
+normal tools, I have to use shaping tools". Then: a Mirror for every part's sliders ("it creates a
+new center point if i turn mirror on"), and the belly skin folding at Waist Polygons ×64.
+Pictures: `D:\Claude\research\model-maker-belly\`.
+
+Middle bumps on the trunk:
+
+- **Belly**: the only one. It is now a piece (`belly` in `parsePieceId`). It has no rings of its own:
+  `buildBody` reshapes the bump from its edit (`bellyBump`), so it stays smooth skin. Move shifts
+  its middle (sideways it goes round the body and faces that way), out/in adds to Belly, Size grows
+  it, Rotate tilts and leans it. The body reports `bumps.belly` (weights, push direction, the
+  points a click picks). Clicks there pick the belly; the rest of the trunk still picks its part.
+  No twin, so Mirror is greyed out. Reset clears only its edit.
+- Not pieces: pecs, rear and traps are only the body type's ring depths; Hunch is a pose. The bust
+  is a left/right pair; making it a piece would give it twins and Mirror (not done).
+
+Mirror and Reset on every part:
+
+- Every part's panel has the Mirror tick, Left/Right and a small Reset (tooltip in all five
+  catalogs). Mirror off: a slider changes only the side picked. A middle part with uneven sides is
+  built twice, one side's values each, and the halves joined (`joinHalves` in
+  `src/model-maker-body.js`; per-side keys of head, hand, foot and belly stay in one build,
+  `builtBySide`). The belly's two halves reach their own widths and ease into each other near the
+  middle.
+- Mirror back on moves nothing for any part (head, hand and foot too): the uneven sides stay and a
+  slider then moves both by the same amount (`setParamValue`). `resetPart` puts the part's sliders
+  back to the body type's start, both sides even; other parts and piece edits stay.
+- Tail, spikes, mane, beard and moustache sliders stay single (one piece in the middle).
+
+The fold:
+
+- Cause: with a thick Shoulder on a short torso the armhole's lowest points (`T4` sides) hang below
+  the chest rings, even near the waist ring. The rings cross and Polygons folds the skin between
+  them. It happens on the default Human too, with or without a belly; the belly only shows it.
+- Fix: feature flag `ringOrder` (in `featureOrder`, so saved shaping keeps its old body;
+  `keepRingsInOrder`). Rings under a ring that reaches into them shrink toward the hips until they
+  are evenly spaced up to it, smoothly (no jump as a slider passes). A bust's mound moves with the
+  chest points around it.
+
+Verified:
+
+- `test/model-maker-middle-pieces.test.js` (picking, Move sideways/up/out, Size, Rotate, nothing
+  else moves, Reset, save round trip; Mirror off on the waist changes one side only; relink keeps
+  the body; mirrored drags move both sides alike; Reset) and `test/model-maker-ring-order.test.js`
+  (every mold × the Belly slider ends × Polygons ×1 and ×64, and the reported body at each step).
+  All fail on the old code except the old-recipe guard and molds that never crossed.
+- `test/model-maker-placement.test.js` changed on purpose: Mirror back on no longer copies the left
+  side over the right. `ringOrder` joins the always-on flags the pinned-hash test leaves out; the
+  hashes are unchanged.
+- Source suites: model-maker, localization, ui-primitives, hotkey, live-drag-frames pass.
+- Packaged hidden click-through `--middle`: real mouse Mirror off on the Waist, Width drag changes
+  one side, relink moves nothing, the next drag moves both sides alike, Reset; then the belly is
+  picked with the mouse, Mirror greyed, Move sideways, Size, Rotate, Reset, camera kept; zero page
+  errors.
+
+Known limits:
+
+- The belly picks only where it stands out most (its middle, weight ½ and up): a small target at
+  Low and Medium detail. It reaches over rings `T0` to `T4` only.
+- Moved far sideways the belly stops at the flank; it does not go round to the back.
+- At Polygons ×64 a few faces still fold at the armpit on most bodies (also without a belly), the
+  right side of a bust folds more than the left, and a woman's belly above about 20 creases under
+  the bust. The owner's body went from 18 folded waist faces to 2 (at the armpit).

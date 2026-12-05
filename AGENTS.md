@@ -109,6 +109,16 @@ separate and are not a shared handover.
 - Only do work someone can see: live drags, hovers and previews update at most
   once per display frame, never per pointer event, and refresh only what changed.
   Read [MDLxL architecture rules](docs/ARCHITECTURE.md) before adding or changing one.
+- **Standing rule (owner, 4 Dec 2026): slow work shows it is working.** "a lot of time
+  when i press something that takes time it looks like lag instead of just a load".
+  Any click, key or choice whose work can take long enough to notice (building,
+  projecting, unwrapping, loading, converting, saving) shows a loading state the
+  moment it starts: the control reads as busy (`aria-busy`, label such as "Working…")
+  and the window paints that state before the heavy work begins (yield one frame, or
+  run the work off the main thread). It clears when the work ends or fails. Reuse the
+  existing busy patterns (`LoadingWindow` in [Dialog.jsx](app/Dialog.jsx), the
+  Forge button's "Working…"); do not invent a new spinner per feature. A frozen
+  window with no sign of work counts as a bug.
 - Show only the smallest relevant indicator by default. Explanations/editing
   controls appear after a deliberate click, remain dismissible and stay out of
   the normal layout. Verify both the uncluttered default and opened details.
