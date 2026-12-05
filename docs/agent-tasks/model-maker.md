@@ -1630,3 +1630,53 @@ Known limits:
   front above them.
 - Extreme mixes (long claws with full bends on five toes) take about 35-40 ms to build; a normal
   foot takes 5-15 ms.
+
+## Round 15c: hooves (5 December 2026, Claude Code, branch `claude/mm-hooves`)
+
+The owner on build 16: his Block foot (Length 19, Width 16.5, Ankle height 18.57, Front taper 20,
+Split 50) was a short square stump with a faint split; he asked for slight more adjustability to reach
+proper hooves, from the SD satyrs and demons and the reference beastmen. Study files and pictures:
+`D:\Claude\research\model-maker-hooves\` (`hooves_compare_x1.png`, `hooves_compare_x4.png`,
+`legs_compare.png`, scripts in `work\`).
+
+- **Measured** (SD satyr, doom guard, eredar warlock, fel guard, dreadlord; reference gor, bestigor,
+  bray shaman, ungor):
+  - Every hoof is a wedge with straight walls: a top ring and a ground ring, 8-10 points, 8-14
+    triangles. Back wall near upright; front wall 35-72° (most 50-60°); flat sole; a diamond sole
+    with one toe point; no heel bulb, no dewclaws.
+  - Hoof wall .14-.22 of the hip height; the satyr and dreadlord foot (hoof and pastern in one) .32,
+    with a steep hoof wall below and a shallower pastern front above. Length about 2.3 times the
+    hoof height (1.1-1.5 for the tall satyr foot).
+  - No mesh has a cut cleft; it is painted. The fel guard lifts the middle of the front instead.
+  - The pastern tilt comes from the leg: satyr and dreadlord bend the knee forward (-44°, -47°).
+- **Built** (`src/model-maker-body.js`, Block foot only):
+  - **Hoof slope** (`footSlope`, Foot → Shape, 0-100, default 0): moves the foot's middle ring
+    onto the straight line from the ankle ring down to the sole, all round. 100 is a straight wedge.
+  - **Split** now goes to 200: up to 100 unchanged; past it the notch keeps deepening and the middle
+    of the front lifts off the ground (up to .3 of the ankle height), so the two toes stand apart from
+    the front.
+  - Pastern tilt reuses Knee bend (Thigh → Pose). No new foot type, panel or button. Tooltips and
+    labels in all five catalogs; hotkey manifest regenerated; gate recipes gain `"footSlope":0`.
+- **Satyr hoof** (Human, x1): Foot Length 26, Width 17, Ankle height 17, Front taper 60, Hoof slope
+  100, Split 140; Shin Ankle 10; Thigh Knee bend 60. Measures hoof .35 of the leg (satyr .32),
+  length 1.39 of its height (1.12), front wall 45° (41°), pastern -37° (-44°).
+- **Old recipes:** no mesh change, so no feature flag. 1008 bodies (14 molds, 8 saved foot settings,
+  x1/x4/x16, three details) build identically on the old and new code; the owner's build-16 foot is
+  pinned by hash in `test/model-maker-feet.test.js`.
+
+Verified:
+
+- `test/model-maker-feet.test.js`: Hoof slope straightens the foot on every mold (ankle and sole
+  stay); Split past 100 parts the toes at the bottom with the tips on the ground; the saved build-16
+  foot keeps every point. The first two fail on the old code.
+- The click-through (`test/model-maker.electron.cjs`) checks Hoof slope and Split show on the Block
+  foot and Hoof slope not on a talon; its slider sweep drags and steps both. Not run here (the owner
+  packages and clicks through).
+- `node --test test/model-maker-*.test.js test/localization-catalogs.test.js`: 578 pass; hotkey,
+  live-drag and UI primitive tests: 126 pass.
+
+Known limits:
+
+- The sole outline stays a rounded block, not the SD diamond; at x1 each cloven toe is a thin point.
+- The lifted cleft point leaves the sole not quite flat in the middle (as on the fel guard).
+- 25 points and 42 triangles at x1 against the references' 8-10 and 8-14.

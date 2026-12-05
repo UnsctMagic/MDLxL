@@ -1545,6 +1545,8 @@ async function main() {
     // Claws dragged on above bring Claw count to the fist and the block foot; its drag and steps
     // change how many claws there are.
     for (const key of ['clawCount', 'toeClawCount']) assert.ok(exercised.has('slider-' + key), key + ' must show on a fist and a block foot with claws');
+    // Hoof slope, and Split dragged past 100 where the two toes part at the bottom, on the block foot.
+    for (const key of ['footSlope', 'footSplit']) assert.ok(exercised.has('slider-' + key), key + ' must show on a block foot');
     // Finger and toe sliders show once the hand has fingers and the foot toes (the back toe with a
     // talon). The claws left on above now grow out of the fingertips and toes.
     for (const [part, types] of [['hand', ['fingers']], ['foot', ['toes', 'talon']]]) for (const type of types) {
@@ -1555,6 +1557,7 @@ async function main() {
     }
     // Toes and talons carry one claw each: Claw count is the block foot's only.
     assert.ok(!(await ids('slider-')).includes('slider-toeClawCount'), 'Claw count shows on a talon foot');
+    assert.ok(!(await ids('slider-')).includes('slider-footSlope'), 'Hoof slope shows on a talon foot');
     // The hand's pose buttons only set its sliders: each shows pressed after its click and moves
     // the fingers, and moving one of those sliders afterwards leaves no pose pressed.
     await pickPart('hand');

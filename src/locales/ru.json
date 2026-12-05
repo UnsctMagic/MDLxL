@@ -9433,7 +9433,7 @@
   "How thick the tail stays toward the tip.": "Насколько толстым хвост остаётся к кончику.",
   "Fans the toes apart, or draws them together below zero.": "Разводит пальцы ног веером или сводит их ниже нуля.",
   "Fans the fingers apart, or draws them together below zero.": "Разводит пальцы веером или сводит их ниже нуля.",
-  "Splits the front of the foot in two, like a hoof.": "Раздваивает переднюю часть стопы, как копыто.",
+  "Splits the front of the foot in two, like a hoof. Past 100 the two toes also part at the bottom.": "Раздваивает переднюю часть стопы, как копыто. Выше 100 два пальца расходятся и внизу.",
   "Ear length": "Длина ушей",
   "Ear upright": "Уши вверх",
   "Ear base": "Основание ушей",
@@ -9483,5 +9483,7 @@
   "Sets the hand sliders to a closed fist.": "Ставит ползунки руки в положение сжатого кулака.",
   "Sets the hand sliders to a raking claw.": "Ставит ползунки руки в положение раздирающей когтистой лапы.",
   "Bends the toes where they leave the foot. Above zero they arch and press their tips down; below zero they lift.": "Сгибает пальцы ног там, где они выходят из стопы. Выше нуля они выгибаются и прижимают кончики вниз; ниже нуля поднимаются.",
-  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются."
+  "Bends the last joint of the toes. Above zero the tips press down; below zero they lift.": "Сгибает последний сустав пальцев ног. Выше нуля кончики прижимаются вниз; ниже нуля поднимаются.",
+  "Hoof slope": "Наклон копыта",
+  "Straightens the foot from the ankle down to the ground, like the sloping wall of a hoof.": "Выпрямляет стопу от лодыжки до земли, как наклонную стенку копыта."
 }
