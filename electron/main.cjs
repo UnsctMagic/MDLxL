@@ -1,4 +1,8 @@
 const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, nativeTheme, utilityProcess } = require('electron');
+// A Mac floats scroll bars over the panel edge, where they cover the controls there (slider + buttons, ticks) and
+// take their clicks; MDLxL keeps them beside the content as on Windows. A registered default, not saved: a Mac set
+// to "When scrolling" or "Always" keeps that choice.
+if(process.platform==='darwin')require('electron').systemPreferences.registerDefaults({AppleShowScrollBars:'Always'});
 const { existsSync } = require('node:fs');
 const path = require('node:path');
 // Check before loading editor modules: another launch must not read a changing install.
@@ -825,14 +829,16 @@ if(singleInstanceLock)app.whenReady().then(async()=>{
   registerFileTypes(installedUpdate);
   await createWindow();
 });
+// Test runs on a Mac may size windows past a small screen, as on Windows (macOS-only option; users keep the default).
+const testLargerThanScreen=process.env.MDLXL_TEST_HOOK==='1'?{enableLargerThanScreen:true}:{};
 async function createWindow(bounds={}){
   externalModelsReady=false;
-  const current=new BrowserWindow({width:1100,height:760,...bounds,minWidth:720,minHeight:480,show:!headless,autoHideMenuBar:drawMenuInEditor,backgroundColor:(APPLICATION_THEMES[settings.preferences?.theme] || APPLICATION_THEMES.light).colors.panel,title:'MDLxL',icon:path.join(__dirname,'../dist/branding/MDLxL.ico'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,autoplayPolicy:'no-user-gesture-required'}});
+  const current=new BrowserWindow({width:1100,height:760,...bounds,...testLargerThanScreen,minWidth:720,minHeight:480,show:!headless,autoHideMenuBar:drawMenuInEditor,backgroundColor:(APPLICATION_THEMES[settings.preferences?.theme] || APPLICATION_THEMES.light).colors.panel,title:'MDLxL',icon:path.join(__dirname,'../dist/branding/MDLxL.ico'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,autoplayPolicy:'no-user-gesture-required'}});
   if(!headless)current.maximize();
   win=current;modelCloseState={dirty:false,saved:true};nativeEditorState={readOnly:true,saving:false};
   if (process.platform === 'win32') captureRegions.set(current, require('./capture-regions.cjs').captureRegionsFor(current));
   current.once('closed',()=>{if(current===win)aiService.close().catch(error=>console.error('AI shutdown: '+error.message));});
-  win.webContents.setWindowOpenHandler(({url,frameName})=> url==='about:blank' && frameName==='MDLxL-OptimizeXL' ? {action:'allow',overrideBrowserWindowOptions:{parent:current,modal:false,width:1280,height:800,minWidth:950,minHeight:500,show:!headless,title:'OptimizeXL',icon:path.join(__dirname,'../dist/branding/MDLxL.ico'),autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true}}} : {action:'deny'});
+  win.webContents.setWindowOpenHandler(({url,frameName})=> url==='about:blank' && frameName==='MDLxL-OptimizeXL' ? {action:'allow',overrideBrowserWindowOptions:{parent:current,modal:false,width:1280,height:800,...testLargerThanScreen,minWidth:950,minHeight:500,show:!headless,title:'OptimizeXL',icon:path.join(__dirname,'../dist/branding/MDLxL.ico'),autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true}}} : {action:'deny'});
   current.webContents.on('did-create-window',child=>{child.setMenu(null);if(!headless)child.maximize();else child.webContents.setBackgroundThrottling(false);child.webContents.setWindowOpenHandler(()=>({action:'deny'}));child.webContents.on('will-navigate',event=>event.preventDefault());});
   win.webContents.on('will-navigate',(event,url)=>{if(url!==win.webContents.getURL())event.preventDefault();});
   refreshMenu();

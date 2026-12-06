@@ -516,7 +516,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     selection.addRange(range);
     return selection.toString();
   });
-  await page.keyboard.press('Control+c');
+  // Cmd+C on a Mac.
+  await page.keyboard.press('ControlOrMeta+c');
   await settle(page, 300);
   const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
   check('Ctrl+C copies text selected in the chat', copied.trim() === chatText.trim(), { copied, chatText });

@@ -27,7 +27,7 @@ test('release body starts with the linked title, then summary, download, patch n
  assert(!/^# /m.test(material.body));
  for(const [locale,label]of releaseLanguages)assert(material.body.includes('['+label+'](https://www.lowpolyworks.com/mdlxl/?version=9.9.9&lang='+locale+')'));
  const base='https://github.com/UnsctMagic/MDLxL/releases/download/v9.9.9/';
- assert(material.body.includes('\n\nDownload: [Windows portable ZIP]('+base+'MDLxL-win32-x64.zip) · [SHA-256]('+base+'MDLxL-win32-x64.zip.sha256) · [FFmpeg corresponding source]('+base+'MDLxL-FFmpeg-corresponding-source.zip)\n'));
+ assert(material.body.includes('\n\nDownload: [Windows portable ZIP]('+base+'MDLxL-win32-x64.zip) · [SHA-256]('+base+'MDLxL-win32-x64.zip.sha256) · [FFmpeg corresponding source]('+base+'MDLxL-FFmpeg-corresponding-source.zip)\nMac: [Apple Silicon]('+base+'MDLxL-mac-apple-silicon.dmg) · [Intel]('+base+'MDLxL-mac-intel.dmg)\n'));
  assert(material.body.indexOf('Download:')<material.body.indexOf('Read patch notes in:')&&material.body.indexOf('Read patch notes in:')<material.body.indexOf('Guides (PDF):'));
  const guides=material.body.slice(material.body.indexOf('Guides (PDF):'));
  // Historical guides are attached but only linked through the release page (Discord's 4096 limit).
