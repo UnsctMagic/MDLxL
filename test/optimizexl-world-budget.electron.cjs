@@ -33,7 +33,11 @@ const {launchApp,prepareWindow,closeApp,appTarget}=require('./helpers/app.cjs');
   assert.ok(!(await p.locator('.ox-controls').textContent()).includes('[object Object]'),'raw motion diagnostics stay out of the compact controls');
   const afterRoot=p.locator('[aria-label="After preview"] .game-preview-root');
   const afterFrames=()=>afterRoot.evaluate(root=>mdlxlProbe(root).props.model.Bones[0].Translation.Keys.map(k=>k.Frame));
-  assert.deepEqual(await afterFrames(),openDocument(expected.bytes,'expected.mdx').model.Bones[0].Translation.Keys.map(k=>k.Frame));
+  // The After preview takes the new strength once its optimisation finishes, which a slower machine (a Mac's
+  // software renderer) can report after the savings line stops showing Updating. Wait for it, then compare exactly.
+  const expectedFrames=openDocument(expected.bytes,'expected.mdx').model.Bones[0].Translation.Keys.map(k=>k.Frame);
+  await afterRoot.evaluate((root,want)=>new Promise((resolve,reject)=>{const end=Date.now()+20000;const tick=()=>{if(JSON.stringify(mdlxlProbe(root).props.model.Bones[0].Translation.Keys.map(k=>k.Frame))===want)resolve();else if(Date.now()>end)resolve();else requestAnimationFrame(tick);};tick();}),JSON.stringify(expectedFrames));
+  assert.deepEqual(await afterFrames(),expectedFrames);
   await p.getByLabel('Strength',{exact:true}).fill('0');await ready();assert.deepEqual(await afterFrames(),model.Bones[0].Translation.Keys.map(k=>k.Frame),'lowering strength restores original detail');
   await p.getByLabel('Strength',{exact:true}).fill('100');await ready();
   const beforeRoot=p.locator('[aria-label="Before preview"] .game-preview-root');

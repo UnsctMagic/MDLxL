@@ -14,8 +14,10 @@ const {execFileSync}=require('node:child_process');
   const emitter=createNode(model,'ParticleEmitter2');emitter.Name='Showcase Sparks';emitter.Parent=model.Bones[0].ObjectId;emitter.PivotPoint=new Float32Array([650,-300,200]);emitter.Squirt=false;emitter.EmissionRate=20;
   model.Cameras=[{Name:'Portrait Camera',Position:new Float32Array([650,-650,170]),TargetPosition:new Float32Array([650,-300,155]),FieldOfView:Math.PI/4,NearClip:1,FarClip:1000}];
   const fixture=path.join(out,'ShowcaseTest.mdx');fs.writeFileSync(fixture,demo.serialize('mdx'));
-  const videoFile=path.join(out,'trim-test.mp4'),ffmpeg=path.join(root,'electron/ffmpeg/ffmpeg.exe');
-  execFileSync(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=size=160x120:rate=20','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','4','-c:v','libopenh264','-c:a','aac','-y',videoFile],{windowsHide:true});
+  const videoFile=path.join(out,'trim-test.mp4'),mac=process.platform==='darwin',ffmpeg=path.join(root,mac?'electron/ffmpeg/ffmpeg':'electron/ffmpeg/ffmpeg.exe');
+  // The Mac ffmpeg has no H.264 encoder: it writes a ProRes movie that macOS's own avconvert turns into the same H.264/AAC MP4.
+  if(mac){const source=path.join(out,'trim-test-source.mov');execFileSync(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=size=160x120:rate=20','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','4','-c:v','prores','-c:a','aac','-y',source]);execFileSync('/usr/bin/avconvert',['--source',source,'--preset','Preset640x480','--output',videoFile,'--replace']);}
+  else execFileSync(ffmpeg,['-v','error','-f','lavfi','-i','testsrc2=size=160x120:rate=20','-f','lavfi','-i','sine=frequency=440:sample_rate=44100','-t','4','-c:v','libopenh264','-c:a','aac','-y',videoFile],{windowsHide:true});
   const entry=path.join(out,'main.cjs');
   fs.writeFileSync(entry,'const {app}=require("electron");app.getAppPath=()=>'+JSON.stringify(root)+';require('+JSON.stringify(path.join(root,'electron/main.cjs'))+');');
   const launched = await launchApp({ out, fixture, entry, settings: { preferences: { rendererRevision: 3, graphics: { antialias: true }, updateOfferAnswered: true } }, timeout: 60000, bounds: { x: -3000, y: 0, width: 1280, height: 920 }, show: 'hide', pageTimeout: 15000 }); const app = launched.app;

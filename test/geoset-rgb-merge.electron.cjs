@@ -52,7 +52,7 @@ const path = require('node:path');
     });
 
     await page.locator('[aria-label="3D model viewport"]').focus();
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.getByRole('button', { name: 'Merge Geosets', exact: true }).click();
     await page.waitForFunction(count => rgbMergeState().doc.model.Geosets.length === count - 1, initialCount);
     const saved = Uint8Array.from(await page.evaluate(() => Array.from(rgbMergeState().doc.serialize('mdx'))));

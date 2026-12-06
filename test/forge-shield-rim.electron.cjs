@@ -20,7 +20,7 @@ function read(){
   await page.getByRole('button',{name:'Forge',exact:true}).click({button:'right'});await page.getByRole('menuitem',{name:'Call Upon Forge',exact:true}).click();
   const drawer=page.getByRole('complementary',{name:'Forge tools',exact:true});await drawer.waitFor();
   await page.locator('[data-hotkey="geosetsClear"]').click();await page.getByLabel('Select geoset 5',{exact:true}).check();await page.getByLabel('Show all geosets',{exact:true}).uncheck();
-  await drawer.getByRole('button',{name:'Vertices',exact:true}).click();await view.click();await page.keyboard.press('Control+a');
+  await drawer.getByRole('button',{name:'Vertices',exact:true}).click();await view.click();await page.keyboard.press('ControlOrMeta+a');
   let before=await page.evaluate(read);assert.equal(before.selection[5].length,14);
   await page.getByLabel('View direction',{exact:true}).selectOption('left');await page.getByRole('button',{name:'Fit selection',exact:true}).click();
   await page.waitForFunction(t=>JSON.stringify(findFiberState('[aria-label="3D model viewport"]',s=>s?.renderer&&s?.entries).controls.target.toArray())!==JSON.stringify(t),before.target);

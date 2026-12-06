@@ -10,7 +10,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     const viewport = page.getByLabel('3D model viewport', { exact: true });
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).check();
-    await viewport.click(); await page.keyboard.press('Control+a'); await page.keyboard.press('m');
+    await viewport.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('m');
     await page.getByLabel('Workplane Constraints', { exact: true }).check();
     await page.evaluate(() => {
       window.moveView = () => findFiberState('[aria-label="3D model viewport"]', s => s?.renderer && s?.entries);

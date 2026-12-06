@@ -8,7 +8,7 @@ const {selectOption,addEmitter,addFxEmitter,clearFxEmitter,fxPickerNames}=requir
  const {app,page,errors}=await launchApp({fixture:testModel('WH_WOC_WarriorSlaaneshDual01.mdx'),out,bounds:{x:0,y:0,width:1450,height:960},...(mouseSettings?{settings:JSON.parse(fs.readFileSync(mouseSettings))}:{})});
  const fx=page.getByRole('dialog',{name:'Surface Effects',exact:true}),stage=fx.locator('.sfx-stage');
  const ready=()=>page.waitForFunction(()=>{const p=mdlxlProbe('.sfx-stage .game-preview-root');return p?.runtime?.captureApi.isReady&&p.runtime.particleSourceModel===p.props.model&&!document.querySelector('.sfx-apply')?.disabled;});
- const type=async(input,value)=>{await input.click();await page.keyboard.press('Control+a');await page.keyboard.type(String(value));};
+ const type=async(input,value)=>{await input.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.type(String(value));};
  const choose=async name=>{await type(fx.getByLabel('Find a surface effect'),name);await fx.getByRole('button',{name:name+' global animation',exact:true}).click();await ready();};
  const model=()=>page.evaluate(()=>mdlxlProbe('.sfx-stage .game-preview-root').props.model),source=()=>page.evaluate(()=>JSON.stringify(mdlxlProbe().session.doc.model));
  const openFx=async()=>{await page.getByRole('button',{name:'Surface Effects',exact:true}).click();await ready();await selectOption(page,fx.getByLabel('Geoset',{exact:true}),'Geoset 29 · EredarPurple');await ready();};

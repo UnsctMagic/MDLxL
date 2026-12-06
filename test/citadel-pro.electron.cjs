@@ -44,7 +44,7 @@ async function checkBrushAdjustments() {
   const originalSize = await size.inputValue(), originalSoftness = await softness.inputValue();
   const setBrush = async (sizeValue, softnessValue) => {
     for (const [field, value] of [[size, sizeValue], [softness, softnessValue]]) {
-      await field.click(); await page.keyboard.press('Control+a'); await page.keyboard.type(value);
+      await field.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(value);
     }
   };
   const cancelled = [];

@@ -2,6 +2,9 @@ const assert=require('node:assert/strict');
 async function selectOption(page,select,label){
  const index=await select.locator('option').evaluateAll((options,label)=>options.findIndex(o=>o.textContent===label),label);
  assert.ok(index>=0,'Option exists: '+label);
+ // A Mac draws an open <select> as a system menu that page keys cannot reach; its keyboard way is to type the
+ // option's name into the focused, closed select. Windows opens the list and walks it with the arrow keys.
+ if(process.platform==='darwin'){await require('./app.cjs').chooseOption(select,label);return;}
  await select.click();await page.keyboard.press('Home');
  for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');
  await page.keyboard.press('Enter');

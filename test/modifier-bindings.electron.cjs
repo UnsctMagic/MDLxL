@@ -65,7 +65,7 @@ const CIRCLE_UV = { rotateStyle: 'circle', rotateSpeed: 100, rotateZone: 0, rota
     await sidebar.getByRole('button', { name: 'Select', exact: true }).click();
     const box = await surface.boundingBox();
     await page.mouse.click(box.x + box.width * .7, box.y + box.height * .7);
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await sidebar.getByRole('button', { name: tool, exact: true }).click();
     await page.waitForFunction(() => { const view = rotateView('.classic-view'); return !!view && Object.keys(view.state.entries).length > 0 && selectedVertexIds('.classic-view').length > 0; });
     await page.getByLabel('View direction', { exact: true }).selectOption('perspective');
@@ -104,7 +104,7 @@ const CIRCLE_UV = { rotateStyle: 'circle', rotateSpeed: 100, rotateZone: 0, rota
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).check();
     await page.getByLabel('3D model viewport', { exact: true }).click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.locator('[data-hotkey="uv"]').click();
     const uv = page.locator('.uv-tab-window'), canvas = uv.locator('.uv-editor canvas');
     await canvas.waitFor();

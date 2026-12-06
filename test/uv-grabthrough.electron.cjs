@@ -15,7 +15,7 @@ const { launchApp, closeApp, settle } = require('./helpers/app.cjs');
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel(`Select geoset ${geosetIndex}`, { exact: true }).check();
     await page.locator('[aria-label="3D model viewport"]').click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     const uvw = page.locator('.uv-tab-window');
     await page.locator('[data-hotkey="uv"]').click();
     const liveSelect = uvw.getByRole('button', { name: 'Live Select', exact: true });

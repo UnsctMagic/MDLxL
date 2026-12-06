@@ -62,6 +62,15 @@ test('releases after 0.38 offer the fixed-name ZIP and its checksum', () => {
   assert.equal(offered.asset.name, 'MDLxL-win32-x64.zip');
   assert.equal(offered.checksum.name, 'MDLxL-win32-x64.zip.sha256');
 });
+test('a Mac is offered the disk image for its own chip and Windows gets no download link', () => {
+  const release = metadata('0.42.0'), base = 'https://github.com/UnsctMagic/MDLxL/releases/download/v0.42.0/';
+  release.assets.push({ name: 'MDLxL-mac-apple-silicon.dmg', browser_download_url: base + 'MDLxL-mac-apple-silicon.dmg' }, { name: 'MDLxL-mac-intel.dmg', browser_download_url: base + 'MDLxL-mac-intel.dmg' });
+  assert.equal(releaseMetadata(release, '0.41.0', 'darwin', 'arm64').download, base + 'MDLxL-mac-apple-silicon.dmg');
+  assert.equal(releaseMetadata(release, '0.41.0', 'darwin', 'x64').download, base + 'MDLxL-mac-intel.dmg');
+  assert.equal(releaseMetadata(release, '0.41.0', 'win32', 'x64').download, undefined);
+  // A release without Mac disk images sends a Mac to the release page.
+  assert.equal(releaseMetadata(metadata('0.42.0'), '0.41.0', 'darwin', 'arm64').download, metadata('0.42.0').html_url);
+});
 test('release links use the existing three logs and reject arbitrary targets', () => {
   assert.deepEqual(Object.keys(releaseMetadata(metadata(),'0.18.8').notes),['en','ru','zh']);
   assert.deepEqual(summaryLines('# Update\n- **One** [change](https://example.com)\n- Second\nDownload now'),['One change','Second']);

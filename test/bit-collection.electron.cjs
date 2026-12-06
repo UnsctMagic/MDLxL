@@ -14,7 +14,8 @@ const path = require('node:path');
   const { sampleGeosetAnimation } = await import('../src/animation.js');
   const doc = createStarterDocument(), name = `Collected UI Bit ${Date.now()}`, fixture = path.join(output, 'collection-source.mdx');
   const texture = encodeForgeTga({ width: 2, height: 2, data: new Uint8Array(16).fill(255) }), texturePath = `Textures\\${name}\\Original Skin.TGA`;
-  fs.mkdirSync(path.join(output, path.dirname(texturePath)), { recursive: true }); fs.writeFileSync(path.join(output, texturePath), texture);
+  const textureFile = path.join(...texturePath.split('\\')); // the texture's place on disk ('/' on a Mac)
+  fs.mkdirSync(path.join(output, path.dirname(textureFile)), { recursive: true }); fs.writeFileSync(path.join(output, textureFile), texture);
   doc.apply('Fixture', [], model => {
     model.Textures[0].Image = texturePath;
     for (let gi = 1; gi < 5; gi++) { model.Geosets.push(structuredClone(model.Geosets[0])); for (let vi = 0; vi < model.Geosets[gi].Vertices.length; vi += 3) model.Geosets[gi].Vertices[vi] += 90 * gi; }
@@ -22,9 +23,11 @@ const path = require('node:path');
     model.GeosetAnims = model.Geosets.map((_, GeosetId) => ({ GeosetId, Flags: 2, Alpha: 1, Color: { LineType: 1, GlobalSeqId: null, Keys: model.Sequences.flatMap((sequence, si) => [sequence.Interval[0], sequence.Interval[1]].map(Frame => ({ Frame, Vector: Float32Array.from([si === 0 ? 1 : 0, si === 1 ? 1 : 0, si === 2 ? 1 : 0].map(value => value * (1 - GeosetId / 8))) }))) } }));
   });
   const original = Buffer.from(doc.serialize('mdx')); fs.writeFileSync(fixture, original);
-  const executable = appTarget().executablePath, bank = path.join(process.env.MDLXL_TEST_EXE ? path.dirname(executable) : root, 'BitsAndParts');
-  const savedFile = path.join(bank, name + '.mdx'), savedTexture = path.join(bank, texturePath);
-  const app = (await launchApp({ out: output, profile: path.join(output, 'collection-profile-' + Date.now()), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: fixture })).app;
+  // A packaged Mac app keeps BitsAndParts beside its test profile (electron/main.cjs macFolder), not beside the program.
+  const executable = appTarget().executablePath, profile = path.join(output, 'collection-profile-' + Date.now());
+  const bank = path.join(!process.env.MDLXL_TEST_EXE ? root : process.platform === 'darwin' ? path.dirname(profile) : path.dirname(executable), 'BitsAndParts');
+  const savedFile = path.join(bank, name + '.mdx'), savedTexture = path.join(bank, textureFile);
+  const app = (await launchApp({ out: output, profile, env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: fixture })).app;
   try {
     const page = await app.firstWindow(), errors = []; page.setDefaultTimeout(15000); page.on('pageerror', error => errors.push(error.stack || error.message));
     await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.webContents.setBackgroundThrottling(false); window.setSize(1280, 900); window.show(); });

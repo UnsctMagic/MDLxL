@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const {launchApp,closeApp}=require('./helpers/app.cjs');
+const {launchApp,closeApp,clickMenu}=require('./helpers/app.cjs');
 const {fixturePath}=require('./helpers/fixtures.cjs');
 function read(){
  const p=findFiberProps('[aria-label="3D model viewport"]',p=>p?.model&&p?.onTransform),s=findFiberState('[aria-label="3D model viewport"]',s=>s?.renderer&&s?.entries);
@@ -17,7 +17,7 @@ function read(){
   await page.getByRole('button',{name:'Forge',exact:true}).click({button:'right'});await page.getByRole('menuitem',{name:'Call Upon Forge',exact:true}).click();
   const drawer=page.getByRole('complementary',{name:'Forge tools',exact:true});
   await page.locator('[data-hotkey="geosetsClear"]').click();await page.getByLabel('Select geoset 5',{exact:true}).check();
-  await view.click({position:{x:50,y:150}});await page.keyboard.press('Control+a');
+  await view.click({position:{x:50,y:150}});await page.keyboard.press('ControlOrMeta+a');
   await page.getByLabel('Select geoset 0',{exact:true}).check();await page.getByLabel('View direction',{exact:true}).selectOption('left');
   const point=await page.evaluate(()=>{
    const s=findFiberState('[aria-label="3D model viewport"]',s=>s?.renderer&&s?.entries),g=s.entries[0].geoset,b=s.renderer.domElement.getBoundingClientRect();
@@ -31,7 +31,9 @@ function read(){
   if(JSON.stringify(committed.selection[0])!==JSON.stringify(original.selection[0]))failures.push('Commit lost the untouched body selection');
   await page.keyboard.press('Control+z');
   await drawer.getByRole('button',{name:'Cut',exact:true}).click();
-  await page.getByRole('menuitem',{name:'Help',exact:true}).click();await page.getByRole('menuitem',{name:'About',exact:true}).hover();await page.keyboard.press('Enter');
+  // A Mac chooses About in the native menu bar, which keeps its Enter key away from the page; Windows uses the in-window menu.
+  if(process.platform==='darwin')await clickMenu(app,'About');
+  else{await page.getByRole('menuitem',{name:'Help',exact:true}).click();await page.getByRole('menuitem',{name:'About',exact:true}).hover();await page.keyboard.press('Enter');}
   const about=page.getByRole('dialog',{name:'About MDLxL',exact:true});await about.waitFor();assert.equal((await page.evaluate(read)).operation,'Cut','Enter in a menu does not commit the underlying operation');
   await about.locator('p').first().click();
   const onClose=()=>page.evaluate(()=>document.activeElement?.closest('[aria-label="About MDLxL"]')&&document.activeElement.matches('button[data-hotkey="close"],footer button'));

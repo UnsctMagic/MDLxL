@@ -3,7 +3,8 @@ const assert=require('node:assert/strict'),path=require('node:path');
 // desktop IPC and probes below only read data for independent assertions.
 module.exports=async function textureWorldEditor(page,out,checks,capture){
  const {click,type}=require('./helpers/library-browser.cjs');
- const select=async(locator,value)=>{const index=await locator.locator('option').evaluateAll((options,value)=>options.findIndex(option=>option.value===value),value);assert.ok(index>=0);await click(page,locator);await page.keyboard.press('Home');for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');};
+ // A Mac <select> is a system menu that page keys cannot reach, so there the option is chosen directly.
+ const select=async(locator,value)=>{const index=await locator.locator('option').evaluateAll((options,value)=>options.findIndex(option=>option.value===value),value);assert.ok(index>=0);if(process.platform==='darwin'){await locator.selectOption(value);assert.equal(await locator.inputValue(),value);return;}await click(page,locator);await page.keyboard.press('Home');for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');};
  const {openDocument}=await import('../src/editor-document.js');
  const {buildWorldEditorCatalog,WORLD_EDITOR_FILES}=await import('../src/world-editor-catalog.js');
  const lib=page.getByRole('dialog',{name:'Warcraft III Library',exact:true});

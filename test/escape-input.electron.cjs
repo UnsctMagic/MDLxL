@@ -9,7 +9,7 @@ const {launchApp,closeApp,settle}=require('./helpers/app.cjs');
  try{
   await page.locator('.classic-toolbar').waitFor();
   await page.evaluate(()=>{window.closeKeyUses=[];window.addEventListener('mdlxl-hotkey-used',event=>window.closeKeyUses.push(event.detail.id));});
-  await page.locator('.classic-view > .viewport [aria-label="3D model viewport"]').focus();await page.keyboard.press('Control+a');await page.locator('[data-hotkey="uv"]').click();await page.locator('.uv-tab-window .uv-editor canvas').waitFor();
+  await page.locator('.classic-view > .viewport [aria-label="3D model viewport"]').focus();await page.keyboard.press('ControlOrMeta+a');await page.locator('[data-hotkey="uv"]').click();await page.locator('.uv-tab-window .uv-editor canvas').waitFor();
   await page.getByRole('button',{name:'Replace Texture…',exact:true}).click();
   const modal=page.locator('.uv-tab-window [aria-modal="true"]');await modal.waitFor();
   await page.waitForFunction(()=>document.querySelector('.tl-dialog [data-hotkey="close"]')?.getAttribute('data-hotkey-shortcuts')==='Escape');

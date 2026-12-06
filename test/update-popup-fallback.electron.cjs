@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
+// A Mac package folder holds MDLxL.app; its program files are in Contents/Resources/app.
+const mac = process.platform === 'darwin';
 (async () => {
   const output = path.join(root, 'out/update-popup-fallback');
   await fs.mkdir(output, { recursive: true });
@@ -11,8 +13,8 @@ const root = path.resolve(__dirname, '..');
   const fixture = path.join(run, 'app');
   let app;
   try {
-    await fs.cp(process.env.MDLXL_SUITE_PKG || path.join(root, 'out/pkg/MDLxL-win32-x64'), fixture, { recursive: true });
-    const runtime = path.join(fixture, 'resources/app');
+    await fs.cp(process.env.MDLXL_SUITE_PKG || path.join(root, mac ? `out/pkg/MDLxL-darwin-${process.arch}` : 'out/pkg/MDLxL-win32-x64'), fixture, { recursive: true, verbatimSymlinks: true });
+    const runtime = path.join(fixture, mac ? 'MDLxL.app/Contents/Resources/app' : 'resources/app');
     const entry = path.join(runtime, 'electron/main.cjs');
     await fs.writeFile(entry, `
       (()=>{require('electron').app.on('browser-window-created',(_,win)=>win.webContents.setBackgroundThrottling(false));const {Updater}=require('./updater.cjs');
@@ -24,7 +26,7 @@ const root = path.resolve(__dirname, '..');
     const profile = path.join(run, 'profile');
     await fs.mkdir(profile);
     await fs.writeFile(path.join(profile, 'settings.json'), JSON.stringify({preferences:{language:'en',checkUpdatesOnStartup:false,disableSounds:true}}));
-    app = (await launchApp({ out: path.dirname(profile), profile: profile, target: { executablePath: path.join(fixture,'MDLxL.exe'), args: [], packaged: true }, env: { MDLVIS_HEADLESS:'' }, timeout: 30000 })).app;
+    app = (await launchApp({ out: path.dirname(profile), profile: profile, target: { executablePath: path.join(fixture, mac ? 'MDLxL.app/Contents/MacOS/MDLxL' : 'MDLxL.exe'), args: [], packaged: true }, env: { MDLVIS_HEADLESS:'' }, timeout: 30000 })).app;
     const page = await app.firstWindow(), errors = [];
     page.setDefaultTimeout(15000);
     page.on('pageerror', error => errors.push(error.message));

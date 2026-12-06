@@ -147,10 +147,37 @@ const BONE_INFLUENCE_PASSES = ['ghost-depth', 'ghost', 'hot-depth', 'hot'];
 // Particles and ribbons draw once per frame, in the last colour pass.
 const effectsPass = pass => pass === null || pass === 'blended' || pass === 'hot';
 
+/**
+ * war3-model's skinned mesh shaders hold 254 bone matrices (1016 of a chip's vertex uniform vectors) and choose
+ * them whenever the chip reports 1024 vectors. Apple's Metal driver reports exactly 1024 and keeps a few for itself,
+ * so the shader fails to compile ("too many uniforms") and the Warcraft preview cannot load any model. On such a
+ * chip keep the most bone slots that compile; a bone past them is not skinned (only a model with that many nodes
+ * notices). Chips with room to spare (Direct3D 11 reports 4096) get the source unchanged and no test compile.
+ * compiles(source) answers whether a vertex shader with that source compiles on this context.
+ */
+export function fitBoneMatrices(gl, source, compiles) {
+  const declaration = /uniform mat4 uNodesMatrices\[(\d+)\];/.exec(source);
+  if (!declaration) return source;
+  const slots = Number(declaration[1]);
+  if (gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) >= 4 * slots + 64 || compiles(source)) return source;
+  for (let fewer = slots - 1; fewer >= slots - 16 && fewer > 0; fewer--) {
+    const fitted = source.replace(declaration[0], `uniform mat4 uNodesMatrices[${fewer}];`);
+    if (compiles(fitted)) return fitted;
+  }
+  return source;
+}
+
 /** All hooks belong to this preview's private WebGL context, not global GL. */
 export function installWarcraftPreviewAdapter(gl, model, getClock, isUVWorkingGeoset) {
   const original = { shaderSource: gl.shaderSource, bindBuffer: gl.bindBuffer, vertexAttribPointer: gl.vertexAttribPointer, useProgram: gl.useProgram, drawElements: gl.drawElements };
-  gl.shaderSource = function (shader, source) { return original.shaderSource.call(this, shader, patchWarcraftMeshVertexShader(patchWarcraftMeshFragmentShader(source))); };
+  const compilesVertex = context => source => {
+    const probe = context.createShader(context.VERTEX_SHADER);
+    original.shaderSource.call(context, probe, source); context.compileShader(probe);
+    const compiled = !!context.getShaderParameter(probe, context.COMPILE_STATUS);
+    context.deleteShader(probe);
+    return compiled;
+  };
+  gl.shaderSource = function (shader, source) { return original.shaderSource.call(this, shader, fitBoneMatrices(this, patchWarcraftMeshVertexShader(patchWarcraftMeshFragmentShader(source)), compilesVertex(this))); };
   let native, location, lightingLocation, lightDirectionLocation, portraitLocation, coverageLocation, surfaceLocation, lightUniforms, activeProgram, elementBuffer, activeLayer, byIndexBuffer, setLayerProps, setLayerPropsHD, renderRibbons, updateRibbons, setRibbonBuffers, setRibbonLayer, renderParticles, render, findAlpha;
   let neutralNormalTexture, neutralOrmTexture, influenceLocations, influenceTexture, influenceKey;
   const classicSkinnedMaterials = new Set((model.Geosets || []).flatMap(geoset => geoset.SkinWeights?.length && model.Materials?.[geoset.MaterialID]?.Layers?.length && !isExplicitHdMaterial(model.Materials[geoset.MaterialID]) ? [geoset.MaterialID] : []));

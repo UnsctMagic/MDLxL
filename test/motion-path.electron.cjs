@@ -26,10 +26,14 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     const tool = name => page.getByRole('group', { name: 'Movement tool', exact: true }).getByRole('button', { name, exact: true }).click();
     const viewportBox = () => page.locator('[data-clean-model-canvas]').boundingBox();
     const shot = name => page.screenshot({ path: path.join(out, name + '.png') });
-    // The orange curve on the path layer: how many pixels, and where they sit on average.
+    // The orange curve on the path layer: how many pixels, and where they sit on average. Read from a
+    // copy: Chromium moves a canvas whose pixels are read repeatedly to another rasterizer, which then
+    // anti-aliases the same line differently (a Mac sees 7002 pixels become 6818 with identical strokes).
     const curve = () => page.evaluate(() => {
       const canvas = document.querySelector('[data-path-overlay]'); if (!canvas) return null;
-      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let count = 0, x = 0, y = 0;
+      const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height;
+      const context = copy.getContext('2d'); context.drawImage(canvas, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data; let count = 0, x = 0, y = 0;
       for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 100 && pixels[i] > 200 && pixels[i + 1] > 100 && pixels[i + 1] < 180 && pixels[i + 2] < 90) { const at = i / 4; count++; x += at % canvas.width; y += Math.floor(at / canvas.width); }
       return count ? { count, x: x / count, y: y / count } : { count: 0 };
     });
