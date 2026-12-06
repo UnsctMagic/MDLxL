@@ -138,7 +138,9 @@ export function takenPoseConfig(pose, rig, takenKeys) {
   const parts = takenKeys.map(key => rig.parts[key]).filter(Boolean), joints = new Set(parts.flatMap(part => part.joints));
   const chains = (pose.chains || []).filter(chain => parts.some(part => part.kind === 'limb' && [chain.end, chain.middle, chain.root].some(id => part.joints.includes(id))));
   const nodes = (pose.nodes || []).filter(id => joints.has(id) && parts.some(part => part.kind === 'trunk' && part.joints.includes(id)));
-  return { ...pose, chains, nodes, body: takenKeys.includes('hips') ? pose.body : -1 };
+  // Tune's plates: a small dot in the middle of each plate (src/tune-plates.js).
+  const dots = parts.filter(part => part.kind === 'plate').map(part => ({ id: part.marker, point: part.middle }));
+  return { ...pose, chains, nodes, body: takenKeys.includes('hips') ? pose.body : -1, ...(dots.length ? { dots } : {}) };
 }
 
 // ---------------------------------------------------------------- Add all
