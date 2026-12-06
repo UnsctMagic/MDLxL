@@ -1,6 +1,6 @@
 # Packaged test suite on the owner's Mac
 
-Status: local on `claude/mac-packaged-tests`, not online
+Status: completed — merged in PR #730 (a990b5dc) and released as 0.42.0 on 6 Dec 2026, with Mac disk images
 Owner / consolidator: Claude Code
 Updated: 6 Dec 2026
 
@@ -150,4 +150,5 @@ Updated: 6 Dec 2026
 
 ## Blockers and next action
 
-- Nothing online until the owner says "merge".
+- None. Watch in later Mac runs: ai-editor close hang (2 in 10), the long-run flaky tests above, visual-effects-save memory on 8 GB.
+- `.github/known-mac-test-failures.txt` cleanup waits for a `test-on-mac.mjs` run on both GitHub Macs.
