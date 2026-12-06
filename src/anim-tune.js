@@ -1,8 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { allNodes, isGlobalTrack, nodePivot, TRANSFORM_DEFAULTS } from './animation.js';
 import { buildTransfer, clearTransferCache, newSequenceExtents, transferNodeTracks, solveTransferLimb, transferAimAngles, transferPartOffset, transferGripArm, transferLimbAxes, transferPartOffsets,
-  transferPoseTools, transferRig, transferRotation, transferRotationAmount, transferSample, transferWorldPosition } from './anim-transfer.js';
+  transferPoseTools, transferRotation, transferRotationAmount, transferSample, transferWorldPosition } from './anim-transfer.js';
 import { motionFootfalls, motionRig } from './motion-rig.js';
+import { tuneRig } from './tune-plates.js';
 
 const radians = Math.PI / 180;
 const identity = new Quaternion();
@@ -69,7 +70,7 @@ function syncBeat(model, rig, samples) {
 /** How far each part moves off the beat when Sync is below 0, as a share of the animation: parts
  * spread both ways (early and late) by a fixed pattern, so the same setting always looks the same. */
 function syncSpread(rig, key) {
-  const index = Object.keys(rig.parts).sort().indexOf(key), f = ((index + 1) * 0.6180339887) % 1 * 2 - 1;
+  const index = Object.keys(rig.parts).filter(other => rig.parts[other].kind !== 'plate').sort().indexOf(key), f = ((index + 1) * 0.6180339887) % 1 * 2 - 1;
   return Math.sign(f || 1) * (0.3 + 0.7 * Math.abs(f)) * 0.25;
 }
 
@@ -240,11 +241,11 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
   const parts = tune.parts || {};
   const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length || (!p.donor && Number(p.sync)));
   if (!edited.length) return built;
-  const rig = transferRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
+  const rig = tuneRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
   const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
   const looping = !NonLooping, { times,length } = built;
   const samples = times.map(t => transferSample(model, sequence, start + (looping && t === length ? 0 : t)));
-  const rank = key => ({ hips:0, chest:1, head:2 }[key] ?? 3);
+  const rank = key => ({ hips:0, chest:1, head:2 }[key] ?? (rig.parts[key]?.kind === 'plate' ? 4 : 3));
   const stageSamples = built.driven.length ? samples.map((sample, index) => {
     const local = new Map([...sample.local, ...stageLocals(sample, built, index)]);
     return { ...sample, local };
@@ -352,14 +353,14 @@ function tuneMoment(model, sources, tune, key, time, rig, ref) {
 }
 
 export function tuneEndPoint(model,sources,tune,key,time) {
-  const rig = transferRig(model,{sequence:tune.sequence,actor:tune.actor});
+  const rig = tuneRig(model,{sequence:tune.sequence,actor:tune.actor});
   const ref = transferSample(model,rig.reference.sequence,rig.reference.frame);
   const at = tuneMoment(model,sources,tune,key,time,rig,ref);
   return { root:at.root.toArray(), end:at.end.toArray(), anchor:at.anchor.toArray() };
 }
 
 export function tuneAim(model,sources,tune,key,time,point,{scope='whole'} = {}) {
-  const rig = transferRig(model,{sequence:tune.sequence,actor:tune.actor}), part = rig.parts[key];
+  const rig = tuneRig(model,{sequence:tune.sequence,actor:tune.actor}), part = rig.parts[key];
   const ref = transferSample(model,rig.reference.sequence,rig.reference.frame);
   const target = new Vector3().fromArray(point), initial = tune.parts[key] || {};
   let edit = initial, clamped = false;

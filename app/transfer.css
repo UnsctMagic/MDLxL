@@ -46,6 +46,7 @@
 .transfer-xl .xf-list .xf-all{border-bottom:1px solid var(--ui-border,#8b8b87)}
 .transfer-xl .xf-list .xf-all>.xf-part-name{font-weight:bold;padding-left:20px}
 .transfer-xl .xf-list .xf-all>.xf-part-name:disabled{color:var(--ui-muted,#777)!important;font-weight:normal}
+.transfer-xl .xf-list .xf-plate>.xf-part-name{padding-left:16px}
 .transfer-xl .xf-list .xf-part-name{flex:1;min-width:0;display:flex;align-items:baseline;justify-content:flex-start;gap:6px;padding:3px 2px;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:inherit!important;text-align:left;font-size:12px}
 .transfer-xl .xf-part-name>small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--ui-muted,#555)}
 .transfer-xl .xf-part.selected .xf-part-name>small{color:inherit}

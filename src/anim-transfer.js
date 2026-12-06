@@ -67,6 +67,22 @@ function modelInfo(model) {
   }
   return info;
 }
+/** A solid piece: a bone most of whose skin hangs on it alone (at least 3 such points and half of
+ * its skin), with no skinned bone below it. Armour plates are built so (a hip plate, a shoulder
+ * guard); a body joint never is. */
+function solidPiece(model, info, id) {
+  if (!info.solid) {
+    const rigid = new Map(), skin = new Map();
+    for (const geoset of model.Geosets || []) (geoset.VertexGroup || []).forEach(group => {
+      const ids = [...(geoset.Groups?.[group] || [])];
+      for (const bone of ids) skin.set(bone, (skin.get(bone) || 0) + 1);
+      if (ids.length === 1) rigid.set(ids[0], (rigid.get(ids[0]) || 0) + 1);
+    });
+    info.solid = { rigid, skin };
+  }
+  const { rigid, skin } = info.solid, count = rigid.get(id) || 0;
+  return count >= 3 && count * 2 >= (skin.get(id) || 0) && ![...skin.keys()].some(other => other !== id && info.tree.isAncestor(other, id));
+}
 /** Forget the cached rig and samples, for a model that was edited in place. */
 export function clearTransferCache(model) { cache.delete(model); }
 
@@ -576,7 +592,10 @@ function readRig(model, info, skeleton, wanted = 'both', mainArms = false) {
   // that chest, so a mount's own neck and head stay on the body animation.
   const carriesLeg = id => chains.some(chain => chain.kind === 'leg' && chain.label !== 'Wing' && tree.isAncestor(chain.root, id));
   const arms = chains.filter(chain => chain.kind === 'arm' && chain.label !== 'Wing');
-  const hips = [body, ...controls.filter(id => !ridden(id) && (roleOf(id) === 'Pelvis' || ['Spine', 'Chest', 'Neck', 'Head'].includes(roleOf(id)) && carriesLeg(id)))];
+  // A solid piece that carries nothing of the body is no hips joint, whatever role its name reads as: the Northener's
+  // HipPlate_R and HipPlate_L (owner, 6 Dec 2026) and the Graveguards' Bone_HipR / Bone_HipL are armour on their own bones.
+  const plate = id => !chains.some(chain => tree.isAncestor(chain.root, id)) && !controls.some(other => other !== id && tree.isAncestor(other, id)) && solidPiece(model, info, id);
+  const hips = [body, ...controls.filter(id => !ridden(id) && (roleOf(id) === 'Pelvis' || ['Spine', 'Chest', 'Neck', 'Head'].includes(roleOf(id)) && carriesLeg(id)) && !plate(id))];
   // With a seated creature read together with its walker, the chest and head are the seated one's.
   const upper = id => actor !== 'both' || !seatTops.length || seatedId(id);
   const chest = controls.filter(id => ['Spine', 'Chest'].includes(roleOf(id)) && !carriesLeg(id) && upper(id) && (!arms.length || arms.some(chain => tree.isAncestor(chain.root, id))));
