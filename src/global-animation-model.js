@@ -721,7 +721,7 @@ function mouthEmitterSites(c){
  const {birth:_birth,head:_head,...site}=head;
  return [{...site,key:'mouth0',tipDirection:[1,0,0],radius:Math.max(2,Math.min(55,site.componentWidth*3.2))}];
 }
-// Rectangles use native local X/Y half extents. Only one rigid connected
+// Rectangles are local X (across) / Y (along) half extents. Only one rigid connected
 // straight piece can share a long rectangle; skin bindings stay separate.
 function birthRegionSites(c,layer){
  const sites=[];
@@ -954,7 +954,9 @@ function nativeParticles(c,layer){
   const share=active?(layer.siteRateScale??1)/active.size:c.autoSites?1/planned.length:layout?1:shares?shares[i]:1;
   const spec={...l.nativeSpec},e={duration:ms},options={speed:l.speed,opacity:l.strength,density:l.amount/24*share*floor,tint:l.tint,sequence:c.stack.sequence};
   const source=addParticles(temp,m,spec,e,options,radius);
-  if(slot.birth){source.Width=slot.birth.width;source.Length=slot.birth.length;if(slot.birth.rotation)source.Rotation=emitterRotationTrack(m,slot.birth.rotation);}
+  // Warcraft spreads a PRE2's Length along its local X and its Width along local Y. Sites keep length along the
+  // part (local Y) and width across it (local X), so each goes to the field the game reads on that axis.
+  if(slot.birth){source.Width=slot.birth.length;source.Length=slot.birth.width;if(slot.birth.rotation)source.Rotation=emitterRotationTrack(m,slot.birth.rotation);}
   if(slot.birth?.share&&typeof source.EmissionRate==='number')source.EmissionRate*=slot.birth.share;
   if(weights&&typeof source.EmissionRate==='number')source.EmissionRate*=weights[i];
   else if(l.airyFit)source.EmissionRate*=1+.06*(i%5-2);

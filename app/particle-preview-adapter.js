@@ -154,12 +154,13 @@ export function particleStageSnapshot(native,camera,width,height,selectedId,all=
     const point=offset=>project(pivot.clone().add(new Vector3(...offset)).applyMatrix4(transform).toArray());
     const value=field=>native.particlesController.interp.animVectorVal(node[field],0);
     const w=value('Width'),l=value('Length'),latitude=value('Latitude');
+    // Drawn where particles start: Length along local X, Width along local Y (see createParticle above).
     // Same local launch distribution as particles.ts: rotate +Z around Y then Z;
     // LineEmitter removes its local X component. No tangent/cone approximation.
     const direction=angle=>{const a=angle*Math.PI/180;return point(node.Flags&131072?[0,60*Math.sin(a),60*Math.cos(a)]:[60*Math.sin(a),0,60*Math.cos(a)]);};
     const low=Math.min(0,latitude),high=Math.max(180,latitude);
     const spreadArc=Array.from({length:181},(_,i)=>{const angle=low+(high-low)*i/180;return {angle,point:direction(angle)};});
-    guide={origin:point([0,0,0]),area:[point([-w,-l,0]),point([w,-l,0]),point([w,l,0]),point([-w,l,0])],widthHandle:point([w,0,0]),widthUnit:point([w+1,0,0]),lengthHandle:point([0,l,0]),lengthUnit:point([0,l+1,0]),aim:point([0,0,60]),spread:direction(latitude),spreadArc};
+    guide={origin:point([0,0,0]),area:[point([-l,-w,0]),point([l,-w,0]),point([l,w,0]),point([-l,w,0])],widthHandle:point([0,w,0]),widthUnit:point([0,w+1,0]),lengthHandle:point([l,0,0]),lengthUnit:point([l+1,0,0]),aim:point([0,0,60]),spread:direction(latitude),spreadArc};
   }
 
   const ribbon=native.model.RibbonEmitters.find(p=>p.ObjectId===selectedId);
