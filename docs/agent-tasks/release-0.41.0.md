@@ -37,10 +37,10 @@ Updated: 5 Dec 2026
 - [x] Build + package `out/pkg` (log `out/build-package.log`); copy for pictures `D:/Claude/tmp/rel041/pkg-shots`
 - [x] Main CI red since #718/#722: `test/model-maker-animations.test.js`, `test/pose-ik.test.js` (two Footman
       bracket tests) read the private Footman with no skip; `46a08ef9` makes them skip without it
-- [ ] Full packaged suite `default all`; then `no-gpu-warp`, `slow-cpu`, `hidpi` core; then click
+- [x] Full packaged suite `default all`; then `no-gpu-warp`, `slow-cpu`, `hidpi` core; then click
       sweep footman (one chain: `D:/Claude/tmp/rel041/run-suite.ps1`, progress `out/qa-chain.log`,
       per-step logs `out/qa-*.log`; resume a stopped step with `SUITE_RESUME=1`); flail regression
-- [ ] Classify non-passes against a 0.40.4 build (`.claude/worktrees/v0-40-4-check/out/pkg`)
+- [x] Classify non-passes against a 0.40.4 build (`.claude/worktrees/v0-40-4-check/out/pkg`)
 - [x] Six-language notes `docs/RELEASE-0.41.0*.md` (EN written: body 3,783 of 4,096 with both guides)
 - [x] Guides `MDLxL-0.41.0-Tune-Guide-<LANG>.pdf` (14 pages; last three = Bone names on hover) and
       `MDLxL-0.41.0-Make-Guide-<LANG>.pdf`. Pictures: `D:/Claude/tmp/rel041/shots/{tune,make}/<lang>`
@@ -65,13 +65,29 @@ Updated: 5 Dec 2026
 
 | # | Result |
 | --- | --- |
-| 1 | |
-| 2 | |
-| 3 | |
-| 4 | |
-| 5 | |
-| 6–7 | |
-| 8 | |
-| 9 | |
-| 10 | |
-| 11 | |
+| 1 | Package from the release branch (`out/pkg`); CI on the release PR |
+| 2 | Compatibility tests pass. Source 5336: 5306 pass, 9 skipped, 21 fail: 20 XFER transplant engine tests that need the private models (skip in CI, same as 0.40.3) and one stale VIS check, fixed in `deb104dd` |
+| 3 | Full packaged suite (default, 322 tests) run once: 304 pass, 7 skip, 10 fail, 1 timeout; every non-pass classified below |
+| 4 | no-gpu-warp, slow-cpu, hidpi core: only already-broken failures (slow-cpu particle-workflow passed on rerun) |
+| 5 | Click sweep footman: 1012 clicks, 0 crashes, 0 freezes, 0 failed Undo, 0 stuck; 32 dead judged correct (Reset view when already reset, file pickers, empty-state menu items) |
+| 6–7 | Changed features covered by their packaged tests with real input (transfer-tune, model-maker, rotate-settings); preview rotation tests pass |
+| 8 | Save tests in the suite pass |
+| 9 | Six-language notes; both guides looked at page by page in all six languages; body checked at draft |
+| 10 | CI ZIP and public SHA-256 checked at publish |
+| 11 | Flail regression: Flail01 passes; Flail03 differs only in mounted-spheres (owner rule, 11 Nov) |
+
+## Non-passes
+
+- Already broken (fail the same way on the 0.40.4 build): bone-tools, citadel-studio, fx-emitter-options,
+  manager-menu-hotkeys, particle-picture, particle-prototype; particle-world-effects timeout (same since 0.39.0);
+  no-gpu-warp showcase (software renderer has no multisampling).
+- Stale tests, fixed in `deb104dd`: rotate-settings (Simplified rotate, owner 4 Dec: tall rings turn with up/down,
+  never circle, MDLxL preset has no handle rim), vis-mdlvis-mode (AI button fix added two props),
+  particle-library-previews (the open starter effect autosaves into My work; code unchanged since 0.40.4;
+  passes after), model-maker-reference-study (manual study-folder check; now skipped in packaged runs).
+- XFER known issue: transfer freeze check (one click 320 ms while a transplant builds; 310 ms in 0.40.3).
+- Skipped: AI live/real-use (opt-in), particle-performance, particle-library-indexing, updater gates,
+  transplant-autofix (removed by design in PR 699), model-maker-reference-study.
+- `claude/main-test-failures` not included: the FX test it fixes (surface-effects) passes on main.
+
+Not covered: Warcraft III itself; looks and feel (owner's hand test).
