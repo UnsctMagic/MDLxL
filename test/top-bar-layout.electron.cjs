@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { launchApp, closeApp, stubDialogs, appDist, typeSelect } = require('./helpers/app.cjs');
+const { launchApp, closeApp, stubDialogs, appDist, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath, testModel } = require('./helpers/fixtures.cjs');
 (async () => {
   const out = path.resolve('out/top-bar-layout'); fs.mkdirSync(out, { recursive: true });
@@ -58,9 +58,9 @@ const { fixturePath, testModel } = require('./helpers/fixtures.cjs');
     if (process.platform === 'darwin') {
       // A Mac click opens a system menu page keys cannot reach; type the next colour's name, then the original's.
       const teamNames=await teamPicker.evaluate(element=>({next:element.options[element.selectedIndex+1].textContent,original:element.options[element.selectedIndex].textContent}));
-      await capture(page,'team-colour-dropdown');await typeSelect(teamPicker,teamNames.next);
+      await capture(page,'team-colour-dropdown');await chooseOption(teamPicker,teamNames.next);
       await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value!==previous,previousTeam);
-      await typeSelect(teamPicker,teamNames.original);
+      await chooseOption(teamPicker,teamNames.original);
       await page.waitForFunction(previous=>document.querySelector('[aria-label="Team color"]').value===previous,previousTeam);
     } else {
       await teamPicker.click();await capture(page,'team-colour-dropdown');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');

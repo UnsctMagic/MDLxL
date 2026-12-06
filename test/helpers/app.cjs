@@ -85,16 +85,15 @@ async function stubDialogs(app, { save, open, message } = {}) {
 }
 
 // Clicks an application-menu item by id or by its label without the & mnemonic and shortcut text.
-// The Mac keyboard way to choose from a <select>: focus it closed and press the option's first letter; each press
-// steps to the next option starting with that letter (on a Mac a click or ArrowDown opens a system menu that page
-// keys cannot reach). Fails unless that reaches exactly this option.
-async function typeSelect(select, label) {
-  const page = select.page(), want = label.trim(), chosen = () => select.evaluate(element => element.selectedOptions[0]?.textContent.trim());
-  await select.focus();
-  const count = await select.locator('option').count();
-  for (let press = 0; press <= count && await chosen() !== want; press++) { await page.keyboard.press(want[0]); await page.waitForTimeout(50); }
-  const result = await chosen();
-  if (result !== want) throw Error('Typing did not choose ' + want + ' (chose ' + result + ')');
+// Chooses a <select> option on a Mac the way the rest of the suite chooses options (Playwright selectOption, which
+// fires the same input and change events as the menu). A Mac opens a <select> as a system menu that page keys and
+// clicks cannot reach, and MDLxL's own shortcuts take letter keys typed at a closed one. Fails unless it took.
+async function chooseOption(select, label) {
+  const want = label.trim(), index = await select.evaluate((element, want) => [...element.options].findIndex(option => option.textContent.trim() === want), want);
+  if (index < 0) throw Error('No option ' + want);
+  await select.selectOption({ index });
+  const result = await select.evaluate(element => element.selectedOptions[0]?.textContent.trim());
+  if (result !== want) throw Error('Choosing did not take ' + want + ' (shows ' + result + ')');
 }
 
 async function clickMenu(app, id) {
@@ -156,4 +155,4 @@ async function closeApp(app, { keepProfile = false } = {}) {
   profiles.delete(app);
 }
 
-module.exports = { waitForInfo, infoMessageCursor, root, appTarget, appDist, bundleHashes, launchApp, prepareWindow, stubDialogs, clickMenu, typeSelect, sha256File, settle, closeApp };
+module.exports = { waitForInfo, infoMessageCursor, root, appTarget, appDist, bundleHashes, launchApp, prepareWindow, stubDialogs, clickMenu, chooseOption, sha256File, settle, closeApp };

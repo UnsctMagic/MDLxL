@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { appTarget, launchApp, prepareWindow, closeApp, typeSelect } = require('./helpers/app.cjs');
+const { appTarget, launchApp, prepareWindow, closeApp, chooseOption } = require('./helpers/app.cjs');
 const { testModel } = require('./helpers/fixtures.cjs');
 
 (async () => {
@@ -21,7 +21,7 @@ const { testModel } = require('./helpers/fixtures.cjs');
     const choose = async (select, index) => {
       if (process.platform === 'darwin') {
         // A Mac click opens a system menu page keys cannot reach; type the option's name instead.
-        await typeSelect(select, await select.locator('option').nth(index).textContent());
+        await chooseOption(select, await select.locator('option').nth(index).textContent());
       } else {
         await select.click(); await p.keyboard.press('Home');
         for (let i = 0; i < index; i++) await p.keyboard.press('ArrowDown');

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { launchApp, closeApp, typeSelect } = require('./helpers/app.cjs');
+const { launchApp, closeApp, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const out = path.resolve('out/review-settings');
@@ -47,8 +47,8 @@ async function check(name, preferences, body, env) {
       assert.ok(await preset.evaluate(el => document.activeElement === el), 'real Tab navigation reaches the closed preset dropdown');
       assert.equal(await preset.inputValue(), 'custom');
       if (process.platform === 'darwin') {
-        // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's first letter, the key typeSelect
-        // sends. typeSelect itself would wait forever: the dropdown keeps showing Custom until Restore is confirmed.
+        // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's first letter, the key chooseOption
+        // sends. chooseOption itself would wait forever: the dropdown keeps showing Custom until Restore is confirmed.
         await page.keyboard.type((await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent)).trim()[0]);
       } else {
         await page.keyboard.press('ArrowDown');
@@ -174,7 +174,7 @@ async function check(name, preferences, body, env) {
       assert.ok(await preset.evaluate(el => document.activeElement === el));
       if (process.platform === 'darwin') {
         // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's name instead.
-        await typeSelect(preset, await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent));
+        await chooseOption(preset, await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent));
       } else {
         await page.keyboard.press('ArrowDown');
       }

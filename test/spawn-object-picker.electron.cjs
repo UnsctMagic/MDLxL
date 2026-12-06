@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { launchApp, closeApp, waitForInfo, typeSelect } = require('./helpers/app.cjs');
+const { launchApp, closeApp, waitForInfo, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
 
 (async () => {
@@ -71,7 +71,7 @@ const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
     await eventType.locator('option[value="SPN"]').waitFor({ state: 'attached' });
     if (process.platform === 'darwin') {
       // A Mac click opens a system menu page keys cannot reach; type the last type's name instead.
-      await typeSelect(eventType, await eventType.locator('option').last().textContent());
+      await chooseOption(eventType, await eventType.locator('option').last().textContent());
     } else {
       await eventType.click();
       await page.keyboard.press('End');

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { appTarget, launchApp, closeApp, typeSelect } = require('./helpers/app.cjs');
+const { appTarget, launchApp, closeApp, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 (async () => {
@@ -72,7 +72,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     // A Mac picks from a focused, closed select with its letter keys (arrow keys open the system menu there).
-    if (process.platform === 'darwin') await typeSelect(folder, bucketName + '/Weapons');
+    if (process.platform === 'darwin') await chooseOption(folder, bucketName + '/Weapons');
     else {
     await page.keyboard.press('Home');
     for (let i = 0; i < destinationIndex; i++) await page.keyboard.press('ArrowDown');

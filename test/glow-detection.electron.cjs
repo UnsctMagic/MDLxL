@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launchApp, closeApp, bundleHashes } = require('./helpers/app.cjs');
+const { launchApp, closeApp, bundleHashes, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const out = process.env.MDLXL_TEST_OUT || path.join(__dirname, '../out/glow-detection');
@@ -77,11 +77,9 @@ async function run() {
     const count = await pieces.locator('option').count();
     for (let index = 0; index < count; index++) {
       if (index > 0) {
-        // A Mac steps a focused, closed select to the next option starting with a letter by typing that letter
-        // (a click opens a system menu there); the pieces share their first words, so one letter steps one piece.
+        // A Mac opens the select as a system menu the test cannot reach; choose the option as the rest of the suite does.
         if (process.platform === 'darwin') {
-          await pieces.focus(); await page.waitForTimeout(1100);
-          await page.keyboard.type((await pieces.locator('option').nth(index).textContent()).trim()[0]);
+          await chooseOption(pieces, await pieces.locator('option').nth(index).textContent());
         } else {
         await click(page, pieces);
         await page.keyboard.press('ArrowDown');

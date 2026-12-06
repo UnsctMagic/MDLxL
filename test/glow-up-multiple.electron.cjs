@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { launchApp, closeApp, typeSelect } = require('./helpers/app.cjs');
+const { launchApp, closeApp, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const out = process.env.MDLXL_TEST_OUT || path.join(__dirname, '../out/glow-up-multiple');
@@ -45,7 +45,7 @@ async function run() {
     if ((await select.locator('option:checked').textContent()).trim() === label) return;
     if (process.platform === 'darwin') {
       // A Mac click opens a system menu page keys cannot reach; type the option's name instead.
-      await typeSelect(select, label);
+      await chooseOption(select, label);
     } else {
       await click(select);
       await page.keyboard.press('Home');

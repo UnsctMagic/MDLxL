@@ -1,5 +1,5 @@
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
-const {launchApp,closeApp,bundleHashes,stubDialogs,typeSelect}=require('./helpers/app.cjs');
+const {launchApp,closeApp,bundleHashes,stubDialogs,chooseOption}=require('./helpers/app.cjs');
 const {fixturePath,gameFolder}=require('./helpers/fixtures.cjs');
 const {click,type,orbit}=require('./helpers/library-browser.cjs');
 (async()=>{
@@ -46,7 +46,7 @@ const {click,type,orbit}=require('./helpers/library-browser.cjs');
    assert.ok(index>=0,'The requested output format is available');
    if(process.platform==='darwin'){
     // A Mac click opens a system menu page keys cannot reach; type the format's name instead.
-    await typeSelect(format,await format.locator('option').nth(index).textContent());
+    await chooseOption(format,await format.locator('option').nth(index).textContent());
    }else{
     await click(page,format);
     await page.keyboard.press('Home');
