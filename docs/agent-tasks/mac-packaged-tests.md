@@ -126,6 +126,13 @@ Updated: 6 Dec 2026
 - `.github/known-mac-test-failures.txt` lists two test-helpers cases; they pass here now. Remove them only after
   both GitHub Macs pass (`test-on-mac.mjs`).
 
+- Run 11 (6 Dec, final 0.42.0 build): 299 pass, 11 fail, 12 skip (run 10: 27 fail). Afterwards: window-hotkeys (read an
+  earlier F6 reminder; now waits for the clicked key's) and transfer-tune (Windows-PC model path, Mac dropdown keys,
+  and its left-view hand ring predated the owner's 6 Dec "untuned view has no handles" change) fixed and passing.
+  Passed alone (flaky in long runs, watched): emtr-quick-options, glow-up-multiple, particle-model-io,
+  showcase-actions, ai-editor. Same on Windows: particle-prototype, particle-world-effects, transfer freeze.
+  Memory: visual-effects-save (8 GB Mac).
+
 ## Blockers and next action
 
 - Nothing online until the owner says "merge".

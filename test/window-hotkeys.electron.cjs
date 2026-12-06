@@ -70,7 +70,8 @@ const {launchApp,closeApp}=require('./helpers/app.cjs');
     const erase=page.locator('button[data-paint-key="E"]');await erase.waitFor();
     await page.waitForFunction(()=>document.querySelector('button[data-paint-key="E"]')?.getAttribute('data-hotkey-shortcuts')==='F12');
     assert.equal(await erase.locator('kbd').textContent(),'F12');
-    await erase.click();await page.locator('.learn-keycap').waitFor();assert.equal(await page.locator('.learn-keycap').textContent(),'F12');
+    // An earlier reminder can still be up until the click's own replaces it; wait for the clicked key's reminder.
+    await erase.click();await page.waitForFunction(()=>document.querySelector('.learn-keycap')?.textContent==='F12',null,{timeout:5000});assert.equal(await page.locator('.learn-keycap').textContent(),'F12');
     await page.keyboard.press('F12');await page.locator('.learn-keycap').waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mdlxl-learn-keycaps-v1')).keys['paint-key:E'].uses),1);
     checks.push('Paint: rebound plain key, existing keycap renderer and Learn');
