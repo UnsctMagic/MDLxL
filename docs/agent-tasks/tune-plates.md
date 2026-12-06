@@ -1,6 +1,6 @@
 # XFER Tune: plates
 
-Status: ready for review (owner hand test)
+Status: completed — merged (owner said "merge", 6 Dec 2026; branch `claude/tune-plates`); also put into the owner's desktop copy on the owner's order the same day
 Owner / consolidator: Claude Code
 Updated: 6 Dec 2026
 
@@ -9,7 +9,7 @@ Updated: 6 Dec 2026
 - Owner, 6 Dec 2026: armour pieces "over a limb (arm or leg) and they are RIGID" (shoulder plates,
   skirt plates; "often used to cover bad connections") are reachable in Tune "by double clicking
   them and also a small handle (e.g a small dot or something like elbow)", with "the same control as
-  tune offers handles" that "adjusts existing elements" and adds nothing. He chose option A: shoulder
+  tune offers handles" that "adjusts existing elements" and adds nothing. The owner chose option A: shoulder
   plates, hip plates and skirt flaps as Tune parts, plus the hips fix.
 - Out of scope: plates glued to the arm bone itself (chaos knights: no bone of their own; moving them
   apart would mean creating a bone, which needs the owner's explicit order).
@@ -55,4 +55,4 @@ Updated: 6 Dec 2026
 
 ## Blockers and next action
 
-- Owner hand test of `tune-plates-01`; then "merge".
+- None. On completion: merged; `TestBuilds\tune-plates-01` can go once the owner is done with it.
