@@ -22,10 +22,12 @@ const footman = fixturePath('footman'), citadelFootman = fixturePath('citadel-fo
 const graveguard = testModel('graveguard/graveguard_Optimized Weapon (1).mdx'), archer = fixturePath('archer'), effectModel = fixturePath('effect'), hoofprintModel = fixturePath('hoofprint');
 const chrome = process.env.MDLXL_CHROMIUM_PATH || (mac ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 
+// A computer without a graphics card: Windows falls back to Direct3D WARP, a Mac to SwiftShader
+// (electron/software-rendering.cjs); the variant uses the same one.
+const noGpu = mac ? '--use-angle=swiftshader --enable-unsafe-swiftshader' : '--use-angle=d3d11-warp';
 const VARIANTS = {
   default: {},
-  // A PC without a graphics card: Direct3D WARP or SwiftShader software rendering.
-  'no-gpu-warp': { MDLXL_VARIANT_ARGS: '--use-angle=d3d11-warp' },
+  'no-gpu-warp': { MDLXL_VARIANT_ARGS: noGpu },
   swiftshader: { MDLXL_VARIANT_ARGS: '--use-angle=swiftshader --enable-unsafe-swiftshader' },
   // Every window's CPU throttled four times.
   'slow-cpu': { MDLXL_VARIANT_CPU: '4' },
@@ -33,7 +35,7 @@ const VARIANTS = {
   hidpi: { MDLXL_VARIANT_ARGS: '--force-device-scale-factor=1.5' },
   // Same as default / no-gpu-warp with separate results, for MDLXL_SUITE_PKG=<unzipped release>.
   release: {},
-  'release-no-gpu': { MDLXL_VARIANT_ARGS: '--use-angle=d3d11-warp' },
+  'release-no-gpu': { MDLXL_VARIANT_ARGS: noGpu },
 };
 // Per-test settings: env, extra argv, files that must exist (else the test is skipped), timeout (ms).
 // Anything not listed runs with the shared env only (which includes MDLXL_TEST_EXE).

@@ -90,7 +90,10 @@ Updated: 6 Dec 2026
   (60 s thumbnail timeout since 0.39.0), transfer freeze check (first click 225 ms here, 320 ms on Windows; limit 200).
 - optimizexl owner popup "second shape center selection": intermittent; now waits for the drawn overlay and records
   what the click hits (`secondCenterTarget` in owner-popup.json).
-- visual-effects-save: the window crashes after 36 of 49 looks in one run; looks 19-49 alone pass.
+- visual-effects-save: out of memory, not a Mac problem. Each look opens three more models and none is closed
+  (~108 open at look 36). This Mac has 8 GB, so the window's JavaScript limit is 2.2 GB; the renderer reaches about
+  2.4 GB and stops (`render-process-gone` crashed, exit code 5). Any 8 GB computer would do the same; a Windows PC
+  with more memory has a higher limit. Looks 19-49 alone pass.
 - ai-editor hung once at its close-while-a-script-runs check (app never quit); three later runs (dev and packaged,
   with a shutdown trace) quit in 44 ms and pass all 73 checks. Watch it in full runs.
 - Windows only, skipped on a Mac by the runner (`WINDOWS_ONLY`): file-icons-registration, updater-packaged,
