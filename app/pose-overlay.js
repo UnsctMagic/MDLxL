@@ -47,8 +47,10 @@ export function projectPoseHandles(model, config, frame, sequence, camera, width
     } catch { /* Invalid session mappings have no visible or pickable handle. */ }
   }
   const matrices = sampleNodeMatrices(model, frame, sequence, globalTime);
+  // Dots (XFER Tune's plates): a small round handle at a point the bone carries, in place of the bone's own handle.
+  const dots = config.dots || [], dotIds = new Set(dots.map(dot => dot.id));
   for (const node of nodes) {
-    if (handles.some(handle => handle.chain?.end === node.ObjectId)) continue;
+    if (handles.some(handle => handle.chain?.end === node.ObjectId) || dotIds.has(node.ObjectId)) continue;
     const body = node.ObjectId === config.body, hidden = hiddenKeys.has(body ? 'body' : `node:${node.ObjectId}`) && (body || (config.nodes || []).includes(node.ObjectId));
     const selected = !hidden && (body ? target?.kind === 'body' : target?.kind === 'node' && !target.marker && target.id === node.ObjectId);
     const quiet = !body && !selected && !(config.nodes || []).includes(node.ObjectId);
@@ -64,6 +66,14 @@ export function projectPoseHandles(model, config, frame, sequence, camera, width
       try { sample ||= createPoseSample(model, frame, sequence, globalTime); const limb = samplePoseChain(model, chain, frame, sequence, globalTime, sample); paths.push([world, limb.root, limb.middle, limb.end].map(point => project(point, {}))); } catch { /* Only this constraint is unavailable. The direct control remains usable. */ }
     }
     handles.push(project(world, { kind: body ? 'body' : 'node', id: node.ObjectId, rotation, selected, hidden, paths, quiet, label: body ? 'Body' : poseRole(model, config, node.ObjectId, nodes) }));
+  }
+  for (const dot of dots) {
+    const matrix = matrices.get(dot.id), node = nodes.find(item => item.ObjectId === dot.id);
+    if (!matrix || !node) continue;
+    const world = new Vector3().fromArray(dot.point).applyMatrix4(matrix);
+    if (!world.toArray().every(Number.isFinite)) continue;
+    const handle = project(world, { kind: 'node', id: dot.id, dot: true, selected: target?.kind === 'node' && !target.marker && target.id === dot.id, label: node.Name || 'Object' });
+    handles.push({ ...handle, size: appearance.size * .6, shape: 'circle' });
   }
   if (target?.kind === 'node' && target.marker) {
     const node = nodes.find(node => node.ObjectId === target.id), matrix = matrices.get(target.id), pivot = node?.PivotPoint || model.PivotPoints?.[target.id];
@@ -134,7 +144,8 @@ export function drawPoseOverlay(context, handles, ratio = 1, ping = null, appear
     else context.arc(handle.x, handle.y, size, 0, Math.PI * 2);
     if (appearance.filled !== false) { context.fillStyle = appearance.background; context.fill(); } context.lineWidth = handle.selected ? 4 : 3; context.strokeStyle = appearance.outline; context.stroke(); context.lineWidth = handle.selected ? 2.5 : 1.5; context.strokeStyle = color; context.stroke();
     context.save(); const iconScale = Math.min(1, size / 17) * (handle.shape === 'triangle' ? .65 : handle.shape === 'diamond' ? .8 : 1); context.translate(handle.x, handle.y + (handle.shape === 'triangle' ? size * .2 : 0)); context.scale(iconScale, iconScale); context.translate(-handle.x, -handle.y);
-    if (handle.kind === 'bend') { context.beginPath(); context.moveTo(handle.x - 3, handle.y - 3); context.lineTo(handle.x + 2, handle.y); context.lineTo(handle.x - 3, handle.y + 3); context.lineWidth = 2; context.stroke(); }
+    if (handle.dot) { /* A plain dot. */ }
+    else if (handle.kind === 'bend') { context.beginPath(); context.moveTo(handle.x - 3, handle.y - 3); context.lineTo(handle.x + 2, handle.y); context.lineTo(handle.x - 3, handle.y + 3); context.lineWidth = 2; context.stroke(); }
     else if (!appearance.symbols) { /* Outline-only rig controls. */ }
     else if (isPoseMaskSet(appearance.symbolSet)) drawPoseMask(context, poseSymbolName(handle.label), handle.x, handle.y, appearance.symbolColor ?? color);
     else drawPoseSymbol(context, appearance.symbolSet, poseSymbolName(handle.label), handle.x, handle.y, appearance.symbolColor ?? color, appearance.background, appearance.filled === false);

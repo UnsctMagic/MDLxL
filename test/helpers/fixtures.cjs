@@ -38,6 +38,8 @@ const FIXTURES = {
   'transfer-grunt': ['MDLXL_TRANSFER_GRUNT', testModel('corpus-sd/orc__grunt.mdx')], // SD Grunt: axe on the +Y arm, Attack - 1 non-looping
   'transfer-lord-of-change': ['MDLXL_TRANSFER_LORD_OF_CHANGE', testModel('pose-wings/Lord_of_Changes_Repaired.mdx')], // v800 winged demon, shared shoulder helpers, global FX ribbons
   'transfer-demon-hunter': ['MDLXL_TRANSFER_DEMON_HUNTER', testModel('corpus-sd/nightelf__herodemonhunter.mdx')], // two skeletons: Attack moves the plain one, "... Alternate" is the demon form
+  'tune-plates-northener': ['MDLXL_TUNE_PLATES_NORTHENER', testModel('tune-plates/TheNorthener08.mdx')], // shoulder guards, hip plates and skirt flaps: solid pieces on their own keyed bones
+  'tune-plates-graveguard': ['MDLXL_TUNE_PLATES_GRAVEGUARD', testModel('graveguard/WH_VC_Graveguard03.mdx')], // Bone_HipL: a solid hip piece once read as part of the hips
   'transfer-abomination': ['MDLXL_TRANSFER_ABOMINATION', testModel('corpus-sd/undead__abomination.mdx')],
   'transfer-dryad': ['MDLXL_TRANSFER_DRYAD', testModel('corpus-sd/nightelf__dryad.mdx')], // horse body: BONE_CHEST carries the front legs and the rider torso
   'transfer-sorceress': ['MDLXL_TRANSFER_SORCERESS', testModel('corpus-sd/human__sorceress.mdx')],

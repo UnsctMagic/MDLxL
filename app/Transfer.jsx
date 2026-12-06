@@ -24,6 +24,7 @@ import { suggestPoseRig } from '../src/pose-ik.js';
 import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
+import { withTunePlates } from '../src/tune-plates.js';
 import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
@@ -214,7 +215,9 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const withMethods = value => value && { ...value, parts: Object.fromEntries(Object.entries(value.parts || {}).map(([key, part]) => [key, part?.method ? part : { ...part, method: methodDefaults.current(key) || 'A' }])) };
 
   // The open model's rig as its body animation moves it. An edit (Add animation, Undo) starts afresh.
-  const rigB = useMemo(() => { clearTransferCache(model); return rigFor(model, recipe.base.sequence, recipe.base.actor); }, [model, doc.revision, recipe.base.sequence, recipe.base.actor]);
+  // In Tune the parts include the plates (src/tune-plates.js); Retarget and Transplant never see them.
+  const rigB = useMemo(() => { clearTransferCache(model); const rig = rigFor(model, recipe.base.sequence, recipe.base.actor); return tuning ? withTunePlates(model, rig) : rig; }, [model, doc.revision, recipe.base.sequence, recipe.base.actor, tuning]);
+  const partLabel = key => rigB.parts[key]?.kind === 'plate' ? rigB.parts[key].name : transferPartLabel(key);
   const poseB = useMemo(() => { try { return rigB.ok ? suggestPoseRig(model, rigB.reference.frame, Math.max(0, rigB.reference.sequence)) : null; } catch { return null; } }, [rigB]);
 
   // Donors loaded in this window. Never tabs, never changed. 'self' is the open model.
@@ -639,7 +642,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const capture = useRef(null), aim = useRef(null), aimFrame = useRef(null), aimApply = useRef(null);
   aimFrame.current ||= createFrameCoalescer(() => aimApply.current());
   useEffect(() => () => aimFrame.current.cancel(), []);
-  const aimable = shownHandle(selected) && (tuning || !!selectedTaken) && at === 0 && selectedPart?.kind === 'limb' && viewSeq == null && !!preview;
+  const aimable = shownHandle(selected) && (tuning || !!selectedTaken) && at === 0 && (selectedPart?.kind === 'limb' || selectedPart?.kind === 'plate') && viewSeq == null && !!preview;
   const aimDown = event => {
     if (event.button !== 0 || !aimable || !capture.current?.project || !capture.current.ray) return;
     const t = Math.round(time0 - preview.start), base = recipeRef.current;
@@ -744,23 +747,24 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
               <button data-hotkey="transfer:this-moment" data-hotkey-manual data-hotkey-label="This moment" aria-pressed={aimScope === 'moment'} onClick={() => setAimScope('moment')}>This moment</button>
               {(tuning ? tunePart.fixes : selectedTaken?.fixes)?.length > 0 && <button data-hotkey="transfer:clear-fixes" data-hotkey-manual data-hotkey-label="Clear fixes" title="Remove this part's moment fixes." onClick={clearFixes}>Clear fixes</button>}
             </div>{aimNote && <p className="xf-note xf-reason" role="status">The limb cannot reach that point; it goes as far as it can.</p>}</>;
-  const ownControls = tuning && selectedPart && !selectedTaken && <div className="xf-part-controls" role="group" aria-label={transferPartLabel(selected)}>
-    <div className="xf-part-title"><b>{transferPartLabel(selected)}</b></div>
-    {kind === 'limb' && aimControls}
+  const plate = kind === 'plate';
+  const ownControls = tuning && selectedPart && !selectedTaken && <div className="xf-part-controls" role="group" aria-label={partLabel(selected)}>
+    <div className="xf-part-title"><b translate={plate ? 'no' : undefined}>{partLabel(selected)}</b></div>
+    {(kind === 'limb' || plate) && aimControls}
     {ownSlider({ id:'motion', label: () => 'Motion', tip: () => 'How much this part moves. Under 100% calmer, over 100% bigger. 0% holds its average pose.', min:0, max:500, step:5, unit:'%', reset: () => 100 },
       (tunePart.motion ?? 1)*100, v => ({ motion: v/100 }))}
     {ownSlider(SYNC_FIELD, (tunePart.sync ?? 0)*100, v => ({ sync: v/100 }))}
-    <label className="xf-check" title="On: the All parts Sync slider also sets this part. Off: this part keeps its own Sync."><input type="checkbox" data-hotkey="transfer:follow-all" data-hotkey-manual data-hotkey-label="Follow All" checked={tunePart.follow !== false} onChange={e => updateOwn({follow:e.target.checked ? undefined : false})}/> Follow All</label>
+    {!plate && <label className="xf-check" title="On: the All parts Sync slider also sets this part. Off: this part keeps its own Sync."><input type="checkbox" data-hotkey="transfer:follow-all" data-hotkey-manual data-hotkey-label="Follow All" checked={tunePart.follow !== false} onChange={e => updateOwn({follow:e.target.checked ? undefined : false})}/> Follow All</label>}
     {FIELDS.filter(f => f.id.startsWith('offset')).map(f => ownSlider(f, f.get(tunePart), v => ({ offset: f.set(tunePart,v).offset })))}
     {bends}
     {rigB.parts[otherSideKey(selected)] && !recipe.parts[otherSideKey(selected)] && <button data-hotkey="transfer:copy-other-side" data-hotkey-manual data-hotkey-label="Copy to the other side" disabled={!ownTune.parts[selected]}
       title="Copies this part's changes to the same part on the other side, mirrored. That part's own changes are replaced." onClick={() => writeTune(mirrorTunePart(ownTune, selected))}>Copy to the other side</button>}
-    {donor && !sameClip && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
+    {donor && !sameClip && !plate && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
     {selectedPart.limbKind === 'leg' && <label className="xf-check"><input type="checkbox" data-hotkey="transfer:keep-foot" checked={tunePart.plant !== false} onChange={e => updateOwn({plant:e.target.checked})}/> Keep foot on the ground</label>}
   </div>;
 
   // All parts (Tune): one Sync slider for every own part that follows All; a dash when they differ.
-  const syncKeys = tuning ? tuneSyncFollowers(ownTune, Object.keys(rigB.parts).filter(key => !recipe.parts[key])) : [];
+  const syncKeys = tuning ? tuneSyncFollowers(ownTune, Object.keys(rigB.parts).filter(key => !recipe.parts[key] && rigB.parts[key].kind !== 'plate')) : [];
   const syncValues = syncKeys.map(key => Math.round((ownTune.parts[key]?.sync ?? 0) * 100));
   const tuneAllControls = tuning && selected === 'all' && <div className="xf-part-controls" role="group" aria-label="All parts">
     <div className="xf-part-title"><b>All parts</b></div>
@@ -1217,10 +1221,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
           <div className="gf-tree xf-list xf-parts" role="group" aria-label="Parts list">
             {tuning && <div className={'gf-row xf-part xf-all' + (selected === 'all' ? ' selected' : '')}><button data-part="all" data-hotkey="transfer:tune-all-parts" data-hotkey-manual data-hotkey-label="All parts" aria-pressed={selected === 'all'} className="xf-part-name" title="Set Sync for every part that follows All." onClick={() => select('all')}>All parts</button></div>}
             {!tuning && <div className={'gf-row xf-part xf-all' + (allMode ? ' selected' : '')}><button data-part="all" data-hotkey="transfer:all-taken-parts" data-hotkey-manual data-hotkey-label="All taken parts" aria-pressed={allMode} disabled={!taken.length} className="xf-part-name" title="Change every taken part at once." onClick={() => select('all')}>All taken parts</button></div>}
-            {chipOrder(Object.keys(rigB.parts)).map(key => {
-              const part = effective.parts[key], lacks = !part && donorLacks(key);
-              if (tuning) return <div key={key} className={'gf-row xf-part' + (selected === key ? ' selected' : '')}>
-                <button data-part={key} data-hotkey={'transfer:tune-part-' + key} data-hotkey-manual data-hotkey-label={transferPartLabel(key)} aria-pressed={selected === key} className="xf-part-name" onClick={() => select(key)}>{transferPartLabel(key)}
+            {chipOrder(Object.keys(rigB.parts).filter(key => rigB.parts[key].kind !== 'plate')).flatMap(key => [key, ...Object.keys(rigB.parts).filter(other => rigB.parts[other].limb === key)]).map(key => {
+              const part = effective.parts[key], lacks = !part && donorLacks(key), isPlate = rigB.parts[key].kind === 'plate';
+              if (tuning) return <div key={key} className={'gf-row xf-part' + (isPlate ? ' xf-plate' : '') + (selected === key ? ' selected' : '')}>
+                <button data-part={key} data-hotkey={'transfer:tune-part-' + key} data-hotkey-manual data-hotkey-label={partLabel(key)} aria-pressed={selected === key} className="xf-part-name" title={isPlate ? 'A plate over this limb. Double-click it on the model or drag its dot.' : undefined} onClick={() => select(key)}><span translate={isPlate ? 'no' : undefined}>{partLabel(key)}</span>
                   <small>{part ? translate('From {0}').replace('{0}', () => sequenceName(modelOf(part.source), part.sequence)) : activeTune?.parts[key] ? 'Edited' : ''}</small>
                 </button></div>;
               return <div key={key} className={'gf-row xf-part' + (selected === key ? ' selected' : '')}>
