@@ -1,9 +1,9 @@
 # Release 0.41.0
 
-Status: active (overnight, unattended)
+Status: completed. Release PR #725 merged as `3554208f`; `v0.41.0` published 6 Dec 2026
 Owner / consolidator: Claude Code session `local_7008a73d-b6a2-4910-96bf-cd134498b90e`
 (started by `local_44e44ea3-04d9-4fcf-9a6f-54e6e4c359aa`, which checks hourly)
-Updated: 5 Dec 2026
+Updated: 6 Dec 2026
 
 ## Goal and completion criteria
 
@@ -48,11 +48,11 @@ Updated: 5 Dec 2026
       `D:/Claude/tmp/rel041/guides/text/<guide>.<lang>.json`; PDF `guides/build-guide.cjs <guide> <lang> <out.pdf>`.
       `scripts/release-material.mjs` knows Tune-Guide and Make-Guide titles
 - [x] `node scripts/release-material.mjs 0.41.0 D:/Claude/tmp/rel041/material`
-- [ ] Release PR, CI green, merge, verify on main
-- [ ] Tag v0.41.0, draft workflow, FFmpeg source zip, body links, test CI ZIP
-- [ ] LowPolyWorks `dist/mdlxl/releases/0.41.0.json` on main + `mdlxl/releases/` on gh-pages
-- [ ] Publish, verify ZIP sha256, releases/latest, site, Discord post
-- [ ] Archive shipped sessions; mark next-release-items done; complete this note
+- [x] Release PR, CI green, merge, verify on main
+- [x] Tag v0.41.0, draft workflow, FFmpeg source zip, body links, test CI ZIP
+- [x] LowPolyWorks `dist/mdlxl/releases/0.41.0.json` on main + `mdlxl/releases/` on gh-pages
+- [x] Publish, verify ZIP sha256, releases/latest, site, Discord post
+- [x] Archive shipped sessions; mark next-release-items done; complete this note
 
 ## Findings and decisions
 
@@ -60,6 +60,18 @@ Updated: 5 Dec 2026
 - Updater gate skipped: since v0.40.4 only `scripts/package.mjs` changed, and only for Mac builds (Windows layout, updater and installer unchanged). `electron/ffmpeg` unchanged: reuse the v0.40.4 FFmpeg source ZIP.
 - Guides: 14-page Tune guide (pages 12-14 = Bone names on hover toggle), 10-page Model Maker guide, six languages each; release body 3,805 of 4,096 characters. Guide builder and texts: `D:/Claude/tmp/rel041/guides`.
 - Next release items marked done (shipping in 0.41.0); README row removed.
+
+## Online steps (6 Dec)
+
+- PR #725 CI green, merged `3554208f`; main CI green after merge. Tag `v0.41.0` on it; Draft release workflow attached both
+  guides in six languages; FFmpeg source ZIP copied from v0.40.4 (sha256 `01b14874…`, unchanged).
+- CI ZIP sha256 `6aa3f0c6…` matches its .sha256 and the public latest download; key tests on it pass (startup,
+  transfer-tune, model-maker, ai-notes, ai-questions, rotate-settings, bone-appearance, model-tabs, save-extents).
+- LowPolyWorks PR #112 merged (`122ad1ab`); gh-pages `36c68319`. Site shows v0.41.0 with all six languages (13 notes each).
+- Published as latest; Discord post titled `MDLxL 0.41.0`, 3,804 characters, identical to the release body (not truncated).
+- Archived shipped sessions still open: XFER no-bloat (#724), Model Maker (#723), macOS (#704). Left: the parent
+  session `local_44e44ea3` (#722, still in use) and this session (left for the owner). #718 also names Codex Astra
+  (`codex/pose-ik-smoothing`): Codex archives its own task.
 
 ## Release standard
 
