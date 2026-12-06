@@ -59,8 +59,13 @@ Updated: 6 Dec 2026
   `--force-color-profile=srgb` to every test start, as Playwright does for browsers.
 - Frames: software rendering (SwiftShader) is slower; state drawn on the next frame needs a wait for that state.
   `capturePage(stayHidden)` does not wait for a frame on a Mac.
-- A minimized Mac window still reports `document.hidden === false` under `--disable-backgrounding-occluded-windows`.
+- A minimized Mac window sometimes still reports `document.hidden === false` under
+  `--disable-backgrounding-occluded-windows` (failed in some runs, passed in the last three).
 - The hidden Windows test desktop does not exist; tests that assert `MDLXL_SUITE_HIDDEN` do so on win32 only.
+- Canvas pixels: Chromium moves a 2D canvas whose pixels are read repeatedly to another rasterizer, which
+  anti-aliases the same line differently. Tests measure an overlay from a `drawImage` copy (motion-path).
+- Overlays follow a change on the next frame; read drawn positions only after waiting for the drawn state
+  (OptimizeXL owner popup `drawn()`).
 
 ## Still failing on this Mac, and why (6 Dec 2026)
 
@@ -70,9 +75,8 @@ Updated: 6 Dec 2026
   `handle-ring` "straight, no rim". Rotate is owner-locked; the test needs the owner's rule, not new numbers.
 - Software-renderer speed: transfer's first click while building answers in ~225–235 ms (limit 200; later clicks
   11–28 ms); particle-world-effects waits 60 s for one library thumbnail (thumbnails do appear, slowly).
-- optimizexl owner popup: "main frame clock is actually backgrounded" (Mac minimize, above) and "Shift keeps screen
-  height" (Shift-latched collision move drifts vertically; not yet explained).
-- motion-path: after Undo the hand's motion path is back but 1.4 px / 184 pixels off, every run; not yet explained.
+- optimizexl owner popup: once each in five runs, "second shape center selection" (1 s limit) and "main frame clock
+  is actually backgrounded" timed out; the last three runs passed. Watch it in the next full run.
 - uv-drag-settings `tools-title`: in a 1000×720 window the UV Wrapper's Tools title row is cut by 5 px (Mac font
   metrics, likely); cosmetic.
 - Out of reach: updater family, file-icons-registration, software-rendering (Windows-only); manager-menu-hotkeys
@@ -85,6 +89,10 @@ Updated: 6 Dec 2026
   citadel-studio, wraith-strike, ribbon-attachment, ribbon-sweeps, view-vertex-display, review-bitz, dummy-bone,
   custom-game-archives, movement-gizmo-layout, forge-detail-editing, optimizexl-world-budget, game-file-library,
   emtr-add-like-ribbons, particle-picture, workplane-free-drag, learn (passed on rerun).
+- motion-path and optimizexl fixed 6 Dec (test only, same limits): the motion path after Undo was drawn from
+  identical points and camera; only the repeated pixel reads changed its edge pixels (7002 → 6818). The OptimizeXL
+  "Shift keeps screen height" drift was the Move check reading the sphere one frame before the Center change was
+  drawn; the sphere then jumped to its real place on the first step. App behaviour is correct.
 - `.github/known-mac-test-failures.txt` lists two test-helpers cases; they pass here now. Remove them only after
   both GitHub Macs pass (`test-on-mac.mjs`).
 
