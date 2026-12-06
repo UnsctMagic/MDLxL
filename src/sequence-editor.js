@@ -1,7 +1,7 @@
 import { recalculateExtents } from './editor-document.js';
 import { globalSequenceId, isGlobalTrack, keysInInterval, sampleTrack, visitTracks } from './animation.js';
 import { recalculatePortraitExtents } from './portrait-extents.js';
-import { ANIMATION_SPEED_KEY, ANIMATION_SPEED_FRAME, ANIMATION_SPEED_EVENTS, animationSpeed } from './animation-speed.js';
+import { ANIMATION_SPEED_KEY, ANIMATION_SPEED_FRAME, ANIMATION_SPEED_EVENTS, animationSpeed, remapGlobalAnimationSpeed } from './animation-speed.js';
 
 /** Sequence class words precede the optional " - " variation label. */
 export function sequenceWords(name) {
@@ -372,6 +372,7 @@ export function reorderGlobalSequences(model, order) {
   const remap = value => { if (ids.has(value.GlobalSeqId)) value.GlobalSeqId = ids.get(value.GlobalSeqId); };
   visitModel(model, { track: remap, event: remap });
   model.GlobalSequences = order.map(index => globals[index]);
+  remapGlobalAnimationSpeed(model, { order });
   return true;
 }
 
@@ -420,6 +421,7 @@ export function deleteGlobalSequence(model, globalSeqId) {
     },
   });
   model.GlobalSequences.splice(globalSeqId, 1);
+  remapGlobalAnimationSpeed(model, { removed: globalSeqId });
   for (const geoset of model.Geosets || []) {
     const stack = geoset._FxStack;
     if (!Array.isArray(stack?.createdClockIds)) continue;

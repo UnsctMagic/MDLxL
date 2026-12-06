@@ -6,7 +6,7 @@ import {
 } from '../src/animation-tracks.js';
 import { globalSequenceId, setSequenceOptions } from '../src/animation.js';
 import { clampAlphaPercentText } from '../src/animation-controller-inputs.js';
-import { ANIMATION_SPEED_KEY, ANIMATION_SPEED_SECTIONS, animationSpeed, animationSpeedChecked, animationMasterSpeed, setAnimationActualSpeed, setAnimationSpeedChecked } from '../src/animation-speed.js';
+import { ANIMATION_SPEED_KEY, ANIMATION_SPEED_SECTIONS, animationSpeed, animationSpeedChecked, animationMasterSpeed, globalAnimationSpeed, setAnimationActualSpeed, setAnimationSpeedChecked, setGlobalAnimationSpeed } from '../src/animation-speed.js';
 import SidebarSection from './SidebarSection.jsx';
 import { parseDraftNumber, RangeField, useDraftNumber } from './Fields.jsx';
 import {
@@ -160,6 +160,15 @@ export default function AnimationController({
     if (!commit('Adjust animation speed', ANIMATION_SPEED_SECTIONS, current => setAnimationActualSpeed(current, index, percent), '')) return false;
     const updated = model.Sequences?.[sequenceIndex]?.Interval;
     if (updated) onSeek?.(updated[0] + Math.round(progress * (updated[1] - updated[0])));
+    return true;
+  }
+
+  // A global sequence loops on its own clock: retime it and keep the playhead
+  // at the same point of the loop.
+  function changeGlobalSpeed(percent) {
+    const duration = model.GlobalSequences[globalSeqId], progress = Math.max(0, Math.min(1, time / Math.max(1, duration)));
+    if (!commit('Adjust global sequence speed', ['GlobalSequences', 'GeosetAnims', 'Materials', 'TextureAnims', 'Nodes', 'Cameras', ANIMATION_SPEED_KEY], current => setGlobalAnimationSpeed(current, globalSeqId, percent), '')) return false;
+    onSeek?.(Math.round(progress * model.GlobalSequences[globalSeqId]));
     return true;
   }
 
@@ -361,7 +370,7 @@ export default function AnimationController({
       <label><input data-hotkey="animation-controller:loop" data-hotkey-manual data-hotkey-label="Loop" type="checkbox" checked={!!sequence && !sequence.NonLooping} disabled={noLocalSequence} onChange={event => changeSequence({ nonLooping: !event.target.checked })}/>Loop</label>
       <label><input data-hotkey="animation-controller:use-rarity" data-hotkey-manual data-hotkey-label="Use Rarity" type="checkbox" checked={(sequence?.Rarity || 0) > 0} disabled={noLocalSequence} onChange={event => changeSequence({ rarity: event.target.checked ? 1 : 0 })}/>Use Rarity</label>
       <label className="ac-rarity">Rarity =<input data-hotkey="animation-controller:sequence-rarity" data-hotkey-manual data-hotkey-label="Sequence rarity" aria-label="Sequence rarity" type="number" min="1" max="40" step="1" disabled={noLocalSequence || !(sequence?.Rarity > 0)} value={sequence?.Rarity > 0 ? sequence.Rarity : ''} onChange={event => { if (event.target.value !== '') changeSequence({ rarity: Number(event.target.value) }); }}/></label>
-      <SpeedControl label="Animation Speed" value={animationSpeed(sequence)} disabled={noLocalSequence} onCommit={percent => changeActualSpeed(sequenceIndex, percent)}/>
+      <SpeedControl label="Animation Speed" value={globalDomain ? globalAnimationSpeed(model, globalSeqId) : animationSpeed(sequence)} disabled={globalDomain ? disabled : noLocalSequence} onCommit={percent => globalDomain ? changeGlobalSpeed(percent) : changeActualSpeed(sequenceIndex, percent)}/>
       <button data-hotkey="animation-controller:adjust-all-speed" data-hotkey-manual data-hotkey-label="Adjust All Speed" disabled={disabled || !model.Sequences?.length} onClick={() => { setError(''); setSpeedMenu(true); }}>Adjust All Speed</button>
       <label title="Enable the sequence MoveSpeed ground-speed value."><input data-hotkey="animation-controller:apply-move-speed" data-hotkey-manual data-hotkey-label="Apply Move Speed" type="checkbox" checked={moveApplied} disabled={noLocalSequence} onChange={event => toggleMoveSpeed(event.target.checked)}/>Apply Move Speed</label>
       {moveApplied && <label className="ac-move-speed">Speed=<input data-hotkey="animation-controller:sequence-move-speed" data-hotkey-manual data-hotkey-label="Sequence move speed" aria-label="Sequence move speed" type="number" min="0.001" step="any" disabled={noLocalSequence} value={moveSpeedText} onChange={event => setMoveSpeedText(event.target.value)} onBlur={commitMoveSpeed} onKeyDown={enterBlurs}/></label>}
