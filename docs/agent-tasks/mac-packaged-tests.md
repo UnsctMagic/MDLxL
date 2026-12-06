@@ -64,6 +64,10 @@ Updated: 6 Dec 2026
 - The hidden Windows test desktop does not exist; tests that assert `MDLXL_SUITE_HIDDEN` do so on win32 only.
 - Canvas pixels: Chromium moves a 2D canvas whose pixels are read repeatedly to another rasterizer, which
   anti-aliases the same line differently. Tests measure an overlay from a `drawImage` copy (motion-path).
+- Reading React state: a DOM node's fiber can be React's previous copy; read with `findFiberState(…, {current:true})`
+  or a slower machine sees the state one change behind (particle-workflow read the previous effect's undo count).
+- Learn: closing a window leaves its Esc reminder up until the next click replaces it; wait for the reminder of
+  what was clicked (`shows('R')` in learn), not for any reminder.
 - Overlays follow a change on the next frame; read drawn positions only after waiting for the drawn state
   (OptimizeXL owner popup `drawn()`).
 
@@ -82,11 +86,6 @@ Updated: 6 Dec 2026
   Software rendering limit on this Mac; no crash report is written.
 - ai-console: "the marker names the vertices it covers": the fixed marker drag lands between Footman vertices in
   the Mac view (nearest sampled vertex 3.4, marker reach 3.95; facing filter drops it). Same app logic as Windows.
-- particle-workflow: about 1 run in 4, a My work effect reopens without its undo step (line 63 or 72). Not
-  reproduced in 6 runs while logging every My work save; possibly a rare save race in the effect editor.
-- learn (storage-failure section, lines 296–298): after Settings restores muted keys while storage reads throw,
-  the next Rotate click sometimes keeps Close Settings' "Escape" reminder instead of Rotate's (session notebook
-  not yet updated); in the full run the reverse (Move showed a reminder). Timing-dependent, every Mac run.
 - uv-drag-settings `tools-title`: in a 1000×720 window the UV Wrapper's Tools title row is cut by 5 px (Mac font
   metrics, likely); cosmetic.
 - Out of reach: updater family, file-icons-registration, software-rendering (Windows-only); manager-menu-hotkeys
@@ -105,7 +104,9 @@ Updated: 6 Dec 2026
   drawn; the sphere then jumped to its real place on the first step. App behaviour is correct.
 - Run 10 (6 Dec, final build, all fixes): 285 pass, 27 fail, 8 skip. 19 are the known causes above. Passed
   alone afterwards: emtr-quick-options, glow-up-multiple, particle-model-io, showcase-actions (long-run timing).
-  Investigated: visual-effects-save, ai-console, particle-workflow, learn, optimizexl (above). A full run rewrites
+  Investigated: visual-effects-save, ai-console, optimizexl (above). Fixed (test only, app correct): learn
+  (waited for any reminder and caught Close Settings' Esc one; 3/3 pass) and particle-workflow (read React's
+  previous tree and saw the earlier effect; 8/8 pass, was ~1 in 4 failing). A full run rewrites
   tracked `test/evidence/` pictures; restore them with `git checkout -- test/evidence` and never commit them.
 - `.github/known-mac-test-failures.txt` lists two test-helpers cases; they pass here now. Remove them only after
   both GitHub Macs pass (`test-on-mac.mjs`).

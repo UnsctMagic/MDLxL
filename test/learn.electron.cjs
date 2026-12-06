@@ -31,6 +31,9 @@ const path = require('node:path');
     const snap = file => process.env.LEARN_NO_SHOTS ? null : page.screenshot({ path: file, timeout: 60000 }).catch(error => console.warn('screenshot skipped: ' + error.message.split('\n')[0]));
     const caps = () => popup.locator('kbd').allTextContents();
     const gone = () => popup.waitFor({ state: 'detached', timeout: 3000 });
+    // The reminder for what was just clicked. Closing a window leaves its own reminder (Esc) up until the
+    // next click replaces it, so waiting for any reminder can catch that one on a slower machine.
+    const shows = text => page.waitForFunction(text => document.querySelector('.learn-keycap')?.textContent.trim() === text, text);
     // Hidden desktops can stall animation-frame stability checks. Verify the hit
     // target and send a real mouse click instead of waiting for two drawn frames.
     const clickPopup = async (button = 'left') => {
@@ -293,11 +296,11 @@ const path = require('node:path');
     await restoreSilenced.click();
     assert.match(await restoreLearned.textContent(), /\(1\)/, 'restoring muted keys preserves learned keys');
     await closeSettings();
-    await rotate.click(); await popup.waitFor(); await clickPopup(); await gone();
+    await rotate.click(); await shows('R'); await clickPopup(); await gone();
     await move.click(); await settlePage(page, 200);
     assert.equal(await popup.count(), 0, 'session learning survives Settings restore');
     await settings(); await restoreLearned.click(); await closeSettings();
-    await move.click(); await popup.waitFor(); await clickPopup(); await gone();
+    await move.click(); await shows('M'); await clickPopup(); await gone();
     await page.evaluate(() => {
       Storage.prototype.setItem = window.__storageSet;
       Storage.prototype.getItem = window.__storageGet;
@@ -324,7 +327,7 @@ const path = require('node:path');
     assert.equal(await showKeysRow.getAttribute('aria-checked'), 'false');
     await page.keyboard.press('Escape'); await paintLearnMenu.waitFor({ state: 'detached' });
     check('LER box owns Esc and its allocated row keys inside Paint without changing Paint shortcuts');
-    await page.getByRole('button', { name: 'Erase', exact: true }).click(); await popup.waitFor();
+    await page.getByRole('button', { name: 'Erase', exact: true }).click(); await shows('E');
     assert.equal((await popup.textContent()).trim(), 'E');
     await page.mouse.move(640, 30); await page.keyboard.press('e'); await gone();
     const paintUses = () => page.evaluate(() => JSON.parse(localStorage.getItem('mdlxl-learn-keycaps-v1')).keys['paint-key:E']?.uses || 0);
