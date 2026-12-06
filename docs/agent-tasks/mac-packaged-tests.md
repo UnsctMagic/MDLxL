@@ -45,6 +45,15 @@ Updated: 6 Dec 2026
   non-Windows, so the same "Save model as" appears as on Windows.
 - Learn reminder jumped sideways while appearing (all systems, final place unchanged): `app/learn.css` centres
   with `translate`, which the appear animation's `transform` no longer overrides.
+- Floating Mac scroll bars covered controls at panel edges (Model Maker's slider + buttons; a click there took the
+  scroll bar): MDLxL registers `AppleShowScrollBars=Always` as a default (not saved, so an explicit system choice
+  wins), giving 15 px scroll bars beside the content as on Windows (`electron/main.cjs`).
+- Recovery snapshots failed with newer Node pooled Buffers ("Cannot transfer object"): `electron/recovery-worker.cjs`
+  moves the buffer only when it owns it, otherwise copies.
+- Mac updates: the update check also runs on a Mac; with no in-app install there, the window shows Download for the
+  disk image of this Mac's chip (`MAC_DMG` in `electron/updater.cjs`, release page as fallback).
+- Release: `release.yml` builds `MDLxL-mac-apple-silicon.dmg` and `MDLxL-mac-intel.dmg` (+ .sha256) on GitHub Macs,
+  smoke-checks each app and attaches them to the draft; `release-material.mjs` adds a `Mac:` download line.
 
 ## Mac facts the tests must respect (helpers in `test/helpers/app.cjs`)
 
@@ -52,9 +61,10 @@ Updated: 6 Dec 2026
 - `<select>`: a Mac opens it as a system menu that page keys and clicks cannot reach, and MDLxL's hotkeys take
   letters typed at a closed one. Choose with `chooseOption` / `selectOption` on darwin; Windows keeps its keys.
 - Ctrl+A does not select all in Chromium on a Mac: use `ControlOrMeta+A`.
-- Window size: a window placed fully off-screen before it is first shown keeps any size (`prepareWindow` does
-  this). Any later resize of a shown window is clamped to the screen's visible height (about 805 px here) and kept
-  partly on screen. Tests that need a taller window cannot pass on this Mac.
+- Window size: macOS clamps a shown window to the visible screen (about 805 px tall here). Test runs
+  (`MDLXL_TEST_HOOK=1`) create windows with `enableLargerThanScreen`, so test resizes keep their size; macOS still
+  moves a framed window back within reach on its first resize (model-maker compares the settled place).
+- Keys: copy in a page is Cmd+C (`ControlOrMeta+c`); the app's own Ctrl+Z/Ctrl+Y handlers work with Control.
 - Colour: a Mac draws in the display profile (sRGB green becomes 117,251,76). `macArgs` adds
   `--force-color-profile=srgb` to every test start, as Playwright does for browsers.
 - Frames: software rendering (SwiftShader) is slower; state drawn on the next frame needs a wait for that state.
@@ -73,21 +83,21 @@ Updated: 6 Dec 2026
 - Overlays follow a change on the next frame; read drawn positions only after waiting for the drawn state
   (OptimizeXL owner popup `drawn()`).
 
-## Still failing on this Mac, and why (6 Dec 2026)
+## Still failing on this Mac, and why (6 Dec 2026, after the fixes above)
 
-- Screen too short (needs a window taller than ~805 px): model-maker (restores a 920-high window), vis-mdlvis-mode
-  (1920×1080), ai-editor (1280×800 content), particle-prototype (main timeline Play after a 1400×920 resize).
-- Software-renderer speed: transfer's first click while building answers in ~225–235 ms (limit 200; later clicks
-  11–28 ms); particle-world-effects waits 60 s for one library thumbnail (thumbnails do appear, slowly).
-- optimizexl owner popup: "second shape center selection" (1 s limit) times out in some runs (3 of ~8); the click
-  lands on the right shape. "main frame clock is actually backgrounded" failed in some early runs only.
-- visual-effects-save: the window crashes ("Target crashed") after 36 of 49 looks, every full run. Looks 19–49
-  alone pass, so it is the count, not a look. Renderer memory swings 1.4–2.4 GB without a steady climb.
-  Software rendering limit on this Mac; no crash report is written.
-- ai-console: "the marker names the vertices it covers": the fixed marker drag lands between Footman vertices in
-  the Mac view (nearest sampled vertex 3.4, marker reach 3.95; facing filter drops it). Same app logic as Windows.
-- Out of reach: updater family, file-icons-registration, software-rendering (Windows-only); manager-menu-hotkeys
-  and review-desktop (in-window menu exists only on Windows); startup (test Node version); ai-live*.
+- Same on Windows (0.41.0 release QA lists them as already broken; not Mac problems): particle-prototype (Place burst
+  is a button press, so auto-pause resumes play and the later `Play` click finds Pause), particle-world-effects
+  (60 s thumbnail timeout since 0.39.0), transfer freeze check (first click 225 ms here, 320 ms on Windows; limit 200).
+- optimizexl owner popup "second shape center selection": intermittent; now waits for the drawn overlay and records
+  what the click hits (`secondCenterTarget` in owner-popup.json).
+- visual-effects-save: the window crashes after 36 of 49 looks in one run; looks 19-49 alone pass.
+- ai-editor hung once at its close-while-a-script-runs check (app never quit); three later runs (dev and packaged,
+  with a shutdown trace) quit in 44 ms and pass all 73 checks. Watch it in full runs.
+- Windows only, skipped on a Mac by the runner (`WINDOWS_ONLY`): file-icons-registration, updater-packaged,
+  updater-processes. software-rendering, updater, update-shredder, update-popup-fallback, manager-menu-hotkeys,
+  review-desktop and startup now run and pass on a Mac.
+- Fixed and passing here: ai-console (window size, Cmd+C), model-maker (scroll bars, Still choice, window place),
+  vis-mdlvis-mode, ai-editor.
 
 ## Changes and verification
 
