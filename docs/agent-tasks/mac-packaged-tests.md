@@ -75,8 +75,18 @@ Updated: 6 Dec 2026
   `handle-ring` "straight, no rim". Rotate is owner-locked; the test needs the owner's rule, not new numbers.
 - Software-renderer speed: transfer's first click while building answers in ~225–235 ms (limit 200; later clicks
   11–28 ms); particle-world-effects waits 60 s for one library thumbnail (thumbnails do appear, slowly).
-- optimizexl owner popup: once each in five runs, "second shape center selection" (1 s limit) and "main frame clock
-  is actually backgrounded" timed out; the last three runs passed. Watch it in the next full run.
+- optimizexl owner popup: "second shape center selection" (1 s limit) times out in some runs (3 of ~8); the click
+  lands on the right shape. "main frame clock is actually backgrounded" failed in some early runs only.
+- visual-effects-save: the window crashes ("Target crashed") after 36 of 49 looks, every full run. Looks 19–49
+  alone pass, so it is the count, not a look. Renderer memory swings 1.4–2.4 GB without a steady climb.
+  Software rendering limit on this Mac; no crash report is written.
+- ai-console: "the marker names the vertices it covers": the fixed marker drag lands between Footman vertices in
+  the Mac view (nearest sampled vertex 3.4, marker reach 3.95; facing filter drops it). Same app logic as Windows.
+- particle-workflow: about 1 run in 4, a My work effect reopens without its undo step (line 63 or 72). Not
+  reproduced in 6 runs while logging every My work save; possibly a rare save race in the effect editor.
+- learn (storage-failure section, lines 296–298): after Settings restores muted keys while storage reads throw,
+  the next Rotate click sometimes keeps Close Settings' "Escape" reminder instead of Rotate's (session notebook
+  not yet updated); in the full run the reverse (Move showed a reminder). Timing-dependent, every Mac run.
 - uv-drag-settings `tools-title`: in a 1000×720 window the UV Wrapper's Tools title row is cut by 5 px (Mac font
   metrics, likely); cosmetic.
 - Out of reach: updater family, file-icons-registration, software-rendering (Windows-only); manager-menu-hotkeys
@@ -93,6 +103,10 @@ Updated: 6 Dec 2026
   identical points and camera; only the repeated pixel reads changed its edge pixels (7002 → 6818). The OptimizeXL
   "Shift keeps screen height" drift was the Move check reading the sphere one frame before the Center change was
   drawn; the sphere then jumped to its real place on the first step. App behaviour is correct.
+- Run 10 (6 Dec, final build, all fixes): 285 pass, 27 fail, 8 skip. 19 are the known causes above. Passed
+  alone afterwards: emtr-quick-options, glow-up-multiple, particle-model-io, showcase-actions (long-run timing).
+  Investigated: visual-effects-save, ai-console, particle-workflow, learn, optimizexl (above). A full run rewrites
+  tracked `test/evidence/` pictures; restore them with `git checkout -- test/evidence` and never commit them.
 - `.github/known-mac-test-failures.txt` lists two test-helpers cases; they pass here now. Remove them only after
   both GitHub Macs pass (`test-on-mac.mjs`).
 
