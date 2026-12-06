@@ -26,7 +26,8 @@ function readForge(){
   await page.getByLabel('3D model viewport',{exact:true}).waitFor();const main=(await page.evaluate(readView,'.classic-view')).model;
   await page.getByRole('button',{name:'Forge',exact:true}).click();const d=page.getByRole('dialog',{name:'Forge',exact:true});
   await d.locator('.forge-editor').waitFor();
-  const pause=()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})),click=async name=>{await d.getByRole('button',{name,exact:true}).click();await pause();},doc=async()=>(await page.evaluate(readForge)).draft,view=()=>page.evaluate(readView);
+  // pause lets the editor finish a step. capturePage draws a frame on Windows; a Mac returns it at once, so also wait for two drawn frames there.
+  const pause=async()=>{await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined,{stayHidden:true,stayAwake:true}));if(process.platform==='darwin')await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));},click=async name=>{await d.getByRole('button',{name,exact:true}).click();await pause();},doc=async()=>(await page.evaluate(readForge)).draft,view=()=>page.evaluate(readView);
   const fill=async(label,value)=>{const el=d.getByLabel(label,{exact:true});await el.fill(String(value));await el.press('Tab');await pause();};
   const center=(shape,face)=>[0,1,2].map(a=>face.vertices.reduce((n,id)=>n+shape.vertices[id][a],0)/face.vertices.length);
   const normal=(shape,axis,sign=1)=>shape.faces.filter(f=>forgeFaceNormal(shape,f)[axis]*sign>.999);
