@@ -77,6 +77,8 @@
   "Read patch notes in:": "Журнал изменений:",
   "Update download progress": "Ход загрузки обновления",
   "Updates can be installed in the portable Windows app.": "Установка обновлений доступна в переносимой версии для Windows.",
+  "Download": "Скачать",
+  "Open the downloaded file and drag MDLxL into Applications.": "Откройте загруженный файл и перетащите MDLxL в «Программы».",
   "The update package is unavailable.": "Пакет обновления недоступен.",
   "The update package is invalid.": "Пакет обновления повреждён или имеет неверный формат.",
   "Update verification failed.": "Проверка обновления не пройдена.",

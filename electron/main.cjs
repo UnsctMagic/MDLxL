@@ -645,8 +645,8 @@ ipcMain.on('updates:startup',async event=>{
   if(userRun&&!settings.preferences.checkUpdatesOnStartup&&!settings.preferences.updateOfferAnswered){
     try{await offerStartupUpdates();}catch(error){console.error(error);}
   }
-  // Updates install only in the portable Windows app; a Mac copy is replaced by hand.
-  if(settings.preferences.checkUpdatesOnStartup&&process.platform!=='darwin')void updater.check(settings.preferences.language);
+  // Updates install only in the portable Windows app; a Mac is told and downloads the new copy by hand.
+  if(settings.preferences.checkUpdatesOnStartup)void updater.check(settings.preferences.language);
 });
 ipcMain.handle('updates:install',async event=>{
   editorOnly(event,'Updates require the main editor.');
