@@ -133,6 +133,21 @@ Updated: 6 Dec 2026
   showcase-actions, ai-editor. Same on Windows: particle-prototype, particle-world-effects, transfer freeze.
   Memory: visual-effects-save (8 GB Mac).
 
+- Release line 4 (6 Dec, final build): slow-cpu core 27/27, hidpi core 27/27, no-gpu-warp core 25/27. The two
+  no-GPU failures repeat alone (2 reruns each): showcase (software drawing has no multisampling, same as the
+  0.41.0 Windows run) and citadel-studio "Separate this part" (27 of 1.36 M pixels differ by at most 6/255 in one
+  6-px strip under SwiftShader; identical with the GPU). Neither is a visible change; the test was not loosened.
+
+- Release line 5 (6 Dec): `footman` click sweep: 940 clicked, 0 errors, 0 freezes, 0 Undo failures, 0 stuck,
+  0 not reached; 26 dead judged correct (blocked file pickers and folder opens, Reset view/Fit already at default,
+  menu items with nothing to act on, choices already selected). Axis guides has its own passing test.
+- particle-model-io (fixed, test only): the saved name is set on the document before the "Save as" window closes,
+  and menu commands are ignored while a window is open, so the runner's Open… arrived in that gap. The test now
+  waits for the window to close; 2/2 pass under the runner. Second solo reruns passed: emtr-quick-options,
+  glow-up-multiple, showcase-actions, window-hotkeys, transfer-tune.
+- ai-editor close hang: 2 of 10 runs, both late in a batch of other tests. With a shutdown trace, 4 solo runs quit
+  ~60 ms after the window closed (sandbox window closed, every shutdown step finished). Not reproduced alone; watch.
+
 ## Blockers and next action
 
 - Nothing online until the owner says "merge".
