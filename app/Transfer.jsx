@@ -1,5 +1,6 @@
 import { useMousePressLost, useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
 import { windowCommandActions } from '../src/commands.js';
+import { partBones } from '../src/part-bones.js';
 import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ToolWindow from './ToolWindow.jsx';
 import { RangeField, Section } from './Fields.jsx';
@@ -31,7 +32,7 @@ import { AUTO_FIX_LABELS, defaultRepairKeys, LEG_TIMING, repairFlags, toggleRepa
 import { createTransplantBuilder } from './transplant-builder.js';
 import { TRANSFER_SECTIONS as SECTIONS, TRANSPLANT_SECTIONS, engineOptions, replaceModelContents, transplantOptions, transplantRepairOptions, transplantSequence } from '../src/transfer-window.js';
 import { suggestEngineRegions } from '../src/transplant-engine2.js';
-import { poseOf, withPose, sequenceIndexAfter, PART_WIDE, partsLostByReading, seatedMatch, chainedClip, clipOfPart, partClips, withClip, withoutClip, withPartWide, addAllPlan, chipOrder, parseSetup, recipeFromSetup, setupFromRecipe, clipBlocks, clipLanes, dropPoint, handlePart, jointPath, partHandle, pathMarker, rigFor, sourcePartKey, takenPoseConfig, takenSummary, wholeBodyParts, withNodeTracks } from '../src/transfer-window.js';
+import { poseOf, withPose, sequenceIndexAfter, PART_WIDE, partsLostByReading, seatedMatch, chainedClip, clipOfPart, partClips, withClip, withoutClip, withPartWide, addAllPlan, chipOrder, parseSetup, recipeFromSetup, setupFromRecipe, clipBlocks, clipLanes, dropPoint, handlePart, jointPath, partHandle, partOfBones, pathMarker, rigFor, sourcePartKey, takenPoseConfig, takenSummary, wholeBodyParts, withNodeTracks } from '../src/transfer-window.js';
 import './resource-editors.css';
 import './texture-library.css';
 import './transfer.css';
@@ -98,10 +99,10 @@ const FIELDS = [
 /** The donor view and its playback strip: its own clock, Play/Pause and viewing Speed, so only it
  * redraws while it plays. The dropdown is the same choice as the Animations list. The selected
  * part's hand or foot path is drawn over it, with a dot at the donor's own moment. The camera turns
- * with the result view's (turnCamera). `notes` are drawn over the view. With `sync` (Tune) it has
+ * with the result view's: one shared camera (viewCamera). `notes` are drawn over the view. With `sync` (Tune) it has
  * no clock of its own: it shows the result view's moment (`sync.offset` ms into the animation,
  * looping when the donor animation is shorter), and its Play, seek and Speed drive both views. */
-const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, path, turnCamera, notes, frameKey = null, keepView = false, sync = null, selectTitle = 'The donor animation to look at and take from. The same choice as the Animations list.' }) {
+const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseConfig, onPoseSelect, onPartBones, path, viewCamera, notes, frameKey = null, keepView = false, sync = null, selectTitle = 'The donor animation to look at and take from. The same choice as the Animations list.' }) {
   const interval = donor.model.Sequences?.[sequence]?.Interval;
   const [ownTime, setTime] = useState(interval?.[0] ?? 0), [ownPlaying, setPlaying] = useState(true), [ownSpeed, setSpeed] = useState(100);
   useEffect(() => { setTime(interval?.[0] ?? 0); }, [donor.model, sequence]);
@@ -124,8 +125,8 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
   return <>
     <div className="xf-preview">
       <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-        <GamePreview key={previewKey.current} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} {...clock} turnCamera={turnCamera}
-          cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={poseConfig} poseDocumentModel={donor.model} onPoseSelect={onPoseSelect} onPoseCommit={noop} onCaptureReady={onViewReady} overlayPaths={overlay}/>
+        <GamePreview key={previewKey.current} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} {...clock} compareCamera={viewCamera}
+          cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={poseConfig} poseDocumentModel={donor.model} onPoseSelect={onPoseSelect} onPartBones={onPartBones} onPoseCommit={noop} onCaptureReady={onViewReady} overlayPaths={overlay}/>
       </Suspense>
       {notes}
     </div>
@@ -158,6 +159,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [mode, setMode] = useState('transplant'), transplanting = mode === 'transplant', tuning = mode === 'tune';
   const [retarget, setRetarget] = useState(() => ({ base: { sequence: initialBase }, length: null, sources: {}, parts: {} }));
   const [target, setTarget] = useState(null), [tunes, setTunes] = useState({});
+  // Handles on this model's view: off leaves only the animation to look at. Double-clicking a part of the model
+  // (on or off) selects it; while off, it shows that one part's handle (peek).
+  const [handlesShown, setHandlesShown] = useState(true), [peek, setPeek] = useState(null);
+  const shownHandle = key => handlesShown || key === peek;
   const sequence = sequences[target] ? target : Math.max(0, initialBase);
   const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {} }, [tunes, sequence]);
   const recipe = useMemo(() => tuning && sequences[sequence] ? tuneWindowRecipe(model, ownTune) : retarget,
@@ -547,7 +552,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const chooseRtMethod = id => { setRtMix(id === 'mix'); if (id !== 'mix') setPartMethods(methodLimbs, id); };
   const [rtChip, setRtChip] = useState(null), rtPointer = useRef({ x: 0, y: 0 });
   const openRtChip = key => { if (!tuning && rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
-  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, tuning ? Object.keys(rigB.parts) : taken); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
+  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
   const donorPose = useMemo(() => {
     if (!poseA || !donor) return null;
     const shown = selectedPart && !donorLacks(selected) ? feedsFrom(selected) : null;
@@ -566,10 +571,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (!rig?.parts?.[selectedFrom]) return null;
     try { return jointPath(donor.model, donorSeq, rig.parts[selectedFrom].marker); } catch { return null; }
   }, [limb, donor?.model, donorSeq, selectedFrom]);
-  // The two views turn together: they share one viewing direction through GamePreview's turnCamera
-  // (each keeps its own target, distance and zoom; world up stays up). A newly chosen donor takes
-  // the direction the views already have, so picking a model never moves the result's viewpoint.
-  const turnCamera = useRef(null); turnCamera.current ||= { saved: null, listeners: new Set() };
+  // The two views share one camera through GamePreview's compareCamera (owner, 6 Dec 2026: "if i zoom one
+  // the other zooms, move one the other moves"). A newly chosen donor takes the camera the views already
+  // have, so picking a model never moves the result's viewpoint; Reset view frames both.
+  const viewCamera = useRef(null); viewCamera.current ||= { saved: null, listeners: new Set(), home: null };
   const latestHandlers = useRef({});
   latestHandlers.current.donorHandle = target => {
     if (transplanting) return;
@@ -586,9 +591,15 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const onDonorSequence = useCallback(index => setDonorSeqs(old => ({ ...old, [shownDonorId]: index })), [shownDonorId]);
   const donorNotes = useMemo(() => <>{!rigA?.ok && <div className="xf-overlay-note" role="status">{(rigA?.problems || []).map(text => <p key={text}>{text}</p>)}</div>}{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</>, [rigA, loading, message]);
   const onResultHandle = useCallback(target => latestHandlers.current.resultHandle(target), []);
+  // Double-click on the model: the part under the mouse, as if its handle were clicked.
+  const partAt = (rig, shownModel, target) => partOfBones(rig, model, target.nodeId != null ? [target.nodeId] : partBones(shownModel, target.geosetIndex, target.vertexIndex));
+  latestHandlers.current.resultPart = (target, shownModel = preview?.model || model) => { const key = partAt(rigB, shownModel, target); if (!key) return; if (!handlesShown) setPeek(key); select(key); if (!tuning) openRtChip(key); };
+  const onResultPart = useCallback(target => latestHandlers.current.resultPart(target), []);
+  const onComparePart = useCallback(target => latestHandlers.current.resultPart(target, model), [model]);
   // In Tune the left view is the comparison: always this model's own animation as it is (unsaved
-  // edits show only on the right), whatever From and Animations pick to borrow from. It shows the
-  // same handles, selection and hand or foot path as the result; its menu picks the animation to edit.
+  // edits show only on the right), whatever From and Animations pick to borrow from. It has no handles
+  // (owner, 6 Dec 2026): only the selected limb's motion line (its hand or foot path), to compare with
+  // the result's. Double-clicking a part selects it there too. Its menu picks the animation to edit.
   const compareDonor = useMemo(() => tuning ? { id: 'self', name: 'This model', model, assets: textureAssets, revision: doc.revision } : null, [tuning, model, textureAssets, doc.revision]);
   const comparePath = useMemo(() => {
     if (!tuning || selectedPart?.kind !== 'limb' || !model.Sequences[sequence]) return null;
@@ -628,7 +639,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const capture = useRef(null), aim = useRef(null), aimFrame = useRef(null), aimApply = useRef(null);
   aimFrame.current ||= createFrameCoalescer(() => aimApply.current());
   useEffect(() => () => aimFrame.current.cancel(), []);
-  const aimable = (tuning || !!selectedTaken) && at === 0 && selectedPart?.kind === 'limb' && viewSeq == null && !!preview;
+  const aimable = shownHandle(selected) && (tuning || !!selectedTaken) && at === 0 && selectedPart?.kind === 'limb' && viewSeq == null && !!preview;
   const aimDown = event => {
     if (event.button !== 0 || !aimable || !capture.current?.project || !capture.current.ray) return;
     const t = Math.round(time0 - preview.start), base = recipeRef.current;
@@ -913,7 +924,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const tpMarks = useMemo(() => {
     if (!rigM?.ok || !poseM) return null;
     const marks = {}, keys = [];
-    for (const key of Object.keys(rigM.parts)) {
+    for (const key of Object.keys(rigM.parts).filter(shownHandle)) {
       const warned = tpWarnings.find(([own]) => own === key), region = regionOfPart(key);
       const chain = partHandle(rigM, poseM, key);
       if (chain?.kind !== 'endpoint') continue;
@@ -923,7 +934,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (!keys.length) return null;
     const config = takenPoseConfig(poseM, rigM, keys);
     return config && { ...config, enabled: true, picking: null, pins: [], target: null, marks, dotsOnly: true, body: -1, nodes: [] };
-  }, [rigM, poseM, tpWarnings, shownMethod, JSON.stringify(tpEngines), methodParts.join(',')]);
+  }, [rigM, poseM, tpWarnings, shownMethod, JSON.stringify(tpEngines), methodParts.join(','), handlesShown, peek]);
   // The result view frames the whole model when a pair (or a donor form) first shows, and never again for that pair: method,
   // part, rebuild and animation changes keep the user's camera (preserveCameraView).
   const framedPair = useRef(null);
@@ -936,8 +947,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [tpChip, setTpChip] = useState(null), tpPointer = useRef({ x: 0, y: 0 });
   useEffect(() => { setTpChip(null); }, [tpContext, shownMethod === 'mix']);
   const tpWeaponSide = rigB.weaponSide;
-  const openTpChip = target => {
-    const key = handlePart(rigM, poseM, target);
+  const openTpChip = target => openTpPart(handlePart(rigM, poseM, target));
+  const openTpPart = key => {
     if (!key) return;
     const warn = tpReport?.parts?.[key], region = regionOfPart(key);
     if (shownMethod !== 'mix' && !(warn && (!warn.matched || warn.still))) return;
@@ -945,6 +956,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       reason: !warn ? null : warn.still ? translate('This part did not follow the donor.') : !warn.matched ? translate('The donor has no {0}. Keeps its own movement.').replace('{0}', () => translate(transferPartLabel(key)).toLowerCase()) : null, weapon: shownMethod === 'mix' && methodParts.includes('weapon') && region === 'arm' + tpWeaponSide });
   };
   latestHandlers.current.tpHandle = openTpChip;
+  latestHandlers.current.tpPart = target => { if (!rigM?.ok) return; const key = partOfBones(rigM, tpShown.model, target.nodeId != null ? [target.nodeId] : partBones(tpShown.model, target.geosetIndex, target.vertexIndex)); if (!key) return; if (!handlesShown) setPeek(key); openTpPart(key); };
+  const onTpPart = useCallback(target => latestHandlers.current.tpPart?.(target), []);
   const onTpHandle = useCallback(target => latestHandlers.current.tpHandle?.(target), []);
   const moreItems = ['donorPose', 'keepTorso', 'authoredMotion', 'headOnBody'].map(key => ({ key, label: AUTO_FIX_LABELS[key]?.[0] || key, tip: AUTO_FIX_LABELS[key]?.[1] || '', visible: !!activeRepairs?.visible?.includes(key), on: selectedRepairs.includes(key) }));
   const frontLegChoice = !!activeRepairs?.visible?.some(key => key === 'mirrorLegs' || key === 'useArms');
@@ -1104,22 +1117,23 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:donor-rider" data-hotkey-manual data-hotkey-label="Donor: Rider" data-actor="seated" aria-pressed={donorActor === 'seated'} title={ACTORS[1][2]} onClick={() => chooseActor('seated')}>Rider</button>
                   <button data-hotkey="transfer:donor-mount" data-hotkey-manual data-hotkey-label="Donor: Mount" data-actor="walker" aria-pressed={donorActor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseActor('walker')}>Mount</button>
                 </>}</div>
-              {tuning ? <DonorStage donor={compareDonor} keepView sequence={sequence} onSequence={onCompareSequence} poseConfig={resultPose} onPoseSelect={onResultHandle} path={comparePath} turnCamera={turnCamera.current}
+              {tuning ? <DonorStage donor={compareDonor} keepView sequence={sequence} onSequence={onCompareSequence} poseConfig={null} onPartBones={onComparePart} path={comparePath} viewCamera={viewCamera.current}
                   sync={donorSync} notes={donorNotes} selectTitle="Edit an animation"/>
-                : donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} turnCamera={turnCamera.current}
+                : donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} viewCamera={viewCamera.current}
                   sync={donorSync} notes={donorNotes}/>
                 : <><div className="xf-preview"><div className="xf-placeholder">Choose a model under From.</div>{(loading || message) && <div className="xf-overlay-note xf-message" role="status">{loading ? 'Loading model…' : message}</div>}</div>
                   <TransferViewStrip name="Donor view" donor playing={false} onPlay={noop} onReset={noop} playTitle="Play or pause the donor view." interval={[0, 1]} time={0} onSeek={noop} speed={100} onSpeed={noop} value="" options={[]} onChange={noop} selectTitle="The donor animation to look at and take from. The same choice as the Animations list." disabled/></>}
             </section>
             {transplanting ? <section className="xf-view" aria-label="Result">
-              <div className="xf-caption"><span translate="no">{plainName(doc.name)}</span></div>
+              <div className="xf-caption"><span translate="no">{plainName(doc.name)}</span>
+                <button data-hotkey="transfer:handles" data-hotkey-manual data-hotkey-label="Handles" aria-pressed={handlesShown} title="Show or hide the handles on this model, to watch the animation without them. Double-click a part of the model to show its handle." onClick={() => { setHandlesShown(v => !v); setPeek(null); }}>Handles</button></div>
               {!tpShowsModel && tpDonor && <MethodRow method={shownMethod} suggested={engineSuggestion ? methodOf(engineSuggestion.suggested, methodParts) : null} onMethod={chooseMethod}
                 scope={methodScope} onScope={value => { setMethodScope(value); if (value === 'this' && engineAnimation && !engineOwn) setEngineChoice({ context: tpContext, value: { ...engineState, animations: { ...engineState.animations, [engineAnimation]: { ...engineState.base } } } }); }}
                 animation={engineAnimation} more={moreItems} onMore={changeRepair} warnings={tpWarnings.map(([key, part]) => ({ key, label: translate(transferPartLabel(key)), reason: part.still ? translate('This part did not follow the donor.') : translate('The donor has no {0}. Keeps its own movement.').replace('{0}', () => translate(transferPartLabel(key)).toLowerCase()) }))} disabled={!methodParts.length}/>}
               <div className="xf-preview" data-transplant-view="" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); tpPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; }}>
                 {tpShown && tpSeq >= 0 ? <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={tpShown.model} revision={tpShown.own ? `own|${doc.revision}` : tpShowsModel ? `doc|${doc.revision}` : tpBuilt.key} textureAssets={tpAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={tpSeq} time={tpTime} onTimeChange={setTpTime} playing={tpPlaying} onPlayingChange={setTpPlaying} playbackSpeed={tpSpeed} turnCamera={turnCamera.current}
-                    cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={tpShowsModel || tpBuilding ? null : tpMarks} poseDocumentModel={tpShown.model} onPoseSelect={onTpHandle} onPoseCommit={noop} onCaptureReady={onResultCapture}/>
+                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={tpShown.model} revision={tpShown.own ? `own|${doc.revision}` : tpShowsModel ? `doc|${doc.revision}` : tpBuilt.key} textureAssets={tpAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={tpSeq} time={tpTime} onTimeChange={setTpTime} playing={tpPlaying} onPlayingChange={setTpPlaying} playbackSpeed={tpSpeed} compareCamera={viewCamera.current}
+                    cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={tpShowsModel || tpBuilding ? null : tpMarks} poseDocumentModel={tpShown.model} onPoseSelect={onTpHandle} onPartBones={tpShowsModel || tpBuilding ? undefined : onTpPart} onPoseCommit={noop} onCaptureReady={onResultCapture}/>
                 </Suspense> : <div className="xf-placeholder">{!tpDonor ? 'Choose a model under From.' : tpBuilding ? 'Building…' : 'Loading preview…'}</div>}
                 {tpChip && <PartChip chip={{ label: transferPartLabel(tpChip.key), x: tpChip.x, y: tpChip.y, avoid: tpChip.avoid, region: tpChip.region, value: tpEngines[tpChip.region] === 2 ? 2 : 1, weapon: tpChip.weapon, weaponValue: tpEngines.weapon === 2 ? 2 : 1, reason: tpChip.reason }}
                   onPick={choosePart} onClose={() => setTpChip(null)} sameAsAll={methodScope === 'this' && engineOwn ? sameAsAll : null}
@@ -1134,6 +1148,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                 selectTitle="The donor animation to look at. The same choice as the Animations list."/>
             </section> : <section className="xf-view" aria-label="Result">
               <div className="xf-caption"><span translate="no">{plainName(doc.name)}</span>
+                <button data-hotkey="transfer:handles" data-hotkey-manual data-hotkey-label="Handles" aria-pressed={handlesShown} title="Show or hide the handles on this model, to watch the animation without them. Double-click a part of the model to show its handle." onClick={() => { setHandlesShown(v => !v); setPeek(null); }}>Handles</button>
                 {rigB.actors?.length > 1 && <>
                   <button data-hotkey="transfer:model-both" data-hotkey-manual data-hotkey-label="This model: Both" data-actor="both" aria-pressed={(recipe.base.actor || 'both') === 'both'} title={ACTORS[0][2]} onClick={() => chooseBaseActor('both')}>Both</button>
                   <button data-hotkey="transfer:model-rider" data-hotkey-manual data-hotkey-label="This model: Rider" data-actor="seated" aria-pressed={recipe.base.actor === 'seated'} title={OWN_RIDER_TIP} onClick={() => chooseBaseActor('seated')}>Rider</button>
@@ -1142,8 +1157,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
               {!tuning && methodLimbs.length > 0 && <MethodRow method={rtMethod} suggested={rtSuggested} onMethod={chooseRtMethod}/>}
               <div className="xf-preview" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); rtPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; aimDown(event); }} onPointerMoveCapture={aimMove} onPointerUpCapture={aimUp} onPointerCancelCapture={aimUp}>
                 {preview && <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
-                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} {...(syncViews ? { time, playing: false, syncPlayback: true, playbackRunning: playing } : { time, onTimeChange: setTime, playing, onPlayingChange: setPlaying, playbackSpeed: resultSpeed })} liveNodeTracks={liveTracks} turnCamera={turnCamera.current}
-                    cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={viewSeq == null ? resultPose : null} poseDocumentModel={preview.model} onPoseSelect={onResultHandle} onPoseCommit={noop} onCaptureReady={onResultCapture} overlayPaths={viewSeq == null ? resultOverlay : undefined}/>
+                  <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} {...(syncViews ? { time, playing: false, syncPlayback: true, playbackRunning: playing } : { time, onTimeChange: setTime, playing, onPlayingChange: setPlaying, playbackSpeed: resultSpeed })} liveNodeTracks={liveTracks} compareCamera={viewCamera.current}
+                    cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={viewSeq == null ? resultPose : null} poseDocumentModel={preview.model} onPoseSelect={onResultHandle} onPartBones={viewSeq == null ? onResultPart : undefined} onPoseCommit={noop} onCaptureReady={onResultCapture} overlayPaths={viewSeq == null ? resultOverlay : undefined}/>
                 </Suspense>}
                 {outcome.error && <div className="xf-overlay-note" role="status">{outcome.error}</div>}
                 {rtChip && <PartChip chip={{ label: transferPartLabel(rtChip.key), x: rtChip.x, y: rtChip.y, avoid: rtChip.avoid, region: rtChip.key, value: partMethod(rtChip.key, recipe.parts[rtChip.key]) === 'B' ? 2 : 1 }}

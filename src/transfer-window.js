@@ -35,6 +35,19 @@ export function handlePart(rig, pose, target) {
   return null;
 }
 
+/** The part a double-clicked spot of the model belongs to: the first of its bones (or their parents) that is a
+ * part's joint, or null. ids are the ObjectIds of the bones that move that spot. */
+export function partOfBones(rig, model, ids) {
+  if (!rig?.ok || !ids?.length) return null;
+  const parents = new Map(allNodes(model).map(node => [node.ObjectId, node.Parent]));
+  for (let id of ids) for (const seen = new Set(); id != null && id >= 0 && !seen.has(id); id = parents.get(id)) {
+    seen.add(id);
+    const part = Object.values(rig.parts).find(item => item.joints.includes(id));
+    if (part) return part.key;
+  }
+  return null;
+}
+
 /** The POSE handle that stands for a part, so the preview can show it as chosen. */
 export function partHandle(rig, pose, key) {
   const part = rig?.parts?.[key];

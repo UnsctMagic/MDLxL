@@ -1120,6 +1120,7 @@
   {"id":"transfer:donor-rider","label":"Donor: Rider","group":"transfer","category":"Transfer"},
   {"id":"transfer:effects","label":"Effects","group":"transfer","category":"Transfer"},
   {"id":"transfer:follow-all","label":"Follow All","group":"transfer","category":"Transfer"},
+  {"id":"transfer:handles","label":"Handles","group":"transfer","category":"Transfer"},
   {"id":"transfer:keep-foot","label":"Keep foot on the ground","group":"transfer","category":"Transfer"},
   {"id":"transfer:keep-own","label":"Keep own animations","group":"transfer","category":"Transfer"},
   {"id":"transfer:library","label":"Library...","group":"transfer","category":"Transfer"},
