@@ -597,8 +597,9 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const onResultPart = useCallback(target => latestHandlers.current.resultPart(target), []);
   const onComparePart = useCallback(target => latestHandlers.current.resultPart(target, model), [model]);
   // In Tune the left view is the comparison: always this model's own animation as it is (unsaved
-  // edits show only on the right), whatever From and Animations pick to borrow from. It shows the
-  // same handles, selection and hand or foot path as the result; its menu picks the animation to edit.
+  // edits show only on the right), whatever From and Animations pick to borrow from. It has no handles
+  // (owner, 6 Dec 2026): only the selected limb's motion line (its hand or foot path), to compare with
+  // the result's. Double-clicking a part selects it there too. Its menu picks the animation to edit.
   const compareDonor = useMemo(() => tuning ? { id: 'self', name: 'This model', model, assets: textureAssets, revision: doc.revision } : null, [tuning, model, textureAssets, doc.revision]);
   const comparePath = useMemo(() => {
     if (!tuning || selectedPart?.kind !== 'limb' || !model.Sequences[sequence]) return null;
@@ -1116,7 +1117,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                   <button data-hotkey="transfer:donor-rider" data-hotkey-manual data-hotkey-label="Donor: Rider" data-actor="seated" aria-pressed={donorActor === 'seated'} title={ACTORS[1][2]} onClick={() => chooseActor('seated')}>Rider</button>
                   <button data-hotkey="transfer:donor-mount" data-hotkey-manual data-hotkey-label="Donor: Mount" data-actor="walker" aria-pressed={donorActor === 'walker'} title={ACTORS[2][2]} onClick={() => chooseActor('walker')}>Mount</button>
                 </>}</div>
-              {tuning ? <DonorStage donor={compareDonor} keepView sequence={sequence} onSequence={onCompareSequence} poseConfig={resultPose} onPartBones={onComparePart} onPoseSelect={onResultHandle} path={comparePath} viewCamera={viewCamera.current}
+              {tuning ? <DonorStage donor={compareDonor} keepView sequence={sequence} onSequence={onCompareSequence} poseConfig={null} onPartBones={onComparePart} path={comparePath} viewCamera={viewCamera.current}
                   sync={donorSync} notes={donorNotes} selectTitle="Edit an animation"/>
                 : donor ? <DonorStage donor={donor} keepView={tuning} frameKey={tuning ? null : shownForm?.key ?? null} sequence={donorSeq} onSequence={onDonorSequence} poseConfig={transplanting ? null : donorPose} onPoseSelect={onDonorHandle} path={transplanting ? null : donorPath} viewCamera={viewCamera.current}
                   sync={donorSync} notes={donorNotes}/>
