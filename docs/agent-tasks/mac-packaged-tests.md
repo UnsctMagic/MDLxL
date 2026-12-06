@@ -68,6 +68,8 @@ Updated: 6 Dec 2026
   or a slower machine sees the state one change behind (particle-workflow read the previous effect's undo count).
 - Learn: closing a window leaves its Esc reminder up until the next click replaces it; wait for the reminder of
   what was clicked (`shows('R')` in learn), not for any reminder.
+- Mouse wheel over a dropdown (`<select>`) does not scroll its panel on a Mac (event arrives, nothing scrolls);
+  tests that scroll a panel wheel beside dropdowns (uv-drag-settings `wheelTo`). Not checked with a real trackpad.
 - Overlays follow a change on the next frame; read drawn positions only after waiting for the drawn state
   (OptimizeXL owner popup `drawn()`).
 
@@ -86,8 +88,6 @@ Updated: 6 Dec 2026
   Software rendering limit on this Mac; no crash report is written.
 - ai-console: "the marker names the vertices it covers": the fixed marker drag lands between Footman vertices in
   the Mac view (nearest sampled vertex 3.4, marker reach 3.95; facing filter drops it). Same app logic as Windows.
-- uv-drag-settings `tools-title`: in a 1000×720 window the UV Wrapper's Tools title row is cut by 5 px (Mac font
-  metrics, likely); cosmetic.
 - Out of reach: updater family, file-icons-registration, software-rendering (Windows-only); manager-menu-hotkeys
   and review-desktop (in-window menu exists only on Windows); startup (test Node version); ai-live*.
 
@@ -106,7 +106,8 @@ Updated: 6 Dec 2026
   alone afterwards: emtr-quick-options, glow-up-multiple, particle-model-io, showcase-actions (long-run timing).
   Investigated: visual-effects-save, ai-console, optimizexl (above). Fixed (test only, app correct): learn
   (waited for any reminder and caught Close Settings' Esc one; 3/3 pass) and particle-workflow (read React's
-  previous tree and saw the earlier effect; 8/8 pass, was ~1 in 4 failing). A full run rewrites
+  previous tree and saw the earlier effect; 8/8 pass, was ~1 in 4 failing). uv-drag-settings `tools-title`: the Tools row was
+  not cut off; the test's wheel sat over a dropdown and never scrolled (all 308 checks pass now). A full run rewrites
   tracked `test/evidence/` pictures; restore them with `git checkout -- test/evidence` and never commit them.
 - `.github/known-mac-test-failures.txt` lists two test-helpers cases; they pass here now. Remove them only after
   both GitHub Macs pass (`test-on-mac.mjs`).
@@ -114,4 +115,5 @@ Updated: 6 Dec 2026
 ## Blockers and next action
 
 - Nothing online until the owner says "merge".
-- Owner decisions: the rotate-settings rule after 4 Dec; whether the UV Tools row clip on a Mac is worth a fix.
+- Owner decision: update rotate-settings.electron.cjs to the 4 Dec Simplified rule (cd0ab09b updated only the
+  source test). handle-ring's cause is not yet confirmed.

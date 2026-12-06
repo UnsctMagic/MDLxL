@@ -685,7 +685,14 @@ const RAD = Math.PI / 180;
     const wheelTo = async () => {
       const panel = await uv.locator('.uv-side-controls').boundingBox();
       await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
-      for (let i = 0; i < 12 && !await uv.locator('.uv-toolbox .uv-panel-title').evaluate(el => { const r = el.getBoundingClientRect(), p = el.closest('.uv-side-controls').getBoundingClientRect(); return r.top >= p.top && r.bottom <= p.bottom; }); i++) await page.mouse.wheel(0, 120);
+      for (let i = 0; i < 12 && !await uv.locator('.uv-toolbox .uv-panel-title').evaluate(el => { const r = el.getBoundingClientRect(), p = el.closest('.uv-side-controls').getBoundingClientRect(); return r.top >= p.top && r.bottom <= p.bottom; }); i++) {
+        // A Mac does not scroll the panel while the wheel is over a dropdown (<select>); wheel beside it.
+        if (process.platform === 'darwin') {
+          const spot = await page.evaluate(({ x, y, width, height }) => [[8, 8], [8, height / 2], [width - 8, height / 2], [width / 2, height / 2], [8, height - 8]].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find(({ x, y }) => !document.elementFromPoint(x, y)?.closest('select')), panel);
+          if (spot) await page.mouse.move(spot.x, spot.y);
+        }
+        await page.mouse.wheel(0, 120);
+      }
       await page.waitForTimeout(100);
     };
     const resize = async (width, height) => {
