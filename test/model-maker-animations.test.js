@@ -12,8 +12,9 @@ import { transplantSkeleton } from '../src/skeleton-transplant.js';
 
 const {fixturePath} = createRequire(import.meta.url)('./helpers/fixtures.cjs');
 const file = [fixturePath('transfer-footman'),fixturePath('footman')].find(p => p && fs.existsSync(p));
-const donor = openDocument(fs.readFileSync(file),file).model;
-for (const mold of BODY_MOLDS) test(mold.name + ': Create with Footman animations', () => {
+// The Footman is a private test model: without it (CI) these tests skip.
+const donor = file ? openDocument(fs.readFileSync(file),file).model : null;
+for (const mold of BODY_MOLDS) test(mold.name + ': Create with Footman animations', {skip:!donor}, () => {
   const recipe = normalizeRecipe(mold), body = makeBody(recipe);
   const doc = bodyToDocument(body,{name:recipe.name+' body',recipe});
   const options = transplantRepairOptions(doc.model,donor,transplantOptions(),true);

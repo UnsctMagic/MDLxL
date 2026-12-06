@@ -142,6 +142,7 @@ export const SKIP = {
   'particle-library-indexing': 'needs a copied real profile (MDLXL_REAL_PROFILE)',
   // PR 699 removed the Transplant repair checkboxes by design (docs/agent-tasks/xfer-controls-design.md); repairs apply by themselves.
   'transplant-autofix': 'Transplant repair checkboxes removed by design in PR 699',
+  'model-maker-reference-study': 'manual check of an offline Model Maker study folder (pass the folder by hand)',
 };
 // Rendering-, timing- and layout-heavy tests that are worth running under every variant.
 export const CORE = ['startup', 'appearance', 'appearance-contrast', 'quad-view', 'grabthrough', 'movement-chain-focus-speed', 'animation-speed', 'animations-sidebar', 'timeline-scrub', 'pose-ik', 'pose-console', 'movement-gizmo', 'uv-preview-picking', 'uv-tab-window', 'forge-shape', 'forge-house', 'citadel-studio', 'showcase', 'showcase-camera', 'particle-workflow', 'particle-picture', 'portrait-authoring', 'vertex-rgb-preview', 'tree-appearance', 'bone-tools', 'optimizexl-preview', 'model-tabs'];

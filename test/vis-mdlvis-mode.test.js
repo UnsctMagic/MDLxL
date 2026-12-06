@@ -115,7 +115,7 @@ test('entering VIS disarms AI drawing and routes Undo to the model without losin
 });
 
 test('VIS defers the body-portaled AI cleanup question and its detached hotkey root until XL', () => {
-  assert.match(app, /<AiAssistant bridge=\{aiBridge\} visUI=\{visUI\}\/>/);
+  assert.match(app, /<AiAssistant bridge=\{aiBridge\} visUI=\{visUI\}[^>]*\/>/);
   assert.match(ai, /\{cleanup && !visUI &&\s*createPortal\(/);
   assert.match(ai, /const root = cleanupRoot\.current;[\s\S]*?mdlxl-detached-root[\s\S]*?\}, \[cleanup, visUI\]\)/);
 });

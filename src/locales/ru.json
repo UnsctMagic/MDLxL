@@ -9514,5 +9514,20 @@
   "Folds the joint further (plus) or opens it (minus).": "Плюс сильнее сгибает сустав, минус разгибает его.",
   "Reset part": "Сбросить часть",
   "Remove every change to this part": "Отменить все изменения этой части",
-  "Save over {0}. Undo brings the old one back.": "Заменить {0}. Отмена вернёт исходную анимацию."
+  "Save over {0}. Undo brings the old one back.": "Заменить {0}. Отмена вернёт исходную анимацию.",
+  "Bone names on hover": "Имена костей при наведении",
+  "Show the name of the bone under the mouse pointer in the 3D view.": "Показывает имя кости под указателем мыши в 3D-виде.",
+  "Simplified": "Упрощённый",
+  "Simplified: drag straight. A ring that looks wide turns with left and right, a ring that looks tall with up and down. Right and up always turn the same way, from any side.": "Упрощённый: тяните по прямой. Широкое на вид кольцо поворачивается движением влево и вправо, высокое — вверх и вниз. Вправо и вверх всегда поворачивают в одну сторону, с любой стороны.",
+  "Follow the arrow: one straight arrow for the whole drag, set when you press, pointing the way the plane turns as you see it.": "Следовать за стрелкой: одна прямая стрелка на всё перетаскивание, задаётся при нажатии и указывает, куда поворачивается плоскость, как вы её видите.",
+  "Along the ring: drag along the ring at the spot you grabbed it.": "Вдоль кольца: тяните вдоль кольца в том месте, где вы его схватили.",
+  "Circle around the centre: move the mouse around the middle.": "Круг вокруг центра: ведите мышь вокруг середины.",
+  "Dragging away from handles (Workplane off)": "Перетаскивание вне рукояток (плоскость выключена)",
+  "What a drag does when it starts away from the Rotate handles while Workplane Constraints is off. With it on, the workplane drag is used.": "Что делает перетаскивание, начатое вне рукояток поворота, когда Ограничения плоскости выключены. Когда они включены, используется перетаскивание плоскости.",
+  "Separate handle speed": "Своя скорость рукояток",
+  "How fast a drag on a Rotate handle turns, when Separate handle speed is ticked. Unticked, handles turn at Rotation sensitivity.": "Насколько быстро поворачивает перетаскивание рукоятки поворота, когда отмечено «Своя скорость рукояток». Без отметки рукоятки поворачивают с чувствительностью вращения.",
+  "Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted.": "Скрывает трупы, фоны портрета, свечение героя и временные эффекты в предпросмотре и на UV-карте. Ничего не удаляется.",
+  "Starts a new outline. What you shaped stays.": "Начинает новый контур. Сделанная форма остаётся.",
+  "Attack frame": "Кадр атаки",
+  "Apply Wraith Strike": "Применить Удар призрака"
 }
