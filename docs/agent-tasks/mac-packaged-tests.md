@@ -77,8 +77,6 @@ Updated: 6 Dec 2026
 
 - Screen too short (needs a window taller than ~805 px): model-maker (restores a 920-high window), vis-mdlvis-mode
   (1920×1080), ai-editor (1280×800 content), particle-prototype (main timeline Play after a 1400×920 resize).
-- Stale since the owner's 4 Dec Rotate change (not Mac): rotate-settings `workplane-left-right` ZX arrow sign and
-  `handle-ring` "straight, no rim". Rotate is owner-locked; the test needs the owner's rule, not new numbers.
 - Software-renderer speed: transfer's first click while building answers in ~225–235 ms (limit 200; later clicks
   11–28 ms); particle-world-effects waits 60 s for one library thumbnail (thumbnails do appear, slowly).
 - optimizexl owner popup: "second shape center selection" (1 s limit) times out in some runs (3 of ~8); the click
@@ -107,7 +105,10 @@ Updated: 6 Dec 2026
   Investigated: visual-effects-save, ai-console, optimizexl (above). Fixed (test only, app correct): learn
   (waited for any reminder and caught Close Settings' Esc one; 3/3 pass) and particle-workflow (read React's
   previous tree and saw the earlier effect; 8/8 pass, was ~1 in 4 failing). uv-drag-settings `tools-title`: the Tools row was
-  not cut off; the test's wheel sat over a dropdown and never scrolled (all 308 checks pass now). A full run rewrites
+  not cut off; the test's wheel sat over a dropdown and never scrolled (all 308 checks pass now). rotate-settings brought to the owner's
+  4 Dec Simplified rule (owner: "Yes, update it"): expected directions come from `straightRotationTangent` with the
+  drag's own camera; Simplified presets never circle a facing plane and give MDLxL Lines no rim; `grab` keeps
+  14 px from other rings (handle-ring had grabbed the X/Y crossing). 184 checks pass. A full run rewrites
   tracked `test/evidence/` pictures; restore them with `git checkout -- test/evidence` and never commit them.
 - `.github/known-mac-test-failures.txt` lists two test-helpers cases; they pass here now. Remove them only after
   both GitHub Macs pass (`test-on-mac.mjs`).
@@ -115,5 +116,3 @@ Updated: 6 Dec 2026
 ## Blockers and next action
 
 - Nothing online until the owner says "merge".
-- Owner decision: update rotate-settings.electron.cjs to the 4 Dec Simplified rule (cd0ab09b updated only the
-  source test). handle-ring's cause is not yet confirmed.
