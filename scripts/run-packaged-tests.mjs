@@ -42,6 +42,7 @@ const VARIANTS = {
 const SPECIAL = {
   'glow-detection': { needs: [fixturePath('glow-eye-effect')] },
   'glow-up-multiple': { needs: [fixturePath('glow-dual-weapon')] },
+  'tune-plates': { needs: [fixturePath('tune-plates-northener')] },
   'vertex-modulate2x': { needs: [fixturePath('vertex-modulate2x')] },
   'vertex-rgb-antialias': { needs: [fixturePath('vertex-rgb-match')] },
   'ai-model-merge': { needs: [testModel('WH_WOC_KnightSlaaneshChampion01.mdx')] },
