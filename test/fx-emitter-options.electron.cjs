@@ -47,7 +47,7 @@ const {addEmitter}=require('../test/helpers/fx-input.cjs');
    await page.getByRole('button',{name:'Save '+format.toUpperCase()+'…',exact:true}).click();await page.getByRole('dialog',{name:'Save model',exact:true}).getByRole('button',{name:'Save',exact:true}).click();
    await page.waitForFunction(file=>mdlxlProbe().session.path===file&&!mdlxlProbe().session.doc.dirty,file);await page.getByRole('dialog',{name:'Save as',exact:true}).waitFor({state:'hidden'});
    await page.locator('.model-tab.active .model-tab-close').click();await page.waitForFunction(file=>mdlxlProbe().session?.path!==file,file);
-   await stubDialogs(app,{open:file});await page.keyboard.press('Control+o');await page.waitForFunction(file=>mdlxlProbe().session.path===file,file);
+   await stubDialogs(app,{open:file});await page.keyboard.press('Control+o');await page.waitForFunction(file=>mdlxlProbe().session?.path===file,file);
    await page.getByRole('button',{name:'Surface Effects',exact:true}).click();await ready();
    const reopened=(await read()).sites;for(const key of ['ParticleScaling','Width','Length','Time'])assert.deepEqual(reopened.map(s=>s[key]),saved.map(s=>s[key]),format+' '+key);
    await fx.getByRole('button',{name:'Cancel',exact:true}).click();await fx.waitFor({state:'hidden'});

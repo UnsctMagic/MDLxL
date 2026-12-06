@@ -44,7 +44,7 @@ const path = require('node:path');
     await page.getByRole('tab', { name: 'paste-target.mdx' }).waitFor();
     await page.evaluate(() => {
       window.pasteSummary = ()=>{const host=document.querySelector('.viewport');const props=findFiberProps('.viewport',p=>p.model?.Geosets&&p.model?.Nodes);if(!props)throw Error('Active model was not found.');          const model = props.model, dummy = model.Bones.find(node => node.Name === 'DummyBone');
-          const camera=findFiberState(host,s=>s?.controls,{current:true,last:true})?.controls.object.matrixWorld.elements;
+          const camera=findFiberState(host,s=>s?.controls?.object,{current:true,last:true})?.controls.object.matrixWorld.elements;
           const ordered = ['Bones', 'Lights', 'Helpers', 'Attachments', 'ParticleEmitters', 'ParticleEmitters2', 'ParticleEmitterPopcorns', 'RibbonEmitters', 'EventObjects', 'CollisionShapes'].flatMap(key => model[key] || []).every((node, index) => node.ObjectId === index);
           return { geosets: model.Geosets.length, nodes: model.Nodes.filter(Boolean).length, ordered, dummyId: dummy?.ObjectId, parent: dummy?.Parent, lastGroups: model.Geosets.at(-1)?.Groups, model: JSON.stringify(model), camera: camera && Array.from(camera) };
 };

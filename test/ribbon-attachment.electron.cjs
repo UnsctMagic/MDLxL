@@ -6,7 +6,7 @@ const {click, orbit} = require('./helpers/library-browser.cjs');
 const {fixturePath, gameFolder} = require('./helpers/fixtures.cjs');
 
 (async () => {
-  assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1', 'Run on the hidden Windows desktop');
+  if (process.platform === 'win32') assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1', 'Run on the hidden Windows desktop');
   const out = path.resolve(process.env.MDLXL_RIBBON_OUT || 'out/ribbon-attachment');
   await fs.mkdir(out, {recursive:true});
   const fixture = fixturePath('ribbon-attachment');

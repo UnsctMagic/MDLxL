@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { setTimeout: delay } = require('node:timers/promises');
-const { appTarget, launchApp, closeApp, stubDialogs } = require('./helpers/app.cjs');
+const { appTarget, launchApp, closeApp, stubDialogs, chooseOption, clickMenu } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 async function click(page, locator) {
@@ -154,9 +154,13 @@ test('Exit after moving a draft warns before Save and leaves the source file int
         return 0;
       };
     });
-    const menu = page.getByRole('menubar', { name: 'Application menu' });
-    await click(page, menu.getByRole('menuitem', { name: 'File', exact: true }));
-    await click(page, menu.getByRole('menuitem', { name: 'Exit', exact: true }));
+    // A Mac has the system menu bar instead of the in-window one; its File menu has the same Exit.
+    if (process.platform === 'darwin') await clickMenu(app, 'Exit');
+    else {
+      const menu = page.getByRole('menubar', { name: 'Application menu' });
+      await click(page, menu.getByRole('menuitem', { name: 'File', exact: true }));
+      await click(page, menu.getByRole('menuitem', { name: 'Exit', exact: true }));
+    }
     const notice = page.getByRole('dialog').filter({ hasText: /commit or discard the replacement before saving/i });
     await notice.waitFor().catch(error => { throw Error('Exit did not keep the replacement open for the Save warning', { cause: error }); });
     let originalCheckpoint;
@@ -184,9 +188,9 @@ test('either BITZ click order stages the chosen RGB look', async () => {
       await choose();
       const list = picker.getByRole('combobox', { name: 'Bit RGB', exact: true });
       await list.waitFor().catch(error => { throw Error('a multi-look Bit must show its RGB list before staging', { cause: error }); });
-      await click(page, list);
-      await page.keyboard.press('End');
-      await page.keyboard.press('Enter');
+      // A Mac <select> is a system menu that page keys cannot reach; choose the last look there.
+      if (process.platform === 'darwin') await chooseOption(list, await list.locator('option').last().textContent());
+      else { await click(page, list); await page.keyboard.press('End'); await page.keyboard.press('Enter'); }
       assert.equal(await list.inputValue(), '2');
       await click(page, replaceFirst ? picker.getByRole('button', { name: 'Apply replacement', exact: true }) : replace);
       await actions.waitFor();

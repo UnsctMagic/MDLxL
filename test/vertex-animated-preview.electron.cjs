@@ -161,7 +161,8 @@ const { launchApp, closeApp } = require('./helpers/app.cjs');
     await picker.click();
     await page.waitForFunction(() => document.querySelector('.vertex-animation-picker select').matches(':open'));
     await page.keyboard.press('Escape');
-    await picker.press('ArrowDown');
+    // A Mac opens a closed <select> as a system menu on arrow keys instead of stepping it; choose the next option there.
+    if (process.platform === 'darwin') await picker.selectOption({ index: await picker.evaluate(select => select.selectedIndex + 1) }); else await picker.press('ArrowDown');
     await painted(1, 700);
     const second = await inspect();
     assert.equal(second.visibility, true);
@@ -200,7 +201,7 @@ const { launchApp, closeApp } = require('./helpers/app.cjs');
     await picker.click();
     await page.waitForFunction(() => document.querySelector('.vertex-animation-picker select').matches(':open'));
     await page.keyboard.press('Escape');
-    await page.keyboard.press('ArrowUp');
+    if (process.platform === 'darwin') await picker.selectOption({ index: await picker.evaluate(select => select.selectedIndex - 1) }); else await page.keyboard.press('ArrowUp');
     await painted(0, 100);
     await button.click({ button: 'right' });
     await field.click();

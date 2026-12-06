@@ -37,7 +37,8 @@ const loadPlaywright = () => require(process.env.MDLXL_PLAYWRIGHT_MODULE || 'pla
 // settings: optional settings.json written into the new profile before start.
 // entry: a DEV_ONLY wrapper; profile/errors: retain a harness's seeded fixture profile and error collection.
 // Windows Chromium keeps WebGL on software rendering under --disable-gpu; on a Mac that flag leaves no WebGL, so ask for SwiftShader instead.
-const macArgs = args => args.flatMap(arg => arg === '--disable-gpu' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [arg]);
+// A Mac also draws in its display's colour profile (pure green becomes 117,251,76 in a screenshot); tests draw in sRGB, as on Windows.
+const macArgs = args => ['--force-color-profile=srgb', ...args.flatMap(arg => arg === '--disable-gpu' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [arg])];
 async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profile: seededProfile, errors = [], args = [], env = {}, playwright, settings, bounds = { x: -3000, y: 0, width: 1280, height: 920 }, show = 'inactive', timeout = 60000, pageTimeout = 20000 } = {}) {
   if (!out) throw Error('launchApp needs an out folder for its profile');
   const { _electron } = playwright || loadPlaywright();
