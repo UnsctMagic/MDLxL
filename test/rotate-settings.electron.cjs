@@ -178,13 +178,15 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
     for (const plane of ['XY', 'ZX', 'YZ']) {
       await r.set({ view: 'perspective', plane });
       const info = await r.begin();
-      near(`Left/right ${plane}: arrow sign`, info.tangent.x, SIGN[plane], 1e-9); near(`Left/right ${plane}: arrow is level`, info.tangent.y, 0, 1e-9);
-      near(`Left/right ${plane}: right turns with the MDLVis sign`, (await r.moveTo({ x: r.start.x + 40, y: r.start.y })).degrees, 40 * SIGN[plane]);
-      near(`Left/right ${plane}: up and down do nothing`, (await r.moveTo({ x: r.start.x + 40, y: r.start.y + 60 })).degrees, 40 * SIGN[plane]);
+      // Simplified (owner 4 Dec): a ring that looks wide turns with left/right (MDLVis sign), one that looks tall with up/down.
+      const wide = Math.abs(info.tangent.x) > Math.abs(info.tangent.y);
+      check(`Left/right ${plane}: a straight left/right or up/down arrow`, wide ? [info.tangent.x, info.tangent.y] : [0, Math.abs(info.tangent.y)], wide ? [SIGN[plane], 0] : [info.tangent.x, 1]);
+      near(`Left/right ${plane}: along the arrow turns`, (await r.moveTo(along(r.start, info.tangent, 40))).degrees, 40);
+      near(`Left/right ${plane}: across the arrow does nothing`, (await r.moveTo({ x: r.start.x + info.tangent.x * 40 - info.tangent.y * 60, y: r.start.y + info.tangent.y * 40 + info.tangent.x * 60 })).degrees, 40);
       await r.commitAndUndo(`Left/right ${plane}`);
     }
     await r.set({ view: 'top' });
-    check('Left/right: a facing plane still circles while Front/Top/Side is Circle', (await r.begin()).circle, true); await page.mouse.up(); await r.released();
+    check('Left/right: a facing plane never circles', (await r.begin()).circle, false); await page.mouse.up(); await r.released();
   });
 
   await test('workplane-circle', { rotation: { workplaneDrag: 'circle' } }, async ({ page }) => {
@@ -218,9 +220,9 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
   await test('handle-left-right', { ...RINGS, rotation: { handleDrag: 'leftRight' } }, async ({ page }) => {
     const r = await openVertices(page); await r.set({ view: 'perspective', workplane: false });
     const point = r.grab(await r.handles()), info = await r.begin(point);
-    check('Handle left/right: level', info.tangent.y, 0);
-    near('Handle left/right: right', (await r.moveTo({ x: point.x + 40, y: point.y })).degrees, 40 * info.tangent.x);
-    near('Handle left/right: up and down do nothing', (await r.moveTo({ x: point.x + 40, y: point.y + 70 })).degrees, 40 * info.tangent.x);
+    check('Handle left/right: straight left/right or up/down', Math.abs(info.tangent.x * info.tangent.y) < 1e-9 && Math.abs(Math.hypot(info.tangent.x, info.tangent.y) - 1) < 1e-9);
+    near('Handle left/right: along the arrow', (await r.moveTo(along(point, info.tangent, 40))).degrees, 40);
+    near('Handle left/right: across the arrow does nothing', (await r.moveTo({ x: point.x + info.tangent.x * 40 - info.tangent.y * 70, y: point.y + info.tangent.y * 40 + info.tangent.x * 70 })).degrees, 40);
     await r.commitAndUndo('Handle left/right');
   });
 
@@ -346,11 +348,11 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
       await r.commitAndUndo(`${id} sample drag`);
     }
     await r.set({ view: 'top' });
-    const facing = await r.begin(); check(`${id}: a facing plane`, facing.circle, id !== 'mdlvis'); await page.mouse.up(); await r.released();
+    const facing = await r.begin(); check(`${id}: a facing plane`, facing.circle, id !== 'mdlvis' && id !== 'mdlxl'); await page.mouse.up(); await r.released(); // Simplified (MDLxL, MDLVis) never circles
     await r.set({ view: 'perspective', workplane: false });
     const point = r.grab(await r.handles(), 'X'), line = await r.begin(point);
     check(`${id}: a Lines handle`, [line.lever, line.axis], id === 'mdlxl' ? ['X', null] : [null, 'X']);
-    check(`${id}: handle rim`, line.ringRadius, { mdlxl: 68, mdlvis: null, freeform: 0, manipulator: 68 }[id]);
+    check(`${id}: handle rim`, line.ringRadius, { mdlxl: null, mdlvis: null, freeform: 0, manipulator: 68 }[id]);
     await page.mouse.up(); await r.released();
   });
 
