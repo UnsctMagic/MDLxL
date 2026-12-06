@@ -717,6 +717,12 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   });
   const legsTaken = targets.filter(key => /^leg/.test(key) && rigB.parts[key]?.kind === 'limb');
   const armKeys = taken.filter(key => /^arm/.test(key) && rigB.parts[key]?.kind === 'limb');
+  // Taken arms whose weapon this model holds with the other hand too: one Both hands switch for all, under the parts list.
+  const gripKeys = taken.filter(key => rigB.parts[key]?.weapon?.grip);
+  // Tune: the same switch for the arms this animation keeps as its own.
+  const tuneGripKeys = tuning ? Object.keys(rigB.parts).filter(key => rigB.parts[key]?.weapon?.grip && !recipe.parts[key]) : [];
+  // One switch for both: taken arms keep it in their part, own arms in this animation's tune.
+  const setGrip = on => tuneGripKeys.length ? writeTune(tuneGripKeys.reduce((tune, key) => withTunePart(tune, key, { ...(tune.parts[key] || {}), grip: on }), ownTune)) : setParts(gripKeys, { grip: on });
 
   const tunePart = ownTune.parts[selected] || {};
   const writeTune = (next, live = false) => {
@@ -751,7 +757,6 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       title="Copies this part's changes to the same part on the other side, mirrored. That part's own changes are replaced." onClick={() => writeTune(mirrorTunePart(ownTune, selected))}>Copy to the other side</button>}
     {donor && !sameClip && <button data-hotkey="transfer:take-from" data-hotkey-manual data-hotkey-label="Take from the donor view" disabled={donorLacks(selected) || donorSeq < 0} title="Take this part from the animation the donor view shows now." onClick={() => take(selected)}>Take from <span translate="no">{nameOf(donor.id)} - {sequenceName(donor.model, donorSeq)}</span></button>}
     {selectedPart.limbKind === 'leg' && <label className="xf-check"><input type="checkbox" data-hotkey="transfer:keep-foot" checked={tunePart.plant !== false} onChange={e => updateOwn({plant:e.target.checked})}/> Keep foot on the ground</label>}
-    {selectedPart.weapon?.grip && <label className="xf-check" title="The other hand stays on the weapon where it holds it."><input type="checkbox" data-hotkey="transfer:both-hands" checked={tunePart.grip !== false} onChange={e => updateOwn({grip:e.target.checked})}/> Both hands on the weapon</label>}
   </div>;
 
   // All parts (Tune): one Sync slider for every own part that follows All; a dash when they differ.
@@ -1224,6 +1229,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
               </div>;
             })}
           </div>
+          {gripKeys.length + tuneGripKeys.length > 0 && <SharedCheck data-hotkey="transfer:both-hands" data-hotkey-manual data-hotkey-label="Both hands on the weapon" label="Both hands on the weapon" title="The other hand stays on the weapon where it holds it." values={[...gripKeys.map(key => effective.parts[key].grip ?? true), ...tuneGripKeys.map(key => ownTune.parts[key]?.grip !== false)]} onChange={setGrip}/>}
           {!tuning && features.length > 0 && <Section className="xf-features-box" hotkeyId="Own features" defaultOpen={false} title={translate('Own features ({0})').replace('{0}', () => String(features.length))} note={keptCount ? translate('{0} kept').replace('{0}', () => String(keptCount)) : null}>
             <div className="gf-tree xf-list xf-features" role="group" aria-label="Own features">
               {features.map(feature => {
@@ -1252,7 +1258,6 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             {kind === 'limb' && at === 0 && aimControls}
             {slidersFor(false)}
             {weapon && <>
-              {weapon.grip && <label className="xf-check" title="The other hand stays on the weapon where it holds it."><input data-hotkey="transfer:both-hands" data-hotkey-manual data-hotkey-label="Both hands on the weapon" type="checkbox" checked={selectedTaken.grip ?? true} onChange={event => setPart(selected, { grip: event.target.checked })}/> Both hands on the weapon</label>}
               <label className="xf-check" title="Lifts the arm where the weapon would go into the ground."><input data-hotkey="transfer:weapon-above-ground" data-hotkey-manual data-hotkey-label="Keep weapon above the ground" type="checkbox" checked={selectedTaken.clear ?? true} onChange={event => setPart(selected, { clear: event.target.checked })}/> Keep weapon above the ground</label>
               {donorWeapon && <label className="xf-check" title="Turns the weapon so it points the way the donor's weapon points."><input data-hotkey="transfer:point-weapon" data-hotkey-manual data-hotkey-label="Point weapon like theirs" type="checkbox" checked={aimEffective} onChange={event => setPart(selected, { aim: event.target.checked ? 1 : 0 })}/> Point weapon like theirs</label>}
             </>}
