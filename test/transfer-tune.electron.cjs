@@ -270,7 +270,7 @@ async function chooseDonorAnimation(label) {
     assert.deepEqual(await page.evaluate(()=>Object.keys(window.__mdlxl.transfer().tune.parts)),['armR']);
     await pictureArm.scrollIntoViewIfNeeded();
     const capturePicture = async name => {
-      const file = path.join(root,'qa',name);
+      const file = path.join(out,name);
       await page.screenshot({path:file}); results.screenshots.push(file); log();
     };
     await capturePicture('tune-window.png');
