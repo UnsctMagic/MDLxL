@@ -28,7 +28,7 @@ export function bodySeams(body) {
   return seams;
 }
 
-export function bodyPieces(recipe, topology=buildTopology(recipe.detail,bodyFeatures(recipe.params))) {
+export function bodyPieces(recipe, topology=buildTopology(recipe.detail,bodyFeatures(recipe.params, recipe.sides?.R,recipe.polygons))) {
   const present=new Set(topology.facePart);
   const parts=BODY_PARTS.filter(part=>present.has(part.id)), groups=new Map(parts.map(p=>[p.id,p.id]));
   const cuts=normalizedCuts(recipe.cuts,present.has('face')), textures=recipe.textures || {};

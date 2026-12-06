@@ -747,6 +747,8 @@ As built (director):
   own target, distance and zoom; world up stays up; nothing goes through React. A view that mounts
   takes the direction already on the bus, and `fit()` frames along it, so a new donor never moves
   the result's viewpoint. Transfer no longer uses `cameraAnglesRequest` / `onCameraAnglesChange`.
+  Superseded 6 Dec 2026 (owner: "if i zoom one the other zooms, move one the other moves"): Transfer's
+  two views now share the whole camera through `compareCamera`.
 - The window opens over the whole editor area (`main.classic-workspace`: under the toolbars, across
   viewport and sidebar), as the UV Wrapper does, and follows that area's size; moving or resizing it
   by hand still works. Side columns are 210 px and 270 px, the views take the rest.

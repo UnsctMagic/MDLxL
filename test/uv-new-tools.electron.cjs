@@ -10,6 +10,10 @@ const { launchApp, closeApp, bundleHashes, root } = require('./helpers/app.cjs')
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 (async () => {
+  if (process.argv.includes('--round8-busy')) return require('./helpers/uv-round8.cjs').verifyRound8UV();
+  if (process.argv.includes('--round8-baseline-timing')) {
+    return require('./helpers/uv-round8.cjs').verifyRound8UV({ takingBaselineTime: true });
+  }
   const unwrap = await import(pathToFileURL(path.join(root, 'src/uv-unwrap.js')).href);
   const uvTools = await import(pathToFileURL(path.join(root, 'src/uv-tools.js')).href);
   const out = path.resolve(process.env.MDLXL_UV_NEW_TOOLS_OUT || 'out/uv-new-tools');

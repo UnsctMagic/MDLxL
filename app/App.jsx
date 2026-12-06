@@ -12,10 +12,8 @@ const forgeEngine = lazyEngine(() => Promise.all([import('../src/forge-vertex.js
 const corpseEngine = lazyEngine(() => import('../src/auto-corpse.js'));
 const boneNamerEngine = lazyEngine(() => import('../src/bone-namer.js'));
 // Holds the AI icon's place (same look) until the console has loaded, so the module icons never shift.
-// A click on it while the console loads is kept, and the console opens once it is ready.
-let aiEarlyOpen = false;
-const takeAiEarlyOpen = () => { const asked = aiEarlyOpen; aiEarlyOpen = false; return asked; };
-const aiButtonPlaceholder = <button type="button" className="classic-tool ai-open ai-tool" aria-label="AI assistant" title="AI console: ask an AI to edit your model." tabIndex={-1} onClick={() => { aiEarlyOpen = !aiEarlyOpen; }}><img src="./classic/btn-metamorphosis.png" alt="" draggable={false}/><span className="module-icon-badge" aria-hidden="true">AI</span></button>;
+// Stands in for the AI button while the AI console loads; a click is kept and opens it once loaded.
+const aiButtonPlaceholder = onClick => <button type="button" className="classic-tool ai-open ai-tool" data-hotkey="ai:open" data-hotkey-badges="false" aria-label="AI assistant" title="AI console: ask an AI to edit your model." tabIndex={-1} onClick={onClick}><img src="./classic/btn-metamorphosis.png" alt="" draggable={false}/><span className="module-icon-badge" aria-hidden="true">AI</span></button>;
 import {visiblePaintGeosets} from '../src/paint-view.js';
 import PaintBoundary from './PaintBoundary.jsx';
 import {validatePaintAssignments,repairPaintMaterials} from '../src/paint-materials.js';
@@ -1877,6 +1875,7 @@ export default function App() {
   };
   // AI tool requests wait for the bridge's ready signal (preload `onAiTool`), so loading it after the first paint loses none.
   const [aiBridge, setAiBridge] = useState(null);
+  const [aiOpenRequested, setAiOpenRequested] = useState(false), requestAiOpen = useCallback(() => setAiOpenRequested(true), []), aiOpenRequestHandled = useCallback(() => setAiOpenRequested(false), []);
   useEffect(() => { let live = true; import('./ai-editor.js').then(({ AiEditorBridge }) => { if (live) setAiBridge(new AiEditorBridge(() => aiHost.current)); }); return () => { live = false; }; }, []);
   useEffect(() => aiBridge?.attach(window.desktop), [aiBridge]);
   useEffect(() => {aiBridge?.editorChanged();});
@@ -2119,7 +2118,7 @@ export default function App() {
       placeCorpse: () => setAutoCorpseOpen(true),
       onHiddenTeamColor: () => setLauncherQuery(translate('Team color')),
       onCallForge: async () => { await selectMode('vertices'); setNormalizer(null); setForgeToolsOpen(true); }
-    }} aiControl={doc && (aiBridge ? <Suspense fallback={aiButtonPlaceholder}><AiAssistant bridge={aiBridge} visUI={visUI} takeEarlyOpen={takeAiEarlyOpen}/></Suspense> : aiButtonPlaceholder)}/>
+    }} aiControl={doc && (aiBridge ? <Suspense fallback={aiButtonPlaceholder(requestAiOpen)}><AiAssistant bridge={aiBridge} visUI={visUI} openRequested={aiOpenRequested} onOpenRequestHandled={aiOpenRequestHandled}/></Suspense> : aiButtonPlaceholder(requestAiOpen))}/>
     <Addons open={addonsOpen} onClose={() => setAddonsOpen(false)} onCommand={runCommand} isEnabled={id=>!dialog&&!settingsTab&&commandEnabled(id)}/>
     {autoCorpseOpen && <Suspense fallback={null}><AutoCorpse key={session.id} doc={doc} modelPath={session.path} textureAssets={session.assets} teamColor={teamColor} onCommit={options => {
       const { autoCorpse, AUTO_CORPSE_SECTIONS } = corpseEngine.get();

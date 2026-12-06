@@ -15,11 +15,15 @@
 //    keeps the hand's turn, engine 2 turns the hand so the weapon points the way the donor's weapon points.
 // Spine and head turn as engine 1 turns them in both engines. Bone lengths never change (rotations only, plus the body's
 // position), so the mesh keeps its shape and regions meet without tearing. Every region on 1 leaves engine 1's result as is.
-// Written keys are linear and dense (every 1/30 s and every key of the limb and the joints above it), so nothing between
-// two keys swings against the parent's curve.
+// The pose is solved every 1/30 s and at every key of the limb and the joints above it; the written keys are the fewest of
+// those moments that keep every solved moment within a hair, straight steps between them (`writeKeys`), so nothing between
+// two keys swings against the parent's curve and a transfer does not inflate the file.
 import { Quaternion, Vector3 } from 'three';
 import { allNodes, isGlobalTrack, nodePivot, sampleNodeMatrices, sampleTrack } from './animation.js';
 import { solveTwoBone } from './pose-ik.js';
+import { reduceDense } from './anim-transfer.js';
+import { carriesAmmo } from './transplant-ammo.js';
+import { reachOf } from './track-prune.js';
 
 const v3 = value => new Vector3().fromArray(value);
 const rotationOf = matrix => { const q = new Quaternion(); matrix.decompose(new Vector3(), q, new Vector3()); return q.normalize(); };
@@ -156,10 +160,14 @@ export function engine2Pose(M, D, { limbs, donorMap, rigA, rigB, model, regions 
 
   const donorSequences = (D.Sequences || []).filter(s => s.Interval);
   const writes = new Map();
-  const queue = (node, property, interval, frames, values) => {
+  const queue = (node, property, interval, frames, values, planted) => {
     if (!writes.has(node)) writes.set(node, {});
-    (writes.get(node)[property] ||= []).push({ interval, frames, values });
+    (writes.get(node)[property] ||= []).push({ interval, frames, values, planted });
   };
+  // A foot is planted while the lowest point of its skin is within 1.5% of the model's height of the lowest any foot comes in
+  // that animation. There its leg's keys (and the body joint's) are fitted far tighter, so a planted foot never sinks below
+  // the solved one. The foot's skin: up to 300 of its lowest vertices at rest, posed with the solved leg.
+  const H = bindHeight(M, rigB), soles = new Map(legs.map(c => [c, footSkin(M, c.ids.at(-1))]));
   let moments = 0;
   M.Sequences.forEach((sequence, index) => {
     const [a, z] = sequence.Interval || [];
@@ -171,6 +179,7 @@ export function engine2Pose(M, D, { limbs, donorMap, rigA, rigB, model, regions 
     const donorFrame = f => da + (f - a) * (dz - da) / (z - a);
     const frames = momentFrames(M, watched, a, z);
     const rotations = new Map(moving.flatMap(c => c.ids.map(id => [id, []]))), shifts = [];
+    const footLow = new Map(moving.filter(c => c.kind === 'leg' && soles.get(c).size).map(c => [c, []]));
     const bends = new Map(); // chain -> last bend direction (keeps a straight limb from flipping its knee)
     // An empty donor hand flaps (a walk swings it loosely); a weapon this model holds in it flapped with it. With the weapon
     // on engine 2 the wrist holds its average turn of this animation instead.
@@ -271,6 +280,13 @@ export function engine2Pose(M, D, { limbs, donorMap, rigA, rigB, model, regions 
           turn[0] = arc(off[0].clone().applyQuaternion(turn[0]), target.clone().sub(at[0])).multiply(turn[0]);
         }
         turn[n] = Q[n];
+        // The foot's lowest point as solved (the spot can be out of reach): the foot keeps engine 1's turn, so its skin (toes
+        // and all) only moves along with the foot joint, from where engine 1 had it to the end of the solved bones.
+        if (footLow.has(chain)) {
+          const foot = at[0].clone();
+          for (let k = 0; k < n; k++) foot.add(off[k].clone().applyQuaternion(turn[k]));
+          footLow.get(chain).push(soles.get(chain).lowest(WM) + foot.z - P[n].z);
+        }
         // Weapon on engine 2, alike grips: the hand turns by the fixed grip turn, so the weapon points the way the donor's does.
         if (chain === weaponArm && weaponEngine === 2 && chain.grip) {
           turn[n] = Q[n].clone().multiply(chain.grip);
@@ -293,17 +309,32 @@ export function engine2Pose(M, D, { limbs, donorMap, rigA, rigB, model, regions 
       }
       moments++;
     }
-    for (const [id, list] of rotations) queue(byM.get(id), 'Rotation', [a, z], frames, list.map(q => q.toArray()));
+    const lowest = Math.min(...[...footLow.values()].flat()), planted = new Map([...footLow].map(([c, list]) => [c, list.map(z => z <= lowest + 0.015 * H)]));
+    const anyPlanted = frames.map((_, k) => [...planted.values()].some(list => list[k]));
+    const plantOf = new Map([...planted].flatMap(([chain, list]) => chain.ids.map(id => [id, list])));
+    for (const [id, list] of rotations) queue(byM.get(id), 'Rotation', [a, z], frames, list.map(q => q.toArray()), plantOf.get(id));
     for (const node of roots) {
       const values = frames.map((f, k) => v3(sampleTrack(node.Translation, f, { interval: [a, z], globalSequences: M.GlobalSequences, fallback: [0, 0, 0] })).add(shifts[k]).toArray());
-      queue(node, 'Translation', [a, z], frames, values);
+      queue(node, 'Translation', [a, z], frames, values, anyPlanted);
     }
   });
-  for (const [node, props] of writes) for (const [property, list] of Object.entries(props)) writeKeys(M, node, property, list);
+  // Each fitted track may miss by at most a budget at the farthest point it carries: a leg's joints and the body joint 0.025
+  // units, so a foot under the body joint and three leg joints stays within 0.1 unit of the solved pose; an arm's 0.04, so
+  // nothing moves more than 0.2% of the model's height (both less on a small model). Planted, a leg 1/125 of that.
+  // A loaded arrow or bolt flies from the hand (transplant-ammo.js): far from it, a hand's turn moves it many times further,
+  // so with one on both models an arm's joints are fitted 20 times closer.
+  const legIds = new Set(legs.flatMap(c => c.ids)), armIds = new Set(arms.flatMap(c => c.ids)), reach = reachOf(M);
+  const legBudget = Math.min(0.025, 0.00025 * H), otherBudget = Math.min(0.04, 0.0004 * H), tight = 125;
+  const armBudget = model && carriesAmmo(model) && carriesAmmo(D) ? otherBudget / 20 : otherBudget;
+  for (const [node, props] of writes) for (const [property, list] of Object.entries(props)) {
+    const budget = property === 'Translation' || legIds.has(node.ObjectId) ? legBudget : armIds.has(node.ObjectId) ? armBudget : otherBudget;
+    writeKeys(M, node, property, list, property === 'Rotation' ? budget / Math.max(reach.get(node.ObjectId) || 0, budget) * 180 / Math.PI : budget, tight);
+  }
   return { ...report, legRatio, armRatio, moments };
 }
 
-/** The moments to key in [a, z]: every 1/30 s, both ends, and every key frame of the given nodes there. */
+/** The moments to solve in [a, z]: every 1/30 s, both ends, and every key frame of the given nodes there (a near twin of a
+ * 1/30 s moment stays: a donor's two keys a millisecond apart make a deliberate jump, and the fit drops what adds nothing). */
 function momentFrames(M, ids, a, z) {
   const set = new Set([a, z]);
   for (let f = a + STEP; f < z; f += STEP) set.add(Math.round(f));
@@ -314,12 +345,58 @@ function momentFrames(M, ids, a, z) {
   return [...set].sort((x, y) => x - y);
 }
 
-/** Replace a track's keys inside each listed interval by the given ones; keys of every other animation stay exactly as they
- * are. A curved track stays curved: the new keys get tangents that move in straight steps between them (a rotation's
- * tangents are its own value; a position's are the steps to its neighbours). A stepped track becomes linear, each of its
- * other keys held until one millisecond before the next. A missing track becomes linear, with a key holding the rest value
- * at the start of every other animation. */
-function writeKeys(M, node, property, list) {
+/** The lowest (at most 300 at rest) vertices skinned only to the joint `id` and the joints under it, with their joints and
+ * weights, and `lowest(matrices)`: the lowest of them posed by those world matrices (as `skinGeoset` poses them). */
+function footSkin(M, id) {
+  const nodes = allNodes(M), under = new Set([id]);
+  for (let grew = true; grew;) { grew = false; for (const n of nodes) if (!under.has(n.ObjectId) && under.has(n.Parent)) { under.add(n.ObjectId); grew = true; } }
+  const list = [];
+  for (const g of M.Geosets || []) {
+    const count = (g.Vertices?.length || 0) / 3, skin = g.SkinWeights;
+    for (let v = 0; v < count; v++) {
+      const hd = skin?.length >= (v + 1) * 8;
+      const bones = hd ? [0, 1, 2, 3].filter(i => skin[v * 8 + 4 + i] > 0).map(i => skin[v * 8 + i]) : Array.from(g.Groups?.[g.VertexGroup?.[v]] || []);
+      const weights = hd ? [0, 1, 2, 3].filter(i => skin[v * 8 + 4 + i] > 0).map(i => skin[v * 8 + 4 + i] / 255) : bones.map(() => 1);
+      if (bones.length && bones.every(b => under.has(b))) list.push({ x: g.Vertices[v * 3], y: g.Vertices[v * 3 + 1], z: g.Vertices[v * 3 + 2], bones, weights });
+    }
+  }
+  const sole = list.sort((a, b) => a.z - b.z).slice(0, 300);
+  const lowest = matrices => {
+    let low = Infinity;
+    for (const { x, y, z, bones, weights } of sole) {
+      let sum = 0, total = 0;
+      bones.forEach((b, i) => { const m = matrices.get(b)?.elements; sum += (m ? m[2] * x + m[6] * y + m[10] * z + m[14] : z) * weights[i]; total += weights[i]; });
+      low = Math.min(low, sum / total);
+    }
+    return low;
+  };
+  return { size: sole.length, lowest };
+}
+
+/** The mesh's height at rest (its vertices' z span), else twice the hip height. */
+function bindHeight(M, rig) {
+  let lo = Infinity, hi = -Infinity;
+  for (const g of M.Geosets || []) for (let i = 2; i < (g.Vertices?.length || 0); i += 3) { lo = Math.min(lo, g.Vertices[i]); hi = Math.max(hi, g.Vertices[i]); }
+  return hi > lo ? hi - lo : 2 * (rig?.hipHeight || 50);
+}
+
+/** Angle between two rotations in degrees, exact for small angles (the acos of a dot product is not). */
+function turnBetween(a, b) {
+  const qa = new Quaternion().fromArray(a).normalize(), qb = new Quaternion().fromArray(b).normalize();
+  const d = qa.invert().multiply(qb);
+  return 2 * Math.atan2(Math.hypot(d.x, d.y, d.z), Math.abs(d.w)) * 180 / Math.PI;
+}
+const pointError = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+
+/** Replace a track's keys inside each listed interval by the given values (one per solved moment), keeping only the moments
+ * that straight steps need to pass within `limit` (degrees for a rotation, units for a position; `tight` times closer where
+ * `planted`) of every other moment, with the body-part Transfer's fitter (`reduceDense`): not a key per 1/30 s (rule in
+ * AGENTS.md: transfers never inflate file sizes). Keys of every other animation stay exactly as they are. A curved track
+ * stays curved, its new keys with tangents that make straight steps (a rotation's tangents are its own value; a position's
+ * the steps to its kept neighbours); the key cleanup stores a track that is straight throughout as a linear one. A stepped
+ * track becomes linear, each of its other keys held until one millisecond before the next. A missing track becomes linear,
+ * with a key holding the rest value at the start of every other animation. */
+function writeKeys(M, node, property, list, limit, tight) {
   const fallback = property === 'Rotation' ? [0, 0, 0, 1] : [0, 0, 0];
   const old = node[property]?.Keys ? node[property] : null;
   const inside = (f, [a, z]) => f >= a && f <= z;
@@ -338,20 +415,28 @@ function writeKeys(M, node, property, list) {
       for (const f of [...frames].sort((x, y) => x - y)) keys.push({ Frame: f, Vector: new Float32Array(sampleTrack(old, f, { interval: [a, z], globalSequences: M.GlobalSequences, fallback, quaternion: property === 'Rotation' })) });
     }
   } else for (const sequence of M.Sequences || []) if (sequence.Interval && !ours(sequence)) keys.push({ Frame: sequence.Interval[0], Vector: new Float32Array(fallback) });
-  for (const { frames, values } of list) frames.forEach((f, i) => {
-    const key = { Frame: f, Vector: new Float32Array(values[i]) };
-    if (type !== 1) {
-      if (property === 'Rotation') { key.InTan = new Float32Array(values[i]); key.OutTan = new Float32Array(values[i]); }
-      else {
-        const before = values[i - 1] ?? values[i], after = values[i + 1] ?? values[i];
-        const stepIn = values[i].map((v, c) => v - before[c]), stepOut = after.map((v, c) => v - values[i][c]);
-        // Hermite takes the steps as tangents; Bezier takes control points a third of a step away.
-        key.InTan = new Float32Array(type === 2 ? stepIn : values[i].map((v, c) => v - stepIn[c] / 3));
-        key.OutTan = new Float32Array(type === 2 ? stepOut : values[i].map((v, c) => v + stepOut[c] / 3));
+  const rotation = property === 'Rotation', width = rotation ? 4 : 3;
+  for (const { frames, values, planted } of list) {
+    const dense = new Float32Array(frames.length * width);
+    values.forEach((value, i) => dense.set(value, i * width));
+    // The kept moments with straight (slerp) steps between them, as today's keys stepped between every solved moment: between
+    // two moments the fit then misses by no more than at the moments it dropped.
+    const kept = reduceDense(frames, dense, width, 1, property, { tolerance: limit, error: rotation ? turnBetween : pointError, gallop: true, weights: planted?.map(p => p ? tight : 1) });
+    kept.forEach((k, i) => {
+      const value = Array.from(k.Vector), key = { Frame: k.Frame, Vector: new Float32Array(value) };
+      if (type !== 1) {
+        if (rotation) { key.InTan = new Float32Array(value); key.OutTan = new Float32Array(value); }
+        else {
+          const before = kept[i - 1]?.Vector ?? value, after = kept[i + 1]?.Vector ?? value;
+          const stepIn = value.map((v, c) => v - before[c]), stepOut = value.map((v, c) => after[c] - v);
+          // Hermite takes the steps as tangents; Bezier takes control points a third of a step away.
+          key.InTan = new Float32Array(type === 2 ? stepIn : value.map((v, c) => v - stepIn[c] / 3));
+          key.OutTan = new Float32Array(type === 2 ? stepOut : value.map((v, c) => v + stepOut[c] / 3));
+        }
       }
-    }
-    keys.push(key);
-  });
+      keys.push(key);
+    });
+  }
   keys = keys.sort((x, y) => x.Frame - y.Frame).filter((k, i, all) => i === 0 || all[i - 1].Frame !== k.Frame);
   if (type !== 1) for (const k of keys) { k.InTan ||= new Float32Array(k.Vector); k.OutTan ||= new Float32Array(k.Vector); }
   node[property] = { ...(old || {}), LineType: type, GlobalSeqId: old?.GlobalSeqId ?? null, Keys: keys };

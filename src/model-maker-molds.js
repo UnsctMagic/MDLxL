@@ -1,3 +1,5 @@
+import { PIECE_DEFAULTS } from './model-maker-params.js';
+
 // Columns follow the mold list. All dimensions are game units at scale 1.
 // Human follows Blizzard's Villager and Orc its Peon, measured part by part; the other molds are
 // set by eye against Blizzard's units of that race.
@@ -96,7 +98,7 @@ const dimensions = {
   // plain face and 2 for the fine one; `mouth` is 1 for a mouth that opens.
   face: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   mouth: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  mouthOpen: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4],
+  mouthOpen: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   noseLength: [2.4, 2, 2.2, 5, 2.5, 2.8, 3.4, 2.4, 2, 2.8, 2.4, 2.2, 1.8, 2.8],
   noseWidth: [4, 3.2, 6, 4.4, 9, 6.5, 5.6, 3.6, 3, 5, 4, 3.2, 2.7, 5],
   noseBridge: [1.2, 0.8, 0.6, 1.6, 0.5, 0.8, 1.2, 1.3, 0.9, 1.5, 1.2, 1.2, 0.8, 1.5],
@@ -122,5 +124,5 @@ dimensions.tailThickness = dimensions.hipsDepth.map(depth => Math.max(1.2, 0.13 
 
 export const BODY_MOLDS = names.map((name, column) => ({
   id: name.toLowerCase().replaceAll(' ', '-'), name,
-  params: Object.fromEntries(Object.entries(dimensions).map(([key, values]) => [key, values[column]])),
+  params: {...PIECE_DEFAULTS, ...Object.fromEntries(Object.entries(dimensions).map(([key, values]) => [key, values[column]]))},
 }));

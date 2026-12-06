@@ -17,6 +17,8 @@ function ammoSkin(model) {
   }
   return out;
 }
+/** Whether `model` carries a loaded arrow or bolt of its own (skin on bones named for it). */
+export const carriesAmmo = model => ammoSkin(model).length >= 3;
 const centre = points => points.reduce((s, p) => s.add(p), new Vector3()).divideScalar(points.length);
 function longAxis(points) {
   const c = centre(points);

@@ -145,6 +145,7 @@ export const SKIP = {
   'particle-library-indexing': 'needs a copied real profile (MDLXL_REAL_PROFILE)',
   // PR 699 removed the Transplant repair checkboxes by design (docs/agent-tasks/xfer-controls-design.md); repairs apply by themselves.
   'transplant-autofix': 'Transplant repair checkboxes removed by design in PR 699',
+  'model-maker-reference-study': 'manual check of an offline Model Maker study folder (pass the folder by hand)',
 };
 // Features that exist only in the Windows app; a Mac run reports them as skipped with the reason.
 export const WINDOWS_ONLY = {

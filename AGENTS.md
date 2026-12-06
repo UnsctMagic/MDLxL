@@ -109,6 +109,16 @@ separate and are not a shared handover.
 - Only do work someone can see: live drags, hovers and previews update at most
   once per display frame, never per pointer event, and refresh only what changed.
   Read [MDLxL architecture rules](docs/ARCHITECTURE.md) before adding or changing one.
+- **Standing rule (owner, 4 Dec 2026): slow work shows it is working.** "a lot of time
+  when i press something that takes time it looks like lag instead of just a load".
+  Any click, key or choice whose work can take long enough to notice (building,
+  projecting, unwrapping, loading, converting, saving) shows a loading state the
+  moment it starts: the control reads as busy (`aria-busy`, label such as "Working…")
+  and the window paints that state before the heavy work begins (yield one frame, or
+  run the work off the main thread). It clears when the work ends or fails. Reuse the
+  existing busy patterns (`LoadingWindow` in [Dialog.jsx](app/Dialog.jsx), the
+  Forge button's "Working…"); do not invent a new spinner per feature. A frozen
+  window with no sign of work counts as a bug.
 - Show only the smallest relevant indicator by default. Explanations/editing
   controls appear after a deliberate click, remain dismissible and stay out of
   the normal layout. Verify both the uncluttered default and opened details.
@@ -120,6 +130,14 @@ separate and are not a shared handover.
   list them only: the owner decides each action. Reports stay visible plain text:
   the inbox enforces it (LowPolyWorks `tracker/README.md`), and `electron/report.cjs`
   removes hidden characters first. Never render report text as HTML, Markdown or links.
+- **Transfers never inflate file sizes** (owner, 4 Dec 2026: "file sizes cannot
+  inflate due to transfers - they need to stay normal"). A step that writes a key
+  for every sampled frame must leave only the keys the motion needs: Transplant
+  ends with `pruneUnneededKeys` (`src/track-prune.js`), body-part Transfer and
+  Transplant engine 2 reduce their own keys (`reduceDense`). Check a change against
+  the previous release on many target × donor pairs, methods A and B, with
+  `scripts/xfer-size-compare.mjs` (saved size, every skinned vertex every 1/30 s,
+  every joint every 4 ms, planted feet within 0.1 unit and never lower).
 
 ## Read detailed rules only for the affected area
 

@@ -624,8 +624,12 @@ function readRig(model, info, skeleton, wanted = 'both', mainArms = false) {
     // rider's waist and chest: read into the tail, every donor tail took the wolf's back), nor through one that carries a leg
     // (cross-kind r2 A1: Undead Arthas's horse hangs its back legs and its tail from Bone Hor11; read into the tail, it took the
     // donor tail's turns with the hindquarters on it, and a wolf taking the horse stood its back up to 71 deg off).
-    const carriesOther = at => at !== id && ([...trunkIds].some(t => tree.isAncestor(t, at)) || limbs.some(limb => limb.kind !== 'tail' && tree.isAncestor(limb.joints[0], at)));
-    for (let at = id; at != null && joints.has(at) && !trunkIds.has(at) && !carriesOther(at); at = tree.parentOf(at)) path.unshift(at);
+    // Nor, below the head, through a joint other joints also hang from beside it (the Bronzebeard Rifleman's hood tail
+    // hangs from the joint that carries his whole face, eyes, brows and beard: read into the tail, the face took the
+    // Dreadlord's cape turns and his head caved in, owner 5 Dec 2026).
+    const branches = (at, from) => trunk.head.some(h => tree.isAncestor(at, h)) && [...joints].some(other => other !== from && tree.parentOf(other) === at);
+    const carriesOther = (at, from) => at !== id && ([...trunkIds].some(t => tree.isAncestor(t, at)) || limbs.some(limb => limb.kind !== 'tail' && tree.isAncestor(limb.joints[0], at)) || branches(at, from));
+    for (let at = id, from = null; at != null && joints.has(at) && !trunkIds.has(at) && !carriesOther(at, from); from = at, at = tree.parentOf(at)) path.unshift(at);
     if (path.length && !limbs.some(limb => limb.joints.some(j => path.includes(j)))) limbs.push({ kind: 'tail', joints: path, tip: null });
   }
   // Side is geometric: +Y of the body is left. Names are not trusted.
@@ -907,7 +911,11 @@ export function transferWholeBody(recipientRig, donorRig) {
   const legs = rig => Object.keys(rig?.parts || {}).filter(key => /^leg/.test(key));
   const pairs = rig => Math.max(legs(rig).filter(key => /^legL/.test(key)).length, legs(rig).filter(key => /^legR/.test(key)).length);
   const lower = pairs(recipientRig) !== pairs(donorRig);
-  const parts = Object.keys(recipientRig?.parts || {}).filter(key => (donorRig?.parts?.[key] || donorRig?.parts?.[swapSide(key)]) && !(lower && (key === 'hips' || /^leg/.test(key))));
+  // A tail that hangs from the head (a hood's flap, a ponytail) is no counterpart of one that hangs from the body: the
+  // Bronzebeard Rifleman's hood flap took the Dreadlord's cape and stretched down to his hips (owner 5 Dec 2026).
+  const onHead = (rig, key) => { const part = rig?.parts?.[key]; return part?.anchor != null && (rig.parts.head?.joints || []).includes(part.anchor); };
+  const sameHang = key => !/^tail/.test(key) || onHead(recipientRig, key) === onHead(donorRig, key);
+  const parts = Object.keys(recipientRig?.parts || {}).filter(key => (donorRig?.parts?.[key] || donorRig?.parts?.[swapSide(key)]) && sameHang(key) && !(lower && (key === 'hips' || /^leg/.test(key))));
   return { parts, reason: lower ? 'Hips and legs keep the body animation: the two models stand on a different number of legs.' : null };
 }
 
@@ -1358,17 +1366,7 @@ export function buildTransfer(recipient, sources, recipe, options = {}) {
   const poses = [];
   // How far the hips came down for a planted foot at the last moment a donor foot stood on the ground (see below).
   let heldDrop = 0, heldFor = 0, lastT = null;
-  const poseTools = (base, over) => {
-    const lookup = node => over.get(node.ObjectId) || base.local.get(node.ObjectId);
-    const world = id => composeNodeMatrices(recipient, [id], lookup, byIdB).get(id);
-    const parentRot = id => { const parent = infoB.tree.parentOf(id); return parent == null ? new Quaternion() : rotationOf(world(parent)); };
-    const setWorld = (id, worldRotation) => {
-      const current = over.get(id) || base.local.get(id), local = inv(parentRot(id)).multiply(worldRotation).normalize();
-      if (current.r.dot(local) < 0) local.set(-local.x, -local.y, -local.z, -local.w);
-      over.set(id, { t: current.t, r: local, s: current.s });
-    };
-    return { world, parentRot, setWorld };
-  };
+  const poseTools = (base, over) => transferPoseTools(recipient, base, over);
   // A result that loops runs from the first moment a donor foot is down, round to the one before it, so the hips held
   // down at the end of the cycle are the ones its start continues from (the seam stays closed).
   let startAt = 0;
@@ -1552,22 +1550,7 @@ export function buildTransfer(recipient, sources, recipe, options = {}) {
   // fast, the elbow folded the other way from one moment to the next (Hellscream taking the Archnathid's attack:
   // its bend plane 131 degrees in one 33 ms step). It starts from its own solve of the moment before (the hand keeps
   // its own turn); a looping result first solves its last moments so its start continues from its end.
-  const gripArm = (arm, state, tools, base, over) => {
-    if (arm.grip && !state) arm.grip.last = null;
-    if (!arm.grip || !state) return;
-    const { entry } = arm, { world, parentRot } = tools;
-    const handWorld = world(entry.own.marker), hand = v3(nodePivot(recipient, byIdB.get(arm.grip.part.marker), arm.grip.part.marker)).applyMatrix4(world(arm.grip.part.marker));
-    // Out of the arm's reach, the hand slides along the shaft to the nearest point it reaches.
-    const shoulder = v3(nodePivot(recipient, byIdB.get(arm.grip.joints[0]), arm.grip.joints[0])).applyMatrix4(world(arm.grip.joints[0]));
-    const shaft = v3(entry.own.weapon.tip).sub(v3(entry.own.weapon.butt)).applyQuaternion(rotationOf(handWorld)).normalize();
-    // Too near the shoulder (the shaft passing through it), it slides out to GRIP_NEAR of the reach: folding the arm
-    // up to there bent every joint to the limit and the elbow turned over from one moment to the next.
-    const target = slideOutOfShoulder(slideInReach(arm.grip.point.clone().applyMatrix4(handWorld), shaft, shoulder, arm.grip.reach * 0.98), shaft, shoulder, arm.grip.reach * GRIP_NEAR);
-    // (Weighed by the grip: as the clip fades out, the start eases back to the transferred pose the arm then keeps.)
-    if (arm.grip.last) { const end = arm.grip.joints.at(-1), held = rotationOf(world(end)), w = Math.min(1, state.w); arm.grip.joints.slice(0, -1).forEach((id, i) => tools.setWorld(id, slerpW(rotationOf(world(id)), arm.grip.last[i], w))); tools.setWorld(end, held); }
-    solveLimb(recipient, arm.grip.joints, hand.lerp(target, Math.min(1, state.w)), { world, over, base, parentRot });
-    arm.grip.last = arm.grip.joints.map(id => rotationOf(world(id)));
-  };
+  const gripArm = (arm, state, tools, base, over) => transferGripArm(recipient, arm, state, tools, base, over);
   // Arm guard, per sample, on the pose as it will be after the weapon lift: how
   // far the arm must turn at its shoulder to come out of the trunk. Only a point
   // clearly deeper than the same arm sits in the body animation and in the
@@ -1758,23 +1741,7 @@ function prepareTaken({ key, part, own, theirs, donor, seq, sequence, rigA, rigB
   if (trim[1] <= trim[0]) { trim[0] = 0; trim[1] = whole; }
   const speed = part.speed > 0 ? part.speed : 1;
   const refRootB = posB(own.joints[0]).clone();
-  const offset = partOffset(rigB, own, refB, recipient, part.offset);
-  // Moment fixes: extra Raise / Turn / Roll (trunk: Lean / Turn / Tilt), full at
-  // `time` and fading smoothly to nothing `width` ms either side.
-  const fixes = (Array.isArray(part.fixes) ? part.fixes : []).filter(fix => Number.isFinite(Number(fix?.time)))
-    .map(fix => ({ time: Number(fix.time), width: Number(fix.width) > 0 ? Number(fix.width) : 250, add: own.kind === 'trunk' ? [fix.raise, fix.roll, fix.turn] : [fix.raise, fix.turn, fix.roll] }));
-  const base = (part.offset || [0, 0, 0]).map(value => Number(value) || 0);
-  const offsetAt = (t, length, looping) => {
-    if (!fixes.length) return offset;
-    const degrees = base.slice();
-    for (const fix of fixes) {
-      let distance = Math.abs(t - fix.time);
-      if (looping && length > 0) distance = Math.min(distance % length, length - distance % length);
-      const weight = smooth(1 - distance / fix.width);
-      if (weight > 0) fix.add.forEach((value, i) => { degrees[i] += weight * (Number(value) || 0); });
-    }
-    return degrees.every((value, i) => value === base[i]) ? offset : partOffset(rigB, own, refB, recipient, degrees);
-  };
+  const { offset, offsetAt } = transferPartOffsets(recipient, rigB, own, refB, part);
   return {
     key, part, own, theirs, donor, seq, sequence, rigA, looping, speed,
     start: Number(part.start) || 0, first: seq.Interval[0] + trim[0], length: Math.max(0, trim[1] - trim[0]),
@@ -2114,11 +2081,7 @@ function partOffset(rig, part, ref, model, degrees = [0, 0, 0]) {
   if (!a && !b && !c) return new Quaternion();
   const forward = v3(rig.facing), left = UP.clone().cross(forward).normalize();
   if (part.kind === 'trunk') return mul(axisAngle(UP, c), axisAngle(left, a), axisAngle(forward, b));
-  const root = worldPos(model, ref, part.joints[0]), end = part.tip || worldPos(model, ref, part.marker);
-  const line = end.clone().sub(root), flat = line.clone().setZ(0);
-  const bearing = flat.length() < line.length() * Math.sin(15 * DEG) || flat.lengthSq() < 1e-12
-    ? (part.side === 'R' ? left.clone().negate() : part.side === 'L' ? left.clone() : forward.clone()) : flat.normalize();
-  const raiseAxis = bearing.clone().cross(UP).normalize();
+  const { line, raiseAxis } = transferLimbAxes(rig, part, ref, model);
   return mul(axisAngle(UP, b), axisAngle(raiseAxis, a), line.lengthSq() > 1e-12 ? axisAngle(line.normalize(), c) : new Quaternion());
 }
 
@@ -2351,9 +2314,14 @@ function rateOf(sample, frame, rotation, side, h = 0.5) {
 
 const ROTATION_TOLERANCE = 0.5, TRANSLATION_TOLERANCE = 0.2;
 /** Greedy longest-run reduction of dense values, checked with the real sampler
- * on the track's own line type. First and last frames are always keys. */
-function reduceDense(frames, values, width, lineType, property) {
-  const rotation = property === 'Rotation', tolerance = rotation ? ROTATION_TOLERANCE : TRANSLATION_TOLERANCE;
+ * on the track's own line type. First and last frames are always keys.
+ * Shared with Transplant engine 2 (transplant-engine2.js), which passes its own
+ * `tolerance` (degrees or units), `error(want, got, rotation)`, `weights` (per
+ * sample, its error counts that many times) and `gallop`: each run grows by
+ * doubling, then halves back to the longest run found that fits (every kept run
+ * still fits; minutes-long animations fit in seconds). */
+export function reduceDense(frames, values, width, lineType, property, { tolerance: limit = null, error = trackValueError, weights = null, gallop = false } = {}) {
+  const rotation = property === 'Rotation', tolerance = limit ?? (rotation ? ROTATION_TOLERANCE : TRANSLATION_TOLERANCE);
   const vals = frames.map((_, i) => Array.from(values.subarray(i * width, i * width + width)));
   const rates = lineType < 2 ? [] : frames.map((_, i) => denseRate(vals, frames, i, rotation));
   const segment = (i, j) => {
@@ -2363,13 +2331,18 @@ function reduceDense(frames, values, width, lineType, property) {
   };
   const fits = (i, j) => {
     const track = { LineType: lineType, Keys: segment(i, j) }, options = { interval: [frames[i], frames[j]], fallback: rotation ? [0, 0, 0, 1] : [0, 0, 0], quaternion: rotation };
-    for (let k = i + 1; k < j; k++) if (trackValueError(vals[k], sampleTrack(track, frames[k], options), rotation) > tolerance) return false;
+    for (let k = i + 1; k < j; k++) if (error(vals[k], sampleTrack(track, frames[k], options), rotation) * (weights?.[k] ?? 1) > tolerance) return false;
     return true;
   };
   const keys = [makeKey(frames[0], vals[0], lineType, property)];
   for (let i = 0; i < frames.length - 1;) {
     let j = i + 1;
-    while (j + 1 < frames.length && fits(i, j + 1)) j++;
+    if (gallop) {
+      const last = frames.length - 1;
+      let bad = null;
+      for (let step = 1; j < last;) { const next = Math.min(last, j + step); if (!fits(i, next)) { bad = next; break; } j = next; step *= 2; }
+      while (bad != null && bad - j > 1) { const mid = (j + bad) >> 1; if (fits(i, mid)) j = mid; else bad = mid; }
+    } else while (j + 1 < frames.length && fits(i, j + 1)) j++;
     const [a, b] = segment(i, j);
     if (a.OutTan) keys.at(-1).OutTan = a.OutTan;
     keys.push(b); i = j;
@@ -2549,3 +2522,67 @@ export function transferPreviewModel(recipient, built, recipe) {
   const { sequenceIndex } = applyTransfer(model, built, recipe, { extents: false });
   return { model, sequenceIndex };
 }
+
+export function transferLimbAxes(rig, part, ref, model) {
+  const forward = v3(rig.facing), left = UP.clone().cross(forward).normalize();
+  const root = worldPos(model, ref, part.joints[0]), end = part.tip || worldPos(model, ref, part.marker);
+  const line = end.clone().sub(root), flat = line.clone().setZ(0);
+  const bearing = flat.length() < line.length() * Math.sin(15 * DEG) || flat.lengthSq() < 1e-12
+    ? (part.side === 'R' ? left.clone().negate() : part.side === 'L' ? left.clone() : forward.clone()) : flat.normalize();
+  const raiseAxis = bearing.clone().cross(UP).normalize();
+  return { line, raiseAxis };
+}
+
+export function transferPartOffsets(recipient, rigB, own, refB, part) {
+  const offset = partOffset(rigB, own, refB, recipient, part.offset);
+  // Moment fixes: extra Raise / Turn / Roll (trunk: Lean / Turn / Tilt), full at
+  // `time` and fading smoothly to nothing `width` ms either side.
+  const fixes = (Array.isArray(part.fixes) ? part.fixes : []).filter(fix => Number.isFinite(Number(fix?.time)))
+    .map(fix => ({ time: Number(fix.time), width: Number(fix.width) > 0 ? Number(fix.width) : 250, add: own.kind === 'trunk' ? [fix.raise, fix.roll, fix.turn] : [fix.raise, fix.turn, fix.roll] }));
+  const base = (part.offset || [0, 0, 0]).map(value => Number(value) || 0);
+  const offsetAt = (t, length, looping) => {
+    if (!fixes.length) return offset;
+    const degrees = base.slice();
+    for (const fix of fixes) {
+      let distance = Math.abs(t - fix.time);
+      if (looping && length > 0) distance = Math.min(distance % length, length - distance % length);
+      const weight = smooth(1 - distance / fix.width);
+      if (weight > 0) fix.add.forEach((value, i) => { degrees[i] += weight * (Number(value) || 0); });
+    }
+    return degrees.every((value, i) => value === base[i]) ? offset : partOffset(rigB, own, refB, recipient, degrees);
+  };
+  return { offset, offsetAt };
+}
+
+export function transferPoseTools(recipient, base, over) {
+  const infoB = modelInfo(recipient), byIdB = infoB.byId;
+  const lookup = node => over.get(node.ObjectId) || base.local.get(node.ObjectId);
+  const world = id => composeNodeMatrices(recipient, [id], lookup, byIdB).get(id);
+  const parentRot = id => { const parent = infoB.tree.parentOf(id); return parent == null ? new Quaternion() : rotationOf(world(parent)); };
+  const setWorld = (id, worldRotation) => {
+    const current = over.get(id) || base.local.get(id), local = inv(parentRot(id)).multiply(worldRotation).normalize();
+    if (current.r.dot(local) < 0) local.set(-local.x, -local.y, -local.z, -local.w);
+    over.set(id, { t: current.t, r: local, s: current.s });
+  };
+  return { world, parentRot, setWorld };
+}
+
+export function transferGripArm(recipient, arm, state, tools, base, over) {
+  const byIdB = modelInfo(recipient).byId;
+  if (arm.grip && !state) arm.grip.last = null;
+  if (!arm.grip || !state) return;
+  const { entry } = arm, { world, parentRot } = tools;
+  const handWorld = world(entry.own.marker), hand = v3(nodePivot(recipient, byIdB.get(arm.grip.part.marker), arm.grip.part.marker)).applyMatrix4(world(arm.grip.part.marker));
+  // Out of the arm's reach, the hand slides along the shaft to the nearest point it reaches.
+  const shoulder = v3(nodePivot(recipient, byIdB.get(arm.grip.joints[0]), arm.grip.joints[0])).applyMatrix4(world(arm.grip.joints[0]));
+  const shaft = v3(entry.own.weapon.tip).sub(v3(entry.own.weapon.butt)).applyQuaternion(rotationOf(handWorld)).normalize();
+  // Too near the shoulder (the shaft passing through it), it slides out to GRIP_NEAR of the reach: folding the arm
+  // up to there bent every joint to the limit and the elbow turned over from one moment to the next.
+  const target = slideOutOfShoulder(slideInReach(arm.grip.point.clone().applyMatrix4(handWorld), shaft, shoulder, arm.grip.reach * 0.98), shaft, shoulder, arm.grip.reach * GRIP_NEAR);
+  // (Weighed by the grip: as the clip fades out, the start eases back to the transferred pose the arm then keeps.)
+  if (arm.grip.last) { const end = arm.grip.joints.at(-1), held = rotationOf(world(end)), w = Math.min(1, state.w); arm.grip.joints.slice(0, -1).forEach((id, i) => tools.setWorld(id, slerpW(rotationOf(world(id)), arm.grip.last[i], w))); tools.setWorld(end, held); }
+  solveLimb(recipient, arm.grip.joints, hand.lerp(target, Math.min(1, state.w)), { world, over, base, parentRot });
+  arm.grip.last = arm.grip.joints.map(id => rotationOf(world(id)));
+}
+
+export { aimAngles as transferAimAngles, sampleAt as transferSample, worldPos as transferWorldPosition, rotationOf as transferRotation, slerpW as transferRotationAmount, solveLimb as solveTransferLimb, partOffset as transferPartOffset };

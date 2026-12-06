@@ -50,6 +50,12 @@ import { createViewportSketch, SKETCH_CURSORS } from './viewport-sketch.js';
 const COLORS = [0xa9b6c1, 0x8caca8, 0xb9aa94, 0x939bb5, 0xb499a6, 0x9eac8b];
 import { gamePathKey as normalizedPath } from '../src/game-path.js';
 import { clayColors } from '../src/forge-clay.js';
+
+function makerColourAttribute(values,clay) {
+  const colours=new Float32Array(3*values.length), swatch=new THREE.Color();
+  for(let v=0;v<values.length;v++) swatch.setHex(values[v] || clay).toArray(colours,3*v);
+  return new THREE.BufferAttribute(colours,3);
+}
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
 function extendClayShader(shader) {
@@ -1168,7 +1174,7 @@ export default function Viewport({ children, ...inputProps }) {
           // A geoset without a material (a new Forge item) shows its clay colour.
           const map = !textured || entry.clay !== undefined || textureInfo?.ReplaceableId === 1 ? null : textureInfo?.ReplaceableId === 2 ? state.teamGlow : state.textures.get(textureIndex) || state.checker;
           if (material.map !== map) { material.map = map; material.needsUpdate = true; }
-          material.color.set(textured && entry.clay !== undefined ? entry.clay : textured ? textureInfo?.ReplaceableId === 1 || textureInfo?.ReplaceableId === 2 ? p.teamColor : 0xffffff : (p.rgbPreview || animated) ? 0xffffff : p.surfaceColors?.[index] ?? COLORS[index % COLORS.length]);
+          material.color.set(material.vertexColors ? 0xffffff : textured && entry.clay !== undefined ? entry.clay : textured ? textureInfo?.ReplaceableId === 1 || textureInfo?.ReplaceableId === 2 ? p.teamColor : 0xffffff : (p.rgbPreview || animated) ? 0xffffff : p.surfaceColors?.[index] ?? COLORS[index % COLORS.length]);
           material.userData.geosetTint.value.set(1, 1, 1);
           if ((animated || p.rgbPreview || p.presentation === 'preview') && !pureWireframe) {
             const sampled = sampleGeosetAnimation(p.model, index, rgbState.frame, rgbState.sequenceIndex, rgbState.globalTime);
@@ -1216,6 +1222,12 @@ export default function Viewport({ children, ...inputProps }) {
           if (!editCanvas) { editCanvas = document.createElement('canvas'); editCanvas.dataset.editHandles = ''; editCanvas.setAttribute('aria-label', 'Shaping handles'); editCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; overlayHost.appendChild(editCanvas); }
           drawEditHandles(editCanvas, p.editHandles, camera, surface.clientWidth, surface.clientHeight, renderer.getPixelRatio());
         } else if (editCanvas) { editCanvas.remove(); editCanvas = null; }
+        // Stage tools drawn over the view (Model Maker's piece handles) need the camera it was
+        // drawn with: reported once per drawn frame, and only when the view changed.
+        if (p.onStageCamera) {
+          const cameraKey = camera.matrixWorld.elements.join() + '|' + camera.projectionMatrix.elements.join() + '|' + surface.clientWidth + 'x' + surface.clientHeight;
+          if (cameraKey !== state.stageCameraKey) { state.stageCameraKey = cameraKey; p.onStageCamera({ camera: camera.clone(), width: surface.clientWidth, height: surface.clientHeight }); }
+        } else state.stageCameraKey = null;
         if (boundPane.constraintToolbar && boundPane.constraintLanguage !== p.preferences?.language) {
           const language = p.preferences?.language;
           boundPane.constraintToolbar.setAttribute('aria-label', translate('Perspective workplane toolbar', language));
@@ -1435,6 +1447,10 @@ export default function Viewport({ children, ...inputProps }) {
         else{if(!resized)for(const geometry of surfaces)geometry.dispose();entry.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(g.Faces),1));}
         for(const [layer,mesh] of entry.meshes.entries()){
           mesh.geometry.setAttribute('position',positions);mesh.geometry.setAttribute('normal',normals);mesh.geometry.setIndex(entry.geometry.index);
+          if(props.clayLook && g.workingColours && entry.geoset.workingColours!==g.workingColours){
+            mesh.geometry.setAttribute('color',makerColourAttribute(g.workingColours,entry.clay));
+            mesh.material.vertexColors=true;
+          }
           const uv=g.TVertices[entry.layers[layer].CoordId||0]||g.TVertices[0];
           attribute(mesh.geometry,'uv',uv,2);mesh.userData.baseUV=new Float32Array(uv);
         }
@@ -1467,6 +1483,10 @@ export default function Viewport({ children, ...inputProps }) {
         const material = layerMaterial(layer, shaded && graphics.lighting, props.clayLook
           ? { encodedOutput: true, cacheKey: 'mdlxl-clay-look', extendShader: extendClayShader }
           : { encodedOutput: true });
+        if(props.clayLook && geoset.workingColours) {
+          layerGeometry.setAttribute('color',makerColourAttribute(geoset.workingColours,clay.get(index)));
+          material.vertexColors=true;
+        }
         material.polygonOffset = false;
         material.flatShading = !!props.modelingOverlay || !!props.clayLook;
         // Coverage is enabled only while rendering into the multisampled model target.

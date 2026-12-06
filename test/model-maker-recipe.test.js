@@ -16,12 +16,12 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
   };
   const actual = normalizeRecipe(input);
   assert.equal(actual.schema, 'mdlxl-body');
-  assert.equal(actual.version, 4);
-  assert.equal(actual.params.headHeight, 90);
+  assert.equal(actual.version, 5);
+  assert.equal(actual.params.headHeight, 96.5);
   assert.equal(actual.params.handThickness, 2);
   assert.equal(actual.params.hunch, -10);
   assert.equal(actual.params.bulk, 1.6);
-  assert.equal(actual.params.jaw, 0.5);
+  assert.equal(actual.params.jaw, 0.3);
   assert.equal(actual.params.hipJointWidth, human.params.hipJointWidth);
   assert.ok(!Object.hasOwn(actual, 'mystery'));
   assert.ok(!Object.hasOwn(actual.params, 'mystery'));
@@ -30,7 +30,7 @@ test('normalization clamps values and drops unknown recipe and parameter keys', 
 
 test('older versions upgrade with empty shaping and keep the fine face they were made with', () => {
   const recipe = recipeFromJSON(JSON.stringify({ schema: 'mdlxl-body', version: 2, ...human }));
-  assert.equal(recipe.version, 4);
+  assert.equal(recipe.version, 5);
   // Before version 4 a detailed face was always the fine one; a new body starts with the plain one.
   assert.equal(recipe.params.face, 2);
   assert.equal(recipeFromJSON(JSON.stringify({ schema: 'mdlxl-body', version: 3, ...human })).params.face, 2);

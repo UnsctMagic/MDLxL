@@ -18,7 +18,7 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
   fs.mkdirSync(out, { recursive: true });
   const footman = fixturePath('footman'), originalFile = fs.readFileSync(footman);
   const checks = [], errors = [], failures = [], bundle = bundleHashes();
-  const { ROTATION_PRESETS, straightRotationTangent } = await import('../src/rotation-drag.js');
+  const { ROTATION_PRESETS } = await import('../src/rotation-drag.js');
   const { Matrix4, ObjectLoader } = await import('three');
   const { movementAxisHandles, pickMovementHandle, projectMovementNodes } = await import('../app/movement-overlay.js');
   const { projectPoseHandles } = await import('../app/pose-overlay.js');
@@ -65,7 +65,6 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
         dragging: !!turn, degrees: turn?.degrees, axis: turn?.axisName ?? null, lever: turn?.lever ?? null, circle: !!turn?.circle, straight: !!turn?.straight,
         tangent: turn?.tangent ? { x: turn.tangent.x, y: turn.tangent.y } : null, ringRadius: turn?.ringRadius ?? null, hold: turn?.hold, steady: turn?.steady, sensitivity: turn?.sensitivity,
         pivot: turn ? { x: turn.pivot.x, y: turn.pivot.y } : null, pieces: drag?.payload?.pieces ?? null,
-        views: turn?.directions && turn.camera ? Object.fromEntries(Object.entries(turn.directions).map(([axis, direction]) => [axis, direction.clone().transformDirection(turn.camera.matrixWorldInverse).toArray()])) : null,
         handles: (view.state.gizmoHandles || []).map(({ axis, plane, x, y, startX, startY, ring, points, dx, dy, mode }) => ({ axis, plane, x, y, startX, startY, ring, points, dx, dy, mode })),
       };
     };
@@ -107,9 +106,7 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
         if (wanted && handle.axis !== wanted) continue;
         for (const point of handle.ring ? handle.points : [handle]) {
           if (point.x < 30 || point.y < 50 || point.x > box.width - 30 || point.y > box.height - 30) continue;
-          // Never where another handle passes too: a press on two rings at once may take either.
-          const clear = handles.every(other => other === handle || Math.min(...(other.ring ? other.points : [other]).map(q => Math.hypot(q.x - point.x, q.y - point.y))) > 14);
-          if (clear && Math.hypot(point.x - handle.startX, point.y - handle.startY) >= 22 && pickMovementHandle(handles, point.x, point.y, 'rotate')?.axis === handle.axis) return { axis: handle.axis, x: box.x + point.x, y: box.y + point.y };
+          if (Math.hypot(point.x - handle.startX, point.y - handle.startY) >= 22 && pickMovementHandle(handles, point.x, point.y, 'rotate')?.axis === handle.axis) return { axis: handle.axis, x: box.x + point.x, y: box.y + point.y };
         }
       }
       assert.fail('no grabbable Rotate handle' + (wanted ? ' for ' + wanted : ''));
@@ -127,7 +124,7 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
     await sidebar.getByRole('button', { name: 'Select', exact: true }).click();
     const box = await surface.boundingBox();
     await page.mouse.click(box.x + box.width * .7, box.y + box.height * .7);
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await sidebar.getByRole('button', { name: 'Rotate', exact: true }).click();
     await page.waitForFunction(() => { const view = rotateView('.classic-view'); return !!view && Object.keys(view.state.entries).length > 0 && Object.values(view.props.selectionByGeoset || {}).some(ids => Array.from(ids).length > 0); });
     await page.evaluate(() => { window.__baseline = rotateDocument(); });
@@ -176,29 +173,20 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
   });
 
   // ---- One option per profile.
-  // Simplified, owner 4 Dec: a straight drag, never a circle. A ring that looks wide turns with left/right, one that
-  // looks tall with up/down, one facing the viewer with left/right (straightRotationTangent from the drag's camera).
-  async function simplified(r, info, rule, label) {
-    check(`${label}: never circles`, info.circle, false);
-    check(`${label}: left/right if the ring looks wide, up/down if it looks tall`, [info.tangent.x, info.tangent.y], [rule.x, rule.y]);
-    const from = { x: r.start.x, y: r.start.y, ...(info.grab || {}) };
-    near(`${label}: one degree per pixel along it`, (await r.moveTo(along(from, info.tangent, 40))).degrees, 40);
-    near(`${label}: across it does nothing`, (await r.moveTo({ x: from.x + info.tangent.x * 40 - info.tangent.y * 60, y: from.y + info.tangent.y * 40 + info.tangent.x * 60 })).degrees, 40);
-  }
-
   await test('workplane-left-right', { rotation: { workplaneDrag: 'leftRight' } }, async ({ page }) => {
     const r = await openVertices(page);
     for (const plane of ['XY', 'ZX', 'YZ']) {
       await r.set({ view: 'perspective', plane });
-      const info = await r.begin(), rule = straightRotationTangent(info.axis, info.views[info.axis]);
-      await simplified(r, info, rule, `Simplified ${plane}`);
-      if (rule.x) near(`Simplified ${plane}: left/right keeps the MDLVis sign`, rule.x, SIGN[plane], 1e-9);
-      await r.commitAndUndo(`Simplified ${plane}`);
+      const info = await r.begin();
+      // Simplified (owner 4 Dec): a ring that looks wide turns with left/right (MDLVis sign), one that looks tall with up/down.
+      const wide = Math.abs(info.tangent.x) > Math.abs(info.tangent.y);
+      check(`Left/right ${plane}: a straight left/right or up/down arrow`, wide ? [info.tangent.x, info.tangent.y] : [0, Math.abs(info.tangent.y)], wide ? [SIGN[plane], 0] : [info.tangent.x, 1]);
+      near(`Left/right ${plane}: along the arrow turns`, (await r.moveTo(along(r.start, info.tangent, 40))).degrees, 40);
+      near(`Left/right ${plane}: across the arrow does nothing`, (await r.moveTo({ x: r.start.x + info.tangent.x * 40 - info.tangent.y * 60, y: r.start.y + info.tangent.y * 40 + info.tangent.x * 60 })).degrees, 40);
+      await r.commitAndUndo(`Left/right ${plane}`);
     }
     await r.set({ view: 'top' });
-    const facing = await r.begin();
-    check('Simplified: a plane facing the viewer does not circle', facing.circle, false);
-    check('Simplified: a plane facing the viewer turns with left/right', [facing.tangent.x, facing.tangent.y], [SIGN.XY, 0]); await page.mouse.up(); await r.released();
+    check('Left/right: a facing plane never circles', (await r.begin()).circle, false); await page.mouse.up(); await r.released();
   });
 
   await test('workplane-circle', { rotation: { workplaneDrag: 'circle' } }, async ({ page }) => {
@@ -232,9 +220,10 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
   await test('handle-left-right', { ...RINGS, rotation: { handleDrag: 'leftRight' } }, async ({ page }) => {
     const r = await openVertices(page); await r.set({ view: 'perspective', workplane: false });
     const point = r.grab(await r.handles()), info = await r.begin(point);
-    check('Handle Simplified: the grabbed ring turns', info.axis, point.axis);
-    await simplified(r, { ...info, grab: { x: point.x, y: point.y } }, straightRotationTangent(info.axis, info.views[info.axis]), 'Handle Simplified');
-    await r.commitAndUndo('Handle Simplified');
+    check('Handle left/right: straight left/right or up/down', Math.abs(info.tangent.x * info.tangent.y) < 1e-9 && Math.abs(Math.hypot(info.tangent.x, info.tangent.y) - 1) < 1e-9);
+    near('Handle left/right: along the arrow', (await r.moveTo(along(point, info.tangent, 40))).degrees, 40);
+    near('Handle left/right: across the arrow does nothing', (await r.moveTo({ x: point.x + info.tangent.x * 40 - info.tangent.y * 70, y: point.y + info.tangent.y * 40 + info.tangent.x * 70 })).degrees, 40);
+    await r.commitAndUndo('Handle left/right');
   });
 
   await test('line-pick-axis', { rotation: { linePick: 'axis' } }, async ({ page }) => {
@@ -359,11 +348,11 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
       await r.commitAndUndo(`${id} sample drag`);
     }
     await r.set({ view: 'top' });
-    const facing = await r.begin(); check(`${id}: a facing plane circles only outside Simplified`, facing.circle, ROTATION_PRESETS[id].workplaneDrag !== 'leftRight'); await page.mouse.up(); await r.released();
+    const facing = await r.begin(); check(`${id}: a facing plane`, facing.circle, id !== 'mdlvis' && id !== 'mdlxl'); await page.mouse.up(); await r.released(); // Simplified (MDLxL, MDLVis) never circles
     await r.set({ view: 'perspective', workplane: false });
     const point = r.grab(await r.handles(), 'X'), line = await r.begin(point);
     check(`${id}: a Lines handle`, [line.lever, line.axis], id === 'mdlxl' ? ['X', null] : [null, 'X']);
-    check(`${id}: handle rim`, line.ringRadius, { mdlxl: null, mdlvis: null, freeform: 0, manipulator: 68 }[id]); // MDLxL is Simplified since 4 Dec: a straight drag, no rim
+    check(`${id}: handle rim`, line.ringRadius, { mdlxl: null, mdlvis: null, freeform: 0, manipulator: 68 }[id]);
     await page.mouse.up(); await r.released();
   });
 

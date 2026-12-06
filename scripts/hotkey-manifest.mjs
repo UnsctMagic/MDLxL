@@ -1,8 +1,11 @@
 // Builds src/hotkey-manifest.json: every data-hotkey-manual control (a control with no default key that
 // the user can bind), so Settings lists windows never opened on this PC.
 // Usage: node scripts/hotkey-manifest.mjs   (test/hotkey-default-overlaps.test.js fails when it is stale)
-import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS } from '../src/model-maker-params.js';
+import { individualFields } from '../src/model-maker-digits.js';
+import { BODY_DETAILS, BODY_PARAMS, BODY_PARTS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
+import { TRANSFER_PART_LABELS } from '../src/anim-transfer.js';
 import { BODY_MOLDS } from '../src/model-maker-molds.js';
+import { PIECE_MAP, partName } from '../src/model-maker-panel.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,9 +49,24 @@ export function buildManifest(root = repoRoot) {
   for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.jsx')).sort()) {
     const source = fs.readFileSync(path.join(dir, file), 'utf8');
     for (const match of source.matchAll(MARKER)) add(match[1], match[2] || source.slice(match.index, match.index + 300).match(/aria-label="([^"]+)"/)?.[1]);
+    // The picked piece's tools on the stage use the same Model Maker ids.
+    if (file === 'ModelMaker.jsx' || file === 'ModelMakerPieceTools.jsx' || file === 'ModelMakerPanel.jsx')
+      for (const match of source.matchAll(/\bmanual\('([^']+)','([^']+)'\)/g)) add('model-maker:'+match[1],match[2]);
+    if (file === 'Transfer.jsx') {
+      for (const [part,label] of Object.entries(TRANSFER_PART_LABELS)) add('transfer:tune-part-' + part, label);
+    }
     if (file === 'ModelMaker.jsx') {
-      add('model-maker:play','Play'); add('model-maker:animation','Animation'); add('model-maker:face-detail','Face detail'); add('model-maker:mouth','Mouth');
-      for (const label of ['Parts','Pull','Bulge','Dent','Smooth','Cut']) add('model-maker:tool-'+label.toLowerCase(),label);
+      for (const label of ['Move','Rotate','Size']) add('model-maker:piece-'+label.toLowerCase(),label);
+      for (const [prefix,values] of Object.entries({beard:['Full','Pointed','Forked'],'tail-end':['Point','Spade','Tuft','Club'],foot:['Block','Toes','Talon'],hand:['Fist','Fingers']})) {
+        for (const value of values) add('model-maker:'+prefix+'-'+value.toLowerCase(),value);
+      }
+      for (const [id,label] of [['open','Open hand'],['grip','Grip'],['fist','Fist'],['claw','Claw']]) add('model-maker:hand-pose-'+id,label);
+      for (const part of ['head','hand','foot']) {
+        add('model-maker:mirror-'+part,'Mirror');
+        add('model-maker:side-'+part+'-L','Left');
+        add('model-maker:side-'+part+'-R','Right');
+      }
+      for (const label of ['Parts','Outline','Pull','Bulge','Dent','Smooth','Cut']) add('model-maker:tool-'+label.toLowerCase(),label);
       add('model-maker:texture-choose','Texture'); add('model-maker:texture-clear','Clear'); add('model-maker:edit-uv','Edit UV');
       for (const label of ['Select','Move','Rotate','Scale','All','Automatic']) add('model-maker:uv-'+label.toLowerCase(),'UV '+label);
       add('model-maker:mirror','Mirror'); add('model-maker:clear-shaping','Clear shaping');
@@ -56,8 +74,13 @@ export function buildManifest(root = repoRoot) {
         add('model-maker:animations-'+id,label);
       for (const [id,{name}] of Object.entries(BODY_DETAILS)) add('model-maker:detail-' + id,name);
       for (const {id,name} of BODY_MOLDS) add('model-maker:mold-' + id,name);
-      for (const field of [...BODY_PARAMS, {key:'polygons',label:'Polygons'}, {key:'size',label:'Size'}, {key:'strength',label:'Strength'}, {key:'texture-repeat',label:'Repeat'}, {key:'simplify',label:'Simplify'}]) {
-        const label = !field.part ? field.label : BODY_PARTS.find(p => p.id === field.part).name + ' ' + field.label;
+      // The panel heading and the whole body's map pick parts and open pieces.
+      for (const {id,name} of BODY_PARTS) add('model-maker:go-' + id,name);
+      for (const part of ['hand','foot']) add('model-maker:back-' + part,partName(part));
+      for (const piece of PIECE_MAP) for (const part of piece.parts) add('model-maker:where-' + piece.id + '-' + part,piece.title + ': ' + partName(part));
+      const digits = ['finger','toe'].flatMap(kind => [1,2,3,4,5].flatMap(index => individualFields(kind,index)));
+      for (const field of [...BODY_PARAMS, ...digits, {key:'polygons',label:'Polygons'}, {key:'size',label:'Size'}, {key:'strength',label:'Strength'}, {key:'texture-repeat',label:'Repeat'}, {key:'simplify',label:'Simplify'}]) {
+        const label = bodySliderHotkeyLabel(field);
         add('model-maker:slider-' + field.key,label);
         add('model-maker:' + field.key + '-up','Increase ' + label);
         add('model-maker:' + field.key + '-down','Decrease ' + label);

@@ -58,6 +58,7 @@ async function until(page, read, condition, wait) {
 // Where things are on screen, read from the stage's own camera, so the mouse can be taken there:
 // the gold handles now shown, and screen points on one body part (nearest surface first).
 function stagePoints(part) {
+  const target = typeof part === 'string' ? { part } : part;
   const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
   const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
   const project = position => {
@@ -68,14 +69,72 @@ function stagePoints(part) {
   const { editHandles } = findFiberProps('.model-maker-stage .viewport', value => value?.editHandles);
   const handles = editHandles.points.map(handle => ({ id: handle.id, ...project(handle.position) }));
   const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  // Preflight only digit targets against the nearest front-facing triangle from this camera.
+  // This is a read of the rendered mesh. The selection still comes from a real mouse click.
+  const eye = runtime.camera.position.toArray();
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const at = index => [body.positions[3*index], body.positions[3*index+1], body.positions[3*index+2]];
+  const frontTriangles = target?.kind && Array.from(body.facePart.keys(), face => {
+    const [a, b, c] = Array.from(body.faces.subarray(3*face, 3*face+3), at);
+    return { face, a, ab: sub(b,a), ac: sub(c,a) };
+  });
+  const firstHit = centre => {
+    const ray = sub(centre, eye);
+    let depth = Infinity, hit;
+    for (const { face, a, ab, ac } of frontTriangles) {
+      const h = cross(ray, ac), det = dot(ab, h);
+      if (det <= 1e-9) continue;
+      const x = sub(eye, a), u = dot(x, h) / det;
+      if (u < 0 || u > 1) continue;
+      const q = cross(x, ab), v = dot(ray, q) / det;
+      if (v < 0 || u + v > 1) continue;
+      const distance = dot(ac, q) / det;
+      if (distance > 1e-6 && distance < depth) { depth = distance; hit = body.faceDigit?.[face]; }
+    }
+    return hit;
+  };
   const points = [];
-  for (let face = 0; part && face < body.facePart.length; face++) {
-    if (body.facePart[face] !== part) continue;
+  for (let face = 0; target?.part && face < body.facePart.length; face++) {
+    if (body.facePart[face] !== target.part) continue;
+    const digit = body.faceDigit?.[face];
+    if (target.excludeDigit && digit || target.kind && (digit?.kind !== target.kind || digit.index !== target.index || digit.side !== target.side)) continue;
     const centre = [0, 1, 2].map(axis => [0, 1, 2].reduce((sum, corner) => sum + body.positions[3 * body.faces[3 * face + corner] + axis], 0) / 3);
+    if (target.kind) {
+      const hit = firstHit(centre);
+      if (hit?.kind !== target.kind || hit.index !== target.index || hit.side !== target.side) continue;
+    }
     const point = project(centre);
     if (point.inside) points.push(point);
   }
-  return { handles, points: points.sort((a, b) => a.depth - b.depth).slice(0, 40).map(point => [point.x, point.y]) };
+  return { handles, eye, points: points.sort((a, b) => a.depth - b.depth).slice(0, 40).map(point => [point.x, point.y]) };
+}
+
+// The body's faces along the ray under a screen point, nearest first, facing the camera or not:
+// told when a click does not pick what the pointer shows.
+function rayAt([x, y]) {
+  const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
+  const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const nx = 2 * (x - rect.left) / rect.width - 1, ny = 1 - 2 * (y - rect.top) / rect.height;
+  const near = runtime.camera.position.clone().set(nx, ny, -1).unproject(runtime.camera);
+  const far = runtime.camera.position.clone().set(nx, ny, 1).unproject(runtime.camera);
+  const d = far.clone().sub(near).normalize().toArray(), o = near.toArray(), P = body.positions, F = body.faces;
+  const hits = [];
+  for (let i = 0; i < F.length; i += 3) {
+    const a = 3*F[i], b = 3*F[i+1], c = 3*F[i+2];
+    const ax=P[b]-P[a], ay=P[b+1]-P[a+1], az=P[b+2]-P[a+2], bx=P[c]-P[a], by=P[c+1]-P[a+1], bz=P[c+2]-P[a+2];
+    const px=d[1]*bz-d[2]*by, py=d[2]*bx-d[0]*bz, pz=d[0]*by-d[1]*bx, det=ax*px+ay*py+az*pz;
+    if (Math.abs(det) < 1e-12) continue;
+    const X=o[0]-P[a], Y=o[1]-P[a+1], Z=o[2]-P[a+2], u=(X*px+Y*py+Z*pz)/det;
+    if (u<0||u>1) continue;
+    const qx=Y*az-Z*ay, qy=Z*ax-X*az, qz=X*ay-Y*ax, v=(d[0]*qx+d[1]*qy+d[2]*qz)/det;
+    if (v<0||u+v>1) continue;
+    const t=(bx*qx+by*qy+bz*qz)/det;
+    if (t>1e-6) hits.push({ t: +t.toFixed(2), front: det > 0, part: body.facePart[i/3], digit: body.faceDigit?.[i/3] && body.faceDigit[i/3].kind + body.faceDigit[i/3].index });
+  }
+  return { rect: [rect.left, rect.top, rect.width, rect.height], hits: hits.sort((p, q) => p.t - q.t).slice(0, 6) };
 }
 
 // What the stage says is picked and hovered, and the heading over the sliders.
@@ -131,6 +190,35 @@ async function checkLayout(app, page) {
   return { normal, narrow, restored };
 }
 
+// Folded panel sections build no sliders: open every one with a real click on its heading, as the user does.
+async function openSections(page) {
+  for (let round = 0; round < 40; round++) {
+    const shut = page.locator('.model-maker-controls details.model-maker-section:not([open]) > summary').first();
+    if (!await shut.count()) return;
+    const section = await shut.evaluateHandle(summary => summary.parentElement);
+    await click(page, shut);
+    await page.waitForFunction(element => element.open && element.querySelector('.section-body').childElementCount > 0, section);
+  }
+  assert.fail('Panel sections did not stay open');
+}
+
+// The right panel as the owner sees it, top first; a long panel gets a second picture scrolled to its end.
+async function capturePanel(page, name) {
+  const dir = process.env.MDLXL_MODEL_MAKER_PANEL_SHOTS;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  const panel = page.locator('.model-maker-controls');
+  await panel.evaluate(element => { element.scrollTop = 0; });
+  await sleep(150);
+  await panel.screenshot({ path: path.join(dir, 'built_' + name + '.png') });
+  if (await panel.evaluate(element => element.scrollHeight > element.clientHeight + 4)) {
+    await panel.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await sleep(150);
+    await panel.screenshot({ path: path.join(dir, 'built_' + name + '_end.png') });
+    await panel.evaluate(element => { element.scrollTop = 0; });
+  }
+}
+
 async function click(page, locator) {
   await locator.waitFor();
   await locator.scrollIntoViewIfNeeded();
@@ -158,7 +246,7 @@ async function selectChest(page) {
     await page.mouse.move(x,y);
     if (!await until(page,picked,read => read.hover === 'chest',300)) continue;
     await page.mouse.click(x,y);
-    if (await until(page,picked,read => read.part === 'chest',500)) return;
+    if (await until(page,picked,read => read.part === 'chest',500)) { await openSections(page); return; }
   }
   assert.fail('A visible chest face must be selectable');
 }
@@ -382,6 +470,18 @@ async function verifyBrushes(page,maker,action) {
       assert.deepEqual(rotated.positions,before.positions,'Camera drag sculpted the body');
       void change;
     }
+    if(faceOn) {
+      // Outline: points clicked on the body join into one outline; New outline starts another.
+      const [x,y]=await visiblePart('chest');
+      await unchanged('Outline',()=>click(page,button('Outline')));
+      const hint=maker.locator('.model-maker-tool-hint'), fresh=action('new-outline');
+      assert.equal(await hint.textContent(),'Click points along an edge.');
+      assert.ok(await fresh.isDisabled(),'New outline waits for a point');
+      await page.mouse.click(x,y); await page.mouse.click(x+14,y+4);
+      await result(page,()=>document.querySelector('.model-maker-tool-hint')?.textContent,t=>t==='Click more points, or drag a gold point.','Outline points');
+      await unchanged('New outline',()=>click(page,fresh));
+      assert.equal(await hint.textContent(),'Click points along an edge.');
+    }
     await click(page,button('Parts'));
   }
   await unchanged('Restore Face detail',()=>click(page,action('face-detail')));
@@ -394,7 +494,7 @@ async function pickVisiblePart(page,id) {
     await page.mouse.move(x,y);
     if(!await until(page,picked,s=>s.hover===id,400)) continue;
     await page.mouse.click(x,y);
-    if(await until(page,picked,s=>s.part===id,500)) return;
+    if(await until(page,picked,s=>s.part===id,500)) { await openSections(page); return; }
   }
   assert.fail('No visible '+id+' part');
 }
@@ -493,6 +593,93 @@ async function verifyCuts(page,maker,action) {
   console.log('PASS Cut rings, coupled neck, independent face edge, colored rows, history and mouse rotation on both heads');
 }
 
+// How far each named ring of the stage's body reaches around its own middle, on average.
+function ringGirths(names = ['A1L', 'A2L', 'A4L', 'A5L', 'Hd1L', 'T3']) {
+  const { body, recipe } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const at = v => [0, 1, 2].map(k => body.positions[3 * v + k]);
+  const girths = Object.fromEntries(names.map(name => {
+    const points = body.rings[name].map(at);
+    const mid = points.reduce((sum, p) => sum.map((n, k) => n + p[k] / points.length), [0, 0, 0]);
+    return [name, points.reduce((sum, p) => sum + Math.hypot(...p.map((n, k) => n - mid[k])), 0) / points.length];
+  }));
+  return { girths, recipe: JSON.stringify(recipe) };
+}
+
+// The owner's case: the Human's upper arm Thickness dragged to about 40 with Pull together ticked.
+// The shoulder above and the forearm and hand below size with it; unticking leaves the body as it
+// is; a move made with it off pulls nothing. Smooth armpits and hips is a body setting in the
+// whole body's Shape section: ticking it changes the body and is one Undo step.
+async function verifyPullTogether(page, maker, action) {
+  const rings = ['A1L', 'A2L', 'A4L', 'A5L', 'Hd1L', 'T3'];
+  const state = () => page.evaluate(ringGirths, rings);
+  const start = await state();
+  await click(page, action('mold-human'));
+  const replace = page.getByRole('dialog', { name: 'Replace the current body?', exact: true });
+  if (await replace.count()) { await click(page, replace.getByRole('button', { name: 'OK', exact: true })); await replace.waitFor({ state: 'hidden' }); }
+  await settledPreview(page);
+  await pickVisiblePart(page, 'upper-arm');
+  const camera = (await settledPreview(page)).camera;
+  const pull = action('joined');
+  assert.equal(await pull.count(), 1, 'Pull together sits in the top bar');
+  assert.equal(await pull.isChecked(), false, 'Pull together starts off');
+  const before = await state(), still = (await settledPreview(page)).positions;
+  await click(page, pull);
+  await page.waitForFunction(element => element.checked, await pull.elementHandle());
+  assert.deepEqual((await settledPreview(page)).positions, still, 'Ticking Pull together changed the body');
+  assert.equal((await state()).recipe, before.recipe, 'Ticking Pull together changed the body');
+  // A real drag of the slider toward 40.
+  const slider = action('slider-upperArmThickness');
+  await slider.scrollIntoViewIfNeeded();
+  const range = await slider.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max }));
+  const box = await slider.boundingBox(), x = value => box.x + 8 + (box.width - 16) * (value - range.min) / (range.max - range.min);
+  await page.mouse.move(x(range.value), box.y + box.height / 2); await page.mouse.down();
+  await page.mouse.move(x(40), box.y + box.height / 2, { steps: 8 }); await page.mouse.up();
+  const pulled = await result(page, ringGirths, value => value.girths.A2L > 2 * before.girths.A2L, 'The upper arm did not grow');
+  const grew = ring => pulled.girths[ring] / before.girths[ring];
+  for (const ring of ['A1L', 'A4L', 'A5L', 'Hd1L', 'T3']) assert.ok(grew(ring) > 1.05, ring + ' did not size with the upper arm: ' + grew(ring));
+  assert.ok(grew('A1L') > grew('A4L') && grew('A4L') > grew('Hd1L'), 'Each ring further away follows less');
+  await maker.screenshot({ path: path.join(out, 'pull-together.png') });
+  // Unticking keeps what the move pulled.
+  const shaped = (await settledPreview(page)).positions;
+  await click(page, pull);
+  await page.waitForFunction(element => !element.checked, await pull.elementHandle());
+  assert.deepEqual((await settledPreview(page)).positions, shaped, 'Unticking Pull together changed the body');
+  assert.equal((await state()).recipe, pulled.recipe, 'Unticking Pull together changed the body');
+  // The pulled move is one Undo step, and Redo brings it back whole.
+  await page.keyboard.press('Control+z');
+  await result(page, ringGirths, value => value.recipe === before.recipe, 'Undo did not take the pulled move back in one step');
+  await page.keyboard.press('Control+y');
+  await result(page, ringGirths, value => value.recipe === pulled.recipe, 'Redo did not bring the pulled move back');
+  // Off: a step of the forearm moves the forearm alone, and the earlier pull stays.
+  await click(page, action('go-forearm'));
+  await result(page, picked, value => value.part === 'forearm', 'The heading did not pick the forearm');
+  await openSections(page);
+  await click(page, action('forearmThickness-up'));
+  const alone = await result(page, ringGirths, value => value.girths.A4L > pulled.girths.A4L, 'Forearm Thickness did not step');
+  for (const ring of ['A1L', 'A2L', 'Hd1L', 'T3']) assert.equal(alone.girths[ring], pulled.girths[ring], ring + ' moved without Pull together');
+  assert.deepEqual((await settledPreview(page)).camera, camera, 'Pull together moved the camera');
+  // Smooth armpits and hips: the whole body's Shape section, a setting that changes the body.
+  await click(page, action('go-body'));
+  await page.waitForFunction(() => document.querySelector('.model-maker-controls')?.dataset.part === 'body');
+  const smooth = action('smooth-joins');
+  assert.equal(await smooth.locator('xpath=ancestor::details[1]').getAttribute('data-section'), 'shape', 'Smooth armpits and hips sits in Shape');
+  assert.equal(await smooth.isChecked(), false);
+  const plain = (await settledPreview(page)).positions;
+  await click(page, smooth);
+  await page.waitForFunction(element => element.checked, await smooth.elementHandle());
+  await result(page, preview, value => difference(value.positions, plain), 'Smooth armpits and hips did not change the body');
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction(element => !element.checked, await smooth.elementHandle());
+  await result(page, preview, value => !difference(value.positions, plain), 'Undo did not take Smooth armpits and hips back');
+  // Back to the body this check started from.
+  for (let i = 0; i < 8 && (await state()).recipe !== start.recipe; i++) {
+    await page.keyboard.press('Control+z');
+    await sleep(150);
+  }
+  assert.equal((await state()).recipe, start.recipe, 'Undo did not bring back the body before the check');
+  console.log('PASS Pull together: shoulder, forearm and hand size with the upper arm; ticking and unticking keep the body; one Undo step; Smooth armpits and hips');
+}
+
 function textureState(){
   const selector='.model-maker-stage .viewport';
   const rt=findFiberState(selector,s=>s?.camera && s?.entries,{current:true});
@@ -508,6 +695,7 @@ function textureState(){
     })};
 }
 async function verifyTextures(page,maker,action) {
+  await openSections(page);
   assert.equal(await action('texture-choose').count(),1,'Parts must offer the Texture picker');
   const ids=await ringIds(), dock=page.locator('button[data-hotkey="modelMaker"]');
   async function pickImage(index) {
@@ -659,7 +847,7 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,whol
     await result(page,read,m=>m.levels.chest===level && m.triangles>before.triangles,'Chest refinement '+level);
     assert.deepEqual((await settledPreview(page)).camera,view);
   }
-  assert.equal(await maker.locator('.model-maker-controls output').last().textContent(),'×16');
+  assert.equal(await action('slider-polygons').locator('xpath=ancestor::label[1]//output').textContent(),'×16');
   if (faceDetail) await maker.screenshot({path:path.join(out,'polygons.png')});
   for (const level of [1,0]) {
     await page.keyboard.press('Control+z');
@@ -685,6 +873,451 @@ async function verifyPolygons(page,maker,action,expectedVertices,faceDetail,whol
   console.log('PASS Polygons: Orc chest ×16, whole body ×4, Undo and camera.');
 }
 
+// The points of a piece, read from the body's named rings as the stage names them: a horn copy, a
+// finger or toe (with the claw on its end unless `alone`), or a claw. Installed in the page once.
+function installPieceRows() {
+  window.__mmPieceRows = (body, id, alone) => {
+    const rings = body.rings, out = [];
+    const add = name => { if (rings[name]) out.push(...rings[name]); return !!rings[name]; };
+    let m;
+    if ((m = /^(finger|toe)(\d+)([LR])$/.exec(id))) {
+      for (let j = 0; add(m[1] + m[2] + 'Ring' + j + m[3]); j++);
+      add(m[1] + m[2] + 'Tip' + m[3]);
+      const claw = (m[1] === 'finger' ? 'claw' : 'toeClaw') + (m[2] - 1);
+      if (!alone && add(claw + m[3])) for (let j = 1; add(claw + 'Ring' + j + m[3]); j++);
+    } else if ((m = /^(claw|toeClaw)(\d+)([LR])$/.exec(id))) {
+      if (add(id)) for (let j = 1; add(m[1] + m[2] + 'Ring' + j + m[3]); j++);
+    } else {
+      const key = id.slice(0, -1), side = id.slice(-1);
+      if (!rings[key + 'Tip' + side]) return null;
+      for (let i = 0; add(key + i + side); i++);
+      add(key + 'Tip' + side);
+    }
+    return out.length ? out : null;
+  };
+}
+
+// A piece's own tools: what the stage shows picked, the tracked pieces' points and everything else.
+// The horn copies are tracked unless the test names others in `window.__mmPieceIds`.
+function pieceState() {
+  const stage = document.querySelector('.model-maker-stage');
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const rows = id => window.__mmPieceRows(body, id);
+  const copies = {};
+  for (const id of window.__mmPieceIds || ['hornL', 'horn2L', 'horn3L', 'hornR', 'horn2R', 'horn3R']) {
+    const ids = rows(id);
+    if (ids) copies[id] = ids.flatMap(v => [0, 1, 2].map(k => body.positions[3 * v + k]));
+  }
+  const own = new Set(Object.keys(copies).flatMap(rows));
+  const rest = [];
+  for (let v = 0; v < body.positions.length / 3; v++) if (!own.has(v)) rest.push(body.positions[3 * v], body.positions[3 * v + 1], body.positions[3 * v + 2]);
+  const tools = document.querySelector('.model-maker-piece-tools');
+  return { piece: stage.dataset.piece, hover: stage.dataset.hoverPiece, tools: !!tools,
+    tool: tools?.querySelector('button[aria-pressed="true"]')?.textContent || null, copies, rest };
+}
+
+// Screen points of one copy's faces, nearest first, read from the stage's own camera.
+function pieceScreenPoints(id) {
+  const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
+  const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  // Only the piece's own faces: a click on a finger's claw picks the claw.
+  const own = new Set(window.__mmPieceRows(body, id, true) || []);
+  const points = [];
+  for (let face = 0; face < body.faces.length / 3; face++) {
+    if (!own.has(body.faces[3 * face])) continue;
+    const centre = [0, 1, 2].map(k => [0, 1, 2].reduce((sum, corner) => sum + body.positions[3 * body.faces[3 * face + corner] + k], 0) / 3);
+    const p = runtime.camera.position.clone().set(...centre).project(runtime.camera);
+    const x = rect.left + (p.x + 1) / 2 * rect.width, y = rect.top + (1 - p.y) / 2 * rect.height;
+    if (p.z > -1 && p.z < 1 && x > rect.left + 4 && x < rect.right - 4 && y > rect.top + 4 && y < rect.bottom - 4) points.push([x, y, p.z]);
+  }
+  return points.sort((a, b) => a[2] - b[2]).slice(0, 30);
+}
+
+// Where the piece handles are on screen: for each, a point to press and a direction to drag.
+function pieceHandles() {
+  const svg = document.querySelector('svg.model-maker-piece-gizmo');
+  if (!svg) return null;
+  const box = svg.getBoundingClientRect(), view = svg.viewBox.baseVal;
+  const at = (x, y) => [box.left + x * box.width / view.width, box.top + y * box.height / view.height];
+  const handles = {};
+  // Handles overlap (an arrow runs under a square): press where this handle is the one on top.
+  const onTop = (g, points) => points.find(p => document.elementFromPoint(...p)?.closest('[role=slider]') === g) || points[0];
+  for (const g of svg.querySelectorAll('[role=slider]')) {
+    const line = g.querySelector('line'), ring = g.querySelector('polyline'), grip = g.querySelector('circle:not(.model-maker-piece-grab)');
+    const number = (element, name) => element.getAttribute(name) * 1;
+    // size: how much room the handle has on screen, so the test can take the clearest one.
+    let press, toward, size = 0;
+    if (g.getAttribute('aria-label') === 'Size') {
+      // Away from the piece's base: along the handle's line from the base to the grip.
+      press = at(number(grip, 'cx'), number(grip, 'cy')); toward = [number(line, 'x2') - number(line, 'x1'), number(line, 'y2') - number(line, 'y1')];
+      size = Math.hypot(...toward);
+    } else if (ring) {
+      const points = ring.getAttribute('points').split(' ').map(pair => pair.split(',').map(Number));
+      // Press where the ring is widest across the screen and follow it from there.
+      const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+      size = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const i = points.reduce((best, p, j) => p[0] > points[best][0] ? j : best, 0), a = points[i], b = points[i + 6 < points.length ? i + 6 : i - 6];
+      press = at(...a); toward = [b[0] - a[0], b[1] - a[1]];
+    } else if (line) {
+      const x1 = number(line, 'x1'), y1 = number(line, 'y1'), x2 = number(line, 'x2'), y2 = number(line, 'y2');
+      // Rotate lines are turned across their length; Move arrows are pulled along it.
+      const rotate = g.getAttribute('aria-label').startsWith('Rotate');
+      size = Math.hypot(x2 - x1, y2 - y1);
+      press = onTop(g, [.75, .85, .65, .9, .55, .95, .45, .35].map(t => at(x1 + t * (x2 - x1), y1 + t * (y2 - y1)))); toward = rotate ? [y1 - y2, x2 - x1] : [x2 - x1, y2 - y1];
+    } else {
+      const points = g.querySelector('polygon').getAttribute('points').split(' ').map(pair => pair.split(',').map(Number));
+      const middle = [0, 1].map(k => points.reduce((sum, p) => sum + p[k], 0) / points.length);
+      press = onTop(g, [middle, ...points.map(p => [0, 1].map(k => (middle[k] + p[k]) / 2))].map(p => at(...p))); toward = [1, 1];
+    }
+    const length = Math.hypot(...toward) || 1;
+    handles[g.getAttribute('aria-label')] = { press, toward: toward.map(n => n / length), size };
+  }
+  return handles;
+}
+
+async function verifyPieceTools(page, maker, action) {
+  const same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+  await page.evaluate(installPieceRows);
+  await page.evaluate(() => { delete window.__mmPieceIds; });
+  await click(page, action('tool-parts'));
+  await click(page, action('mold-demon'));
+  const replace = page.locator('.model-maker-confirm');
+  if (await replace.count()) { await click(page, replace.getByRole('button', { name: 'OK', exact: true })); await replace.waitFor({ state: 'hidden' }); }
+  await settledPreview(page);
+  await pickVisiblePart(page, 'head');
+  // Three horns a side, so there is more than one copy to tell apart.
+  for (let i = 0; i < 2; i++) await click(page, action('hornCount-up'));
+  await result(page, pieceState, s => Object.keys(s.copies).length === 6, 'Three horns a side');
+  // Picking the head may land on a horn and pick that copy; Escape unpicks it. Nothing picked, no piece tools.
+  if ((await page.evaluate(pieceState)).piece) { await page.keyboard.press('Escape'); await result(page, pieceState, s => !s.piece, 'Escape unpicks the copy'); }
+  const unpicked = await page.evaluate(pieceState);
+  assert.equal(unpicked.tools, false, 'Piece tools show with no copy picked (' + unpicked.piece + ')');
+  // A real click on a horn picks that one copy.
+  const pickCopy = async copies => {
+    for (const copy of copies) {
+      for (const [x, y] of await page.evaluate(pieceScreenPoints, copy)) {
+        await page.mouse.move(x, y);
+        if (!await until(page, pieceState, s => s.hover === copy, 300)) continue;
+        await page.mouse.click(x, y);
+        if (await until(page, pieceState, s => s.piece === copy && s.tools, 600)) return copy;
+      }
+    }
+    return null;
+  };
+  const id = await pickCopy(['hornL', 'horn2L', 'horn3L']);
+  assert.ok(id, 'A visible horn copy must be pickable on the stage');
+  assert.equal(await maker.locator('.model-maker-controls [data-section="horns"][open]').count(), 1, 'Picking a horn opens Horns in the panel');
+  const twin = id.slice(0, -1) + 'R', others = Object.keys((await page.evaluate(pieceState)).copies).filter(copy => copy !== id && copy !== twin);
+  assert.equal((await page.evaluate(pieceState)).tool, 'Move', 'Move is the first piece tool');
+  for (const name of ['piece-move', 'piece-rotate', 'piece-size', 'piece-mirror', 'piece-reset']) assert.equal(await action(name).count(), 1, name);
+  assert.equal(await action('piece-mirror').isChecked(), true, 'Mirror starts on');
+  const camera = (await settledPreview(page)).camera;
+  const sameView = async label => assert.deepEqual((await settledPreview(page)).camera, camera, label + ' moved the camera');
+  const start = await page.evaluate(pieceState);
+  // Drag a handle with the real mouse; it must change this copy (and the twin with Mirror) only.
+  async function dragHandle(label, name, mirrored) {
+    const before = await page.evaluate(pieceState);
+    const handles = await result(page, pieceHandles, h => h && h[name], 'No ' + name + ' handle');
+    const { press: [x, y], toward: [dx, dy] } = handles[name];
+    // The press must land on that handle: a handle that is drawn but hidden or covered cannot be grabbed.
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role=slider]')?.getAttribute('aria-label') || document.elementFromPoint(x, y)?.tagName || 'nothing', [x, y]);
+    assert.equal(under, name, label + ': the press at ' + Math.round(x) + ',' + Math.round(y) + ' lands on ' + under);
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
+    const after = await result(page, pieceState, s => !same(s.copies[id], before.copies[id]), label + ' did not change the picked copy');
+    assert.ok(same(after.rest, before.rest), label + ' changed the body');
+    for (const copy of others) assert.ok(same(after.copies[copy], before.copies[copy]), label + ' changed ' + copy);
+    assert.equal(!same(after.copies[twin], before.copies[twin]), mirrored, label + (mirrored ? ' did not mirror' : ' moved the other side'));
+    await sameView(label);
+    return after;
+  }
+  // The clearest handle of a kind: the longest arrow, the widest ring.
+  const clearest = async pattern => {
+    const handles = await result(page, pieceHandles, h => h && Object.keys(h).some(name => pattern.test(name)), 'No handle ' + pattern);
+    return Object.entries(handles).filter(([name]) => pattern.test(name)).sort((a, b) => b[1].size - a[1].size)[0][0];
+  };
+  const moved = await dragHandle('Move arrow', await clearest(/^Move [XYZ]$/), true);
+  // One drag is one Undo step.
+  await page.keyboard.press('Control+z');
+  await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), 'Undo of the move');
+  await page.keyboard.press('Control+y');
+  await result(page, pieceState, s => same(s.copies[id], moved.copies[id]), 'Redo of the move');
+  const squares = Object.keys(await page.evaluate(pieceHandles)).filter(name => /^Move [XYZ]{2}$/.test(name));
+  if (squares.length) await dragHandle('Move square', squares[0], true);
+  await click(page, action('piece-rotate'));
+  await result(page, pieceState, s => s.tool === 'Rotate', 'Rotate tool');
+  await dragHandle('Rotate ring', await clearest(/^Rotate [XYZ]$/), true);
+  await click(page, action('piece-size'));
+  await result(page, pieceState, s => s.tool === 'Size', 'Size tool');
+  const sizeNow = async () => Number(await maker.locator('svg.model-maker-piece-gizmo [aria-label="Size"]').getAttribute('aria-valuenow'));
+  await dragHandle('Size handle', 'Size', true);
+  assert.ok(await result(page, () => Number(document.querySelector('svg.model-maker-piece-gizmo [aria-label="Size"]')?.getAttribute('aria-valuenow')), n => n > 100, 'Size away from the base'),
+    'Dragging the Size handle away from the base must make the piece bigger');
+  // Mirror off: the other side stays.
+  await click(page, action('piece-mirror'));
+  assert.equal(await action('piece-mirror').isChecked(), false);
+  await click(page, action('piece-move'));
+  await dragHandle('Move arrow without Mirror', await clearest(/^Move [XYZ]$/), false);
+  // Reset takes back this copy's own edit: the copy is where the sliders put it.
+  const edited = await page.evaluate(pieceState);
+  await click(page, action('piece-reset'));
+  await result(page, pieceState, s => same(s.copies[id], start.copies[id]), 'Reset did not restore the copy');
+  assert.ok(same((await page.evaluate(pieceState)).copies[twin], edited.copies[twin]), 'Reset without Mirror changed the other side');
+  await page.keyboard.press('Control+z');
+  await result(page, pieceState, s => same(s.copies[id], edited.copies[id]), 'Undo of Reset');
+  await click(page, action('piece-mirror'));
+  await click(page, action('piece-reset'));
+  await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), 'Reset with Mirror');
+  // The right-side copy points the other way on screen: away from its base still grows it, toward shrinks it.
+  await page.keyboard.press('Escape');
+  await result(page, pieceState, s => !s.piece, 'Escape puts the left copy down');
+  const right = await pickCopy([twin, 'hornR', 'horn2R', 'horn3R']);
+  assert.ok(right, 'A visible right-side horn must be pickable on the stage');
+  await click(page, action('piece-size'));
+  await result(page, pieceState, s => s.tool === 'Size', 'Size tool on the right');
+  assert.equal(await sizeNow(), 100, 'The right copy starts at its own size');
+  for (const [label, along, check] of [['away from', 40, n => n > 100], ['toward', -24, null]]) {
+    const before = await sizeNow(), handles = await result(page, pieceHandles, h => h && h.Size, 'No Size handle on the right copy');
+    const { press: [x, y], toward: [dx, dy] } = handles.Size;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + along * dx, y + along * dy, { steps: 8 }); await page.mouse.up();
+    const after = await result(page, () => Number(document.querySelector('svg.model-maker-piece-gizmo [aria-label="Size"]')?.getAttribute('aria-valuenow')),
+      n => check ? check(n) : n < before, 'Size ' + label + ' the base on ' + right);
+    console.log('Size on ' + right + ', ' + label + ' the base: ' + before + '% -> ' + after + '%');
+  }
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z');
+  await result(page, () => Number(document.querySelector('svg.model-maker-piece-gizmo [aria-label="Size"]')?.getAttribute('aria-valuenow')), n => n === 100, 'Two Undo steps bring the right copy back');
+  await sameView('Piece tools');
+  // A drag away from the handles still turns the view.
+  const stage = await maker.locator('.model-maker-stage canvas').first().boundingBox();
+  await page.mouse.move(stage.x + 30, stage.y + stage.height - 30); await page.mouse.down();
+  await page.mouse.move(stage.x + 110, stage.y + stage.height - 60, { steps: 8 }); await page.mouse.up();
+  await result(page, preview, s => difference(s.camera.slice(0, 4), camera.slice(0, 4)), 'The view must still turn with a copy picked');
+  // Escape puts the copy down; the tools go.
+  await page.keyboard.press('Escape');
+  await result(page, pieceState, s => !s.piece && !s.tools, 'Escape did not put the copy down');
+  assert.equal(await maker.count(), 1, 'Escape closed Model Maker');
+  for (let i = 0; i < 2; i++) await click(page, action('hornCount-down'));
+  await verifyEveryPieceTools(page, maker, action);
+}
+
+// Every separate piece has the same tools, not only horns, tusks and ears: a finger, a toe and a
+// claw are picked with the real mouse and moved and turned with the handles. A finger or toe keeps
+// its own panel; a claw opens Claws; a finger carries its claw.
+async function verifyEveryPieceTools(page, maker, action) {
+  const same = (a, b) => !!a && !!b && a.length === b.length && a.every((n, i) => n === b[i]);
+  // Jointed fingers with claws, and a foot with toes, through the panel as the user does it.
+  await pickVisiblePart(page, 'hand');
+  await click(page, action('hand-fingers'));
+  const claws = action('slider-claws');
+  await claws.scrollIntoViewIfNeeded();
+  const track = await claws.boundingBox();
+  await page.mouse.click(track.x + track.width * 0.45, track.y + track.height / 2);
+  await result(page, () => findFiberProps('.model-maker-stage', value => value?.body && value.onPart).body.rings.claw0L, Boolean, 'Claws on the fingers');
+  await pickVisiblePart(page, 'foot');
+  await click(page, action('foot-toes'));
+  await result(page, () => findFiberProps('.model-maker-stage', value => value?.body && value.onPart).body.rings.toe1Ring0L, Boolean, 'Toes on the foot');
+  await settledPreview(page);
+  const camera = (await settledPreview(page)).camera;
+  const sides = ids => ids.flatMap(id => ['L', 'R'].map(side => id + side));
+  for (const [kind, ids, check] of [
+    ['finger', sides(['finger1', 'finger2', 'finger3', 'finger4', 'finger5']), async () => assert.match((await page.evaluate(picked)).heading, /^(Finger \d|Thumb)/, 'A finger keeps its own panel')],
+    ['toe', sides(['toe1', 'toe2', 'toe3', 'toe4', 'toe5']), async () => assert.match((await page.evaluate(picked)).heading, /^Toe \d/, 'A toe keeps its own panel')],
+    ['claw', sides(['claw0', 'claw1', 'claw2', 'claw3', 'claw4']), async () => assert.equal(await maker.locator('.model-maker-controls [data-section="claws"][open]').count(), 1, 'Picking a claw opens Claws')],
+  ]) {
+    await page.evaluate(ids => { window.__mmPieceIds = ids; }, ids);
+    // A real click on one of them picks just that one; its tools show.
+    let id = null;
+    for (const copy of ids) {
+      for (const [x, y] of (await page.evaluate(pieceScreenPoints, copy)).slice(0, 12)) {
+        await page.mouse.move(x, y);
+        if (!await until(page, pieceState, s => s.hover === copy, 300)) continue;
+        await page.mouse.click(x, y);
+        if (await until(page, pieceState, s => s.piece === copy && s.tools, 600)) { id = copy; break; }
+      }
+      if (id) break;
+    }
+    assert.ok(id, 'A visible ' + kind + ' must be pickable on the stage');
+    await check();
+    const twin = id.slice(0, -1) + (id.endsWith('L') ? 'R' : 'L'), untouched = ids.filter(copy => copy !== id && copy !== twin);
+    const start = await page.evaluate(pieceState);
+    assert.ok(start.copies[twin], kind + ' ' + id + ' has a twin');
+    // A finger carries its claw: the claw's points are part of the finger's.
+    if (kind === 'finger') assert.ok(await page.evaluate(id => { const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+      return window.__mmPieceRows(body, id).length > window.__mmPieceRows(body, id, true).length; }, id), 'The finger carries its claw');
+    for (const [tool, pattern] of [['piece-move', /^Move [XYZ]$/], ['piece-rotate', /^Rotate [XYZ]$/]]) {
+      await click(page, action(tool));
+      const handles = await result(page, pieceHandles, h => h && Object.keys(h).some(name => pattern.test(name)), kind + ': no handle ' + pattern);
+      const name = Object.entries(handles).filter(([label]) => pattern.test(label)).sort((a, b) => b[1].size - a[1].size)[0][0];
+      const before = await page.evaluate(pieceState);
+      const { press: [x, y], toward: [dx, dy] } = handles[name];
+      const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role=slider]')?.getAttribute('aria-label') || 'nothing', [x, y]);
+      assert.equal(under, name, kind + ' ' + name + ': the press lands on ' + under);
+      await page.mouse.move(x, y); await page.mouse.down();
+      await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
+      const after = await result(page, pieceState, s => !same(s.copies[id], before.copies[id]), kind + ' ' + name + ' did not change the picked ' + kind);
+      assert.ok(same(after.rest, before.rest), kind + ' ' + name + ' changed the body');
+      for (const copy of untouched) if (before.copies[copy]) assert.ok(same(after.copies[copy], before.copies[copy]), kind + ' ' + name + ' changed ' + copy);
+      assert.ok(!same(after.copies[twin], before.copies[twin]), kind + ' ' + name + ' did not mirror');
+      assert.deepEqual((await settledPreview(page)).camera, camera, kind + ' ' + name + ' moved the camera');
+    }
+    // Each drag was one Undo step.
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Control+z');
+    await result(page, pieceState, s => same(s.copies[id], start.copies[id]) && same(s.copies[twin], start.copies[twin]), kind + ': two Undo steps');
+    await page.keyboard.press('Escape');
+    await result(page, pieceState, s => !s.piece && !s.tools, kind + ': Escape did not put it down');
+  }
+  await page.evaluate(() => { delete window.__mmPieceIds; });
+  console.log('PASS piece tools on a finger, a toe and a claw: pick, Move, Rotate, Mirror, Undo, Escape');
+}
+
+// The middle of the body: what the stage shows picked, the body's points and where the belly is.
+function middleState() {
+  const stage = document.querySelector('.model-maker-stage');
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const tools = document.querySelector('.model-maker-piece-tools');
+  return { piece: stage.dataset.piece, hover: stage.dataset.hoverPiece, part: stage.dataset.part, tools: !!tools,
+    tool: tools?.querySelector('button[aria-pressed="true"]')?.textContent || null,
+    positions: Array.from(body.positions), area: body.bumps?.belly ? [...body.bumps.belly.weights.keys()] : [] };
+}
+
+// Screen points of the faces a click picks the belly on, nearest first.
+function bellyScreenPoints() {
+  const runtime = findFiberState('.model-maker-stage .viewport', value => value?.camera?.quaternion && value?.entries, { current: true });
+  const rect = document.querySelector('.model-maker-stage canvas').getBoundingClientRect();
+  const { body } = findFiberProps('.model-maker-stage', value => value?.body && value.onPart);
+  const picks = body.bumps?.belly?.picks, cage = body.cageVertices ?? Infinity, points = [];
+  if (!picks) return points;
+  const climb = v => { while (v >= cage && body.parents) v = body.parents[2 * v]; return v; };
+  for (let face = 0; face < body.faces.length / 3; face++) {
+    if ([0, 1, 2].filter(k => picks.has(climb(body.faces[3 * face + k]))).length < 2) continue;
+    const centre = [0, 1, 2].map(k => [0, 1, 2].reduce((sum, corner) => sum + body.positions[3 * body.faces[3 * face + corner] + k], 0) / 3);
+    const p = runtime.camera.position.clone().set(...centre).project(runtime.camera);
+    const x = rect.left + (p.x + 1) / 2 * rect.width, y = rect.top + (1 - p.y) / 2 * rect.height;
+    if (p.z > -1 && p.z < 1 && x > rect.left + 4 && x < rect.right - 4 && y > rect.top + 4 && y < rect.bottom - 4) points.push([x, y, p.z]);
+  }
+  return points.sort((a, b) => a[2] - b[2]).slice(0, 20);
+}
+
+// Per-part Mirror and Reset on a middle part, then the belly as a piece, all with the real mouse
+// (owner, 5 Dec 2026: "im forced to mirror - i cant just pull the belly out with normal tools").
+async function verifyMiddle(page, maker, action) {
+  const same = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+  // Points on the body's left (+y) and right (-y), by where they were at the start.
+  const halves = (start, now) => {
+    const changed = { L: 0, R: 0, middle: 0 };
+    for (let v = 0; v < start.length / 3; v++) {
+      if ([0, 1, 2].every(k => start[3 * v + k] === now[3 * v + k])) continue;
+      const y = Math.round(1e6 * start[3 * v + 1]);
+      changed[y > 0 ? 'L' : y < 0 ? 'R' : 'middle']++;
+    }
+    return changed;
+  };
+  // How far the points of each side moved sideways.
+  const spread = (start, now) => { let L = 0, R = 0; for (let v = 0; v < start.length / 3; v++) { const y = start[3 * v + 1], d = Math.abs(now[3 * v + 1] - y); if (y > 1e-6) L += d; else if (y < -1e-6) R += d; } return { L, R }; };
+  const dragSlider = async (key, pixels) => {
+    const slider = action('slider-' + key);
+    await slider.scrollIntoViewIfNeeded();
+    const box = await slider.boundingBox();
+    const at = await slider.evaluate(input => (input.value - input.min) / (input.max - input.min));
+    const x = box.x + 8 + at * (box.width - 16), y = box.y + box.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + pixels, y, { steps: 8 }); await page.mouse.up();
+  };
+  await click(page, action('tool-parts'));
+  await settledPreview(page);
+  const camera = (await settledPreview(page)).camera;
+  await pickVisiblePart(page, 'waist');
+  if ((await page.evaluate(middleState)).piece) { await page.keyboard.press('Escape'); await result(page, middleState, s => !s.piece, 'Escape unpicks the piece'); }
+  const first = await page.evaluate(middleState);
+  // Mirror off on the waist: Left and Right show; a Width drag changes only the left side.
+  const mirror = action('mirror-waist');
+  assert.equal(await mirror.count(), 1, 'Waist has a Mirror tick');
+  assert.equal(await mirror.isChecked(), true, 'Mirror starts on');
+  assert.equal(await action('reset-waist').isDisabled(), true, 'Reset is greyed out on an unchanged part');
+  await click(page, mirror);
+  assert.equal(await mirror.isChecked(), false);
+  assert.equal(await action('side-waist-L').count(), 1, 'Left shows with Mirror off');
+  assert.equal(await action('side-waist-L').getAttribute('aria-pressed'), 'true', 'The left side is picked first');
+  await dragSlider('waistWidth', 50);
+  const lopsided = await result(page, middleState, s => !same(s.positions, first.positions), 'The Width drag did not change the waist');
+  const one = halves(first.positions, lopsided.positions);
+  assert.ok(one.L > 0 && one.R === 0 && one.middle === 0, 'Mirror off: only the left side changes ' + JSON.stringify(one));
+  // Mirror back on: nothing jumps.
+  await click(page, mirror);
+  assert.equal(await mirror.isChecked(), true);
+  await settledPreview(page);
+  assert.ok(same((await page.evaluate(middleState)).positions, lopsided.positions), 'Mirror back on moved the body');
+  // A drag now moves both sides by the same amount.
+  await dragSlider('waistWidth', 40);
+  const both = await result(page, middleState, s => !same(s.positions, lopsided.positions), 'The mirrored Width drag did not change the waist');
+  const two = halves(lopsided.positions, both.positions), grew = spread(lopsided.positions, both.positions);
+  assert.ok(two.L > 0 && two.R > 0, 'Mirror on: both sides change ' + JSON.stringify(two));
+  assert.ok(Math.abs(grew.L - grew.R) <= .02 * Math.max(grew.L, grew.R), 'Both sides grow by the same amount: ' + JSON.stringify(grew));
+  // Reset: the waist is even and as the body type starts it.
+  assert.equal(await action('reset-waist').isDisabled(), false);
+  await click(page, action('reset-waist'));
+  await result(page, middleState, s => same(s.positions, first.positions), 'Reset did not put the waist back');
+  assert.equal(await action('reset-waist').isDisabled(), true, 'Reset greys out once the part is back');
+  assert.deepEqual((await settledPreview(page)).camera, camera, 'Mirror and Reset moved the camera');
+  console.log('PASS per-part Mirror on the waist: one side alone, nothing jumps when relinked, both sides alike after, Reset');
+
+  // A belly, then a real click on it picks it as a piece.
+  await dragSlider('belly', 70);
+  await result(page, middleState, s => s.area.length > 0, 'No belly after the Belly drag');
+  await settledPreview(page);
+  let picked = false;
+  for (const [x, y] of await page.evaluate(bellyScreenPoints)) {
+    await page.mouse.move(x, y);
+    if (!await until(page, middleState, s => s.hover === 'belly', 300)) continue;
+    await page.mouse.click(x, y);
+    if (await until(page, middleState, s => s.piece === 'belly' && s.tools, 600)) { picked = true; break; }
+  }
+  assert.ok(picked, 'The belly must be pickable on the stage');
+  assert.equal(await action('piece-mirror').isDisabled(), true, 'Mirror is greyed out on the belly');
+  const start = await page.evaluate(middleState);
+  const area = new Set(start.area);
+  const outsideMoved = s => { for (let v = 0; v < s.positions.length / 3; v++) if (!area.has(v) && !s.area.includes(v) && [0, 1, 2].some(k => s.positions[3 * v + k] !== start.positions[3 * v + k])) return v; return -1; };
+  async function dragHandle(name, label) {
+    const before = await page.evaluate(middleState);
+    const handles = await result(page, pieceHandles, h => h && h[name], 'No ' + name + ' handle on the belly');
+    const { press: [x, y], toward: [dx, dy] } = handles[name];
+    const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role=slider]')?.getAttribute('aria-label') || 'nothing', [x, y]);
+    assert.equal(under, name, label + ': the press lands on ' + under);
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + 45 * dx, y + 45 * dy, { steps: 9 }); await page.mouse.up();
+    const after = await result(page, middleState, s => !same(s.positions, before.positions), label + ' did not change the belly');
+    assert.equal(outsideMoved(after), -1, label + ' moved the body outside the belly');
+    assert.deepEqual((await settledPreview(page)).camera, camera, label + ' moved the camera');
+    return after;
+  }
+  // Move sideways: one side of the belly swells, the other flattens; the rest of the body stays.
+  const side = await dragHandle('Move Y', 'Move sideways');
+  // Out from the body's middle, seen from above: the side it went to swells, the other side flattens.
+  let left = 0, right = 0;
+  for (let v = 0; v < start.positions.length / 3; v++) {
+    const x = start.positions[3 * v], y = start.positions[3 * v + 1], length = Math.hypot(x, y) || 1;
+    const out = ((side.positions[3 * v] - x) * x + (side.positions[3 * v + 1] - y) * y) / length;
+    if (y > 1e-6) left += out; else if (y < -1e-6) right += out;
+  }
+  assert.ok(Math.abs(left - right) > 1 && Math.min(left, right) < 0, 'Moved sideways, one side of the belly swells and the other flattens: ' + left + ' ' + right);
+  await maker.screenshot({ path: path.join(out, 'belly-moved-sideways.png') });
+  await click(page, action('piece-size'));
+  await result(page, middleState, s => s.tool === 'Size', 'Size tool');
+  await dragHandle('Size', 'Size handle');
+  await click(page, action('piece-rotate'));
+  await result(page, middleState, s => s.tool === 'Rotate', 'Rotate tool');
+  const rings = Object.entries(await page.evaluate(pieceHandles)).filter(([name]) => /^Rotate [XYZ]$/.test(name)).sort((a, b) => b[1].size - a[1].size);
+  await dragHandle(rings[0][0], 'Rotate ring');
+  // Reset takes the belly's own edit back: the belly is where its sliders put it.
+  await click(page, action('piece-reset'));
+  await result(page, middleState, s => same(s.positions, start.positions), 'Reset did not restore the belly');
+  await page.keyboard.press('Escape');
+  await result(page, middleState, s => !s.piece && !s.tools, 'Escape did not put the belly down');
+  console.log('PASS belly piece: picked with the mouse, Mirror greyed, Move sideways, Size, Rotate, Reset, camera kept');
+}
+
 async function main() {
   const started = Date.now();
   const target = appTarget();
@@ -692,8 +1325,9 @@ async function main() {
   os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
   console.log(JSON.stringify({ executable: target.executablePath, ...bundleHashes(target) }));
   const env = { MDLVIS_GAME_DATA: process.env.MDLVIS_GAME_DATA || await gameFolder() };
-  const { app, page, errors } = await launchApp({ out, target, env });
   const fixture = path.resolve(process.env.MDLXL_MODEL_MAKER_FIXTURE || fixturePath('footman'));
+  const smoke = process.argv.includes('--smoke');
+  const { app, page, errors } = await launchApp({ out, target, env, fixture: smoke ? fixture : undefined });
   const maker = page.locator('.model-maker-window');
   const dock = page.locator('button[data-hotkey="modelMaker"]');
   const tabs = page.locator('.model-tabs [role="tab"]');
@@ -701,10 +1335,70 @@ async function main() {
   try {
     await page.locator('.classic-app canvas').first().waitFor();
     assert.equal(await dock.count(), 1, 'Model Maker is missing from the module dock');
+    if (smoke) {
+      assert.equal(path.basename(fixture), 'TEST MODEL MAKER 13.mdx');
+      await page.getByRole('tab', { name: path.basename(fixture), exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.__mdlxl.session()?.path), fixture);
+      await click(page, dock);
+      await maker.waitFor();
+      await settledPreview(page);
+      assert.deepEqual(errors, [], 'Packaged startup and Model Maker open without page errors');
+      console.log('PASS command-line startup with TEST MODEL MAKER 13.mdx and Model Maker stage');
+      return;
+    }
     assert.equal(await page.evaluate(() => window.__mdlxl.document()), null);
     await click(page, dock);
     await maker.waitFor();
     assert.equal(await tabs.count(), 0, 'Model Maker opens with no model');
+    if (process.argv.includes('--finishing')) {
+      const { verifyFinishing } = require('./helpers/model-maker-finishing.cjs');
+      await verifyFinishing({ page, maker, action, click, result, until, stagePoints, preview, settledPreview, activeDocument, out });
+      assert.deepEqual(errors, [], 'Finishing checks yielded no page errors');
+      return;
+    }
+    if (process.argv.includes('--round8')) {
+      const { verifyRound8 } = require('./helpers/model-maker-round8.cjs');
+      await verifyRound8({ app, page, maker, action, click, result, until, stagePoints, preview, settledPreview });
+      assert.deepEqual(errors, [], 'Round 8 yielded no page errors');
+      return;
+    }
+    if (process.argv.includes('--placement')) {
+      await settledPreview(page);
+      await click(page,action('mold-demon'));
+      await page.waitForFunction(()=>document.querySelector('[data-hotkey="model-maker:mold-demon"]').getAttribute('aria-pressed')==='true');
+      await settledPreview(page);
+      await pickVisiblePart(page,'head');
+      const box=action('mirror-head');
+      assert.equal(await box.count(),1,'Head has a Mirror checkbox');
+      assert.equal(await box.isChecked(),true);
+      await click(page,box);
+      await click(page,action('side-head-R'));
+      const before=await settledPreview(page);
+      for (const key of ['hornRaise','hornApart','hornTurn','hornTilt','earApart','earTurn','earTilt']) {
+        await click(page,action(key+'-up'));
+      }
+      const after=await settledPreview(page);
+      assert.notDeepEqual(after.positions,before.positions);
+      assert.deepEqual(after.camera,before.camera);
+      await click(page,box);
+      assert.equal(await action('side-head-R').count(),0);
+      await page.keyboard.press('Control+z');
+      await box.waitFor();
+      assert.equal(await box.isChecked(),false);
+      assert.deepEqual((await settledPreview(page)).positions,after.positions);
+      await click(page,action('side-head-L'));
+      await click(page,action('tusks-up'));
+      for (const key of ['tuskRaise','tuskApart','tuskTurn','tuskTilt']) await click(page,action(key+'-up'));
+      for (const part of ['hand','foot']) {
+        await pickVisiblePart(page,part);
+        await click(page,action('mirror-'+part));
+        await click(page,action('side-'+part+'-R'));
+        await click(page,action('side-'+part+'-L'));
+        await click(page,action('mirror-'+part));
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS placement controls, one-step relink Undo and camera'); return;
+    }
     if (process.argv.includes('--mouth')) {
       // Two pictures of a mouth that opens, as the body starts and opened wider.
       await settledPreview(page);
@@ -713,7 +1407,7 @@ async function main() {
       await page.waitForFunction(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body.nodes.some(node => node.name === 'Bone_Jaw'));
       await new Promise(resolve => setTimeout(resolve, 1500));
       await maker.screenshot({ path: path.join(out, 'mouth.png') });
-      for (let step = 0; step < 6; step++) await click(page, action('mouthOpen-up'));
+      for (let step = 0; step < 10; step++) await click(page, action('mouth-peek-up'));
       await new Promise(resolve => setTimeout(resolve, 800));
       await maker.screenshot({ path: path.join(out, 'mouth-wide.png') });
       assert.deepEqual(errors,[]); console.log('PASS mouth pictures and zero page errors'); return;
@@ -724,7 +1418,16 @@ async function main() {
       await verifyTextures(page,maker,action); await verifyUVAndSimplify(page,maker,action);
       assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
+    if (process.argv.includes('--pull')) { await settledPreview(page); await verifyPullTogether(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
     if (process.argv.includes('--cuts')) { await verifyCuts(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return; }
+    if (process.argv.includes('--middle')) {
+      await settledPreview(page); await verifyMiddle(page,maker,action);
+      assert.deepEqual(errors,[]); console.log('PASS middle pieces and zero page errors'); return;
+    }
+    if (process.argv.includes('--pieces')) {
+      await settledPreview(page); await verifyPieceTools(page,maker,action);
+      assert.deepEqual(errors,[]); console.log('PASS piece tools and zero page errors'); return;
+    }
     if (process.argv.includes('--brushes')) {
       await verifyBrushes(page,maker,action); assert.deepEqual(errors,[]); console.log('PASS zero page errors'); return;
     }
@@ -759,6 +1462,7 @@ async function main() {
     await verifyBrushes(page, maker, action);
     await reopen();
     await verifyCuts(page, maker, action);
+    await verifyPullTogether(page, maker, action);
     const captureIsFresh = name => {
       const file = path.join(out, name + '.png');
       return fs.existsSync(file) && fs.statSync(file).mtimeMs >= started;
@@ -868,10 +1572,30 @@ async function main() {
         }
         await page.mouse.move(stage.x + 12, stage.y + 12);
         for (const [x, y] of (await page.evaluate(stagePoints, part)).points) {
+          // The hover left by the last point would answer for this one before the stage has
+          // looked under the pointer: clear it beside the body first.
+          if ((await page.evaluate(picked)).hover === part) {
+            await page.mouse.move(stage.x + 12, stage.y + 12);
+            await until(page, picked, value => value.hover !== part, 600);
+          }
           if (!await hovering(x, y, part)) { seen.push((await page.evaluate(picked)).hover || 'nothing'); continue; }
+          // A piece standing on the part (a spike on the waist, a finger) is picked for its own tools
+          // and opens its own panel: this check wants the part itself, so it clicks beside the piece.
+          const onPiece = await page.evaluate(() => document.querySelector('.model-maker-stage').dataset.hoverPiece);
+          if (onPiece) { seen.push(onPiece); continue; }
           await page.mouse.down(); await page.mouse.up();
-          const now = await result(page, picked, value => value.part === part, 'A click on the ' + part + ' did not pick it');
+          const now = await until(page, picked, value => value.part === part, 5000);
+          if (!now) assert.fail('A click on the ' + part + ' did not pick it; observed ' + JSON.stringify(await page.evaluate(picked))
+            + '; under the pointer: ' + JSON.stringify(await page.evaluate(rayAt, [x, y])));
+          // A click on a finger or toe picks that one: the whole hand or foot is a click on the palm or sole.
+          if (/^(Finger|Thumb|Toe) /.test(now.heading) || now.heading === 'Thumb') { seen.push(now.heading); continue; }
           assert.equal(now.heading, partNames[part]);
+          // A click on the head may land on an ear, horn or tusk and pick that copy (its tools hide the
+          // head's gold handles); Escape puts the copy down and keeps the head.
+          if (await page.evaluate(() => document.querySelector('.model-maker-stage').dataset.piece)) {
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(() => !document.querySelector('.model-maker-stage').dataset.piece);
+          }
           await sameCamera('Picking the ' + part);
           return;
         }
@@ -963,6 +1687,53 @@ async function main() {
     assert.deepEqual(dragged, requiredHandles, 'Every handle must be dragged');
     await chooseMold('mold-orc');
     assert.equal(await page.getByRole('dialog', { name: 'Replace the current body?', exact: true }).count(), 0, 'Undone handle drags left the body edited');
+    await verifyPanel();
+    // The panel: every part keeps one order of folding sections; the heading leads to the rest of the
+    // limb; the whole body lists where each piece lives. Nothing here moves the camera.
+    async function verifyPanel() {
+      assert.equal(await maker.locator('.model-maker-detail [data-hotkey="model-maker:joined"]').count(), 1, 'Pull together sits in the top bar');
+      await wholeBody();
+      await capturePanel(page, 'body');
+      const sectionState = () => [...document.querySelectorAll('.model-maker-controls details.model-maker-section')].map(element => element.dataset.section + (element.open ? '+' : '-'));
+      const sections = () => page.evaluate(sectionState);
+      assert.deepEqual(await sections(), ['shape+', 'parts-', 'pieces+', 'texture-'], 'Body panel sections');
+      for (const part of ['head', 'hand', 'foot']) {
+        await pickPart(part);
+        await capturePanel(page, part);
+      }
+      // Orc foot: Shape, the leg's Pose folded, no toes (Block), claws missing and folded, Texture folded.
+      assert.deepEqual(await sections(), ['shape+', 'pose-', 'claws-', 'texture-'], 'Foot panel sections');
+      const crumbs = await maker.locator('.model-maker-crumbs button').evaluateAll(list => list.map(button => button.textContent));
+      assert.deepEqual(crumbs, ['Body', 'Thigh', 'Shin', 'Foot']);
+      for (const [id, name] of [['thigh', 'Thigh'], ['shin', 'Shin'], ['foot', 'Foot']]) {
+        await click(page, action('go-' + id));
+        await result(page, picked, value => value.part === id && value.heading === name, 'The heading did not pick the ' + id);
+        await sameCamera('Heading ' + id);
+      }
+      // A folded section stays folded on the way back.
+      const shape = maker.locator('[data-section="shape"] > summary');
+      await click(page, shape);
+      await result(page, sectionState, list => list[0] === 'shape-', 'Shape did not fold');
+      await click(page, action('go-shin'));
+      await result(page, picked, value => value.part === 'shin', 'Shin');
+      await click(page, action('go-foot'));
+      await result(page, picked, value => value.part === 'foot', 'Foot');
+      assert.equal((await sections())[0], 'shape-', 'The foot forgot that Shape was folded');
+      await click(page, shape);
+      await sameCamera('Folding');
+      // The body map: Claws on the foot picks the foot and opens its Claws in view.
+      await click(page, action('go-body'));
+      await result(page, picked, value => value.part === 'body', 'Body');
+      await click(page, action('where-claws-foot'));
+      await result(page, picked, value => value.part === 'foot', 'Claws: Foot did not pick the foot');
+      await result(page, () => {
+        const box = document.querySelector('.model-maker-controls'), claws = box.querySelector('[data-section="claws"]');
+        const at = claws?.getBoundingClientRect(), view = box.getBoundingClientRect();
+        return claws?.open && at.top >= view.top - 1 && at.top < view.bottom;
+      }, open => open, 'Claws did not open in view');
+      await sameCamera('Body map');
+      await wholeBody();
+    }
     let sliders = 0;
     const exercised = new Set();
     // Drags every slider of these parts that has not had its turn, and clicks its two step buttons.
@@ -972,14 +1743,18 @@ async function main() {
         if (id === 'body') await wholeBody(); else await pickPart(id);
         let seen = 0;
         for (;;) {
+          await openSections(page);
           // Polygons and Simplify have their own turns: neither is a slider of a part.
           const shown = (await ids('slider-')).filter(key => key !== 'slider-polygons' && key !== 'slider-simplify');
           assert.ok(shown.length, id + ' shows no sliders');
           const next = shown.find(key => !exercised.has(key));
           if (!next) break;
           exercised.add(next); seen++;
+          // Grip gap is the room bent fingers leave for a handle, so it shows on a closed hand:
+          // Fist sets it to zero with the fingers bent, and the drag opens room in them.
+          if (next === 'slider-gripGap') { await click(page, action('hand-pose-fist')); await expectChange('Fist before Grip gap'); }
           const range = action(next);
-          const label = id + ' / ' + await range.getAttribute('aria-label');
+          const label = id + ' / ' + await range.getAttribute('aria-label') + ' (' + next + ')';
           const read = () => range.evaluate(input => ({ value: input.valueAsNumber, min: +input.min, max: +input.max, step: +input.step }));
           const previous = await read();
           await range.scrollIntoViewIfNeeded();
@@ -992,7 +1767,7 @@ async function main() {
           try {
             const dragged = await read();
             assert.notEqual(dragged.value, previous.value, label + ' drag did not move value');
-            await expectChange(label + ' live drag');
+            await expectChange(label + ' live drag ' + JSON.stringify([previous.value, dragged.value]));
             held = await settledPreview(page);
           } finally {
             await page.mouse.up();
@@ -1037,6 +1812,34 @@ async function main() {
     const humanHead = await ids('slider-');
     for (const key of ['earWidth', 'tuskSpread', 'hornCurl']) assert.ok(!humanHead.includes('slider-' + key), key + ' shows without its piece');
     await exerciseSliders(Object.keys(partNames));
+    // Claws dragged on above bring Claw count to the fist and the block foot; its drag and steps
+    // change how many claws there are.
+    for (const key of ['clawCount', 'toeClawCount']) assert.ok(exercised.has('slider-' + key), key + ' must show on a fist and a block foot with claws');
+    // Hoof slope, and Split dragged past 100 where the two toes part at the bottom, on the block foot.
+    for (const key of ['footSlope', 'footSplit']) assert.ok(exercised.has('slider-' + key), key + ' must show on a block foot');
+    // Finger and toe sliders show once the hand has fingers and the foot toes (the back toe with a
+    // talon). The claws left on above now grow out of the fingertips and toes.
+    for (const [part, types] of [['hand', ['fingers']], ['foot', ['toes', 'talon']]]) for (const type of types) {
+      await pickPart(part);
+      await click(page, action(part + '-' + type));
+      await expectChange(part + ' ' + type);
+      await exerciseSliders([part]);
+    }
+    // Toes and talons carry one claw each: Claw count is the block foot's only.
+    assert.ok(!(await ids('slider-')).includes('slider-toeClawCount'), 'Claw count shows on a talon foot');
+    assert.ok(!(await ids('slider-')).includes('slider-footSlope'), 'Hoof slope shows on a talon foot');
+    // The hand's pose buttons only set its sliders: each shows pressed after its click and moves
+    // the fingers, and moving one of those sliders afterwards leaves no pose pressed.
+    await pickPart('hand');
+    for (const pose of ['open', 'grip', 'fist', 'claw']) {
+      const button = action('hand-pose-' + pose);
+      await click(page, button);
+      await expectChange('hand pose ' + pose);
+      assert.equal(await button.getAttribute('aria-pressed'), 'true', pose + ' must show pressed');
+    }
+    await click(page, action('slider-fingerKnuckle').locator('..').locator('.range-step-up'));
+    await expectChange('Knuckle bend after Claw');
+    assert.equal(await action('hand-pose-claw').getAttribute('aria-pressed'), 'false', 'Claw stays pressed after a slider moved');
     // The sliders above left claws, spikes, a mane and fur on the body. It now fills the stage, so
     // there is no room beside it to click: the picture is taken with the last part still picked.
     await sleep(300);
@@ -1064,7 +1867,7 @@ async function main() {
     // picked from the whole body.
     await wholeBody();
     await pickPart('face');
-    const faceOutput = () => maker.locator('.model-maker-controls output').last().textContent();
+    const faceOutput = () => action('slider-polygons').locator('xpath=ancestor::label[1]//output').textContent();
     assert.equal(await faceOutput(), '×1');
     await click(page, action('polygons-up'));
     await expectChange('Fine face', value => value.positions.length > withFace);
@@ -1077,6 +1880,8 @@ async function main() {
     await expectChange('Undo finer face', value => value.positions.length === fineFace);
     // Mouth: on the fine and on the plain face the lips part and the body gets a jaw bone; off takes both away.
     const mouth = action('mouth'), jaw = () => page.evaluate(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body.nodes.some(node => node.name === 'Bone_Jaw'));
+    // A beard swings with the chin, so a bearded body has its jaw bone without a mouth.
+    const beardJaw = await page.evaluate(() => findFiberProps('.model-maker-stage', p => p?.body && p.onPart).recipe.params.beard > 0);
     for (const [label, before] of [['fine', fineFace], ['plain', withFace]]) {
       // Back to the plain face: Undo steps over Mouth off, Mouth on and the fine face.
       if (label === 'plain') for (const [step, size] of [['Mouth off', n => n > fineFace], ['Mouth on', n => n === fineFace], ['the fine face', n => n === withFace]]) {
@@ -1084,20 +1889,54 @@ async function main() {
         await expectChange('Undo ' + step, value => size(value.positions.length));
       }
       assert.equal(await mouth.getAttribute('aria-pressed'), 'false');
-      assert.equal(await jaw(), false);
+      assert.equal(await jaw(), beardJaw);
       await click(page, mouth);
       await expectChange('Mouth on, ' + label + ' face', value => value.positions.length > before);
       assert.equal(await mouth.getAttribute('aria-pressed'), 'true');
       assert.equal(await jaw(), true, 'A mouth that opens needs its jaw bone');
-      await click(page, action('mouthOpen-up'));
+      // Open parts the lips on the stage only; the model is made shut. Corners and inside are its sliders.
+      for (let step = 0; step < 10; step++) await click(page, action('mouth-peek-up'));
       await expectChange('Mouth open, ' + label + ' face');
+      await click(page, action('mouthCorners-up'));
+      await expectChange('mouthCorners, ' + label + ' face');
+      // Mouth inside moves the back of the mouth, which is its own dark piece on the stage.
+      const mouthBack = () => { const body = findFiberProps('.model-maker-stage', p => p?.body && p.onPart).body, v = body.rings.mouthBack[0]; return Array.from(body.positions.subarray(3*v, 3*v+3)); };
+      const shallow = await page.evaluate(mouthBack);
+      await click(page, action('mouthDepth-up'));
+      await result(page, mouthBack, back => back.some((n, k) => Math.abs(n - shallow[k]) > 1e-6), 'Mouth inside, ' + label + ' face');
       await sleep(300);
       await maker.screenshot({ path: path.join(out, 'mouth-' + label + '.png') });
       await page.keyboard.press('Control+z');
-      await expectChange('Undo Mouth open, ' + label + ' face');
+      await result(page, mouthBack, back => back.every((n, k) => Math.abs(n - shallow[k]) < 1e-6), 'Undo Mouth inside, ' + label + ' face');
+      await page.keyboard.press('Control+z');
+      await expectChange('Undo mouthCorners, ' + label + ' face');
+      for (let step = 0; step < 10; step++) await click(page, action('mouth-peek-down'));
+      await expectChange('Mouth shut, ' + label + ' face');
+      await click(page, action('test-mouth'));
+      assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'true');
+      await sleep(600);
+      await click(page, action('test-mouth'));
+      assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'false');
+      // Test mouth on the stage beside the mouth: the same switch, clicked with the real mouse on the
+      // Face and on the Head. It neither picks a part nor turns the view.
+      const stageTest = maker.locator('.model-maker-stage .model-maker-mouth-test'), mouthView = (await settledPreview(page)).camera;
+      for (const where of ['face', 'head']) {
+        if (where === 'head') await click(page, action('go-head'));
+        await result(page, picked, value => value.part === where, 'The ' + where + ' is picked');
+        await click(page, stageTest);
+        await result(page, () => document.querySelector('.model-maker-stage .model-maker-mouth-test')?.getAttribute('aria-pressed'), value => value === 'true', 'Stage Test mouth on the ' + where);
+        if (where === 'face') assert.equal(await action('test-mouth').getAttribute('aria-pressed'), 'true', 'The panel Test mouth shows pressed with the stage one');
+        assert.equal((await page.evaluate(picked)).part, where, 'The stage Test mouth picked a part');
+        await sleep(400);
+        await click(page, stageTest);
+        await result(page, () => document.querySelector('.model-maker-stage .model-maker-mouth-test')?.getAttribute('aria-pressed'), value => value === 'false', 'Stage Test mouth off on the ' + where);
+      }
+      assert.deepEqual((await settledPreview(page)).camera, mouthView, 'The stage Test mouth moved the camera');
+      await click(page, action('go-face'));
+      await result(page, picked, value => value.part === 'face', 'Back to the face');
       await click(page, mouth);
       await expectChange('Mouth off, ' + label + ' face', value => value.positions.length === before);
-      assert.equal(await jaw(), false);
+      assert.equal(await jaw(), beardJaw);
     }
     await wholeBody();
     await click(page, action(molds[1]));
@@ -1189,6 +2028,11 @@ async function main() {
     await settledPreview(startup.page);
     await verifyTextures(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
     await verifyUVAndSimplify(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
+    // Edit UV closed Model Maker: open it again for the piece tools on a picked horn.
+    await click(startup.page, startup.page.locator('button[data-hotkey="modelMaker"]'));
+    await settledPreview(startup.page);
+    await verifyPieceTools(startup.page, window, id => window.locator('[data-hotkey="model-maker:' + id + '"]'));
+    console.log('PASS piece tools: pick a horn, Move, Rotate, Size, Mirror, Reset, Undo, Escape');
     assert.deepEqual(startup.errors, []);
     for (const name of ['look', 'polygons', 'sculpt', 'pieces', 'play', 'details', 'uv', 'simplify']) {
       assert.ok(fs.statSync(path.join(out, name + '.png')).mtimeMs >= started, 'Missing current ' + name + ' capture');

@@ -151,7 +151,7 @@ function FrameLabel({ bridge }) {
   return useSyncExternalStore(bridge.subscribe, () => Math.round(bridge.summary().time));
 }
 
-function AiAssistant({ bridge, visUI, takeEarlyOpen }) {
+function AiAssistant({ bridge, visUI, openRequested = false, onOpenRequestHandled }) {
   const { preferences } = usePreferencesContext();
   const [open, setOpen] = useState(false),
     [settingsOpen, setSettingsOpen] = useState(false),
@@ -223,7 +223,8 @@ function AiAssistant({ bridge, visUI, takeEarlyOpen }) {
         setExternal(value.enabled);
         setConnected(true);
       })
-      .catch(reason => setError(reason.message));
+      .catch(reason => setError(reason.message))
+      .finally(() => setStatusChecked(true));
     // Streamed events reach the thread at most once per display frame (or 100 ms when
     // the window is not drawing), so a reply that streams fast never keeps the console,
     // and its Stop button, too busy to answer a click.
@@ -613,10 +614,14 @@ function AiAssistant({ bridge, visUI, takeEarlyOpen }) {
     setOpen(!open);
     if (!open && !anyBusy && !authBusy && native && window.desktop?.aiAuth) authenticate('status');
   }
-  // A click on the stand-in icon while this console loaded opens it once its connection is known.
+  // A click on the stand-in button while this console was still loading opens it now.
+  // It waits for the saved connection, as the console had always loaded it before a click.
+  const [statusChecked, setStatusChecked] = useState(() => !window.desktop?.aiStatus);
   useEffect(() => {
-    if ((connected || error || !window.desktop?.aiStatus) && takeEarlyOpen?.() && !open) toggleOpen();
-  }, [connected, error]);
+    if (!openRequested || !statusChecked) return;
+    onOpenRequestHandled?.();
+    if (!open) toggleOpen();
+  }, [openRequested, statusChecked]);
   // An API key connection lists its models as soon as a key is saved, the
   // way a signed-in Codex or Claude Code does, so the Model box is a dropdown.
   const listedKey = useRef('');

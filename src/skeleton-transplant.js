@@ -70,6 +70,7 @@ import { bindLandmarks } from './transplant-bind-landmarks.js';
 import { finishDonorPose, storedPoseClearance } from './transplant-donor-pose.js';
 import { autoFixMirror, autoFixOptions, fixMarkers, LEG_TIMING, legTimingValue, standingHeight, TRUNK_LINE_SHARE } from './transplant-autofix.js';
 import { engine2Pose } from './transplant-engine2.js';
+import { pruneUnneededKeys } from './track-prune.js';
 import { transplantGait, duplicateGaitChains, frontBodySupport } from './transplant-gait.js';
 import {
   buildTransfer, clearTransferCache, copyBodyAnimation, defaultTransferPart, newSequenceExtents, sameKindSequence,
@@ -2107,6 +2108,18 @@ function transplantRun(model, donor, { keep = [], events = true, emitters = fals
       const fitSpine = alignFrames((surfaceB?.head ?? topB).clone().sub(hipB), (surfaceA?.head ?? topA).clone().sub(hipA), sideOf(id => placed.get(id)), sideOf(pA));
       const spine = useLandmarks ? bounded(fitSpine) : fitSpine;
       for (const id of trunkJoints) correction.set(id, spine.clone());
+      // Keep head on body (headOnBody, owner 5 Dec 2026, ticked by default in the window): a head with no donor neck joint
+      // to fit it keeps the angle it has on its chest in this model's own standing pose, and moves from there as the donor's
+      // moves from its own. Left out, it stayed at the donor's angle while the trunk leaned to this model's, so it nodded by
+      // the lean (Dire Rifleman on the Footman: 11 deg, beard in the robe); turned with the trunk alone, it lost the angle
+      // the model holds it at (the Murloc's head came up 35 deg).
+      if (fix?.headOnBody && headAt != null && headJoints.length === 1) {
+        const ownChest = pairedOwn.get(rigA.parts.chest?.marker) ?? rigB.parts.chest?.marker, ownHead = pairedOwn.get(headAt) ?? rigB.parts.head?.marker;
+        const turnAt = (m, rig, id) => new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(sampleNodeMatrices(m, rig.reference.frame, rig.reference.sequence).get(id) ?? new Matrix4()));
+        const onChest = (m, rig, chest, head) => chest != null && head != null && rig.reference ? turnAt(m, rig, chest).invert().multiply(turnAt(m, rig, head)) : new Quaternion();
+        correction.set(headAt, onChest(D, rigA, rigA.parts.chest?.marker, headAt).invert().multiply(spine).multiply(onChest(model, rigB, ownChest, ownHead)));
+        fixed.headOnBody = true;
+      }
       posture.spine = angle(spine);
       // Bend where the donor bends (v2 item 4, "trunk included"): the donor's trunk joints (hips, chest and the joints
       // between them) sit in this model's trunk where they sit in the donor's, measured on the trunk itself (hip centre to
@@ -3366,6 +3379,9 @@ export function transplantSkeleton(model, donor, options = {}) {
   const shownDonor = formOnly ? { ...donor, Sequences: form.sequences.map(index => donor.Sequences[index]) } : donor;
   const made = transplantOnce(model, shownDonor, { ...rest, ...methodOptions(method, mix, rest) });
   followCheck(made, shownDonor);
+  // Owner, 4 Dec 2026: "file sizes cannot inflate due to transfers". The fits above sample at 1/30 s; keys the motion
+  // does not need go (src/track-prune.js), so the result plays the same and saves at a normal size.
+  if (made.model) made.report.prunedKeys = pruneUnneededKeys(made.model);
   made.report.form = { key: form.key, sequences: form.sequences.map(index => donor.Sequences[index]?.Name), left: formOnly ? all.filter(index => !form.sequences.includes(index)).map(index => donor.Sequences[index]?.Name) : [] };
   return made;
 }

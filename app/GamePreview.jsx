@@ -1806,7 +1806,7 @@ export default function GamePreview(inputProps) {
       const hidden = new Set(p.hiddenGeosets || []);
       const presentationGuides = p.presentation === 'preview' && previewOverlaySettings(p.previewOverlay).mode !== 'none';
       const drawsGeometry = presentationGuides || overlayOptions.normals || overlayOptions.wires || overlayOptions.vertices || Object.values(p.selectionByGeoset || {}).some(ids => ids.length || ids.size);
-      const needsGeometry = drawsGeometry || p.onSelectionChange || p.onSelectNodes || p.onInspectGeoset || p.onDoubleClickGeoset || p.highlightSelection && p.onHoverGeoset;
+      const needsGeometry = drawsGeometry || p.onSelectionChange || p.onSelectNodes || p.onInspectGeoset || p.onDoubleClickGeoset || p.onPartBones || p.highlightSelection && p.onHoverGeoset;
       // Posing every point costs the most while playing. When nothing is drawn from it, it waits until a click
       // or hover asks (currentPosedGeosets), at most once per shown frame.
       posedGeosetsLater = null;
