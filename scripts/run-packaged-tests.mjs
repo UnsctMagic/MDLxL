@@ -146,6 +146,12 @@ export const SKIP = {
   // PR 699 removed the Transplant repair checkboxes by design (docs/agent-tasks/xfer-controls-design.md); repairs apply by themselves.
   'transplant-autofix': 'Transplant repair checkboxes removed by design in PR 699',
 };
+// Features that exist only in the Windows app; a Mac run reports them as skipped with the reason.
+export const WINDOWS_ONLY = {
+  'file-icons-registration': 'Windows file icons live in the registry; a Mac takes them from the app bundle',
+  'updater-packaged': 'the portable updater installs only the Windows app',
+  'updater-processes': 'Windows process locking of the portable updater',
+};
 // Rendering-, timing- and layout-heavy tests that are worth running under every variant.
 export const CORE = ['startup', 'appearance', 'appearance-contrast', 'quad-view', 'grabthrough', 'movement-chain-focus-speed', 'animation-speed', 'animations-sidebar', 'timeline-scrub', 'pose-ik', 'pose-console', 'movement-gizmo', 'uv-preview-picking', 'uv-tab-window', 'forge-shape', 'forge-house', 'citadel-studio', 'showcase', 'showcase-camera', 'particle-workflow', 'particle-picture', 'portrait-authoring', 'vertex-rgb-preview', 'tree-appearance', 'bone-tools', 'optimizexl-preview', 'model-tabs'];
 
@@ -225,6 +231,7 @@ async function runSuite() {
     const missing = (special.needs || []).some(need => !need || !fs.existsSync(need));
     const optedIn = name === 'ai-real-use' && process.env.MDLXL_AI_REAL_USE === '1' && selection !== 'all' && selection !== 'core';
     const notRun = SKIP[name] && !optedIn ? { status: 'skip', reason: SKIP[name] }
+      : mac && WINDOWS_ONLY[name] ? { status: 'skip', reason: 'Windows only: ' + WINDOWS_ONLY[name] }
       : !file ? { status: 'missing', reason: `no test/${name}.electron.cjs or test/${name}.cjs` }
       : missing ? { status: 'skip', reason: 'missing fixture: ' + (special.hint || special.needs.join(', ')) }
       : !playwright ? { status: 'fail', reason: 'Playwright not found: set MDLXL_REAL_PLAYWRIGHT' } : null;
