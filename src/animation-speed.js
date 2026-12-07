@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer';
 import { parseMdl } from './mdl-lossless.js';
 import { parseMdx } from './mdx-container.js';
-import { isGlobalTrack, visitTracks } from './animation.js';
+import { globalSequenceId, isGlobalTrack, visitTracks } from './animation.js';
 
 export const ANIMATION_SPEED_KEY = '_AnimationSpeed';
 export const ANIMATION_SPEED_FRAME = '_AnimationSpeedFrame';
@@ -22,9 +22,11 @@ export function animationSpeedChecked(sequence) { return sequence?.[ANIMATION_SP
 export function animationMasterSpeed(model) { return model[ANIMATION_SPEED_KEY]?.master ?? 100; }
 
 export function forgetAnimationSpeed(model) {
-  const { tracks, events } = timingRecords(model);
-  for (const { value } of tracks) for (const key of value.Keys) delete key[ANIMATION_SPEED_FRAME];
-  for (const { value } of events) delete value[ANIMATION_SPEED_EVENTS];
+  // Global-sequence channels carry speed records too, so visit every channel.
+  visitTracks(model, track => { for (const key of track.Keys) delete key[ANIMATION_SPEED_FRAME]; }, {
+    skip: [...privateKeys, 'Nodes', 'EventTrack'],
+    event: node => { delete node[ANIMATION_SPEED_EVENTS]; },
+  });
   for (const sequence of model.Sequences || []) delete sequence[ANIMATION_SPEED_KEY];
   delete model[ANIMATION_SPEED_KEY];
 }
@@ -145,6 +147,70 @@ export function setAnimationActualSpeed(model, index, percent) {
   }
   if (index === null) model[ANIMATION_SPEED_KEY].master = percent;
   for (const edit of edits) edit();
+}
+
+/** Speed state of each global sequence, kept beside model.GlobalSequences.
+ * A record only counts while its duration still matches the global sequence;
+ * after a typed length change the current timing becomes the new 100%. */
+function globalSpeedRecord(model, globalSeqId) {
+  const record = model[ANIMATION_SPEED_KEY]?.globals?.[globalSeqId];
+  return record && record.duration === model.GlobalSequences?.[globalSeqId] ? record : null;
+}
+
+export function globalAnimationSpeed(model, globalSeqId) { return globalSpeedRecord(model, globalSeqId)?.percent ?? 100; }
+
+/** Keep global speed records in step when global sequences are reordered
+ * (order lists old indices) or one is deleted (removed index). */
+export function remapGlobalAnimationSpeed(model, { order, removed } = {}) {
+  const globals = model[ANIMATION_SPEED_KEY]?.globals;
+  if (!globals) return;
+  if (order) model[ANIMATION_SPEED_KEY].globals = order.map(index => globals[index]);
+  else if (Number.isInteger(removed)) globals.splice(removed, 1);
+}
+
+/** Retime one global sequence: its length and every key and event frame on
+ * that clock scale together, so it loops faster or slower. Original frames are
+ * kept for the open session, so repeated changes do not drift. Key values and
+ * spline controls are never changed. */
+export function setGlobalAnimationSpeed(model, globalSeqId, percent) {
+  if (!percentValid(percent)) throw new Error('Animation speed must be a whole percent from 1 to 300.');
+  const duration = model.GlobalSequences?.[globalSeqId];
+  if (!Number.isInteger(globalSeqId) || !(duration > 0)) throw new Error('Select a global sequence before adjusting speed.');
+  const record = globalSpeedRecord(model, globalSeqId) || { originalDuration: duration, duration, percent: 100 };
+  if (record.percent === percent) return false;
+  const scale = 100 / percent, nextDuration = Math.max(1, Math.round(record.originalDuration * scale));
+  if (nextDuration > MAX_FRAME) throw new Error('There is not enough frame space for this animation speed.');
+  const original = (frame, stored) => stored?.frame === frame ? stored.originalFrame : frame * record.percent / 100;
+  const target = originalFrame => Math.round(originalFrame * scale);
+  const edits = [];
+  visitTracks(model, track => {
+    if (globalSequenceId(track) !== globalSeqId) return;
+    const mapped = track.Keys.map(key => { const originalFrame = original(key.Frame, key[ANIMATION_SPEED_FRAME]); return { originalFrame, frame: target(originalFrame) }; });
+    for (let i = 1; i < mapped.length; i++) if (track.Keys[i].Frame > track.Keys[i - 1].Frame && mapped[i].frame <= mapped[i - 1].frame) throw new Error('This animation speed would merge distinct keyframes. Choose a slower speed.');
+    edits.push(() => track.Keys.forEach((key, i) => { key.Frame = mapped[i].frame; key[ANIMATION_SPEED_FRAME] = mapped[i]; }));
+  }, {
+    skip: [...privateKeys, 'Nodes', 'EventTrack'],
+    event: node => {
+      if (globalSequenceId(node) !== globalSeqId) return;
+      const stored = [...(node[ANIMATION_SPEED_EVENTS] || [])];
+      const mapped = Array.from(node.EventTrack).map(frame => {
+        const index = stored.findIndex(item => item?.frame === frame);
+        const originalFrame = original(frame, index < 0 ? null : stored.splice(index, 1)[0]);
+        return { originalFrame, frame: target(originalFrame) };
+      });
+      edits.push(() => {
+        const frames = mapped.map(item => item.frame);
+        node.EventTrack = ArrayBuffer.isView(node.EventTrack) ? new node.EventTrack.constructor(frames) : frames;
+        node[ANIMATION_SPEED_EVENTS] = mapped;
+      });
+    },
+  });
+  // Commit only after every channel on this clock has been checked.
+  for (const edit of edits) edit();
+  model.GlobalSequences[globalSeqId] = nextDuration;
+  const globals = ((model[ANIMATION_SPEED_KEY] ||= {}).globals ||= []);
+  globals[globalSeqId] = { originalDuration: record.originalDuration, duration: nextDuration, percent };
+  return true;
 }
 
 export function isAnimationSpeedChunk(bytes, chunk) {
