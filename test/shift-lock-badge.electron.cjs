@@ -11,7 +11,7 @@ const { fixturePath, testModel } = require('./helpers/fixtures.cjs');
     await viewport.waitFor();
     await page.getByLabel('Select geoset 0', {exact: true}).check();
     await viewport.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('m');
     const enabled = page.getByLabel('Workplane Constraints', {exact: true});
     await enabled.check();
@@ -86,7 +86,7 @@ const { fixturePath, testModel } = require('./helpers/fixtures.cjs');
     await page.locator('.vis-toggle').click();
     await page.getByRole('button', {name:'Quad View',exact:true}).click();
     await page.locator('[data-viewport="front"]').click({position:{x:45,y:45}});
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.locator('.classic-sidebar').getByRole('button',{name:'Move',exact:true}).click();
     for (const [id, label] of [['front','Y'],['side','X'],['top','Y'],['perspective','XY']]) {
       const pane = page.locator('[data-viewport="'+id+'"]');

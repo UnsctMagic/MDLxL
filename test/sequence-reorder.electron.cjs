@@ -90,7 +90,8 @@ const path = require('node:path');
     // The composite label's text input is disabled for globals. Keyboard
     // navigation exercises the enabled select without Playwright retargeting
     // its options to that disabled labelled input.
-    await choose.press('Home'); await choose.press('ArrowDown');
+    // A Mac opens a closed <select> as a system menu on arrow keys instead of stepping it; choose the option there.
+    if (process.platform === 'darwin') await choose.selectOption('0'); else { await choose.press('Home'); await choose.press('ArrowDown'); }
     assert.equal(await choose.inputValue(), '0');
     await app.evaluate(({ dialog }, output) => { dialog.showSaveDialog = async (_window, options) => ({ canceled: false, filePath: output + '/saved.' + options.filters[0].extensions[0] }); }, out);
     for (const format of ['mdx', 'mdl']) {

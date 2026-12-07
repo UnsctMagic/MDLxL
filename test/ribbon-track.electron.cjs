@@ -19,7 +19,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   await page.locator('.classic-geosets').getByRole('button',{name:'Clear',exact:true}).click();
   await page.getByLabel('Select geoset 3',{exact:true}).check();await page.getByLabel('Show all geosets',{exact:true}).uncheck();
   await page.getByLabel('View direction',{exact:true}).selectOption('top');
-  await page.locator('.viewport').click({position:{x:30,y:120}});await page.keyboard.press('Control+A');await page.getByRole('button',{name:'Fit selection',exact:true}).click();
+  await page.locator('.viewport').click({position:{x:30,y:120}});await page.keyboard.press('ControlOrMeta+A');await page.getByRole('button',{name:'Fit selection',exact:true}).click();
   // Use the native camera only to locate triangle centers; real Shift-clicks own selection.
   await settle(page, 150);
   const centers=await page.evaluate(points=>{let el=document.querySelector('.viewport');{ const state = findFiberState(el, state => state?.renderer&&state?.camera); if (state) {const rect=state.renderer.domElement.getBoundingClientRect();return points.map(point=>{const v=state.camera.position.clone().set(...point).project(state.camera);return {x:rect.x+(v.x+1)*rect.width/2,y:rect.y+(1-v.y)*rect.height/2};});} }throw Error('Camera missing');},[8,9,10].map(face=>{const g=original.Geosets[3],ids=Array.from(g.Faces.slice(face*3,face*3+3));return [0,1,2].map(axis=>ids.reduce((sum,id)=>sum+g.Vertices[id*3+axis],0)/3);}));

@@ -46,7 +46,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).check();
     await page.getByLabel('3D model viewport', { exact: true }).click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.locator('[data-hotkey="uv"]').click();
     const map = page.locator('.uv-tab-window .uv-editor canvas'); await map.waitFor(); await settle(page, 400);
     ok('the UV Wrapper offers Marker, Pen, Arrow and Eraser', JSON.stringify(await toolNames()) === JSON.stringify(['Marker', 'Pen', 'Arrow', 'Eraser']), await toolNames());

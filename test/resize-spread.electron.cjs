@@ -35,7 +35,7 @@ const assert = require('node:assert/strict');
     // Hold both boxes: tick the second geoset too.
     await page.getByLabel('Select geoset 1',{exact:true}).check();await idle();
     await page.locator('[data-hotkey="select"]').click();await idle();
-    await page.keyboard.press('Control+a');await idle();
+    await page.keyboard.press('ControlOrMeta+a');await idle();
     await page.keyboard.press('z');await idle();
     const title=await page.locator('[data-hotkey="scale"]').getAttribute('title');
     assert.match(title,/Hold Ctrl while dragging/,'Resize tooltip explains Ctrl');

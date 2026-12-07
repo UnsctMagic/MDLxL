@@ -79,7 +79,7 @@ async function visibleCanvas(page, team) {
     await main.getByLabel('Select geoset 0', { exact: true }).waitFor({ timeout: 60000 });
     await main.getByLabel('Team color', { exact: true }).selectOption('#ff0303');
     for (let i = 0; i < 5; i++) await main.getByLabel(`Select geoset ${i}`, { exact: true }).check();
-    await main.getByLabel('3D model viewport', { exact: true }).click(); await main.keyboard.press('Control+a');
+    await main.getByLabel('3D model viewport', { exact: true }).click(); await main.keyboard.press('ControlOrMeta+a');
     const uvw = main.locator('.uv-tab-window'); // in-app dialog of the main window since f7316110
     await main.locator('[data-hotkey="uv"]').click(); uv = main;
     await uvw.getByLabel('UV coordinate editor').waitFor({ timeout: 60000 });

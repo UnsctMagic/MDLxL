@@ -21,7 +21,7 @@ async function drag(page, locator, offset) {
 
 async function main() {
   assert.ok(appTarget().packaged);
-  assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1');
+  if (process.platform === 'win32') assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1');
   const fixture = fixturePath(process.argv[2] || 'transfer-grunt');
   assert.match(path.basename(fixture), /^(orc__grunt|human__footman)\.mdx$/i);
   const { app, page, errors } = await launchApp({

@@ -36,7 +36,7 @@ const click = (page, selector) => page.locator(selector).click();
     await click(main, '[aria-label="Select geoset 3"]');
     await main.getByLabel('3D model viewport', { exact: true }).waitFor();
     await main.getByLabel('3D model viewport', { exact: true }).click();
-    await main.keyboard.press('Control+a');
+    await main.keyboard.press('ControlOrMeta+a');
     await waitFor(main, () => !document.querySelector('[data-hotkey="uv"]').disabled);
     await click(main, '[data-hotkey="uv"]');
     const uv = main; // the UV Wrapper is an in-app dialog of the main window since f7316110

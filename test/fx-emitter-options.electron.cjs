@@ -10,13 +10,15 @@ const {addEmitter}=require('../test/helpers/fx-input.cjs');
  // Since 7e9660b2 (PR #645) an emitter field edited for the whole layer is written to every emitter site's own record
  // (layer.individuals[site].values.native), so the layer's values are read per site.
  const read=()=>page.evaluate(()=>{const p=mdlxlProbe('.sfx-stage .game-preview-root'),s=p.props.model.Geosets.find(g=>g._FxStack)._FxStack,layer=s.layers.find(l=>l.label==='Fire column'),sites=Object.keys(layer.individuals||{}).sort().map(k=>({...layer.native,...layer.individuals[k].values?.native}));return {layer,sites,native:sites[0]||layer.native||{},nodes:p.props.model.ParticleEmitters2.filter(e=>e._FxTag?.startsWith(s.owner+'/'))};});
- const type=async(label,value)=>{const input=fx.getByRole('spinbutton',{name:label+' value',exact:true});await input.click();await page.keyboard.press('Control+a');await page.keyboard.type(String(value));await page.keyboard.press('Enter');await ready();};
+ const type=async(label,value)=>{const input=fx.getByRole('spinbutton',{name:label+' value',exact:true});await input.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.type(String(value));await page.keyboard.press('Enter');await ready();};
  const difference=async(a,b)=>page.evaluate(async images=>{const arrays=await Promise.all(images.map(async s=>{const im=await createImageBitmap(new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))]));const c=new OffscreenCanvas(im.width,im.height),g=c.getContext('2d');g.drawImage(im,0,0);return g.getImageData(0,0,c.width,c.height).data;}));let n=0;for(let i=0;i<arrays[0].length;i+=4)if([0,1,2].some(k=>Math.abs(arrays[0][i+k]-arrays[1][i+k])>14))n++;return n;},[a,b].map(b=>b.toString('base64')));
  const picture=async name=>{await page.waitForFunction(()=>{const p=mdlxlProbe('.sfx-stage .game-preview-root'),n=p.runtime.native;return n.particlesController.emitters.reduce((a,e)=>a+e.particles.length,0)>35;});const shot=await stage.screenshot();fs.writeFileSync(path.join(out,name+'.png'),shot);return shot;};
  try{
   await page.getByRole('button',{name:'Surface Effects',exact:true}).click();await ready();
   const search=fx.getByLabel('Find a surface effect');await search.click();await page.keyboard.type('Empty');await fx.getByRole('button',{name:'Empty global animation',exact:true}).click();await ready();
   await addEmitter(page,fx,'Fire column',ready);await fx.locator('details.fx-more>summary').click();
+  // More fills in its fields after the toggle event; wait for them before counting what it holds.
+  await fx.locator('details.fx-more').getByRole('slider',{name:'Spawn width',exact:true}).waitFor();
   // 7e9660b2 (PR #645, "the same controls among all selections") moved native Size out of More to the main controls;
   // More keeps the spawn area fields.
   assert.equal(await fx.getByRole('slider',{name:'Size',exact:true}).count(),1,'native Size is offered once');
@@ -45,7 +47,7 @@ const {addEmitter}=require('../test/helpers/fx-input.cjs');
    await page.getByRole('button',{name:'Save '+format.toUpperCase()+'…',exact:true}).click();await page.getByRole('dialog',{name:'Save model',exact:true}).getByRole('button',{name:'Save',exact:true}).click();
    await page.waitForFunction(file=>mdlxlProbe().session.path===file&&!mdlxlProbe().session.doc.dirty,file);await page.getByRole('dialog',{name:'Save as',exact:true}).waitFor({state:'hidden'});
    await page.locator('.model-tab.active .model-tab-close').click();await page.waitForFunction(file=>mdlxlProbe().session?.path!==file,file);
-   await stubDialogs(app,{open:file});await page.keyboard.press('Control+o');await page.waitForFunction(file=>mdlxlProbe().session.path===file,file);
+   await stubDialogs(app,{open:file});await page.keyboard.press('Control+o');await page.waitForFunction(file=>mdlxlProbe().session?.path===file,file);
    await page.getByRole('button',{name:'Surface Effects',exact:true}).click();await ready();
    const reopened=(await read()).sites;for(const key of ['ParticleScaling','Width','Length','Time'])assert.deepEqual(reopened.map(s=>s[key]),saved.map(s=>s[key]),format+' '+key);
    await fx.getByRole('button',{name:'Cancel',exact:true}).click();await fx.waitFor({state:'hidden'});

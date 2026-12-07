@@ -22,7 +22,7 @@ const preferenceValue = selector => `(() => {
     await main.locator('[data-hotkey="geosetsClear"]').click();
     await main.getByLabel('Select geoset 3', { exact: true }).check();
     await main.locator('[aria-label="3D model viewport"]').click();
-    await main.keyboard.press('Control+a');
+    await main.keyboard.press('ControlOrMeta+a');
     const outsideBefore = await main.evaluate(preferenceValue('[aria-label="3D model viewport"]'));
 
     const uvw = main.locator('.uv-tab-window'); // in-app dialog of the main window since f7316110

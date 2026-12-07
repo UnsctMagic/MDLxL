@@ -7,6 +7,8 @@ exports.checkOwnerPopup=async({app,main,popup,source,out,shapeState,ready})=>{
  const overlay=()=>popup.evaluate(()=>{const p=findFiberProps('.ox-collision',p=>p?.stage);return {stage:p.stage,selected:p.selectedId};});
  const at=async(point)=>{const {stage}=await overlay(),r=await popup.locator('.ox-collision').boundingBox();return {x:r.x+point[0]*r.width/stage.width,y:r.y+point[1]*r.height/stage.height};};
  const selectField=async i=>{await popup.getByRole('button',{name:'Advanced',exact:true}).click();await popup.getByLabel('X '+(i+1),{exact:true}).click();await popup.getByRole('button',{name:'Simple',exact:true}).click();};
+ // The drawn overlay shows the current shapes (it follows a change on the next frame).
+ const drawn=()=>popup.waitForFunction(()=>{const {rows,size}=oxShapes(),stage=findFiberProps('.ox-collision',p=>p?.stage).stage;return stage.rows.length===rows.length&&stage.rows.every((r,i)=>r.source&&[...r.source.Vertices].every((v,j)=>v===Math.fround(rows[i][j]*size)));});
  const preset=popup.getByLabel('Sphere preset',{exact:true});
  const {openDocument}=await import('../../src/editor-document.js');
  const existing=openDocument(source,'x.mdx').model.CollisionShapes.filter(s=>s.Shape===0||s.Shape===2).map(s=>s.Shape===0?[...s.Vertices]:[...s.Vertices,s.BoundsRadius]);
@@ -14,7 +16,7 @@ exports.checkOwnerPopup=async({app,main,popup,source,out,shapeState,ready})=>{
  await preset.selectOption('1');await ready();
  await check('number boxes move their own sphere with Shift and Escape',async()=>{
   const startNumber=async index=>{
-   await popup.waitForFunction(()=>{const {rows,size}=oxShapes(),stage=findFiberProps('.ox-collision',p=>p?.stage).stage;return stage.rows.length===rows.length&&stage.rows.every((r,i)=>r.source&&[...r.source.Vertices].every((v,j)=>v===Math.fround(rows[i][j]*size)));});
+   await drawn();
    const b=await boxes.nth(index).boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
    assert.equal(await popup.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('[aria-label]')?.getAttribute('aria-label'),{x,y}),'Select collision shape '+(index+1),'drag starts on the intended number');
    return {x,y,before:await overlay()};
@@ -44,7 +46,7 @@ exports.checkOwnerPopup=async({app,main,popup,source,out,shapeState,ready})=>{
   const after=(await shapeState()).rows[0];assert.deepEqual(after,[0,0,before[2],before[3]]);
  });
  await check('Shift Move latches direction and releases without snapping',async()=>{
-  const grab=popup.getByRole('slider',{name:'Move collision shape',exact:true}).locator('circle:not(.pe-grab)'),b=await grab.boundingBox(),before=await overlay();
+  await drawn();const grab=popup.getByRole('slider',{name:'Move collision shape',exact:true}).locator('circle:not(.pe-grab)'),b=await grab.boundingBox(),before=await overlay();
   const x=b.x+b.width/2,y=b.y+b.height/2;await popup.keyboard.down('Shift');await popup.mouse.move(x,y);await popup.mouse.down();await popup.mouse.move(x+35,y+5,{steps:8});
   await popup.waitForFunction(y=>Math.abs(findFiberProps('.ox-collision',p=>p?.stage).stage.rows[0].center[0]-y)>5,before.stage.rows[0].center[0]);
   let current=await overlay();assert.ok(Math.abs(current.stage.rows[0].center[1]-before.stage.rows[0].center[1])<.1,'Shift keeps screen height');
@@ -66,7 +68,7 @@ exports.checkOwnerPopup=async({app,main,popup,source,out,shapeState,ready})=>{
   const boxes=popup.locator('.ox-collision .mm-sphere-select');await boxes.first().waitFor({timeout:1500});assert.equal(await boxes.count(),2);
   for(const i of [1,0]){await boxes.nth(i).click();await popup.waitForFunction(id=>findFiberProps('.ox-collision',p=>p?.stage)?.selectedId===id,-1-i);assert.equal(await boxes.nth(i).getAttribute('aria-pressed'),'true');}
  });
- await check('second shape center selection',async()=>{const {stage}=await overlay(),p=await at(stage.rows[1].center);await popup.mouse.click(p.x,p.y);await popup.waitForFunction(()=>findFiberProps('.ox-collision',p=>p?.stage)?.selectedId===-2,null,{timeout:1000});});
+ await check('second shape center selection',async()=>{await drawn();const {stage}=await overlay(),p=await at(stage.rows[1].center);report.secondCenterTarget=await popup.evaluate(({x,y})=>{const n=document.elementFromPoint(x,y);return n&&(n.getAttribute('class')||n.tagName)+' '+(n.closest('[aria-label]')?.getAttribute('aria-label')||'');},p);await popup.mouse.click(p.x,p.y);await popup.waitForFunction(()=>findFiberProps('.ox-collision',p=>p?.stage)?.selectedId===-2,null,{timeout:1000});});
  await selectField(1);
  await check('wide outline selection',async()=>{const {stage}=await overlay(),row=stage.rows[0],edge=row.outlines[0][32],d=Math.hypot(edge[0]-row.center[0],edge[1]-row.center[1]);const p=await at([edge[0]+6*(edge[0]-row.center[0])/d,edge[1]+6*(edge[1]-row.center[1])/d]);await popup.mouse.click(p.x,p.y);await popup.waitForFunction(()=>findFiberProps('.ox-collision',p=>p?.stage)?.selectedId===-1,null,{timeout:1000});});
  await selectField(0);

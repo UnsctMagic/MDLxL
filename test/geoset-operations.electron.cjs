@@ -44,7 +44,7 @@ const waitFor = async (page, expression) => (await page.waitForFunction(expressi
       // The geoset list renders before the viewport, which mounts once the saved preferences are read.
       await waitFor(page, () => (!!document.querySelector('[aria-label="3D model viewport"] canvas')));
       await evaluate(page, () => (document.querySelector('[aria-label="3D model viewport"]').focus()));
-      await page.keyboard.press('Control+a');
+      await page.keyboard.press('ControlOrMeta+a');
       await waitFor(page, () => (!document.querySelector('.classic-geoset-operations button:first-child').disabled));
       assert.deepEqual(await evaluate(page, () => ([...document.querySelectorAll('.classic-geoset-operations button')].map(button => button.disabled))), [false, false, false, false, false, false]);
     };

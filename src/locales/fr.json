@@ -77,6 +77,8 @@
   "Read patch notes in:": "Lire les notes en :",
   "Update download progress": "Progression du téléchargement",
   "Updates can be installed in the portable Windows app.": "Les mises à jour s’installent dans l’application Windows portable.",
+  "Download": "Télécharger",
+  "Open the downloaded file and drag MDLxL into Applications.": "Ouvrez le fichier téléchargé et faites glisser MDLxL dans Applications.",
   "The update package is unavailable.": "Le paquet de mise à jour est indisponible.",
   "The update package is invalid.": "Le paquet de mise à jour est invalide.",
   "Update verification failed.": "La vérification de la mise à jour a échoué.",

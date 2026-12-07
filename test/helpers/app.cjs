@@ -36,6 +36,9 @@ const loadPlaywright = () => require(process.env.MDLXL_PLAYWRIGHT_MODULE || 'pla
 // show: 'inactive' shows the window without focus (default), 'hide' keeps it hidden.
 // settings: optional settings.json written into the new profile before start.
 // entry: a DEV_ONLY wrapper; profile/errors: retain a harness's seeded fixture profile and error collection.
+// Windows Chromium keeps WebGL on software rendering under --disable-gpu; on a Mac that flag leaves no WebGL, so ask for SwiftShader instead.
+// A Mac also draws in its display's colour profile (pure green becomes 117,251,76 in a screenshot); tests draw in sRGB, as on Windows.
+const macArgs = args => ['--force-color-profile=srgb', ...args.flatMap(arg => arg === '--disable-gpu' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [arg])];
 async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profile: seededProfile, errors = [], args = [], env = {}, playwright, settings, bounds = { x: -3000, y: 0, width: 1280, height: 920 }, show = 'inactive', timeout = 60000, pageTimeout = 20000 } = {}) {
   if (!out) throw Error('launchApp needs an out folder for its profile');
   const { _electron } = playwright || loadPlaywright();
@@ -46,7 +49,7 @@ async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profi
   if (settings) fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings));
   const app = await _electron.launch({
     executablePath: target.executablePath, cwd,
-    args: [...(entry ? [entry] : target.args), ...(fixture ? [fixture] : []), '--disable-backgrounding-occluded-windows', ...args],
+    args: [...(entry ? [entry] : target.args), ...(fixture ? [fixture] : []), '--disable-backgrounding-occluded-windows', ...(process.platform === 'darwin' ? macArgs(args) : args)],
     env: { ...process.env, MDLVIS_HEADLESS: '1', MDLXL_TEST_HOOK: '1', MDLXL_PROFILE: profile, ...env },
     timeout,
   });
@@ -59,12 +62,15 @@ async function launchApp({ fixture, out, entry, target = appTarget(), cwd, profi
 // The OptimizeXL review is a second window; apply the same hidden setup, errors and probes there.
 async function prepareWindow(app, page, { bounds = { x: -3000, y: 0, width: 1280, height: 920 }, show = 'inactive', pageTimeout = 20000, errors = [] } = {}) {
   page.setDefaultTimeout(pageTimeout); page.on('pageerror', error => errors.push(error.message));
-  await app.evaluate(({ BrowserWindow }, { bounds, show }) => {
+  await app.evaluate(({ BrowserWindow, screen }, { bounds, show, mac }) => {
+    // A Mac shrinks a window that is partly on screen to the visible screen; one placed fully off-screen keeps the
+    // size a test asks for. Windows keeps any size anywhere, so its placement is unchanged.
+    if (mac && bounds) { const area = screen.getPrimaryDisplay().workArea; if (bounds.width > area.width || bounds.height > area.height) bounds = { ...bounds, x: -3000, y: 0 }; }
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.setBackgroundThrottling(false); if (bounds) win.setBounds(bounds);
       if (show === 'hide') win.hide(); else win.showInactive();
     }
-  }, { bounds, show });
+  }, { bounds, show, mac: process.platform === 'darwin' });
   await page.addInitScript(PROBE_SOURCE).catch(() => {});
   await page.evaluate(PROBE_SOURCE).catch(() => {});
 }
@@ -80,6 +86,17 @@ async function stubDialogs(app, { save, open, message } = {}) {
 }
 
 // Clicks an application-menu item by id or by its label without the & mnemonic and shortcut text.
+// Chooses a <select> option on a Mac the way the rest of the suite chooses options (Playwright selectOption, which
+// fires the same input and change events as the menu). A Mac opens a <select> as a system menu that page keys and
+// clicks cannot reach, and MDLxL's own shortcuts take letter keys typed at a closed one. Fails unless it took.
+async function chooseOption(select, label) {
+  const want = label.trim(), index = await select.evaluate((element, want) => [...element.options].findIndex(option => option.textContent.trim() === want), want);
+  if (index < 0) throw Error('No option ' + want);
+  await select.selectOption({ index });
+  const result = await select.evaluate(element => element.selectedOptions[0]?.textContent.trim());
+  if (result !== want) throw Error('Choosing did not take ' + want + ' (shows ' + result + ')');
+}
+
 async function clickMenu(app, id) {
   await app.evaluate(({ Menu }, id) => {
     const all = menu => menu.items.flatMap(item => [item, ...(item.submenu ? all(item.submenu) : [])]);
@@ -125,10 +142,11 @@ async function closeApp(app, { keepProfile = false } = {}) {
   }
   if (profile && !keepProfile) {
     // Particle fixtures can contain junctions to read-only source libraries. Remove links before the tree.
+    // Windows removes a junction with rmdir; a Mac folder link is a file link and is removed with unlink.
     const unlink = directory => {
       for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
         const file = path.join(directory, entry.name);
-        if (entry.isSymbolicLink()) { if (fs.statSync(file).isDirectory()) fs.rmdirSync(file); else fs.unlinkSync(file); }
+        if (entry.isSymbolicLink()) { if (process.platform === 'win32' && fs.statSync(file).isDirectory()) fs.rmdirSync(file); else fs.unlinkSync(file); }
         else if (entry.isDirectory()) unlink(file);
       }
     };
@@ -138,4 +156,4 @@ async function closeApp(app, { keepProfile = false } = {}) {
   profiles.delete(app);
 }
 
-module.exports = { waitForInfo, infoMessageCursor, root, appTarget, appDist, bundleHashes, launchApp, prepareWindow, stubDialogs, clickMenu, sha256File, settle, closeApp };
+module.exports = { waitForInfo, infoMessageCursor, root, appTarget, appDist, bundleHashes, launchApp, prepareWindow, stubDialogs, clickMenu, chooseOption, sha256File, settle, closeApp };

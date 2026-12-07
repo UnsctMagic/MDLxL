@@ -3,8 +3,9 @@
 // 1. A normal start (no test profile) with the app bundle made read-only, as macOS does to a
 //    downloaded app: settings and personal folders must land in ~/MDLxL.
 // 2. A test start with a model: Command works as Ctrl, the Mac menu bar, the game-file reader
-//    and GIF tool inside the bundle answer, and the page shows no errors.
-const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { execFileSync } = require('node:child_process');
+//    and GIF tool inside the bundle answer, the page shows no errors, and nothing lands in ~/MDLxL.
+// Both starts get a throwaway home folder, so the check is safe on a person's own Mac: their ~/MDLxL is never touched.
+const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
 const { launchApp, closeApp, root } = require('../../test/helpers/app.cjs');
 const { _electron } = require(process.env.MDLXL_PLAYWRIGHT_MODULE || 'playwright');
 
@@ -14,12 +15,13 @@ const bundle = path.resolve(exe, '../../..'), resources = path.join(bundle, 'Con
 const report = { checks: [], errors: [] };
 const check = (name, ok, detail = '') => { report.checks.push({ name, ok: !!ok, detail: String(detail).slice(0, 400) }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ': ' + String(detail).slice(0, 200) : ''}`); };
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// MDLxL finds ~ through HOME, as every Mac program does.
+const throwawayHome = () => { fs.mkdirSync(out, { recursive: true }); return fs.mkdtempSync(path.join(out, 'home-')); };
 
 async function normalStart() {
-  const home = path.join(os.homedir(), 'MDLxL');
-  fs.rmSync(home, { recursive: true, force: true });
+  const fakeHome = throwawayHome(), home = path.join(fakeHome, 'MDLxL');
   execFileSync('chmod', ['-R', 'a-w', bundle]);
-  const app = await _electron.launch({ executablePath: exe, args: [], env: { ...process.env, MDLXL_PROFILE: '', MDLVIS_HEADLESS: '' }, timeout: 90000 });
+  const app = await _electron.launch({ executablePath: exe, args: [], env: { ...process.env, HOME: fakeHome, MDLXL_PROFILE: '', MDLVIS_HEADLESS: '' }, timeout: 90000 });
   const errors = [];
   try {
     // The startup graphics check opens a short-lived blank page first; wait for the editor itself.
@@ -55,8 +57,9 @@ async function modelStart() {
   const folder = path.join(out, 'models'); fs.mkdirSync(folder, { recursive: true });
   const model = path.join(folder, 'TEST MAC 01.mdx');
   fs.copyFileSync(path.join(root, 'test/fixtures/geoset-save/Tzeentch_Knight_Max_Reduced.mdx'), model);
-  const session = await launchApp({ fixture: model, out: path.join(out, 'profiles'), bounds: { x: 40, y: 40, width: 1280, height: 860 } });
-  const { app, page, errors } = session;
+  const fakeHome = throwawayHome();
+  const session = await launchApp({ fixture: model, out: path.join(out, 'profiles'), env: { HOME: fakeHome }, bounds: { x: 40, y: 40, width: 1280, height: 860 } });
+  const { app, page, errors, profile } = session;
   try {
     await page.locator('.model-tabs').first().waitFor({ timeout: 60000 });
     await wait(3000);
@@ -93,6 +96,9 @@ async function modelStart() {
     check('packaged GIF tool (FFmpeg) passes its checks', !ffmpeg.startsWith('ERROR'), ffmpeg);
 
     check('model start has no page errors', !errors.length, errors.join(' | '));
+    check('a start with a test profile leaves ~/MDLxL alone', !fs.existsSync(path.join(fakeHome, 'MDLxL')), fs.existsSync(path.join(fakeHome, 'MDLxL')) ? fs.readdirSync(path.join(fakeHome, 'MDLxL')).join(', ') : '');
+    check('a start with a test profile keeps Backgrounds beside that profile', fs.existsSync(path.join(path.dirname(profile), 'Backgrounds')));
+    check('a start with a test profile never uses the login keychain', await app.evaluate(({ app }) => app.commandLine.hasSwitch('use-mock-keychain')));
   } finally {
     await closeApp(app).catch(() => {});
   }

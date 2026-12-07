@@ -111,7 +111,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
       await alpha.click();
       await waitPlaying(false, 'clicking into Alpha pauses');
       const held = await stillAt('typing in Alpha');
-      await page.keyboard.press('Control+a'); await page.keyboard.type('40');
+      await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type('40');
       await page.waitForTimeout(300);
       assert.equal(await alpha.inputValue(), '40', 'the typed Alpha is not refilled by playback');
       await page.keyboard.press('Enter');

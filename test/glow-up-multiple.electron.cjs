@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { launchApp, closeApp } = require('./helpers/app.cjs');
+const { launchApp, closeApp, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const out = process.env.MDLXL_TEST_OUT || path.join(__dirname, '../out/glow-up-multiple');
@@ -43,10 +43,15 @@ async function run() {
     const index = labels.indexOf(label);
     assert.ok(index >= 0, label + ' missing from ' + JSON.stringify(labels));
     if ((await select.locator('option:checked').textContent()).trim() === label) return;
-    await click(select);
-    await page.keyboard.press('Home');
-    for (let i = 0; i < index; i++) await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    if (process.platform === 'darwin') {
+      // A Mac click opens a system menu page keys cannot reach; type the option's name instead.
+      await chooseOption(select, label);
+    } else {
+      await click(select);
+      await page.keyboard.press('Home');
+      for (let i = 0; i < index; i++) await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+    }
     assert.equal((await select.locator('option:checked').textContent()).trim(), label);
   };
   const drag = async (x, y, dx, dy) => {
@@ -109,7 +114,7 @@ async function run() {
     const before = await countGlows(base, 2);
     assert.deepEqual(before.glows.map(g => g.parents), [[firstAxe], [secondAxe]]);
     await click(brightness);
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('42');
     await page.keyboard.press('Enter');
     await waitFor(() => snapshot(base, true), value => Math.abs(value.glows?.[1]?.alpha - .42) < 1e-6,

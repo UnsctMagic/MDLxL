@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { appTarget, launchApp, closeApp } = require('./helpers/app.cjs');
+const { appTarget, launchApp, closeApp, chooseOption } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 (async () => {
@@ -15,12 +15,16 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     model.GeosetAnims = [{ GeosetId: 0, Flags: 2, Color: Float32Array.of(1, 0, 0), Alpha: 1 }];
   });
   const donorBytes = Buffer.from(bit.serialize('mdx'));
-  const bank = path.join(path.dirname(target.executablePath), 'BitsAndParts');
+  // A packaged Mac app keeps BitsAndParts beside its test profile (electron/main.cjs macFolder), seeded from the
+  // bundled Contents/Resources/BitsAndParts when that folder is missing; the bucket goes there before launch.
+  const mac = process.platform === 'darwin', profile = path.join(out, `profile-${Date.now()}-${process.pid}`);
+  const bank = path.join(mac ? out : path.dirname(target.executablePath), 'BitsAndParts');
+  if (mac && !fs.existsSync(bank)) fs.cpSync(path.join(path.dirname(target.executablePath), '../Resources/BitsAndParts'), bank, { recursive: true });
   const bucket = fs.mkdtempSync(path.join(bank, 'Bitz test ')), bucketName = path.basename(bucket);
   fs.writeFileSync(path.join(bucket, 'Test Bit.mdx'), donorBytes);
   fs.writeFileSync(path.join(bucket, 'Notes.txt'), 'Bitz fixture');
   const errors = [];
-  const { app, page } = await launchApp({ fixture: fixturePath('citadel-footman'), out, errors, pageTimeout: 30000 });
+  const { app, page } = await launchApp({ fixture: fixturePath('citadel-footman'), out, ...(mac ? { profile } : {}), errors, pageTimeout: 30000 });
   const dialog = page.getByRole('dialog', { name: 'BitsAndParts', exact: true });
   const button = name => dialog.getByRole('button', { name, exact: true });
   const viewport = page.locator('.classic-view [aria-label="3D model viewport"]');
@@ -29,7 +33,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
   const sameColor = (actual, expected) => expected.forEach((value, i) => assert.ok(Math.abs(actual[i] - value) < .00001));
   const editChannel = async (channel, value) => {
     await page.getByRole('spinbutton', { name: 'Bit ' + channel, exact: true }).click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(String(value));
   };
   try {
@@ -54,7 +58,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await button('Test Bit.mdx').click();
     await button('Rename').click();
     await page.getByRole('textbox', { name: 'Name', exact: true }).click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type('Renamed Bit.mdx');
     await button('Save name').click();
     await button('Renamed Bit.mdx').click();
@@ -67,8 +71,12 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     assert.ok(destinationIndex > 0);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
+    // A Mac picks from a focused, closed select with its letter keys (arrow keys open the system menu there).
+    if (process.platform === 'darwin') await chooseOption(folder, bucketName + '/Weapons');
+    else {
     await page.keyboard.press('Home');
     for (let i = 0; i < destinationIndex; i++) await page.keyboard.press('ArrowDown');
+    }
     assert.equal(await folder.inputValue(), bucketName + '/Weapons');
     await button('Move here').click();
     await page.waitForFunction(() => !document.querySelector('.parts-manage-form'));
@@ -89,7 +97,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).click();
     await viewport.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.waitForFunction(count => __mdlxl.selection().selection[0]?.length === count, selected.length);
     const tabs = page.locator('.classic-status .model-tabs');
     const dock = page.locator('.classic-toolbar > .toolbar-modules');
@@ -177,7 +185,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     assert.equal(await quadButton.getAttribute('aria-pressed'), 'false');
 
     await viewport.click();
-    await page.keyboard.press('Control+a');
+    await page.keyboard.press('ControlOrMeta+a');
     await page.waitForFunction(count => __mdlxl.selection().selection[0]?.length === count, selected.length);
     await page.keyboard.press('5');
     await page.keyboard.press('s');

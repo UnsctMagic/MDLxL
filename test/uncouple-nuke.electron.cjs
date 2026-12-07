@@ -41,7 +41,7 @@ const assert = require('node:assert/strict');
 
     const before=await page.evaluate(()=>points());
     await page.locator('[data-hotkey="select"]').click();await idle();
-    await page.keyboard.press('Control+a');await idle();
+    await page.keyboard.press('ControlOrMeta+a');await idle();
 
     // Nuke on: copies are pulled off the original spots.
     await button.click();await idle();
@@ -56,7 +56,7 @@ const assert = require('node:assert/strict');
     await checkbox.click();await idle();
     assert.equal(await checkbox.isChecked(),false,'Nuke turns off');
     await clickAway();
-    await page.keyboard.press('Control+a');await idle();
+    await page.keyboard.press('ControlOrMeta+a');await idle();
     await button.click();await idle();
     const kept=await page.evaluate(()=>points());
     assert.equal(kept.length,nuked.length,'the same vertices are separated');
@@ -64,7 +64,7 @@ const assert = require('node:assert/strict');
     await page.keyboard.press('Control+z');await idle();
 
     // The U key uses the same choice, and the choice is remembered.
-    await page.keyboard.press('Control+a');await idle();
+    await page.keyboard.press('ControlOrMeta+a');await idle();
     await page.keyboard.press('u');await idle();
     const byKey=await page.evaluate(()=>points());
     assert.equal(byKey.length,nuked.length,'U separates');

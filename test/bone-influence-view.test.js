@@ -7,7 +7,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { attachToBone, boneInfluenceMap, createRigNode } from '../src/bone-tools.js';
 import { createStarterDocument } from '../src/starter-model.js';
-import { patchWarcraftMeshFragmentShader, patchWarcraftMeshVertexShader } from '../app/warcraft-preview-adapter.js';
+import { fitBoneMatrices, patchWarcraftMeshFragmentShader, patchWarcraftMeshVertexShader } from '../app/warcraft-preview-adapter.js';
 
 const app = readFileSync(new URL('../app/App.jsx', import.meta.url), 'utf8');
 const preview = readFileSync(new URL('../app/GamePreview.jsx', import.meta.url), 'utf8');
@@ -58,6 +58,28 @@ test('every mesh vertex shader writes the influence without new uniform vectors'
   assert.equal(patchWarcraftMeshVertexShader(sd), sd, 'patching twice changes nothing');
   const particle = 'attribute vec3 aVertexPosition;\nattribute vec2 aTextureCoord;\nuniform mat4 uMVMatrix;\nvoid main(void) { gl_Position = vec4(aVertexPosition, 1.); }';
   assert.equal(patchWarcraftMeshVertexShader(particle), particle);
+});
+
+test('a chip with 1024 vertex uniform vectors (Apple Metal) gets as many bone slots as compile; roomier chips keep 254', () => {
+  // Apple's Metal driver: 1024 vectors, a few kept by the driver, so 254 bone matrices plus the camera
+  // matrices and light no longer fit (measured on an M1: 254 fails "too many uniforms", 253 compiles).
+  const metal = { MAX_VERTEX_UNIFORM_VECTORS: 1, getParameter: () => 1024 };
+  const vectors = source => source.match(/uniform [^;]+;/g).reduce((sum, line) => sum + (/sampler/.test(line) ? 0 : /mat4 \w+\[(\d+)\]/.test(line) ? 4 * Number(/\[(\d+)\]/.exec(line)[1]) : /mat4/.test(line) ? 4 : 1), 0);
+  const fitsMetal = source => vectors(source) + 3 <= 1024;
+  for (const source of [sdVertex, hdVertex].map(patchWarcraftMeshVertexShader)) {
+    assert.equal(fitsMetal(source), false, 'the patched shader is over the Metal budget');
+    const fitted = fitBoneMatrices(metal, source, fitsMetal);
+    assert.match(fitted, /uniform mat4 uNodesMatrices\[253\];/);
+    assert.equal(fitted.replace('uNodesMatrices[253]', 'uNodesMatrices[254]'), source, 'only the bone slot count changes');
+  }
+  // Direct3D 11 (Windows) reports 4096: the source is returned untouched without a test compile.
+  const d3d = { MAX_VERTEX_UNIFORM_VECTORS: 1, getParameter: () => 4096 };
+  const sd = patchWarcraftMeshVertexShader(sdVertex);
+  assert.equal(fitBoneMatrices(d3d, sd, () => assert.fail('no test compile on a roomy chip')), sd);
+  // A tight chip whose driver keeps nothing for itself compiles the shader as it is.
+  assert.equal(fitBoneMatrices(metal, sd, () => true), sd);
+  // Shaders without bone matrices (particles, ribbons, fragment stages) are never touched.
+  assert.equal(fitBoneMatrices(metal, softwareVertex, () => assert.fail('nothing to fit')), softwareVertex);
 });
 
 test('the fragment stage tints Surface grey and ghosts unaffected parts only in Bone influence', () => {

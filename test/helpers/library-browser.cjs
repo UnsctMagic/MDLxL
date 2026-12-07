@@ -8,7 +8,7 @@ async function click(page, locator, options = {}) {
 }
 async function type(page, locator, text) {
   await click(page, locator);
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.insertText(text);
 }
 async function orbit(page, stage) {
