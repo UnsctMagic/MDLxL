@@ -108,7 +108,7 @@ function Splitter({ orientation, label, value, minimum, maximum, defaultValue, o
 
 export default function UVWorkspace({ model: sourceModel, materialModel: suppliedMaterialModel, previewModel: suppliedPreviewModel, revision = 0, activeGeoset = -1, eligibleSelection: entryEligibleSelection = {}, selectionByGeoset: entrySelectionByGeoset = {}, onSelectionChange,
   onPreviewSelectionChange, onUVChanges, onUVCorners, onPreviewChanges, onUncouple, onGeosetChange, onWrappingChange, onMaterialPreset, onMaterialAssign, textureAssets, teamColor, preferences, onPreferences,
-  draftCount = 0, onLibrary, onSavePreview, onRevertPreview, previewProps, readOnly = false, suspended = false, onDensityApply, onExit, rgbPreview = true, rgbSequence = -1, onRgbPreview, sketchDocument = null }) {
+  draftCount = 0, onLibrary, onSavePreview, onRevertPreview, previewProps, readOnly = false, suspended = false, onDensityApply, onExit, rgbPreview = true, rgbSequence = -1, onRgbPreview, sketchDocument = null, hideExtras = false, onHideExtras }) {
   const [materialID, setMaterialID] = useState(null), [uvTool, setUVTool] = useState('select'), [axis, setAxis] = useState(null), [foldDirection, setFoldDirection] = useState('right-to-left');
   const [showOnlySelected, setShowOnlySelected] = useState(false), [hideRGB, setHideRGB] = useState(false), [showVerticles, setShowVerticles] = useState(false), [grabThrough, setGrabThrough] = useState(true), [showLines, setShowLines] = useState(true);
   const [previewRgb, setPreviewRgb] = useState(EMPTY_PREVIEW_RGB);
@@ -118,7 +118,8 @@ export default function UVWorkspace({ model: sourceModel, materialModel: supplie
     // A cleared box goes back to showing the model's own value.
     return value === '' ? false : undefined;
   };
-  const [hideExtras, setHideExtras] = useState(false);
+  // Hide extras is the same saved setting as in the Vertex, Bones and Movement editors.
+  const setHideExtras = value => onHideExtras?.(value);
   // As in the Vertex editor, decide which geosets are extras when toggled or when the geoset count changes.
   const extraGeosets = useMemo(() => hideExtras ? geosetsHiddenByExtras(sourceModel) : null, [hideExtras, sourceModel.Geosets.length]);
   // Hide extras takes them off the UV map and the preview together. They keep their selection and come back when it is turned off.
