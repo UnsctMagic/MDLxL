@@ -1,6 +1,6 @@
 # Release 0.41.1
 
-Status: paused by the owner (7 Dec 2026, PC shut down mid-QA). Resume on "go".
+Status: paused by the owner (7 Dec 2026: "pause the release i dont wanna do it anymore"). Resume only when he asks.
 Owner / consolidator: Claude Code session (release 0.41.1, started 7 Dec)
 
 ## Goal
@@ -24,3 +24,14 @@ Owner / consolidator: Claude Code session (release 0.41.1, started 7 Dec)
   the footman sweep.
 - Then: classify non-passes (0.40.4 comparison build in `.claude/worktrees/v0-40-4-check`), PR, merge,
   tag, draft, FFmpeg source ZIP from v0.41.0, LPW PR + gh-pages push, publish, verify, Discord.
+
+## 7 Dec update
+
+- Added on the owner's request: Showcase **Open folder** under RECORD, as big as RECORD, opens this
+  model's `Showcase Recordings/<model>` folder (made if missing). Commits `6ebf1520`, `da9ea1bf`;
+  notes line in six languages (`59a94736`); LPW 0.41.1.json updated to match. Hidden packaged check
+  `out/qa/showcase-folder-check.cjs` passes.
+- QA on the final package (owner chose: keep the 81 results from the build before the button, rerun
+  Showcase-touching tests): `default all` reached 108/323 when paused. Resume with
+  `D:\Claude	mpel0411un-suite2.ps1` (SUITE_RESUME), then core variants and the footman sweep.
+  Failures so far: bone-tools, citadel-studio (both already broken at 0.41.0).
