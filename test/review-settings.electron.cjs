@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { launchApp, closeApp, chooseOption } = require('./helpers/app.cjs');
+const { launchApp, closeApp } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const out = path.resolve('out/review-settings');
@@ -46,13 +46,7 @@ async function check(name, preferences, body, env) {
       for (let step = 0; step < 8 && !await preset.evaluate(el => document.activeElement === el); step++) await page.keyboard.press('Tab');
       assert.ok(await preset.evaluate(el => document.activeElement === el), 'real Tab navigation reaches the closed preset dropdown');
       assert.equal(await preset.inputValue(), 'custom');
-      if (process.platform === 'darwin') {
-        // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's first letter, the key chooseOption
-        // sends. chooseOption itself would wait forever: the dropdown keeps showing Custom until Restore is confirmed.
-        await page.keyboard.type((await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent)).trim()[0]);
-      } else {
-        await page.keyboard.press('ArrowDown');
-      }
+      await page.keyboard.press('ArrowDown');
       assert.ok(await confirm.isVisible(), 'choosing the built-in shows the Restore confirmation');
       assert.equal(await preset.inputValue(), 'custom', 'the dropdown still shows the current preset');
     };
@@ -103,7 +97,7 @@ async function check(name, preferences, body, env) {
     const geoset = page.getByLabel('Select geoset 0', { exact: true });
     if (!await geoset.isChecked()) await click(page, geoset);
     await click(page, viewport);
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await page.keyboard.press('KeyM');
     const constraints = page.getByLabel('Workplane Constraints', { exact: true });
     if (!await constraints.isChecked()) await click(page, constraints);
@@ -172,12 +166,7 @@ async function check(name, preferences, body, env) {
       await click(page, dialog.getByRole('navigation', { name: 'Mouse pages' }).getByRole('button', { name: 'UV', exact: true }));
       for (let step = 0; step < 8 && !await preset.evaluate(el => document.activeElement === el); step++) await page.keyboard.press('Tab');
       assert.ok(await preset.evaluate(el => document.activeElement === el));
-      if (process.platform === 'darwin') {
-        // A Mac's ArrowDown opens a system menu page keys cannot reach; type the next option's name instead.
-        await chooseOption(preset, await preset.evaluate(el => el.options[el.selectedIndex + 1].textContent));
-      } else {
-        await page.keyboard.press('ArrowDown');
-      }
+      await page.keyboard.press('ArrowDown');
       assert.equal(await preset.inputValue(), id);
     };
     const observed = [await preset.inputValue(), await zoom.inputValue()];

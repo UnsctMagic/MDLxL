@@ -91,8 +91,7 @@ const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
           if (vis) {
             assert.deepEqual(data.quick.map(({ name }) => name), MDLVIS_ROWS[viewMode], `${viewMode}: VIS rows are MDLVis 1.40's`);
             assert.equal(await page.locator('.animation-node-list').count(), 0, 'VIS has no Nodes list');
-            // A Mac menu item shows its shortcut after a tab in its label (electron/menu.cjs); compare the name before it.
-            const nativeView = await app.evaluate(({ Menu }, mac) => Menu.getApplicationMenu()?.items.find(item => item.label === 'View')?.submenu.items.map(item => mac ? item.label.split('\t')[0] : item.label), process.platform === 'darwin');
+            const nativeView = await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.find(item => item.label === 'View')?.submenu.items.map(item => item.label));
             if (nativeView) assert.deepEqual(nativeView, VIEW_MENU[viewMode].map(([label]) => label), `${viewMode}: the View menu matches the VIS rows`);
             assert.equal(data.aiVisible, 0); assert.equal(data.short, false); assert.equal(data.reads, 0); assert.equal(data.tabs, 1); assert.equal(data.editors, 0); assert.equal(data.icons, 0);
             assert.ok(data.quick.every(item => item.checkbox === 'checkbox' && item.opacity === '1' && item.position === 'static' && item.visible && item.fullName && item.radius === '0px'));

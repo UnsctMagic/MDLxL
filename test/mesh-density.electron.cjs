@@ -62,7 +62,7 @@ async function setRange(locator, value) {
     await main.getByLabel('Select geoset 2', { exact: true }).waitFor();
     await main.locator('[data-hotkey="geosetsClear"]').click();
     await main.getByLabel('Select geoset 0', { exact: true }).check(); await main.getByLabel('Select geoset 2', { exact: true }).check();
-    await main.getByLabel('3D model viewport', { exact: true }).click(); await main.keyboard.press('ControlOrMeta+a');
+    await main.getByLabel('3D model viewport', { exact: true }).click(); await main.keyboard.press('Control+a');
     uv = main; const uvw = main.locator('.uv-tab-window'); await main.locator('[data-hotkey="uv"]').click(); // in-app dialog since f7316110
     await uvw.getByLabel('UV coordinate editor').waitFor();
     await uv.evaluate('window.readDensityPreview = ' + readPreview.toString());

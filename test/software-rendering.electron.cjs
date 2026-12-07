@@ -10,22 +10,11 @@ const {tempDir,fixturePath}=require('./helpers/fixtures.cjs');
 (async()=>{
   const target=appTarget();
   assert.ok(target.packaged,'Set MDLXL_TEST_EXE to the package under test');
-  // Windows falls back to WARP; a Mac to Chromium's SwiftShader (electron/software-rendering.cjs).
-  const mac=process.platform==='darwin';
-  const software=mac?{name:'SwiftShader',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'],renderer:/swiftshader/i}
-    :{name:'WARP',args:['--use-angle=d3d11-warp'],renderer:/basic render driver/i};
-  const root=tempDir('software-rendering-'),fixture=path.join(root,mac?'MDLxL.app':'package');
-  // A Mac app is the whole bundle; its executable sits in Contents/MacOS.
-  const bundle=mac?path.resolve(target.executablePath,'../../..'):path.dirname(target.executablePath);
-  const executable=mac?path.join(fixture,'Contents/MacOS',path.basename(target.executablePath)):path.join(fixture,path.basename(target.executablePath));
-  const kill=pid=>{
-    if(mac){try{process.kill(pid,'SIGKILL');}catch{}return;}
-    try{execFileSync('taskkill',['/PID',String(pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}catch{}
-  };
+  const root=tempDir('software-rendering-'),fixture=path.join(root,'package');
   const results=[];
   try{
-    await fs.cp(bundle,fixture,{recursive:true,verbatimSymlinks:true,filter:source=>!['profile','Addons','Backgrounds','BitsAndParts','Showcase Recordings'].includes(path.basename(source))});
-    const entry=path.join(fixture,mac?'Contents/Resources/app/electron/main.cjs':'resources/app/electron/main.cjs');
+    await fs.cp(path.dirname(target.executablePath),fixture,{recursive:true,filter:source=>!['profile','Addons','Backgrounds','BitsAndParts','Showcase Recordings'].includes(path.basename(source))});
+    const entry=path.join(fixture,'resources/app/electron/main.cjs');
     const original=await fs.readFile(entry,'utf8');
     const instrumentation=`
       const testElectron=require('electron'),testFs=require('node:fs'),testPath=require('node:path');
@@ -51,7 +40,7 @@ const {tempDir,fixturePath}=require('./helpers/fixtures.cjs');
       }));
     `;
     await fs.writeFile(entry,instrumentation+original);
-    for(const scenario of [{name:'normal',failure:false,args:[],launches:1},{name:'fallback',failure:true,args:['--disable-gpu','--disable-software-rasterizer'],launches:2},{name:'explicit-'+software.name.toLowerCase(),failure:false,args:software.args,launches:1}]){
+    for(const scenario of [{name:'normal',failure:false,args:[],launches:1},{name:'fallback',failure:true,args:['--disable-gpu','--disable-software-rasterizer'],launches:2},{name:'explicit-warp',failure:false,args:['--use-angle=d3d11-warp'],launches:1}]){
       const run=path.join(root,scenario.name);await fs.mkdir(run);
       const profile=path.join(run,'profile');await fs.mkdir(profile);
       await fs.writeFile(path.join(profile,'settings.json'),JSON.stringify({preferences:{checkUpdatesOnStartup:false,disableSounds:true}}));
@@ -61,25 +50,26 @@ const {tempDir,fixturePath}=require('./helpers/fixtures.cjs');
         timer=setTimeout(()=>reject(Error(scenario.name+': editor did not finish loading')),45000);
       });
       try{
-        child=spawn(executable,[fixturePath('footman'),...scenario.args],{windowsHide:true,stdio:'ignore',env:{...process.env,MDLXL_PROFILE:profile,MDLVIS_HEADLESS:'1',MDLXL_TEST_HOOK:'1',MDLXL_TEST_WEBGL_PROBE:'1',MDLXL_WARP_TEST_ROOT:run}});
+        child=spawn(path.join(fixture,path.basename(target.executablePath)),[fixturePath('footman'),...scenario.args],{windowsHide:true,stdio:'ignore',env:{...process.env,MDLXL_PROFILE:profile,MDLVIS_HEADLESS:'1',MDLXL_TEST_HOOK:'1',MDLXL_TEST_WEBGL_PROBE:'1',MDLXL_WARP_TEST_ROOT:run}});
         await done;
         const result=JSON.parse(await fs.readFile(path.join(run,'result.json'),'utf8'));
         const launches=(await fs.readFile(path.join(run,'launches.jsonl'),'utf8')).trim().split('\n').map(line=>JSON.parse(line));
         console.log(JSON.stringify({scenario:scenario.name,launches,result}));
-        assert.equal(launches.length,scenario.launches,scenario.name+': expected automatic '+software.name+' retry when WebGL is unavailable');
+        assert.equal(launches.length,scenario.launches,scenario.name+': expected automatic WARP retry when WebGL is unavailable');
         assert.equal(result.webgl,true,scenario.name+': editor has usable WebGL');
         assert.ok(result.geosets>0,scenario.name+': command-line Footman remains open');
-        if(scenario.name!=='normal')assert.match(result.renderer,software.renderer,scenario.name+': '+software.name+' is active');
-        if(scenario.failure)assert.ok(launches[1].args.includes(software.args[0]),'automatic retry supplies '+software.name);
+        if(scenario.name!=='normal')assert.match(result.renderer,/basic render driver/i,scenario.name+': Windows WARP is active');
+        if(scenario.failure)assert.ok(launches[1].args.includes('--use-angle=d3d11-warp'),'automatic retry supplies WARP');
         results.push({scenario:scenario.name,launches:launches.length,...result});
       }finally{
         clearTimeout(timer);watcher?.close();
         // A relaunch is a new process tree; clean only recorded fixture PIDs.
         const records=await fs.readFile(path.join(run,'launches.jsonl'),'utf8').catch(()=>'');
         for(const line of records.trim().split('\n').filter(Boolean)){
-          kill(JSON.parse(line).pid);
+          const {pid}=JSON.parse(line);
+          try{execFileSync('taskkill',['/PID',String(pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}catch{}
         }
-        if(child?.pid)kill(child.pid);
+        if(child?.pid)try{execFileSync('taskkill',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}catch{}
       }
     }
     console.log(JSON.stringify({pass:results.length,fail:0,skip:0,results},null,2));

@@ -362,7 +362,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await settle(page, 800);
   // The owner's own edit on Second: select every vertex and uncouple them.
   await canvas.click({ position: { x: 40, y: 300 } });
-  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Control+a');
   await page.keyboard.press('u');
   await settle(page, 300);
   check('the owner edits Second while the AI works', (await dirty('Second.mdx')) === '●' && (await page.locator('.ai-paused').count()) === 0);
@@ -516,8 +516,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     selection.addRange(range);
     return selection.toString();
   });
-  // Cmd+C on a Mac.
-  await page.keyboard.press('ControlOrMeta+c');
+  await page.keyboard.press('Control+c');
   await settle(page, 300);
   const copied = await app.evaluate(({ clipboard }) => clipboard.readText());
   check('Ctrl+C copies text selected in the chat', copied.trim() === chatText.trim(), { copied, chatText });

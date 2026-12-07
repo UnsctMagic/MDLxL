@@ -1,7 +1,7 @@
 name: Draft release
 
 # Pushing a version tag (for example v0.23.1) builds the portable Windows package
-# and the Mac disk images (Apple Silicon and Intel) and creates a DRAFT GitHub release. A draft is never offered by the in-app
+# and creates a DRAFT GitHub release. A draft is never offered by the in-app
 # updater and does not trigger the Discord announcement. Review it, run the
 # updater release gate (docs/UPDATER_RELEASE_GATE.md), attach the FFmpeg
 # corresponding-source ZIP, then publish it by hand.
@@ -19,73 +19,7 @@ permissions:
   contents: write
 
 jobs:
-  # The Mac disk images, built as in mac.yml: one per chip, each with a fixed name so the
-  # in-app update window links the right one (MAC_DMG in electron/updater.cjs).
-  mac-dmg:
-    strategy:
-      matrix:
-        include:
-          - runner: macos-15
-            chip: apple-silicon
-            arch: arm64
-          - runner: macos-15-intel
-            chip: intel
-            arch: x64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - run: echo "MDLXL_TEMP=$RUNNER_TEMP/mdlxl" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install -g pnpm@10.28.0
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
-      - name: Cache Mac helper builds
-        uses: actions/cache@v4
-        with:
-          path: |
-            out/mac-build/ffmpeg-8.1.2.tar.xz
-            out/mac-build/ffmpeg-bin
-          key: mac-ffmpeg-${{ runner.arch }}-${{ hashFiles('scripts/mac/build-ffmpeg.sh') }}
-      - name: Build the game-file reader (CascLib)
-        run: bash scripts/mac/build-casc.sh
-      - name: Build FFmpeg for GIF recording
-        run: bash scripts/mac/build-ffmpeg.sh
-      - name: Package MDLxL.app
-        run: node scripts/package.mjs --out out/pkg --overwrite
-      - name: Install Playwright for the app check
-        run: npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright-core
-      - name: Check the packaged app
-        env:
-          MDLXL_TEST_EXE: ${{ github.workspace }}/out/pkg/MDLxL-darwin-${{ matrix.arch }}/MDLxL.app/Contents/MacOS/MDLxL
-          MDLXL_PLAYWRIGHT_MODULE: ${{ github.workspace }}/scripts/playwright-variant.cjs
-          MDLXL_REAL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
-          MDLXL_MAC_OUT: ${{ github.workspace }}/out/mac-report/smoke
-          # GitHub's Intel Macs have no graphics chip; check with the software rendering MDLxL falls back to.
-          MDLXL_VARIANT_ARGS: ${{ matrix.chip == 'intel' && '--use-angle=swiftshader --enable-unsafe-swiftshader' || '' }}
-        run: node scripts/mac/smoke.cjs
-      - name: Make the disk image
-        run: |
-          version=$(node -p "require('./package.json').version")
-          dmg="MDLxL-mac-${{ matrix.chip }}.dmg"
-          mkdir -p out/dmg/stage
-          ditto "out/pkg/MDLxL-darwin-${{ matrix.arch }}/MDLxL.app" out/dmg/stage/MDLxL.app
-          ln -s /Applications out/dmg/stage/Applications
-          hdiutil create -volname "MDLxL $version" -srcfolder out/dmg/stage -ov -format UDZO "out/dmg/$dmg"
-          (cd out/dmg && shasum -a 256 "$dmg" > "$dmg.sha256" && cat "$dmg.sha256")
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac-dmg-${{ matrix.chip }}
-          path: |
-            out/dmg/*.dmg
-            out/dmg/*.dmg.sha256
-          compression-level: 0
-          retention-days: 3
-
   draft-release:
-    needs: mac-dmg
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -124,13 +58,6 @@ jobs:
           Copy-Item $zip $env:VERSIONED_ZIP
           "$hash  $($env:VERSIONED_ZIP)" | Out-File -Encoding ascii "$($env:VERSIONED_ZIP).sha256"
 
-      - name: Take the Mac disk images
-        uses: actions/download-artifact@v4
-        with:
-          pattern: mac-dmg-*
-          path: mac
-          merge-multiple: true
-
       - name: Create the draft release
         if: github.ref_type == 'tag'
         shell: bash
@@ -149,7 +76,7 @@ jobs:
             notes_args=(--notes-file release-material/release-body.md)
             while IFS= read -r guide; do guides+=("docs/$guide"); done < <(node --input-type=module -e "import fs from 'node:fs';for(const guide of JSON.parse(fs.readFileSync('release-material/guides.json','utf8')))console.log(guide)")
           fi
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$VERSIONED_ZIP" "$VERSIONED_ZIP.sha256" mac/*.dmg mac/*.dmg.sha256 "${guides[@]}" \
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$VERSIONED_ZIP" "$VERSIONED_ZIP.sha256" "${guides[@]}" \
             --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "MDLxL ${VERSION}" "${notes_args[@]}"
           {
@@ -164,10 +91,8 @@ jobs:
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: MDLxL-${{ env.VERSION }}-dry-run
+          name: MDLxL-${{ env.VERSION }}-win32-x64-dry-run
           path: |
             ${{ env.ZIP }}
             ${{ env.ZIP }}.sha256
-            mac/*.dmg
-            mac/*.dmg.sha256
           retention-days: 3

@@ -42,7 +42,7 @@ test('an unreadable Save As overwrites only after making a backup and leaves the
       await page.mouse.click(x + width / 2, y + height / 2);
     };
     await click(name);
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await page.keyboard.type('Changed name');
     await click(page.getByRole('button', { name: 'Save MDX…', exact: true }));
     // On the old code the tab becomes clean as the disk operation completes.

@@ -27,7 +27,7 @@ test('consolidated catalogs keep the text that previously won each override', ()
 test('each language catalog has the expected size and only usable entries', () => {
   assert.deepEqual(russian, ru);
   const catalogs = [ru, es, zh, fr, de];
-  assert.deepEqual(catalogs.map(pack => Object.keys(pack).length), [9533, 9543, 9439, 9666, 9666]);
+  assert.deepEqual(catalogs.map(pack => Object.keys(pack).length), [9531, 9541, 9437, 9664, 9664]);
   for (const pack of catalogs) assert.ok(pack['Rise on Death']);
   // 0.41.0: Bone names on hover (PR 708) and the Simplified rotate settings (PR 720) shipped untranslated.
   for (const pack of catalogs) for (const label of ['Bone names on hover','Simplified','Separate handle speed','Dragging away from handles (Workplane off)','Starts a new outline. What you shaped stays.']) assert.ok(pack[label], label);

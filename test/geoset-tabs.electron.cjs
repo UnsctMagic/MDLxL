@@ -12,7 +12,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
   const fixture = fixturePath('effect'), original = fs.readFileSync(fixture), copy = fixture;
   const profile = fs.mkdtempSync(path.join(out, 'profile-'));
   const packaged = process.env.MDLXL_TEST_PACKAGE;
-  const { app, page: initialPage, errors } = await launchApp({ out: path.dirname(profile), profile: profile, settings: { preferences: { rendererRevision: 3, modelLookAnswered: true, graphics: { pauseWhenHidden: false } } }, target: packaged ? { executablePath: process.platform === 'darwin' ? path.join(packaged, 'MDLxL.app/Contents/MacOS/MDLxL') : path.join(packaged, 'MDLxL.exe'), args: [], packaged: true } : appTarget(), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: copy , pageTimeout: 15000 });
+  const { app, page: initialPage, errors } = await launchApp({ out: path.dirname(profile), profile: profile, settings: { preferences: { rendererRevision: 3, modelLookAnswered: true, graphics: { pauseWhenHidden: false } } }, target: packaged ? { executablePath: path.join(packaged, 'MDLxL.exe'), args: [], packaged: true } : appTarget(), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: copy , pageTimeout: 15000 });
   const page = initialPage.url().startsWith('file:') ? initialPage : app.windows().find(window => window.url().startsWith('file:')) || await app.waitForEvent('window', { predicate: window => window.url().startsWith('file:') });
   await prepareWindow(app, page, { show: 'hide', errors });
 

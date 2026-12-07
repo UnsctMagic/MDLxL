@@ -57,7 +57,6 @@ export async function releaseMaterial({version,docs,maxLength = discordDescripti
  const summary = notes.en.replace(/^[^\n]*\n/,'').trim();
  const body = '[MDLxL ' + version + '](https://www.lowpolyworks.com/mdlxl/?version=' + version + ')\n\n' + summary +
   '\n\nDownload: [Windows portable ZIP](' + asset(portableZip) + ')' + separator + '[SHA-256](' + asset(portableZip + '.sha256') + ')' + separator + '[FFmpeg corresponding source](' + asset(ffmpegSourceZip) + ')' +
-  '\nMac: [Apple Silicon](' + asset('MDLxL-mac-apple-silicon.dmg') + ')' + separator + '[Intel](' + asset('MDLxL-mac-intel.dmg') + ')' +
   '\n\nRead patch notes in:\n' + links + '\n\nGuides (PDF):\n' + guideLines.join('\n') + '\n';
  const length = [...body.trimEnd()].length;
  if (length > maxLength) throw Error('The release body is ' + length + ' characters; Discord shows at most ' + maxLength + ' and would cut the post. Shorten the English notes or the guide list; nothing is truncated automatically.');

@@ -17,7 +17,7 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', {exact:true}).check();
     await page.locator('[aria-label="3D model viewport"]').click();
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     uv = page; const uvw = page.locator('.uv-tab-window');
     await page.locator('[data-hotkey="uv"]').click();
     await uvw.locator('.uv-grid-toolbar').waitFor();

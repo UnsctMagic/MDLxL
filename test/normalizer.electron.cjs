@@ -85,7 +85,7 @@ function readView(){const el=document.querySelector('.classic-view [aria-label="
     await panel.getByRole('button',{name:'Cancel',exact:true}).click();await panel.waitFor({state:'hidden'});
     checks.push('A repaired model needs no further changes');
     // With a selection the scope is the selected area.
-    await page.getByLabel('3D model viewport',{exact:true}).click();await page.keyboard.press('ControlOrMeta+a');
+    await page.getByLabel('3D model viewport',{exact:true}).click();await page.keyboard.press('Control+a');
     await open();assert.match(await panel.innerText(),/Selected area/);
     await panel.getByRole('button',{name:'Cancel',exact:true}).click();
     checks.push('Selected vertices restrict the operation');

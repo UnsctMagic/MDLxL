@@ -16,11 +16,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),assert=require('n
   const runtime=()=>page.evaluate(()=>{const el=document.querySelector('.pe-preview .game-preview-root');{ const v = mdlxlProbe(el).runtime; if (v) {const p=v.native.particlesController.emitters[0];return {texture:p.props.TextureID,replaceable:p.props.ReplaceableId,images:v.native.model.Textures.map(t=>t.Image),count:p.particles.length,camera:v.controls.object.position.toArray()};} }return null;});
   const original=await read();
   const cameraBefore=(await runtime()).camera,canvas=page.locator('.pe-preview .game-preview-root canvas').first(),box=await canvas.boundingBox();
-  // Start on empty preview space: an emitter handle can sit at the centre (it does in a Mac's layout), and dragging it moves the emitter.
-  const start=await page.evaluate(box=>{for(let ring=0;ring<12;ring++)for(let step=0;step<8;step++){const a=step*Math.PI/4,x=box.x+box.width/2+Math.cos(a)*ring*20,y=box.y+box.height/2+Math.sin(a)*ring*20;if(document.elementFromPoint(x,y)?.tagName==='CANVAS'&&document.elementFromPoint(x+70,y+35)?.closest('.pe-preview'))return {x,y};}return null;},box);assert.ok(start,'empty preview space to drag from');
-  await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(start.x+70,start.y+35,{steps:8});await page.mouse.up();
-  // The preview moves its camera on its next drawn frame; a slower software renderer (a Mac) draws it after the drag returns.
-  await page.waitForFunction(before=>mdlxlProbe(document.querySelector('.pe-preview .game-preview-root')).runtime?.controls.object.position.toArray().some((value,index)=>Math.abs(value-before[index])>0.001),cameraBefore).catch(()=>{});
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+70,box.y+box.height/2+35,{steps:8});await page.mouse.up();
   const cameraAfter=(await runtime()).camera;assert.ok(cameraAfter.some((value,index)=>Math.abs(value-cameraBefore[index])>0.001),'The normal mouse drag rotates the EMTR preview camera');
   await page.locator('.pe-picture-actions').getByRole('button',{name:'Team color',exact:true}).click();
   await page.locator('.pe-picture-actions').getByRole('button',{name:'Team glow',exact:true}).click();

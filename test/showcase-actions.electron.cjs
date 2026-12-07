@@ -9,7 +9,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   const fixture=path.join(out,'ShowcaseActions.mdx');fs.writeFileSync(fixture,doc.serialize('mdx'));
   doc.model.Info.Name='Second Showcase';const other=path.join(out,'SecondShowcase.mdx');fs.writeFileSync(other,doc.serialize('mdx'));
   const hash=()=>sha256File(fixture),originalHash=hash();
-  const launched = await launchApp({ out, fixture, timeout: 60000, bounds: { x: -3000, y: 0, width: 1280, height: 960 }, show: 'hide', pageTimeout: 20000 }); const app = launched.app; const packaged = !launched.target.packaged ? root : process.platform === 'darwin' ? path.dirname(launched.profile) : path.dirname(launched.target.executablePath); // a packaged Mac app keeps Showcase Recordings beside its profile
+  const launched = await launchApp({ out, fixture, timeout: 60000, bounds: { x: -3000, y: 0, width: 1280, height: 960 }, show: 'hide', pageTimeout: 20000 }); const app = launched.app; const packaged = launched.target.packaged ? path.dirname(launched.target.executablePath) : root;
   const errors=launched.errors;
   try{
     const page=launched.page;

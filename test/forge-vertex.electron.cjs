@@ -31,7 +31,7 @@ function read() {
     assert.ok((await drawer.boundingBox()).x<(await view.boundingBox()).x,'toolset sits to the left of the same viewport');
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0',{exact:true}).check();
-    await view.click();await page.keyboard.press('ControlOrMeta+a');
+    await view.click();await page.keyboard.press('Control+a');
     const beforeDrag=await page.evaluate(read);
     await drawer.getByRole('button',{name:'Taper',exact:true}).click();
     await page.waitForFunction(()=>findFiberProps('[aria-label="3D model viewport"]',p=>p?.model&&p?.onTransform)?.editHandles?.points?.length>0);

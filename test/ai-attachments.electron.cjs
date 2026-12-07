@@ -46,8 +46,6 @@ async function images() { return page.locator('.ai-image-chip img').evaluateAll(
     await window.desktop.aiEnable(true); return window.desktop.aiConfig();
   })).mcpServers.mdlxl;
   await page.getByRole('button', { name: 'AI assistant', exact: true }).click();
-  // The console opens once loaded, then checks the sign-in (New chat stays off until done) and may open its settings itself.
-  await page.waitForFunction(() => { const button = document.querySelector('.ai-assistant [aria-label="New chat"]'); return button && !button.disabled; });
   if (!await page.getByLabel('AI provider', { exact: true }).isVisible()) await page.getByRole('button', { name: 'Connection settings', exact: true }).click();
   await page.getByLabel('AI provider', { exact: true }).selectOption('compatible');
   await page.getByLabel('API base URL', { exact: true }).fill('http://127.0.0.1:'+server.address().port+'/v1');

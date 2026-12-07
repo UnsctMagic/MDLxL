@@ -1,14 +1,10 @@
-# MDLxL 0.42.0
+# MDLxL 0.41.0
 
 Warcraft III model editor. This source continues the requested MDLVis rebuild lane, with the MDLxL name and icon. Downloads and multilingual update posts are available at [Low Polyworks](https://www.lowpolyworks.com/mdlxl).
 
 ## Windows release
 
 Extract the whole ZIP and run MDLxL.exe. Keep its resources, Backgrounds, BitsAndParts and Addons folders together.
-
-## Mac release
-
-Open the disk image for your Mac (Apple Silicon or Intel) and drag MDLxL into Applications. If macOS will not open it the first time, open System Settings > Privacy & Security and click Open Anyway.
 
 ## Source development
 
@@ -37,9 +33,7 @@ Agents maintain these documents as part of the task.
 
 ## Current version
 
-Version 0.42.0 adds Mac downloads (Apple Silicon and Intel) with a Download button in the Mac update window, Mac fixes (Warcraft III previews on Apple Silicon, read-only saves, scroll bars beside panel content), and XFER Handles with double-click and one shared camera. See [the release notes](docs/RELEASE-0.42.0.md).
-
-From 0.41.0: adds Model Maker (MAKE), XFER Tune, MDLxL for macOS, smoother POSE body edits, bone names on hover, the Wraith Strike FX attack and FX skin layers, UV Box/Cylinder/Unwrap from loose points, emitters while scrubbing the timeline, the Antigravity AI provider, smaller XFER files, and faster playback, startup, edits and saves. See [the release notes](docs/RELEASE-0.41.0.md).
+Version 0.41.0 adds Model Maker (MAKE), XFER Tune, MDLxL for macOS, smoother POSE body edits, bone names on hover, the Wraith Strike FX attack and FX skin layers, UV Box/Cylinder/Unwrap from loose points, emitters while scrubbing the timeline, the Antigravity AI provider, smaller XFER files, and faster playback, startup, edits and saves. See [the release notes](docs/RELEASE-0.41.0.md).
 
 From 0.40.4: adds Remove MDLxL from Windows in Settings > Configuration > File icons, which takes MDLxL out of Windows before its folder is deleted. See [the hotfix notes](docs/RELEASE-0.40.4.md).
 

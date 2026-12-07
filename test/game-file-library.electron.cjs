@@ -27,7 +27,7 @@ const root=path.resolve(__dirname,'..'),out=path.join(root,'out/game-file-librar
     if(process.env.MDLXL_TEXTURES_ONLY){console.log('PASS:\n- '+checks.join('\n- '));return;}
     // The UV Wrapper's library is the unchanged texture picker: no tabs, same title.
     await page.locator('[data-hotkey="geosetsClear"]').click();
-    await page.getByRole('checkbox',{name:'Select geoset 0',exact:true}).check();await page.keyboard.press('ControlOrMeta+a');
+    await page.getByRole('checkbox',{name:'Select geoset 0',exact:true}).check();await page.keyboard.press('Control+a');
     assert.equal(await page.evaluate(()=>window.__mdlxl.selection().activeGeoset),0,'the no-op reuse check targets the geoset already showing Footman');
     const beforeUV=await page.evaluate(()=>JSON.stringify(window.__mdlxl.model()));
     await page.locator('[data-hotkey="uv"]').click();await page.locator('.uv-tab-window .uv-editor canvas').waitFor();

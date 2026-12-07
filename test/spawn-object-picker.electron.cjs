@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { launchApp, closeApp, waitForInfo, chooseOption } = require('./helpers/app.cjs');
+const { launchApp, closeApp, waitForInfo } = require('./helpers/app.cjs');
 const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
 
 (async () => {
@@ -20,7 +20,7 @@ const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
     const visibleCodes = () => picker.locator('option:not([disabled]):not([hidden])').evaluateAll(options => options.map(option => option.value));
     const type = async (field, value) => {
       await field.click();
-      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Control+a');
       await page.keyboard.type(value);
     };
     const choose = async id => {
@@ -69,14 +69,9 @@ const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
     await manager.getByText('Node settings', { exact: true }).click();
     const eventType = manager.getByLabel('Type', { exact: true });
     await eventType.locator('option[value="SPN"]').waitFor({ state: 'attached' });
-    if (process.platform === 'darwin') {
-      // A Mac click opens a system menu page keys cannot reach; type the last type's name instead.
-      await chooseOption(eventType, await eventType.locator('option').last().textContent());
-    } else {
-      await eventType.click();
-      await page.keyboard.press('End');
-      await page.keyboard.press('Enter');
-    }
+    await eventType.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
     await node('SPNX' + editingCodes[0]).waitFor();
     assert.equal(await picker.inputValue(), editingCodes[0], 'changing Type chooses the first usable spawn effect');
     assert.deepEqual(errors, []);

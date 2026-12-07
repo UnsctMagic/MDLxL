@@ -106,9 +106,7 @@ const SIGN = { XY: 1, ZX: -1, YZ: 1 };
         if (wanted && handle.axis !== wanted) continue;
         for (const point of handle.ring ? handle.points : [handle]) {
           if (point.x < 30 || point.y < 50 || point.x > box.width - 30 || point.y > box.height - 30) continue;
-          // Never where another handle passes too: a press on two rings at once may take either.
-          const clear = handles.every(other => other === handle || Math.min(...(other.ring ? other.points : [other]).map(q => Math.hypot(q.x - point.x, q.y - point.y))) > 14);
-          if (clear && Math.hypot(point.x - handle.startX, point.y - handle.startY) >= 22 && pickMovementHandle(handles, point.x, point.y, 'rotate')?.axis === handle.axis) return { axis: handle.axis, x: box.x + point.x, y: box.y + point.y };
+          if (Math.hypot(point.x - handle.startX, point.y - handle.startY) >= 22 && pickMovementHandle(handles, point.x, point.y, 'rotate')?.axis === handle.axis) return { axis: handle.axis, x: box.x + point.x, y: box.y + point.y };
         }
       }
       assert.fail('no grabbable Rotate handle' + (wanted ? ' for ' + wanted : ''));

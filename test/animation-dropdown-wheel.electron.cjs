@@ -67,7 +67,7 @@ const path = require('node:path');
     await select.selectOption('0');
     const name = page.getByLabel('Animation sequence name', { exact: true });
     await page.waitForFunction(() => document.querySelector('.ac-sequence-combo input').value === 'Sequence 01');
-    await name.click(); await name.press('ControlOrMeta+A');
+    await name.click(); await name.press('Control+A');
     await name.pressSequentially('Renamed sequence'); await name.press('Enter');
     await page.waitForFunction(() => document.querySelector('[data-hotkey="animationSequence"]').selectedOptions[0].textContent === 'Renamed sequence');
     checks.push('Animation name editing still commits');

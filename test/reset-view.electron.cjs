@@ -78,7 +78,7 @@ const watchdog = setTimeout(() => { console.error('reset-view timed out'); proce
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).check();
     await page.locator('[aria-label="3D model viewport"]').click();
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await page.locator('[data-hotkey="uv"]').click();
     const uv = page.locator('.uv-tab-window'); await uv.locator('.uv-grid-toolbar').waitFor({ timeout: 30000 }); await page.waitForTimeout(2000);
     await preview('UV live preview', uv.locator('.uv-live-preview .game-preview-root'));

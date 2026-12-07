@@ -8,8 +8,6 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 
 (async () => {
-  // A turn per pixel follows the view height; a Mac view is taller (no in-window menu bar), so its Alt+drags go a little further.
-  const turn = process.platform === 'darwin' ? 1.25 : 1;
   const out = path.resolve('out/workplane-free-drag'); fs.mkdirSync(out, { recursive: true });
   const { createDemoDocument } = await import('../src/editor-document.js');
   const doc = createDemoDocument();
@@ -110,7 +108,7 @@ const assert = require('node:assert/strict');
     await page.getByLabel('View direction', { exact: true }).selectOption('perspective'); await idle();
     const facingBefore = await page.evaluate(() => cameraFacing());
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.keyboard.down('Alt'); await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 90 * turn, box.y + box.height / 2 + 60 * turn, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Alt'); await idle();
+    await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2 + 60, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Alt'); await idle();
     const facing = await page.evaluate(() => cameraFacing());
     assert.ok(facing.some((value, i) => Math.abs(value - facingBefore[i]) > .05), `Alt+drag rotates the camera: ${facingBefore} -> ${facing}`);
     assert.ok(facing.every(value => Math.abs(value) > .1), `rotated view is oblique: ${facing}`);
@@ -195,7 +193,7 @@ const assert = require('node:assert/strict');
       await page.getByLabel('View direction', { exact: true }).selectOption('perspective'); await page.getByRole('button', { name: 'Fit', exact: true }).click(); await idle();
       const canvas = await page.locator('[data-clean-model-canvas]').boundingBox(), before = await page.evaluate(() => previewFacing());
       await page.mouse.move(canvas.x + 60, canvas.y + 60); await page.keyboard.down('Alt'); await page.mouse.down();
-      await page.mouse.move(canvas.x + 60 + 90 * turn, canvas.y + 60 + 60 * turn, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Alt'); await idle();
+      await page.mouse.move(canvas.x + 150, canvas.y + 120, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Alt'); await idle();
       const after = await page.evaluate(() => previewFacing());
       assert.ok(after.some((value, i) => Math.abs(value - before[i]) > .05), `Alt+drag rotates the preview camera: ${before} -> ${after}`);
       assert.ok(after.every(value => Math.abs(value) > .1), `rotated preview is oblique: ${after}`);

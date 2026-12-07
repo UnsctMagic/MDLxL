@@ -44,7 +44,7 @@ const assert = require('node:assert/strict');
     const idle=()=>settlePage(page, 200);
     await page.getByLabel('View direction',{exact:true}).selectOption('perspective');
     await page.locator('[data-hotkey="select"]').click();await idle();
-    await page.keyboard.press('ControlOrMeta+a');await idle();
+    await page.keyboard.press('Control+a');await idle();
     await page.keyboard.press('z');await idle();
     const pick=async(key,index)=>{
       await page.keyboard.press(key);await idle();

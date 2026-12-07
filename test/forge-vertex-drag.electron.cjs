@@ -12,7 +12,7 @@ function read(){const p=findFiberProps('[aria-label="3D model viewport"]',p=>p?.
   const view=page.getByLabel('3D model viewport',{exact:true});await view.waitFor();await page.getByRole('button',{name:'Forge',exact:true}).click({button:'right'});await page.getByRole('menuitem',{name:'Call Upon Forge',exact:true}).click();
   const drawer=page.getByRole('complementary',{name:'Forge tools',exact:true});await page.locator('[data-hotkey="geosetsClear"]').click();await page.getByLabel('Select geoset 5',{exact:true}).check();await page.getByLabel('Show all geosets',{exact:true}).uncheck();
   await page.getByLabel('View direction',{exact:true}).selectOption('left');await page.getByLabel('Render mode',{exact:true}).selectOption('solid');
-  await view.click({position:{x:50,y:150}});await page.keyboard.press('ControlOrMeta+a');const original=await page.evaluate(read);assert.equal(original.count,14);assert.equal(original.selection.length,14);await page.getByRole('button',{name:'Fit selection',exact:true}).click();
+  await view.click({position:{x:50,y:150}});await page.keyboard.press('Control+a');const original=await page.evaluate(read);assert.equal(original.count,14);assert.equal(original.selection.length,14);await page.getByRole('button',{name:'Fit selection',exact:true}).click();
   const cdp=await page.context().newCDPSession(page),summary={geosetVertices:original.count,selection:original.selection,tools:[]};
   for(const tool of ['Bevel','Inset']){
    await drawer.getByRole('button',{name:tool,exact:true}).click();let h=await page.evaluate(read);assert.ok(h.handle);
