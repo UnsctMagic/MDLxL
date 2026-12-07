@@ -6,6 +6,7 @@
 - XFER Ajuster : les épaulières, plaques de hanche et pans de jupe sur leur propre os au-dessus d’un bras ou d’une jambe sont des parties d’Ajuster. Double-cliquez sur l’une d’elles ou faites glisser son petit point ; elle a les mêmes commandes qu’un membre.
 - Animations : Vitesse d’animation fonctionne avec les séquences globales.
 - FX : les émetteurs étirés sur les lames, bâtons et autres parties droites se répartissent de nouveau le long de la partie.
+- Showcase : Ouvrir le dossier, sous ENREGISTRER, ouvre le dossier des enregistrements de ce modèle.
 - Nouveau tutoriel : XFER Ajuster, sur lowpolyworks.com/mdlxl/tutorials/xfer-tune/
 
 Mise à jour : Paramètres > Configuration > Rechercher des mises à jour, ou le ZIP portable.

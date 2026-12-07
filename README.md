@@ -33,7 +33,7 @@ Agents maintain these documents as part of the task.
 
 ## Current version
 
-Version 0.41.1 adds the XFER Handles button, Tune plates (shoulder guards, hip plates, skirt flaps), Animation Speed on global sequences and an FX fix for stretched emitters. See [the release notes](docs/RELEASE-0.41.1.md).
+Version 0.41.1 adds the XFER Handles button, Tune plates (shoulder guards, hip plates, skirt flaps), Animation Speed on global sequences, Open folder in Showcase and an FX fix for stretched emitters. See [the release notes](docs/RELEASE-0.41.1.md).
 
 From 0.41.0: adds Model Maker (MAKE), XFER Tune, MDLxL for macOS, smoother POSE body edits, bone names on hover, the Wraith Strike FX attack and FX skin layers, UV Box/Cylinder/Unwrap from loose points, emitters while scrubbing the timeline, the Antigravity AI provider, smaller XFER files, and faster playback, startup, edits and saves. See [the release notes](docs/RELEASE-0.41.0.md).
 
