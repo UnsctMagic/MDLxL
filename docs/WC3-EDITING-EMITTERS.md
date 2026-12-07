@@ -57,7 +57,8 @@ Keep intensity and alpha in their own fields.
    texture record and use its index. Set `ReplaceableId` only for a replaceable
    texture. Keep emitter `FilterMode` separate from material-layer filter
    enums; use the emitter's own editor options.
-3. Set `Width` and `Length` for the local X/Y emission rectangle, `Speed`,
+3. Set `Length` (along local X) and `Width` (along local Y) for the emission
+   rectangle, `Speed`,
    `Variation`, `Latitude`, `Gravity`, `EmissionRate` and `LifeSpan`. Lifetime
    is seconds; ordinary emission rate is particles per second. Emission points
    start along local +Z. Orient it with

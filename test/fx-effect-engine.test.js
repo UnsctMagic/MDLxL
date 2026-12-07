@@ -66,9 +66,10 @@ test('birthAcross widens the strip slab and widthCap measures the physical strip
  const regular=apply(strip(),5,particle({birthRegion:true}));
  const wide=apply(strip(),5,particle({birthRegion:true,birthAcross:1.6,widthCap:.35}));
  const {Width,Length,ParticleScaling}=wide.emitters[0];
- close(Width,regular.emitters[0].Width*1.6/.7);
- close(Length,regular.emitters[0].Length);
- close(ParticleScaling[1],Width/1.6*.35);
+ // Across the strip is Length (Warcraft's local X); along it is Width.
+ close(Length,regular.emitters[0].Length*1.6/.7);
+ close(Width,regular.emitters[0].Width);
+ close(ParticleScaling[1],Length/1.6*.35);
 });
 
 test('birthRegion point sites raise the rate to two live particles per site up to four times the recipe',{skip:privateMissing},()=>{
@@ -109,7 +110,8 @@ test('existing airy fit and saved slab stacks compile identically to item 1',{sk
  const airy={type:'Particles',label:'Airy',kind:'flame',image:'ReplaceableTextures\\Weather\\Clouds8x8.blp',tint:[1,.46,.17],atlas:8,airyFit:{version:1}};
  for(const [part,spec,expected] of [
   [2,airy,'e7fd70cca73440ade028622bd45869a6d24a1de18d94645d7d89f258458a1402'],
-  [0,particle({birthRegion:true}),'96879a1cc7c9f16bf522989b4cdbab5623040d07dc8abf89fdefde1e836a773f'],
+  // Updated 7 Dec 2026: only Width and Length trade places (Warcraft's PRE2 axes); swapping them back gives 96879a1c…
+  [0,particle({birthRegion:true}),'494aea97a6a82522b3e3687e9ec0fe1dd608f77384335c86eee3b0cac480b367'],
  ]){
   const model=footman(),frame=looks.partFrame(model.Geosets[part]),stack=looks.newStack(looks.findLook('empty'),frame,'redesign');
   const layer=looks.makeLayer(spec,frame,'native',1);
