@@ -161,6 +161,7 @@ export default function AnimationPreviewTools({ active, sessionId, captureAPI, m
   const stoppable=['starting','recording','finishing'].includes(state);
   return <div className="showcase-capture">
     <button className="showcase-record" disabled={!stoppable&&(state!=='idle'||!captureAPI||locked||(disabled&&!recordingList.length))} onClick={stoppable?stop:start}>{stoppable?'STOP':'RECORD'}</button>
+    {window.desktop?.openShowcaseRecordingsFolder&&<button className="showcase-recordings-folder" title="Open this model's Showcase Recordings folder" onClick={()=>window.desktop.openShowcaseRecordingsFolder(modelName).catch(cause=>{setError(cause.message);latest.current.onStatus?.(cause.message,true);})}>Open folder</button>}
     {state!=='idle'&&<div className="showcase-capture-status" role="status">{state==='retry'?'Save needs retry':state==='saving'?'Saving…':<>{translate(batchLabel)}{translate(progress)}</>}</div>}
     {background.pending>0&&<div className="showcase-capture-status" role="status">Making GIFs… {background.pending}</div>}
     {state==='retry'&&<button onClick={retry}>Retry Save</button>}

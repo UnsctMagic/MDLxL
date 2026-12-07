@@ -9529,5 +9529,6 @@
   "Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted.": "Скрывает трупы, фоны портрета, свечение героя и временные эффекты в предпросмотре и на UV-карте. Ничего не удаляется.",
   "Starts a new outline. What you shaped stays.": "Начинает новый контур. Сделанная форма остаётся.",
   "Attack frame": "Кадр атаки",
-  "Apply Wraith Strike": "Применить Удар призрака"
+  "Apply Wraith Strike": "Применить Удар призрака",
+  "Open this model's Showcase Recordings folder": "Открывает папку записей Showcase этой модели"
 }

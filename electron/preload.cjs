@@ -169,6 +169,7 @@ contextBridge.exposeInMainWorld('desktop', {
   openPaintTextureFolder: () => call('paint:textureFolder'),
   readPreviewBackground: id => call('preview:background', id),
   openPreviewBackgroundFolder: () => call('preview:backgroundFolder'),
+  openShowcaseRecordingsFolder: modelName => call('preview:recordingsFolder', modelName),
   setCaptureBusy: value => ipcRenderer.send('preview:busy', !!value),
   textures: () => call('texture:open'),
   textureFolder: (paths) => call('texture:folder', paths),

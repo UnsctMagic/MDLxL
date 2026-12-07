@@ -9435,5 +9435,6 @@
   "Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted.": "在预览和 UV 贴图中隐藏尸体、头像背景、英雄光环和临时效果。不会删除任何内容。",
   "Starts a new outline. What you shaped stays.": "开始新的轮廓。已塑造的形状保留。",
   "Attack frame": "攻击帧",
-  "Apply Wraith Strike": "应用幽魂打击"
+  "Apply Wraith Strike": "应用幽魂打击",
+  "Open this model's Showcase Recordings folder": "打开此模型的 Showcase 录制文件夹"
 }
