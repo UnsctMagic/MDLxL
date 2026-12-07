@@ -62,6 +62,8 @@ const ICONS = Object.freeze({
   refresh: [['s', 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3', 'ink', 2.4], ['f', 'M20.5 3v6.5H14Z', 'blue']],
   lamp: [['f', circle(12, 10, 6.5), 'yellow'], ['f', 'M9 17.5h6v3.5H9Z', 'ink'], ['s', 'M12 1.5v1M3 10h1M20 10h1', 'ink', 1.8]],
   // Display toggles
+  lock: [['s', 'M7.5 10.5V7a4.5 4.5 0 0 1 9 0v3.5', 'ink', 2.4], ['f', round(4, 10.5, 16, 11, 2), 'yellow'], ['s', 'M12 14.5v3', 'ink', 2.2]],
+  unlock: [['s', 'M7.5 10.5V7a4.5 4.5 0 0 1 9 0v.5', 'ink', 2.4], ['f', round(4, 10.5, 16, 11, 2), 'ink'], ['s', 'M12 14.5v3', 'ink', 2.2]],
   shaded: [['f', circle(12, 12, 8.5), 'ink'], ['f', 'M12 3.5a8.5 8.5 0 0 0 0 17Z', 'blue'], ['s', 'M8 8a5 5 0 0 1 2.5-1.8', 'white', 1.6]],
   rgb: [['f', circle(12, 8, 5), 'red'], ['f', circle(8, 15, 5), 'green'], ['f', circle(16, 15, 5), 'blue']],
   rgbRed: [['f', rgbDot, 'red']],
