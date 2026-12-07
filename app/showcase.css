@@ -11,6 +11,7 @@
 .showcase-sidebar button[aria-pressed=true] { background:#aaa; border-style:inset; }
 :root .showcase-workspace .showcase-sidebar .showcase-record { display:block; width:100%; background:#ba2028 !important; border:1px outset #d84c54; color:white !important; font-weight:bold; min-height:32px; letter-spacing:.5px; }
 :root .showcase-workspace .showcase-sidebar .showcase-record:disabled { background:#986668; color:#eee; text-shadow:none; }
+:root .showcase-workspace .showcase-sidebar .showcase-recordings-folder { display:block; width:100%; min-height:32px; margin-top:4px; font-weight:bold; }
 .showcase-section { border-top:1px solid var(--ui-border,#aaa); padding-top:5px; margin-top:6px; }
 .showcase-section > header { display:flex; justify-content:space-between; align-items:center; gap:3px; margin-bottom:4px; }
 .showcase-section > header button { padding:1px 4px; }
