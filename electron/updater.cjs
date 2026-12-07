@@ -37,9 +37,7 @@ function websiteURL(value) {
   catch { return false; }
 }
 function externalURL(value) { return websiteURL(value) || value === 'https://www.lowpolyworks.com' || value === 'https://www.lowpolyworks.com/' || releaseURL(value); }
-// A Mac copy is replaced by hand: the update window links its own disk image.
-const MAC_DMG = { arm64: 'MDLxL-mac-apple-silicon.dmg', x64: 'MDLxL-mac-intel.dmg' };
-function releaseMetadata(release, current, platform = process.platform, arch = process.arch) {
+function releaseMetadata(release, current) {
   if (!release || release.draft || release.prerelease || !newerVersion(release.tag_name, current)) return null;
   const version = release.tag_name.replace(/^v/, '');
   // Releases up to 0.38 name the ZIP by version; later ones use one fixed name.
@@ -56,9 +54,7 @@ function releaseMetadata(release, current, platform = process.platform, arch = p
     if (label === 'Deutsch') notes.de = url;
   }
   if (websiteURL(notes.en)) notes.es = `${WEBSITE}/?version=${version}&lang=es`;
-  const dmg = platform === 'darwin' && release.assets?.find(item => item.name === MAC_DMG[arch])?.browser_download_url;
-  const download = platform === 'darwin' ? (releaseURL(dmg) ? dmg : release.html_url) : undefined;
-  return { version, title: release.name || `MDLxL ${version}`, url: `${WEBSITE}/?version=${version}`, download, notes, asset, body: release.body || '', checksum: release.assets?.find(item => item.name === asset.name + '.sha256') };
+  return { version, title: release.name || `MDLxL ${version}`, url: `${WEBSITE}/?version=${version}`, notes, asset, body: release.body || '', checksum: release.assets?.find(item => item.name === asset.name + '.sha256') };
 }
 function summaryLines(markdown) {
   return markdown.split(/\r?\n/).filter(line => /^\s*[-*]\s+/.test(line)).map(line => line.replace(/^\s*[-*]\s+/, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').trim()).filter(Boolean);
@@ -180,7 +176,7 @@ class Updater {
         catch { /* The release page remains usable when its notes cannot be fetched. */ }
       }
       this.release = metadata;
-      return this.publish({ state: 'available', release: { version: metadata.version, title: metadata.title, url: metadata.url, download: metadata.download, notes: metadata.notes, summary }, error: null });
+      return this.publish({ state: 'available', release: { version: metadata.version, title: metadata.title, url: metadata.url, notes: metadata.notes, summary }, error: null });
     } catch (error) { return this.publish({ state: 'error', error: error.message }); }
   }
   async prepare() {
@@ -310,4 +306,4 @@ class Updater {
     }
   }
 }
-module.exports = { Updater, MAC_DMG, WEBSITE, REPOSITORY, MANIFEST, PREVIOUS, newerVersion, releaseMetadata, summaryLines, externalURL, validateManifest, installPlan, listFiles, digest, extractArchive };
+module.exports = { Updater, WEBSITE, REPOSITORY, MANIFEST, PREVIOUS, newerVersion, releaseMetadata, summaryLines, externalURL, validateManifest, installPlan, listFiles, digest, extractArchive };

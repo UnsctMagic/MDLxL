@@ -2,11 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { launchApp, closeApp, clickMenu } = require('./helpers/app.cjs');
-// A Mac has the system menu bar instead of MDLxL's in-window menu: menus are chosen there and
-// panels start at the top of the window. ShareX and the in-window menu's looks exist only on Windows.
-const mac = process.platform === 'darwin';
-let currentApp;
+const { launchApp, closeApp } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 async function click(page, locator, button = 'left') {
@@ -16,7 +12,6 @@ async function click(page, locator, button = 'left') {
 }
 
 async function chooseMenu(page, menu, name) {
-  if (mac) return clickMenu(currentApp, name);
   const bar = page.getByRole('menubar', { name: 'Application menu' });
   await click(page, bar.getByRole('menuitem', { name: menu, exact: true }));
   const popup = bar.getByRole('menu', { name: menu, exact: true });
@@ -29,10 +24,9 @@ async function withModel(label, run, fixture = fixturePath('citadel-footman')) {
   const copy = path.join(out, path.basename(fixture));
   fs.copyFileSync(fixture, copy);
   const { app, page } = await launchApp({ out, fixture: copy, pageTimeout: 7000 });
-  currentApp = app;
   try {
     await page.getByRole('tab', { name: path.basename(fixture), exact: true }).waitFor();
-    if (!mac) await page.locator('.desktop-menu').waitFor();
+    await page.locator('.desktop-menu').waitFor();
     await run(app, page);
   } finally { await closeApp(app); }
 }
@@ -55,8 +49,8 @@ test('dragging the Object Manager to the top keeps the title bar reachable in bo
         await page.mouse.up();
       };
       await dragCaption(1);
-      const bar = mac ? { y: 0, height: 0 } : await menu.boundingBox(), clamped = await caption.boundingBox();
-      assert.ok(clamped.y >= bar.y + bar.height - 0.5, 'the title stays below the Windows menu (the window top on a Mac)');
+      const bar = await menu.boundingBox(), clamped = await caption.boundingBox();
+      assert.ok(clamped.y >= bar.y + bar.height - 0.5, 'the title stays below the Windows menu');
       await dragCaption(95);
       assert.ok((await caption.boundingBox()).y > clamped.y + 30, 'the title can be dragged again');
       await page.keyboard.press('Escape');
@@ -84,8 +78,8 @@ test('Object Manager opens with full hierarchy and event categories while Emitte
 async function checkPanel(page, title, top) {
   const panel = page.getByRole('dialog', { name: title, exact: true });
   await panel.waitFor();
-  const menu = mac ? { height: 0 } : await page.locator('.desktop-menu').boundingBox();
-  assert.equal((await panel.boundingBox()).y, top + menu.height, title + ' includes the menu height (none on a Mac)');
+  const menu = await page.locator('.desktop-menu').boundingBox();
+  assert.equal((await panel.boundingBox()).y, top + menu.height, title + ' includes the menu height');
 }
 
 test('the Add-ons panel starts below the Windows menu', async () => {
@@ -108,28 +102,21 @@ test('Curve Properties includes the menu height', async () => {
   await withModel('curve-panel', async (_app, page) => {
     await click(page, page.locator('[data-hotkey="animation"]'));
     const node = page.getByLabel('Movement bone or node', { exact: true });
-    // A Mac opens a dropdown as a system menu that page keys cannot reach: choose the same option directly.
-    if (mac) await node.selectOption({ index: 1 });
-    else {
-      await click(page, node);
-      await page.keyboard.press('Home');
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-    }
+    await click(page, node);
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     await click(page, page.getByRole('group', { name: 'Movement tool' }).getByRole('button', { name: 'Rotate', exact: true }));
     const controller = page.getByLabel('Controller type', { exact: true });
-    if (mac) await controller.selectOption({ index: await controller.evaluate(element => element.options.length - 1) });
-    else {
-      await click(page, controller);
-      await page.keyboard.press('End');
-      await page.keyboard.press('Enter');
-    }
+    await click(page, controller);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
     await click(page, page.getByRole('button', { name: 'Curve Properties…', exact: true }));
     await checkPanel(page, 'Curve Properties', 118);
   });
 });
 
-test('ShareX helper starts only when enabled and stops when disabled', { skip: mac && 'ShareX is a Windows program' }, async () => {
+test('ShareX helper starts only when enabled and stops when disabled', async () => {
   await withModel('sharex', async (app, page) => {
     // Report only children of this launched test app.
     const helpers = () => app.evaluate(() => {
@@ -161,7 +148,7 @@ test('ShareX helper starts only when enabled and stops when disabled', { skip: m
     const geoset = page.getByLabel('Select geoset 0', { exact: true });
     if (!(await geoset.isChecked())) await click(page, geoset);
     await click(page, editor);
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await click(page, page.locator('[data-hotkey="uv"]'));
     const exitUV = page.getByRole('button', { name:'Close UV Wrapper', exact: true });
     await exitUV.waitFor();
@@ -181,7 +168,7 @@ test('ShareX helper starts only when enabled and stops when disabled', { skip: m
   });
 });
 
-test('VIS uses the classic square Tahoma menu and XL keeps the drawn menu style', { skip: mac && 'the in-window menu exists only on Windows' }, async () => {
+test('VIS uses the classic square Tahoma menu and XL keeps the drawn menu style', async () => {
   await withModel('vis-menu', async (_app, page) => {
     const menu = page.getByRole('menubar', { name: 'Application menu' });
     const file = menu.getByRole('menuitem', { name: 'File', exact: true });

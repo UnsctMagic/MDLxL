@@ -21,13 +21,11 @@ const {launchApp,closeApp}=require('./helpers/app.cjs');
     const showcasePlay=page.locator('[data-hotkey="showcase:play"]');
     await page.waitForFunction(()=>document.querySelector('[data-hotkey="showcase:play"]')?.getAttribute('data-hotkey-shortcuts')==='F11');
     await page.waitForFunction(()=>findFiberState('.showcase-workspace',value=>value?.travel&&value.undo)?.present && document.querySelector('.showcase-fields') && !document.querySelector('.showcase-fields').disabled);
-    // Showcase ignores history and play keys while a restore is still running (its fields are disabled then).
-    const showcaseReady=()=>page.waitForFunction(()=>[...document.querySelectorAll('.showcase-fields')].every(fields=>!fields.disabled));
     const light=page.getByLabel('Light',{exact:true}),original=await light.inputValue();
-    await light.selectOption('none');await page.waitForTimeout(100);await showcaseReady();await page.keyboard.press('Control+F9');
+    await light.selectOption('none');await page.waitForTimeout(100);await page.keyboard.press('Control+F9');
     await page.waitForFunction(value=>document.querySelector('[aria-label="Light"]')?.value===value,original);
-    await showcaseReady();await page.keyboard.press('Control+F10');await page.waitForFunction(()=>document.querySelector('[aria-label="Light"]')?.value==='none');
-    await showcaseReady();const pressed=await showcasePlay.getAttribute('aria-pressed');await showcasePlay.focus();await page.keyboard.press('F11');
+    await page.keyboard.press('Control+F10');await page.waitForFunction(()=>document.querySelector('[aria-label="Light"]')?.value==='none');
+    const pressed=await showcasePlay.getAttribute('aria-pressed');await showcasePlay.focus();await page.keyboard.press('F11');
     await page.waitForFunction(value=>document.querySelector('[data-hotkey="showcase:play"]')?.getAttribute('aria-pressed')!==value,pressed);
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mdlxl-learn-keycaps-v1')).keys['showcase:undo'].uses),1);
     checks.push('Showcase: rebound history/playback, button badge, Learn');
@@ -70,8 +68,7 @@ const {launchApp,closeApp}=require('./helpers/app.cjs');
     const erase=page.locator('button[data-paint-key="E"]');await erase.waitFor();
     await page.waitForFunction(()=>document.querySelector('button[data-paint-key="E"]')?.getAttribute('data-hotkey-shortcuts')==='F12');
     assert.equal(await erase.locator('kbd').textContent(),'F12');
-    // An earlier reminder can still be up until the click's own replaces it; wait for the clicked key's reminder.
-    await erase.click();await page.waitForFunction(()=>document.querySelector('.learn-keycap')?.textContent==='F12',null,{timeout:5000});assert.equal(await page.locator('.learn-keycap').textContent(),'F12');
+    await erase.click();await page.locator('.learn-keycap').waitFor();assert.equal(await page.locator('.learn-keycap').textContent(),'F12');
     await page.keyboard.press('F12');await page.locator('.learn-keycap').waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('mdlxl-learn-keycaps-v1')).keys['paint-key:E'].uses),1);
     checks.push('Paint: rebound plain key, existing keycap renderer and Learn');

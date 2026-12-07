@@ -62,26 +62,18 @@ const path = require('node:path');
       // loads the new language meanwhile; Playwright can drop an evaluate during that ("Resulting promise
       // was garbage collected"), so that one harness error just means "ask again".
       const deadline = Date.now() + 5000;
-      // A Mac puts the program's own menu (MDLxL) first and adds each shortcut to the label after a tab.
-      const o = process.platform === 'darwin' ? 1 : 0;
-      const firstMenu = () => app.evaluate(({ Menu }, o) => Menu.getApplicationMenu().items[o].label, o).catch(error => { if (/garbage collected/.test(error.message)) return null; throw error; });
+      const firstMenu = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].label).catch(error => { if (/garbage collected/.test(error.message)) return null; throw error; });
       while ((await firstMenu()) !== expectedFile) {
         if (Date.now() > deadline) throw Error(locale + ': native menu language did not update');
         await new Promise(resolve => setTimeout(resolve, 25));
       }
-      let menu;
-      if (process.platform === 'darwin') {
-        // Mac child labels carry "\t<shortcut>"; compare the name before it.
-        menu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => ({ label: item.label, children: item.submenu?.items.map(child => child.label.split('\t')[0]) })));
-      } else {
-        menu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => ({ label: item.label, children: item.submenu?.items.map(child => child.label) })));
-      }
-      assert.equal(menu[o].label, expectedFile);
+      const menu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map(item => ({ label: item.label, children: item.submenu?.items.map(child => child.label) })));
+      assert.equal(menu[0].label, expectedFile);
       const coordinates = await page.locator('.classic-coordinates').evaluate(element => getComputedStyle(element, '::before').content);
       assert.equal(coordinates, JSON.stringify(locale === 'zh' ? 'Coords:' : translate('Coords:', locale)));
       // The deliberate Mordor cipher can give two top-level menus the same word.
-      const windowLabels = menu[5 + o].children;
-      assert.equal(menu[5 + o].label, translate('Managers', locale));
+      const windowLabels = menu[5].children;
+      assert.equal(menu[5].label, translate('Managers', locale));
       assert.ok(windowLabels.includes(translate('Material Manager…', locale)), `${locale}: ${JSON.stringify(windowLabels)}`);
       assert.equal(await page.evaluate(() => JSON.stringify(testDocument().model)), before, `${locale}: language must not mutate the model`);
       assert.deepEqual(await page.locator('.classic-sidebar').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width)), widths);

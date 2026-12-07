@@ -33,13 +33,13 @@ const SETUPS = {
 // a control that was disabled in one state is tried again in the next, so the selection states matter.
 const START_POINTS = [
   { name: 'vertices', path: [{ hotkey: 'vertices' }] },
-  { name: 'vertices, all selected', path: [{ hotkey: 'vertices' }, { press: 'ControlOrMeta+a' }] },
+  { name: 'vertices, all selected', path: [{ hotkey: 'vertices' }, { press: 'Control+a' }] },
   { name: 'bones', path: [{ hotkey: 'bones' }] },
-  { name: 'bones, all selected', path: [{ hotkey: 'bones' }, { press: 'ControlOrMeta+a' }] },
+  { name: 'bones, all selected', path: [{ hotkey: 'bones' }, { press: 'Control+a' }] },
   { name: 'movement', path: [{ hotkey: 'animation' }] },
   { name: 'animations', path: [{ hotkey: 'animations' }] },
   { name: 'material manager', path: [{ menu: 'Material Manager…' }] },
-  { name: 'uv', path: [{ hotkey: 'vertices' }, { press: 'ControlOrMeta+a' }, { hotkey: 'uv' }] },
+  { name: 'uv', path: [{ hotkey: 'vertices' }, { press: 'Control+a' }, { hotkey: 'uv' }] },
   { name: 'showcase', path: [{ menu: 'showcase' }] },
   { name: 'settings', path: [{ press: 'Control+k' }] },
 ];

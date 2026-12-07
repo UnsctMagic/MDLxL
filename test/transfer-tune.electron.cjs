@@ -3,17 +3,14 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { launchApp, closeApp, stubDialogs, chooseOption } = require('./helpers/app.cjs');
+const { launchApp, closeApp, stubDialogs } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 const root = path.resolve('.');
-// The owner's named Footman copy on the Windows PC; elsewhere (a Mac) the suite's own textured Footman.
-const namedModel = 'D:\\Claude\\MDLxL\\TestBuilds\\test-models\\TEST XFER TUNE 01.mdx';
-const modelFile = fs.existsSync(namedModel) ? namedModel : fixturePath('footman');
-if (modelFile !== namedModel) console.log('Using ' + modelFile + ' in place of TEST XFER TUNE 01.mdx');
+const modelFile = 'D:\\Claude\\MDLxL\\TestBuilds\\test-models\\TEST XFER TUNE 01.mdx';
 const gruntFile = fixturePath('transfer-grunt');
 const out = path.join(root, 'out', 'xfer-tune-click-through');
-const detailLog = path.join(out, 'item9-click-through.json');
+const detailLog = path.join(root, 'qa', 'item9-click-through.json');
 const results = { actions: [], screenshots: [], errors: [], consoleErrors: [], maxCameraQuaternionDelta:0, maxCameraDistanceDelta:0 };
 let app;
 let page;
@@ -76,15 +73,11 @@ async function chooseNativeOption(select, label) {
   assert.ok(target >= 0, `animation dropdown contains ${label}`);
   const currentValue = await select.inputValue();
   const current = Math.max(0, options.findIndex(option => option.value === currentValue));
-  // A Mac opens a dropdown as a system menu that page keys do not reach; choose the option there (helpers/app.cjs).
-  if (process.platform === 'darwin') await chooseOption(select, label);
-  else {
-    const box = await select.boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-    await page.keyboard.press('Home');
-    for (let i = 0; i < target; i++) await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-  }
+  const box = await select.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.keyboard.press('Home');
+  for (let i = 0; i < target; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   const selector = await select.evaluate(node => node.matches('select[aria-label="Animation in this view"]')
     ? `section[aria-label="${node.closest('section').getAttribute('aria-label')}"] select[aria-label="Animation in this view"]`
     : 'select[aria-label="Animation in this view"]');
@@ -270,7 +263,7 @@ async function chooseDonorAnimation(label) {
     assert.deepEqual(await page.evaluate(()=>Object.keys(window.__mdlxl.transfer().tune.parts)),['armR']);
     await pictureArm.scrollIntoViewIfNeeded();
     const capturePicture = async name => {
-      const file = path.join(out,name);
+      const file = path.join(root,'qa',name);
       await page.screenshot({path:file}); results.screenshots.push(file); log();
     };
     await capturePicture('tune-window.png');
@@ -388,8 +381,7 @@ async function chooseDonorAnimation(label) {
     {
       const targets = await page.evaluate(() => ['Donor','Result'].map(name => JSON.stringify(window.__mdlxl.preview(document.querySelector(`section[aria-label="${name}"] .game-preview-root`)).props.poseConfig?.target ?? null)));
       assert.notEqual(targets[1], 'null', 'the result view rings the selected hand');
-      // Owner, 6 Dec (d7cc219b): the untuned left view has no handles, only the picked limb's motion line.
-      assert.equal(targets[0], 'null', 'the untuned left view rings no hand');
+      assert.equal(targets[0], targets[1], 'the left view rings the same hand as the result view');
     }
     await control('take Grunt right arm from Attack - 1', async () => {
       await dialog.locator('aside[aria-label="Parts"] button[data-hotkey="transfer:take-from"]').click();

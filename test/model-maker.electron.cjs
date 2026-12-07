@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { appTarget, bundleHashes, launchApp, closeApp, stubDialogs, chooseOption } = require('./helpers/app.cjs');
+const { appTarget, bundleHashes, launchApp, closeApp, stubDialogs } = require('./helpers/app.cjs');
 const { fixturePath, gameFolder } = require('./helpers/fixtures.cjs');
 
 const out = process.env.MDLXL_MODEL_MAKER_QA || path.resolve('out/model-maker');
@@ -166,13 +166,9 @@ async function checkLayout(app, page) {
   }
   const normal = await page.evaluate(makerLayout);
   assertLayout(normal, 190, 260);
-  const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+  const original = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
   const resize = bounds => app.evaluate(({ BrowserWindow }, dimensions) =>
     BrowserWindow.getAllWindows()[0].setBounds(dimensions), bounds);
-  // A Mac moves a window placed off-screen back within reach the first time it is resized; take the place it
-  // settles in as the original (same size) so the restore below compares like with like.
-  if (process.platform === 'darwin') await resize(await bounds());
-  const original = await bounds();
   let narrow;
   try {
     await resize({ ...original, width: original.width - (normal.width - 960) });
@@ -185,7 +181,7 @@ async function checkLayout(app, page) {
   const restored = await result(page, makerLayout, value => value.width > 1000 && value.columns[0] === 190,
     'Model Maker grid did not restore after widening');
   assertLayout(restored, 190, 260);
-  const restoredBounds = await bounds();
+  const restoredBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
   assert.deepEqual(restoredBounds, original, 'The Electron window restores its original outer bounds');
   return { normal, narrow, restored };
 }
@@ -225,8 +221,8 @@ async function click(page, locator) {
   const box = await locator.boundingBox();
   assert.ok(box?.width && box?.height);
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
-  const cover = await locator.evaluate((element, { x, y }) => { const hit = document.elementFromPoint(x, y); return element.contains(hit) ? '' : hit ? hit.tagName + '.' + hit.className + ' ' + (hit.getAttribute('aria-label') || hit.textContent.slice(0, 40)) : 'nothing'; }, { x, y });
-  assert.ok(!cover, 'Click target is covered: ' + (await locator.getAttribute('aria-label') || await locator.textContent()) + ' by ' + cover + ' at ' + Math.round(x) + ',' + Math.round(y));
+  assert.ok(await locator.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), { x, y }),
+    'Click target is covered: ' + (await locator.getAttribute('aria-label') || await locator.textContent()));
   await page.mouse.click(x, y);
 }
 
@@ -332,9 +328,8 @@ async function verifyPlay(page,app,maker,action) {
   await page.waitForFunction(()=>window.__makerFrames.join(',')==='true,false,true');
   assert.deepEqual((await page.evaluate(playSample)).camera,moving.camera,'Animated slider moved camera');
   // Still is the first Animation choice: back to the shaping pose, with the handles.
-  // A Mac opens a dropdown as a system menu that Home does not reach; choose the option there (helpers/app.cjs).
-  if (process.platform === 'darwin') await chooseOption(select,'Still');
-  else { await click(page,select); await page.keyboard.press('Home'); await page.keyboard.press('Enter'); }
+  await click(page,select);
+  await page.keyboard.press('Home'); await page.keyboard.press('Enter');
   await result(page,playSample,x=>!x.playing && x.handles>0,'Part handles did not return');
   assert.deepEqual([await word(),await chosen()],['Play','Still']);
   assert.deepEqual((await page.evaluate(playSample)).camera,original.camera,'Still moved camera');

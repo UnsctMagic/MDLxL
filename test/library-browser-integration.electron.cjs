@@ -1,5 +1,5 @@
 const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
-const {launchApp,closeApp,bundleHashes,stubDialogs,chooseOption}=require('./helpers/app.cjs');
+const {launchApp,closeApp,bundleHashes,stubDialogs}=require('./helpers/app.cjs');
 const {fixturePath,gameFolder}=require('./helpers/fixtures.cjs');
 const {click,type,orbit}=require('./helpers/library-browser.cjs');
 (async()=>{
@@ -44,15 +44,10 @@ const {click,type,orbit}=require('./helpers/library-browser.cjs');
    const options=await format.locator('option').evaluateAll(items=>items.map(item=>item.value));
    const index=options.indexOf(extension);
    assert.ok(index>=0,'The requested output format is available');
-   if(process.platform==='darwin'){
-    // A Mac click opens a system menu page keys cannot reach; type the format's name instead.
-    await chooseOption(format,await format.locator('option').nth(index).textContent());
-   }else{
-    await click(page,format);
-    await page.keyboard.press('Home');
-    for(let step=0;step<index;step++)await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-   }
+   await click(page,format);
+   await page.keyboard.press('Home');
+   for(let step=0;step<index;step++)await page.keyboard.press('ArrowDown');
+   await page.keyboard.press('Enter');
    assert.equal(await format.inputValue(),extension);
   };
   const readGameFile=async gamePath=>page.evaluate(async gamePath=>{

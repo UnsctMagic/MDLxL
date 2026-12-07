@@ -25,7 +25,7 @@ const path = require('node:path');
   const bytes = fs.readFileSync(source), initial = openDocument(bytes, path.basename(source)).model;
   const profile = fs.mkdtempSync(path.join(output, 'profile-'));
   const packaged = process.env.MDLXL_TEST_PACKAGE;
-  const { app, page } = await launchApp({ out: path.dirname(profile), profile: profile, cwd: packaged || root, target: packaged ? { executablePath: process.platform === 'darwin' ? path.join(packaged, 'MDLxL.app/Contents/MacOS/MDLxL') : path.join(packaged, 'MDLxL.exe'), args: [], packaged: true } : appTarget(), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: source , pageTimeout: 15000 });
+  const { app, page } = await launchApp({ out: path.dirname(profile), profile: profile, cwd: packaged || root, target: packaged ? { executablePath: path.join(packaged, 'MDLxL.exe'), args: [], packaged: true } : appTarget(), env: { MDLVIS_HEADLESS: '1' }, timeout: 60000, fixture: source , pageTimeout: 15000 });
 
   try {
 
@@ -49,7 +49,7 @@ const path = require('node:path');
     const choose = async indices => {
       await page.locator('[data-hotkey="geosetsClear"]').click();
       for (const index of indices) await page.getByLabel(`Select geoset ${index}`, { exact: true }).click();
-      await page.locator('[data-hotkey="vertices"]').first().click(); await page.keyboard.press('ControlOrMeta+A');
+      await page.locator('[data-hotkey="vertices"]').first().click(); await page.keyboard.press('Control+A');
     };
     const before = await page.evaluate(() => ({ revision: mergeState().doc.revision, sidebar: document.querySelector('.classic-sidebar').getBoundingClientRect().width }));
     assert.equal(await page.getByRole('dialog', { name: 'Merge Geosets', exact: true }).count(), 0);

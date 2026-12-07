@@ -244,7 +244,7 @@ const CONTEXT_KEYS = { 'ai:open': ['Alt+J'], teamColor: ['Alt+Y'], 'display:wire
     await openLauncher(); await search.fill('uv editor');
     assert.equal(await options.count(), 0, 'nothing selected: the UV editor cannot run, so it is not offered');
     await page.keyboard.press('Escape'); await launcher.waitFor({ state: 'detached' });
-    await focusEditor(); await page.keyboard.press('ControlOrMeta+a');
+    await focusEditor(); await page.keyboard.press('Control+a');
     await openLauncher(); await search.fill('uv editor');
     assert.equal(await options.count(), 1);
     await page.keyboard.press('Escape'); await launcher.waitFor({ state: 'detached' });

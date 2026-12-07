@@ -22,10 +22,8 @@ function readView(selector='.forge-dialog .forge-editor'){
  const drag=async(x,y,dx,dy,button='left',modifier)=>{if(modifier)await page.keyboard.down(modifier);await page.mouse.move(x,y);await page.mouse.down({button});for(let i=1;i<=4;i++){await page.mouse.move(x+dx*i/4,y+dy*i/4);await settle(page, 125);}await page.mouse.up({button});if(modifier)await page.keyboard.up(modifier);await settle(page, 150);};
  await click('Cube');assert.equal(await d.locator('.forge-control-points .forge-selection-scope button').count(),3);const box=await d.boundingBox(),viewport=page.viewportSize()||await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
  // The shared application menu remains above full-window tools (25 px in
- // current desktop-menu.css); Forge fills the exact remaining workspace. A Mac uses the native
- // menu bar (no in-window menu), so there the workspace starts at the top of the window.
- const appMenu=page.getByRole('menubar',{name:'Application menu',exact:true});
- const menuBottom=process.platform==='darwin'&&await appMenu.count()===0?0:await appMenu.evaluate(element=>element.getBoundingClientRect().bottom);
+ // current desktop-menu.css); Forge fills the exact remaining workspace.
+ const menuBottom=await page.getByRole('menubar',{name:'Application menu',exact:true}).evaluate(element=>element.getBoundingClientRect().bottom);
  assert.equal(box.x,0);assert.equal(box.y,menuBottom);assert.equal(box.width,viewport.width);assert.equal(box.height,viewport.height-menuBottom);checks.push('Full workspace below the application menu');
  await d.getByLabel('View direction',{exact:true}).selectOption('right');await d.getByLabel('Workplane Constraints',{exact:true}).uncheck();
  let state=await page.evaluate(readView);await drag(650,450,60,0);let moved=await page.evaluate(readView);assert.ok(moved.model.Geosets[0].Vertices[0]>state.model.Geosets[0].Vertices[0]);
@@ -33,7 +31,7 @@ function readView(selector='.forge-dialog .forge-editor'){
  await click('Add shape');await click('Cube');state=await page.evaluate(readView);const first=structuredClone(state.model.Geosets[0]);await fill('X coordinate',180);moved=await page.evaluate(readView);assert.deepEqual(moved.model.Geosets[0],first);assert.notDeepEqual(moved.model.Geosets[1].Vertices,state.model.Geosets[1].Vertices);checks.push('Second shape moves independently');
  await click('Move');
  for(const [key,tool]of [['a','select'],['m','translate'],['r','rotate'],['z','scale']]){await page.keyboard.press(key);assert.equal((await page.evaluate(readView)).tool,tool);}checks.push('A/M/R/Z match the vertex editor');
- await click('Select');await page.keyboard.press('ControlOrMeta+a');assert.equal(Object.values((await page.evaluate(readView)).selection).filter(v=>v.length).length,2);await page.keyboard.press('Escape');assert.ok(Object.values((await page.evaluate(readView)).selection).every(v=>!v.length));checks.push('Ctrl+A and Escape selection');
+ await click('Select');await page.keyboard.press('Control+a');assert.equal(Object.values((await page.evaluate(readView)).selection).filter(v=>v.length).length,2);await page.keyboard.press('Escape');assert.ok(Object.values((await page.evaluate(readView)).selection).every(v=>!v.length));checks.push('Ctrl+A and Escape selection');
  await click('Edit Cube 2');await click('Move');state=await page.evaluate(readView);await page.mouse.move(650,450);await page.mouse.down();await page.mouse.move(710,450);await page.keyboard.press('Escape');await page.mouse.up();assert.deepEqual((await page.evaluate(readView)).model.Geosets,state.model.Geosets);checks.push('Escape cancels drag without committing');
  await click('Quad View');assert.equal(await d.locator('.quad-pane').count(),4);await capture('quad');
  for(const [pane,axis]of [['Front',0],['Top',2],['Side',1]]){await click('Move');const b=await d.getByLabel(pane+' viewport',{exact:true}).boundingBox();state=await page.evaluate(readView);await drag(b.x+b.width*.6,b.y+b.height*.6,25,12);moved=await page.evaluate(readView);const a=Array.from(state.model.Geosets[1].Vertices),z=Array.from(moved.model.Geosets[1].Vertices);assert.ok(z.some((v,i)=>Math.abs(v-a[i])>.01));assert.ok(z.every((v,i)=>i%3!==axis||Math.abs(v-a[i])<.001));}checks.push('All three orthographic panes edit in their workplanes');

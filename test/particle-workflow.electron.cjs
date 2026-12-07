@@ -49,8 +49,7 @@ const {ParticleLibrary}=require('../electron/particle-library.cjs');
   await page.screenshot({path:path.join(out,'favorites.png')});
   await last.dblclick();await page.locator('.pe-library').waitFor({state:'hidden'});
   const size=page.getByRole('spinbutton',{name:'Halfway size',exact:true});await size.fill(String(Number(await size.inputValue())+25));await size.press('Enter');const edited=await size.inputValue();
-  // The committed (current) tree: a DOM node's fiber can be React's previous copy, one effect behind.
-  const readLab=()=>page.evaluate(()=>{let f=document.querySelector('.pe-window');{ const v = findFiberState(f, v => v?.doc?.model&&v?.recipe, {current:true}); if (v) return {key:v.key,undo:v.doc.historyStats.undoSteps,scaling:Array.from(v.doc.model.ParticleEmitters2[0].ParticleScaling)}; }throw Error('Lab missing');});
+  const readLab=()=>page.evaluate(()=>{let f=document.querySelector('.pe-window');{ const v = findFiberState(f, v => v?.doc?.model&&v?.recipe); if (v) return {key:v.key,undo:v.doc.historyStats.undoSteps,scaling:Array.from(v.doc.model.ParticleEmitters2[0].ParticleScaling)}; }throw Error('Lab missing');});
   const first=await readLab();assert.ok(first.undo>0);
   await dialog.getByRole('button',{name:'Library',exact:true}).click();await openEffectCollection(page,'My presets');
   const next=page.locator('.pe-library [data-effect-id][data-row^="My presets/"]').filter({hasNotText:cardName}).first();await next.dblclick();await page.locator('.pe-library').waitFor({state:'hidden'});

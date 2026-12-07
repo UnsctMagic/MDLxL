@@ -6,7 +6,7 @@ const {click, orbit} = require('./helpers/library-browser.cjs');
 const {fixturePath, gameFolder} = require('./helpers/fixtures.cjs');
 
 (async () => {
-  if (process.platform === 'win32') assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1', 'Run on the hidden Windows desktop');
+  assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1', 'Run on the hidden Windows desktop');
   const out = path.resolve(process.env.MDLXL_RIBBON_OUT || 'out/ribbon-attachment');
   await fs.mkdir(out, {recursive:true});
   const fixture = fixturePath('ribbon-attachment');
@@ -31,7 +31,7 @@ const {fixturePath, gameFolder} = require('./helpers/fixtures.cjs');
     await hit(page.getByLabel('Select geoset 25',{exact:true}));
     if(await page.getByLabel('Show all geosets',{exact:true}).isChecked()) await hit(page.getByLabel('Show all geosets',{exact:true}));
     await hit(page.locator('.viewport'));
-    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Control+A');
     await page.waitForFunction(() => /222 verts\s*·\s*222 sel/.test(document.body.innerText));
     await hit(button('Emitter Editor'));
     await hit(button('Add ribbon'));

@@ -2,7 +2,7 @@
 // Showcase failed Undo, because Showcase sent all Undo to its own settings history). Real clicks and keys only.
 // Showcase's own Ctrl+Z (outside a Manager) keeps undoing Showcase settings, as before.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { launchApp, closeApp, waitForInfo, clickMenu } = require('./helpers/app.cjs');
+const { launchApp, closeApp, waitForInfo } = require('./helpers/app.cjs');
 const { fixturePath } = require('./helpers/fixtures.cjs');
 
 (async () => {
@@ -21,13 +21,8 @@ const { fixturePath } = require('./helpers/fixtures.cjs');
     // Showcase's preset buttons wait for its preview; once enabled, Showcase is ready.
     await page.waitForFunction(() => document.querySelector('[data-hotkey="showcase:save-preset"]')?.disabled === false, null, { timeout: 30000 });
 
-    if (process.platform === 'darwin') {
-      // A Mac has no in-window menu bar; the same item lives in the native menu bar.
-      await clickMenu(app, 'Material Manager…');
-    } else {
-      await page.getByRole('menuitem', { name: 'Managers', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Material Manager…', exact: true }).click();
-    }
+    await page.getByRole('menuitem', { name: 'Managers', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Material Manager…', exact: true }).click();
     const manager = page.getByRole('dialog', { name: 'Material Manager', exact: true });
     await manager.waitFor();
 

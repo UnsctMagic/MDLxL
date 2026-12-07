@@ -67,8 +67,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
       const points=await handles();h=points.find(point=>point.kind==='endpoint'&&point.chain.end===id);box=await viewportBox();const data=await page.evaluate(()=>({camera:poseProbe().runtime.controls.object.toJSON(),radius:poseProbe().runtime.captureApi.showcaseView().radius})),camera=new ObjectLoader().parse(data.camera);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
       const controls=movementAxisHandles(h,camera,box.width,box.height,data.radius,'world','move',points),pin=await page.locator('[data-pose-pin]').boundingBox();assert.ok(pin);
       for(let x=pin.x-box.x+2;x<pin.x-box.x+pin.width-2;x+=3)for(let y=pin.y-box.y+2;y<pin.y-box.y+pin.height-2;y+=3)assert.equal(pickMovementHandle(controls,x,y,'move'),null,'Pin clears arrow/plane drag areas');
-      // The pin shows its state on the next drawn frame; a slow software renderer (a Mac) draws it after the click returns.
-      await page.locator('[data-pose-pin]').click();await page.locator('[data-pose-pin][aria-pressed="true"]').waitFor();await page.locator('[data-pose-pin]').click();await page.locator('[data-pose-pin][aria-pressed="false"]').waitFor();
+      await page.locator('[data-pose-pin]').click();assert.equal(await page.locator('[data-pose-pin]').getAttribute('aria-pressed'),'true');await page.locator('[data-pose-pin]').click();assert.equal(await page.locator('[data-pose-pin]').getAttribute('aria-pressed'),'false');
       await shot('rider-spacing-'+view);results.checks.push('Rider wing gizmo/Pin view '+view);
       await page.keyboard.down('Alt');await page.mouse.move(box.x+50,box.y+50);await page.mouse.down();await page.mouse.move(box.x+105,box.y+67,{steps:5});await page.mouse.up();await page.keyboard.up('Alt');await settle();
     }

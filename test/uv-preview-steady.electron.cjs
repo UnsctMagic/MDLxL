@@ -32,7 +32,7 @@ async function fixture() {
     await main.locator('[data-hotkey="geosetsClear"]').click();
     await main.getByLabel('Select geoset 0', { exact: true }).check();
     await main.getByLabel('3D model viewport', { exact: true }).click();
-    await main.keyboard.press('ControlOrMeta+a');
+    await main.keyboard.press('Control+a');
     const uvw = main.locator('.uv-tab-window');
     await main.locator('[data-hotkey="uv"]').click();
     const dropdown = uvw.getByLabel('Material Properties', { exact: true });

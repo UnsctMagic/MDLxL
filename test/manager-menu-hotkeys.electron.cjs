@@ -28,28 +28,6 @@ const menuItem = (menus, group, label) => menus.find(menu => menu.label === grou
   try {
     await page.getByRole('tab', { name: path.basename(fixture), exact: true }).waitFor();
     assert.deepEqual(await tabs(page), editorNames);
-    // A Mac has no in-window menu: its system menu bar carries the same Managers menu and shortcuts.
-    if (process.platform === 'darwin') {
-      const menus = await nativeMenus(app);
-      assert.equal(await page.getByRole('menubar', { name: 'Application menu' }).count(), 0, 'a Mac uses its own menu bar');
-      // Mac menu labels carry their key after a tab ("Material Manager…\tAlt+M").
-      const entries = menus.find(menu => menu.label === 'Managers').children.map(item => ({ ...item, name: item.label.split('\t')[0], key: item.accelerator || item.label.split('\t')[1] }));
-      assert.deepEqual(entries.map(item => item.name), managers.map(([label]) => label + '…'));
-      for (const [name, key] of managers) {
-        const entry = entries.find(item => item.name === name + '…');
-        assert.equal(entry.key, 'Alt+' + key, name);
-        await page.keyboard.press('Alt+' + key.toLowerCase());
-        const popup = page.getByRole('dialog', { name, exact: true });
-        await popup.locator('[data-hotkey="close"][aria-keyshortcuts="Escape"]').waitFor();
-        await page.keyboard.press('Escape');
-        await popup.waitFor({ state: 'detached' });
-      }
-      await clickMenu(app, 'Material Manager…');
-      await page.getByRole('dialog', { name: 'Material Manager', exact: true }).waitFor();
-      assert.deepEqual(errors, []);
-      console.log('PASS Mac menu bar: nine manager entries with Option shortcuts; each shortcut and the menu open its manager');
-      return;
-    }
     const bar = page.getByRole('menubar', { name: 'Application menu' });
     assert.equal(await bar.count(), 1, 'Windows shows the MDLxL menu bar');
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMenuBarVisible()), false);

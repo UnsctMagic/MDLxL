@@ -88,7 +88,7 @@ const path = require('node:path');
       await screenshot('learn-menu-' + width);
     }
     await page.keyboard.press('Escape'); await menu().waitFor({ state: 'detached' });
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await open();
     await page.evaluate(() => { window.__menuClear = false; window.addEventListener('mdlxl-hotkey-used', event => { if (event.detail.id === 'clear') window.__menuClear = true; }); });
     await page.keyboard.press('Escape'); await menu().waitFor({ state: 'detached' });

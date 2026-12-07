@@ -3,13 +3,13 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const {launchApp, closeApp, chooseOption} = require('./helpers/app.cjs');
+const {launchApp, closeApp} = require('./helpers/app.cjs');
 const {click, orbit} = require('./helpers/library-browser.cjs');
 const {fixturePath, gameFolder} = require('./helpers/fixtures.cjs');
 
 const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy','Arcane','Blood'];
 (async () => {
-  if (process.platform === 'win32') assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1', 'Run on the hidden Windows desktop');
+  assert.equal(process.env.MDLXL_SUITE_HIDDEN, '1', 'Run on the hidden Windows desktop');
   const out = path.resolve(process.env.MDLXL_RIBBON_SWEEPS_OUT || 'out/ribbon-sweeps');
   await fs.mkdir(out, {recursive:true});
   const fixture = fixturePath('ribbon-attachment'), beforeBytes = await fs.readFile(fixture);
@@ -23,10 +23,8 @@ const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy
       live:Object.fromEntries(n.particlesController.emitters.map(e => [e.props.Name, e.particles.filter(p => p.lifeSpan > 0).length]))};
   });
   const sweep = page.getByLabel('Sweep', {exact:true});
-  // The choice is a normal list: click it, then arrow to the name and confirm. A Mac list is a system menu that
-  // page keys cannot reach, so there the option is chosen directly (helpers/app.cjs chooseOption).
+  // The choice is a normal list: click it, then arrow to the name and confirm.
   const choose = async name => {
-    if (process.platform === 'darwin') return chooseOption(sweep, name);
     await hit(sweep); await page.keyboard.press('Home');
     for (let i = 0; i < SWEEPS.indexOf(name); i++) await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
@@ -39,7 +37,7 @@ const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy
     await hit(page.getByLabel('Select geoset 25',{exact:true}));
     if (await page.getByLabel('Show all geosets',{exact:true}).isChecked()) await hit(page.getByLabel('Show all geosets',{exact:true}));
     await hit(page.locator('.viewport'));
-    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Control+A');
     await page.waitForFunction(() => /222 verts\s*·\s*222 sel/.test(document.body.innerText));
     await hit(button('Emitter Editor'));
     await hit(button('Add ribbon'));
@@ -66,7 +64,6 @@ const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy
     const speed = page.locator('.pe-transport').getByLabel('Playback Speed', {exact:true});
     assert.deepEqual(await speed.locator('option').allTextContents(), ['0.25×','0.5×','1×','2×']);
     const pickSpeed = async label => {
-      if (process.platform === 'darwin') return chooseOption(speed, label);
       const labels = await speed.locator('option').allTextContents();
       await hit(speed); await page.keyboard.press('Home');
       for (let i = 0; i < labels.indexOf(label); i++) await page.keyboard.press('ArrowDown');
@@ -123,7 +120,7 @@ const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy
     const ingredient = page.getByLabel('Effect ingredient',{exact:true});
     const options = await ingredient.locator('option').allTextContents();
     for (const emitter of added) assert.ok(options.some(text => text.includes(emitter.Name)), emitter.Name + ' is listed');
-    const pick = async id => { if (process.platform === 'darwin') { await ingredient.selectOption(String(id)); return; } const values = await ingredient.locator('option').evaluateAll(list => list.map(o => o.value)); await hit(ingredient); await page.keyboard.press('Home'); for (let i = 0; i < values.indexOf(String(id)); i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); };
+    const pick = async id => { const values = await ingredient.locator('option').evaluateAll(list => list.map(o => o.value)); await hit(ingredient); await page.keyboard.press('Home'); for (let i = 0; i < values.indexOf(String(id)); i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); };
     await pick(added[0].ObjectId);
     await page.locator('.pe-tool-tabs').getByRole('button',{name:'Look',exact:true}).waitFor();
     await pick(ribbon.ObjectId);
@@ -131,12 +128,9 @@ const SWEEPS = ['Plain','Fire','Frost','Lightning','Spirit','Fel','Shadow','Holy
 
     // In the checked attack the swing leaves real particles behind.
     const animation = page.getByLabel('Particle preview animation',{exact:true});
-    if (process.platform === 'darwin') await animation.selectOption({ index: 7 });
-    else {
-      await hit(animation); await page.keyboard.press('Home');
-      for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-    }
+    await hit(animation); await page.keyboard.press('Home');
+    for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
     await page.waitForFunction(() => { const n = mdlxlProbe('.pe-preview .game-preview-root').runtime?.native; return n?.getSequence() === 7 && n.particlesController.emitters.filter(e => e.props.Name.startsWith('Frost sweep')).every(e => e.particles.some(p => p.lifeSpan > 0)) && n.ribbonsController.emitters.at(-1)?.creationTimes.length > 5; }, null, {timeout:30000});
     await page.screenshot({path:path.join(out,'frost-created.png')});
 

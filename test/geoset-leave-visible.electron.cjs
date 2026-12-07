@@ -28,7 +28,7 @@ const path = require('node:path');
     await page.getByRole('checkbox', { name: 'Show all geosets', exact: true }).uncheck();
     await pin();
     assert.deepEqual(await state(), { editable: [], visible: [0], hidden: Array.from({length: count - 1}, (_, i) => i + 1), selected: 0 });
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     assert.equal((await state()).selected, 0, 'an unchecked Show Always geoset stays outside vertex selection');
     await page.keyboard.press('Control+z');
     await page.waitForFunction(() => !document.querySelector('[aria-label="Geoset 1 Show Always"]'));

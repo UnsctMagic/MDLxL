@@ -19,7 +19,7 @@ const assertSameCamera = (actual, expected, message) => assert.ok(actual.every((
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel(`Select geoset ${geosetIndex}`, { exact: true }).check();
     await page.locator('[aria-label="3D model viewport"]').click();
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     const uvw = page.locator('.uv-tab-window'); // in-app dialog of the main window since f7316110
     await page.locator('[data-hotkey="uv"]').click(); uv = page;
     const toggle = uvw.getByRole('button', { name: 'Live Select', exact: true });

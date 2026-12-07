@@ -44,7 +44,7 @@ const RAD = Math.PI / 180;
     await page.locator('[data-hotkey="geosetsClear"]').click();
     await page.getByLabel('Select geoset 0', { exact: true }).check();
     await page.getByLabel('3D model viewport', { exact: true }).click();
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await page.locator('[data-hotkey="uv"]').click();
     const uv = page.locator('.uv-tab-window'), canvas = uv.locator('.uv-editor canvas');
     await canvas.waitFor();
@@ -632,7 +632,7 @@ const RAD = Math.PI / 180;
     await sidebar.getByRole('button', { name: 'Select', exact: true }).click();
     const box = await view.boundingBox();
     await page.mouse.click(box.x + box.width * .7, box.y + box.height * .7);
-    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Control+a');
     await sidebar.getByRole('button', { name: 'Rotate', exact: true }).click();
     const before = await page.evaluate(() => Array.from(__mdlxl.model().Geosets[0].Vertices));
     const start = { x: box.x + box.width * .72, y: box.y + box.height * .7 }, end = { x: start.x + 40, y: start.y + 17 };
@@ -685,14 +685,7 @@ const RAD = Math.PI / 180;
     const wheelTo = async () => {
       const panel = await uv.locator('.uv-side-controls').boundingBox();
       await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
-      for (let i = 0; i < 12 && !await uv.locator('.uv-toolbox .uv-panel-title').evaluate(el => { const r = el.getBoundingClientRect(), p = el.closest('.uv-side-controls').getBoundingClientRect(); return r.top >= p.top && r.bottom <= p.bottom; }); i++) {
-        // A Mac does not scroll the panel while the wheel is over a dropdown (<select>); wheel beside it.
-        if (process.platform === 'darwin') {
-          const spot = await page.evaluate(({ x, y, width, height }) => [[8, 8], [8, height / 2], [width - 8, height / 2], [width / 2, height / 2], [8, height - 8]].map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find(({ x, y }) => !document.elementFromPoint(x, y)?.closest('select')), panel);
-          if (spot) await page.mouse.move(spot.x, spot.y);
-        }
-        await page.mouse.wheel(0, 120);
-      }
+      for (let i = 0; i < 12 && !await uv.locator('.uv-toolbox .uv-panel-title').evaluate(el => { const r = el.getBoundingClientRect(), p = el.closest('.uv-side-controls').getBoundingClientRect(); return r.top >= p.top && r.bottom <= p.bottom; }); i++) await page.mouse.wheel(0, 120);
       await page.waitForTimeout(100);
     };
     const resize = async (width, height) => {

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {launchApp,closeApp,bundleHashes,chooseOption}=require('./helpers/app.cjs');
+const {launchApp,closeApp,bundleHashes}=require('./helpers/app.cjs');
 const {fixturePath,gameFolder}=require('./helpers/fixtures.cjs');
 (async()=>{
  const out=path.resolve('out/library-textures-review'),checks=[];
@@ -29,10 +29,7 @@ const {fixturePath,gameFolder}=require('./helpers/fixtures.cjs');
     ipcMain.handle(channel,async(...args)=>{global.__libraryReview[key]++;if(key==='catalog')start();const data=await handler(...args);if(key==='catalog')await gate;return data;});
    }
   });
-  const select=async(locator,value)=>{const index=await locator.locator('option').evaluateAll((options,value)=>options.findIndex(option=>option.value===value),value);assert.ok(index>=0);
-   // A Mac click opens a system menu page keys cannot reach; type the option's name instead.
-   if(process.platform==='darwin')await chooseOption(locator,await locator.locator('option').nth(index).textContent());
-   else{await click(page,locator);await page.keyboard.press('Home');for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');}};
+  const select=async(locator,value)=>{const index=await locator.locator('option').evaluateAll((options,value)=>options.findIndex(option=>option.value===value),value);assert.ok(index>=0);await click(page,locator);await page.keyboard.press('Home');for(let i=0;i<index;i++)await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');};
   // Passive platform observation only; app code still owns every worker message.
   await page.evaluate(()=>{window.__libraryWorkerInits=[];const post=Worker.prototype.postMessage;Worker.prototype.postMessage=function(data,...args){if(data?.type==='init'&&Array.isArray(data.items)&&data.signature)window.__libraryWorkerInits.push({layout:document.querySelector('.gf-style button[aria-pressed="true"]')?.textContent,signature:data.signature});return post.call(this,data,...args);};});
   await page.locator('[data-hotkey="textureLibrary"]').click();

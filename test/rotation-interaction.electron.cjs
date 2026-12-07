@@ -60,7 +60,7 @@ function readViewport(selector){
   await page.locator('[data-hotkey="geosetsClear"]').click();await page.getByLabel('Select geoset 0',{exact:true}).check();
   if(process.env.MDLXL_ROTATION_TARGET!=='movement'){
   let scope='.classic-view',root=page.locator(scope),sidebar=page.locator('.classic-sidebar');
-  await sidebar.getByRole('button',{name:'Select',exact:true}).click();const box=await root.getByLabel('3D model viewport',{exact:true}).boundingBox();await page.mouse.click(box.x+box.width*.7,box.y+box.height*.7);await page.keyboard.press('ControlOrMeta+a');
+  await sidebar.getByRole('button',{name:'Select',exact:true}).click();const box=await root.getByLabel('3D model viewport',{exact:true}).boundingBox();await page.mouse.click(box.x+box.width*.7,box.y+box.height*.7);await page.keyboard.press('Control+a');
   await sidebar.getByRole('button',{name:'Rotate',exact:true}).click();
   const read=()=>page.evaluate(readViewport,scope);
   await page.waitForFunction(()=>{const h=document.querySelector('[aria-label="3D model viewport"]');const r=findFiberState(h,v=>v?.renderer&&v?.entries,{current:true});return r&&Object.keys(r.entries).length>0;});

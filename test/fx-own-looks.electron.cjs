@@ -14,7 +14,7 @@ const {addEmitter,addFxLayer}=require('./helpers/fx-input.cjs');
   fx=page.getByRole('dialog',{name:'Surface Effects',exact:true});
  };
  const ready=()=>page.waitForFunction(()=>{const e=document.querySelector('.sfx-stage .game-preview-root');if(!e)return false;const p=mdlxlProbe(e);return p.runtime?.captureApi.isReady&&p.runtime.particleSourceModel===p.props.model&&!document.querySelector('.sfx-apply')?.disabled;});
- const type=async(input,value)=>{await input.click();await page.keyboard.press('ControlOrMeta+a');await page.keyboard.type(String(value));};
+ const type=async(input,value)=>{await input.click();await page.keyboard.press('Control+a');await page.keyboard.type(String(value));};
  const find=async name=>{await type(fx.getByLabel('Find a surface effect'),name);};
  const choose=async name=>{await find(name);await fx.getByRole('button',{name:name+' global animation',exact:true}).click();await ready();};
  const select=async name=>{await fx.getByRole('group',{name:'Layers'}).getByRole('button',{name:new RegExp('^'+name)}).click();await ready();};

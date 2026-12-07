@@ -4,19 +4,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-// A Mac package folder holds MDLxL.app; its program files are in Contents/Resources/app.
-const mac = process.platform === 'darwin';
 
 (async () => {
   const output = path.join(root, 'out/shredder-ui');
   await fs.mkdir(output, { recursive: true });
   const run = await fs.mkdtemp(path.join(output, 'run-'));
-  const packaged = process.env.MDLXL_TEST_PACKAGE || path.join(root, mac ? `out/pkg/MDLxL-darwin-${process.arch}` : 'out/shredder-package/MDLxL-win32-x64');
-  const fixture = path.join(run, path.basename(packaged));
-  await fs.cp(packaged, fixture, { recursive: true, verbatimSymlinks: true });
-  const runtime = path.join(fixture, mac ? 'MDLxL.app/Contents/Resources/app' : 'resources/app');
-  const entry = path.join(runtime, 'electron/main.cjs');
-  const runtimeDist = path.join(runtime, 'dist');
+  const packaged = process.env.MDLXL_TEST_PACKAGE || path.join(root, 'out/shredder-package/MDLxL-win32-x64');
+  const fixture = path.join(run, 'MDLxL-win32-x64');
+  await fs.cp(packaged, fixture, { recursive: true });
+  const entry = path.join(fixture, 'resources/app/electron/main.cjs');
+  const runtimeDist = path.join(fixture, 'resources/app/dist');
   assert.equal((await fs.readdir(runtimeDist)).some(name => /shredder.*\.png$/i.test(name)), false, 'sprite sheets are embedded in the bundle');
   const bootstrap = `
     (()=>{
@@ -36,7 +33,7 @@ const mac = process.platform === 'darwin';
   const profile = path.join(run, 'profile');
   await fs.mkdir(profile);
   await fs.writeFile(path.join(profile, 'settings.json'), JSON.stringify({preferences:{language:'en',checkUpdatesOnStartup:false}}));
-  const { app, page, errors } = await launchApp({ out: path.dirname(profile), profile: profile, target: { executablePath: path.join(fixture, mac ? 'MDLxL.app/Contents/MacOS/MDLxL' : 'MDLxL.exe'), args: [], packaged: true }, env: {  }, timeout: 30000 , pageTimeout: 15000 });
+  const { app, page, errors } = await launchApp({ out: path.dirname(profile), profile: profile, target: { executablePath: path.join(fixture,'MDLxL.exe'), args: [], packaged: true }, env: {  }, timeout: 30000 , pageTimeout: 15000 });
 
   try {
 

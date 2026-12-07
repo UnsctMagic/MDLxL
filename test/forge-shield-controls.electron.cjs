@@ -28,7 +28,7 @@ function read(){const p=findFiberProps('[aria-label="3D model viewport"]',p=>p?.
   await page.getByRole('menuitem',{name:'Call Upon Forge',exact:true}).click();
   const drawer=page.getByRole('complementary',{name:'Forge tools',exact:true});
   await page.locator('[data-hotkey="geosetsClear"]').click();await page.getByLabel('Select geoset 5',{exact:true}).check();await page.getByLabel('Show all geosets',{exact:true}).uncheck();
-  const select=async()=>{await drawer.getByRole('button',{name:'Vertices',exact:true}).click();await view.click({position:{x:50,y:150}});await page.keyboard.press('ControlOrMeta+a');};
+  const select=async()=>{await drawer.getByRole('button',{name:'Vertices',exact:true}).click();await view.click({position:{x:50,y:150}});await page.keyboard.press('Control+a');};
   await select();await page.getByLabel('View direction',{exact:true}).selectOption('left');await page.getByRole('button',{name:'Fit selection',exact:true}).click();await page.getByLabel('Render mode',{exact:true}).selectOption('solid');
   const original=await page.evaluate(read);assert.equal(original.selection[5].length,14);
   const drag=async dy=>{const start=await gold(page,view);await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(start.x,start.y+dy,{steps:12});await page.mouse.up();const end=await gold(page,view);return{start,end,error:Math.hypot(end.x-start.x,end.y-start.y-dy)};};

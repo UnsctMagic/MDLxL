@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 
   await page.getByLabel('Select geoset 4',{exact:true}).waitFor({timeout:60000});
   await page.locator('[data-hotkey="geosetsClear"]').click();await page.getByLabel('Select geoset 4',{exact:true}).check();
-  await page.locator('[aria-label="3D model viewport"]').click();await page.keyboard.press('ControlOrMeta+a');
+  await page.locator('[aria-label="3D model viewport"]').click();await page.keyboard.press('Control+a');
   uv=page;const uvw=page.locator('.uv-tab-window');await page.locator('[data-hotkey="uv"]').click();
   await uvw.getByLabel('Material Properties',{exact:true}).waitFor();
   await uv.waitForFunction(()=>innerWidth>1800);
