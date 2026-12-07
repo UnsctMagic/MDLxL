@@ -1,4 +1,4 @@
-# MDLxL 0.41.0
+# MDLxL 0.41.1
 
 Warcraft III model editor. This source continues the requested MDLVis rebuild lane, with the MDLxL name and icon. Downloads and multilingual update posts are available at [Low Polyworks](https://www.lowpolyworks.com/mdlxl).
 
@@ -33,7 +33,9 @@ Agents maintain these documents as part of the task.
 
 ## Current version
 
-Version 0.41.0 adds Model Maker (MAKE), XFER Tune, MDLxL for macOS, smoother POSE body edits, bone names on hover, the Wraith Strike FX attack and FX skin layers, UV Box/Cylinder/Unwrap from loose points, emitters while scrubbing the timeline, the Antigravity AI provider, smaller XFER files, and faster playback, startup, edits and saves. See [the release notes](docs/RELEASE-0.41.0.md).
+Version 0.41.1 adds the XFER Handles button, Tune plates (shoulder guards, hip plates, skirt flaps), Animation Speed on global sequences and an FX fix for stretched emitters. See [the release notes](docs/RELEASE-0.41.1.md).
+
+From 0.41.0: adds Model Maker (MAKE), XFER Tune, MDLxL for macOS, smoother POSE body edits, bone names on hover, the Wraith Strike FX attack and FX skin layers, UV Box/Cylinder/Unwrap from loose points, emitters while scrubbing the timeline, the Antigravity AI provider, smaller XFER files, and faster playback, startup, edits and saves. See [the release notes](docs/RELEASE-0.41.0.md).
 
 From 0.40.4: adds Remove MDLxL from Windows in Settings > Configuration > File icons, which takes MDLxL out of Windows before its folder is deleted. See [the hotfix notes](docs/RELEASE-0.40.4.md).
 
@@ -69,6 +71,7 @@ See [docs/ADDONS.md](docs/ADDONS.md) for add-ons and [THIRD_PARTY_NOTICES.md](TH
 
 Newest first. Translations are linked in parentheses. Older text that existed only in the README is preserved in [docs/RELEASE-HISTORY-LEGACY.md](docs/RELEASE-HISTORY-LEGACY.md).
 
+- [0.41.1](docs/RELEASE-0.41.1.md) ([ES](docs/RELEASE-0.41.1-ES.md), [RU](docs/RELEASE-0.41.1-RU.md), [ZH-CN](docs/RELEASE-0.41.1-ZH-CN.md), [FR](docs/RELEASE-0.41.1-FR.md), [DE](docs/RELEASE-0.41.1-DE.md))
 - [0.41.0](docs/RELEASE-0.41.0.md) ([ES](docs/RELEASE-0.41.0-ES.md), [RU](docs/RELEASE-0.41.0-RU.md), [ZH-CN](docs/RELEASE-0.41.0-ZH-CN.md), [FR](docs/RELEASE-0.41.0-FR.md), [DE](docs/RELEASE-0.41.0-DE.md))
 - [0.40.4](docs/RELEASE-0.40.4.md) ([ES](docs/RELEASE-0.40.4-ES.md), [RU](docs/RELEASE-0.40.4-RU.md), [ZH-CN](docs/RELEASE-0.40.4-ZH-CN.md), [FR](docs/RELEASE-0.40.4-FR.md), [DE](docs/RELEASE-0.40.4-DE.md))
 - [0.40.3](docs/RELEASE-0.40.3.md) ([ES](docs/RELEASE-0.40.3-ES.md), [RU](docs/RELEASE-0.40.3-RU.md), [ZH-CN](docs/RELEASE-0.40.3-ZH-CN.md), [FR](docs/RELEASE-0.40.3-FR.md), [DE](docs/RELEASE-0.40.3-DE.md))
