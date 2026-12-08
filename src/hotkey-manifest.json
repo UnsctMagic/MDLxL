@@ -1162,6 +1162,7 @@
   {"id":"transfer:tune-part-wingL","label":"Left wing","group":"transfer","category":"Transfer"},
   {"id":"transfer:tune-part-wingR","label":"Right wing","group":"transfer","category":"Transfer"},
   {"id":"transfer:tune-save","label":"Save","group":"transfer","category":"Transfer"},
+  {"id":"transfer:tune-swing","label":"Swing","group":"transfer","category":"Transfer"},
   {"id":"transfer:use-own-motion","label":"Use own motion","group":"transfer","category":"Transfer"},
   {"id":"transfer:weapon-above-ground","label":"Keep weapon above the ground","group":"transfer","category":"Transfer"},
   {"id":"transfer:whole-movement","label":"Whole movement","group":"transfer","category":"Transfer"},
