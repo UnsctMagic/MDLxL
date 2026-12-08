@@ -145,6 +145,6 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
 - Test `Swing: one Weight step moves bumping balls a little ...` (owner's ball settings, others Size 200 %,
   Overlap 0; fails on the build 07 engine: "Weight 9 to 10 ... 21.5 halfway"). Click-through checks the
   half step.
-- Test build: `D:\Claude\MDLxL\TestBuilds	une-swing-08`, launcher `_START HERE\TEST - TUNE SWING 08.cmd`
+- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-08`, launcher `_START HERE\TEST - TUNE SWING 08.cmd`
   opening `test-models\TEST FLAIL 08.mdx`. Click-through passed hidden (23 steps, zero errors). Waiting
   for the owner's hand test.
