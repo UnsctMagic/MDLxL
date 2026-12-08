@@ -76,7 +76,7 @@ real('Swing keeps the spin controlled where the owner\'s free-physics examples r
   assert.ok(bad.closest < TOUCH * 0.5 || bad.fastest > 100, `the bad example is caught by these checks (closest ${bad.closest.toFixed(1)}, fastest ${bad.fastest.toFixed(1)})`);
 
   const model = load('tune-swing-bazoka'), before = ballPath(model, 'Attack Walk Stand Spin'), handMade = measure(before);
-  swingAndSave(model, 'Attack Walk Stand Spin', { amount: 1, bones: flailMarks(model, 0.8, CLASH) });
+  swingAndSave(model, 'Attack Walk Stand Spin', { amount: 1, bones: flailMarks(model, 0.8, CLASH), keepPose: false });
   const swung = ballPath(model, 'Attack Walk Stand Spin'), result = measure(swung);
   assert.ok(result.closest >= TOUCH - 1, `balls never sink in past Overlap (closest ${result.closest.toFixed(1)})`);
   assert.ok(result.fastest <= handMade.fastest * 1.35, `no ball moves much faster than the hand-made spin (${result.fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
@@ -90,7 +90,8 @@ real('Swing defaults: the flail swings and stays calmer than the hand-made spin,
   const model = load('tune-swing-bazoka'), before = ballPath(model, 'Attack Walk Stand Spin'), handMade = measure(before);
   const bones = {};
   for (const n of [1, 2, 3]) for (const [name, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, name)] = { kind };
-  swingAndSave(model, 'Attack Walk Stand Spin', { bones });
+  // His spin's flail was not animated at all: the chain makes its own resting pose (Keep my pose off).
+  swingAndSave(model, 'Attack Walk Stand Spin', { bones, keepPose: false });
   const swung = ballPath(model, 'Attack Walk Stand Spin'), result = measure(swung);
   assert.ok(result.fastest <= handMade.fastest, `no ball faster than the hand-made spin (${result.fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
   const moved = Math.max(...swung.flatMap((balls, k) => balls.map((ball, i) => ball.distanceTo(before[k][i]))));
@@ -99,7 +100,7 @@ real('Swing defaults: the flail swings and stays calmer than the hand-made spin,
 
 real('Swing loops close and repeat: building twice gives the same keys', () => {
   const model = load('tune-swing-bazoka'), name = 'Stand Ready', sequence = sequenceOf(model, name);
-  const swing = { amount: 1, bones: flailMarks(model, 0.8, CLASH) }, tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
+  const swing = { amount: 1, bones: flailMarks(model, 0.8, CLASH), keepPose: false }, tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
   const first = buildTune(model, sequence, tune), second = buildTune(model, sequence, tune);
   for (const [id, dense] of first.tracks) assert.deepEqual([...dense.Rotation], [...second.tracks.get(id).Rotation]);
   const ball = idOf(model, 'Flail_Ball1'), track = first.tracks.get(ball).Rotation, last = track.length - 4;
@@ -169,12 +170,12 @@ real('After Save the marks stay: changing and saving again replaces the swing, n
 // Owner, 8 Dec, on the added Attack - 3 (play-once, like every attack): "it creates a non-seamless loop for
 // the chain even though the start and end pose are the same in this loop". The game plays it again and
 // again, so the swing ends exactly where it starts.
-real('A play-once animation that ends in its start pose: the swing closes the loop', () => {
+real('Keep my pose off: a play-once animation that ends in its start pose closes the loop', () => {
   const model = load('tune-swing-attack3'), name = 'Attack - 3', sequence = sequenceOf(model, name);
   assert.ok(model.Sequences[sequence].NonLooping, 'Attack - 3 is a play-once animation');
   const bones = {};
   for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
-  swingAndSave(model, name, { bones });
+  swingAndSave(model, name, { bones, keepPose: false });
   const path = ballPath(model, name), [start, end] = model.Sequences[sequence].Interval;
   const last = transferSample(model, sequence, end).world, first = transferSample(model, sequence, start).world;
   for (const ball of BALLS) {
@@ -187,4 +188,30 @@ real('A play-once animation that ends in its start pose: the swing closes the lo
   const steps = path.slice(1).map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(path[k][i]))));
   const seam = Math.max(...path[0].map((ball, i) => ball.distanceTo(path.at(-1)[i]))), typical = steps.slice().sort((x, y) => x - y)[Math.floor(steps.length * 0.9)];
   assert.ok(steps.at(-1) <= typical * 1.5 && seam <= typical * 1.5, `the last step ${steps.at(-1).toFixed(1)} and the seam ${seam.toFixed(1)} against a usual ${typical.toFixed(1)}`);
+});
+
+// Owner, 8 Dec: "It adjusts the stand ready pose - even though its perfectly animated balls of weight ...
+// if i cant get it from a perfect stand ready to a perfect stand ready" and "sometimes I already have it
+// and just want the chain to do the rest of the animation". Keep my pose (on unless switched off).
+real('Keep my pose: idle stays as animated, a play-once attack starts and ends on its pose and swings between', () => {
+  const plain = load('tune-swing-attack3'), model = load('tune-swing-attack3');
+  const bones = {};
+  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
+  for (const name of ['Stand Ready', 'Stand']) {
+    const sequence = sequenceOf(model, name);
+    const built = buildTune(model, sequence, { sequence, actor: 'both', parts: {}, sources: {}, swing: { bones } });
+    assert.ok(built.driven.every(id => !bones[id]), `${name}: the gentle idle leaves every flail bone as animated`);
+  }
+  const name = 'Attack - 3';
+  swingAndSave(model, name, { bones });
+  const swung = ballPath(model, name), made = ballPath(plain, name);
+  const off = k => Math.max(...swung[k].map((ball, i) => ball.distanceTo(made[k][i])));
+  assert.ok(off(0) < 0.5, `starts on the animated pose (${off(0).toFixed(2)})`);
+  const [, end] = model.Sequences[sequenceOf(model, name)].Interval;
+  for (const ball of BALLS) {
+    const id = idOf(model, ball), a = new Vector3().setFromMatrixPosition(transferSample(model, sequenceOf(model, name), end).world.get(id)), b = new Vector3().setFromMatrixPosition(transferSample(plain, sequenceOf(plain, name), end).world.get(id));
+    assert.ok(a.distanceTo(b) < 0.5, `${ball} on its last animated frame`);
+  }
+  const most = Math.max(...swung.map((_, k) => off(k)));
+  assert.ok(most > 60, `the swing is strong in between (${most.toFixed(1)})`);
 });

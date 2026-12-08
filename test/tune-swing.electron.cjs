@@ -75,6 +75,9 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
     await step('open Tune', async () => {
       await dialog.locator('button[data-mode="tune"]').click();
       await pressed('button[data-mode="tune"]');
+      // An attack: with Keep my pose on, a gentle idle such as Stand gives the flail no swing to save.
+      const menu = dialog.locator('section[aria-label="Result"] select.xs-animation');
+      await menu.selectOption(await menu.locator('option', { hasText: /^Attack - 1$/ }).getAttribute('value'));
     });
     const controls = dialog.locator('aside[aria-label="Parts"]');
     await step('Swing row at the end of the parts list', async () => {
@@ -160,6 +163,12 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       const input = controls.locator('input[data-field="swing"]'), start = Number(await input.inputValue()), box = await input.boundingBox();
       await page.mouse.click(box.x + box.width * (start > 100 ? .25 : .75), box.y + box.height / 2);
       await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="swing"]')?.value) !== start, start);
+    });
+    await step('Keep my pose: on by default, switches off and on again', async () => {
+      const box = controls.getByRole('checkbox', { name: 'Keep my pose' });
+      assert.equal(await box.isChecked(), true);
+      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), false);
+      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), true);
     });
     await step('the camera still turns with the mouse', async () => {
       const first = (await readResult()).camera, { box } = await readResult(), x = box.x + box.width * .3, y = box.y + box.height * .5;

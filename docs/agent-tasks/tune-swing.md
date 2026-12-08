@@ -70,7 +70,18 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   41 units from its start). `applySwing` now treats a play-once animation whose marked bones end where
   they start (`samePose`, 0.1 unit) as a loop and ends on the first frame's swing; others (Death) keep a
   free end. Fixture `tune-swing-attack3` (`BazokaGuy_Attack3.mdx`, owner's model with Attack - 3).
-- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-04`, launcher `_START HERE\TEST - TUNE SWING 04.cmd`
-  opening `test-models\TEST FLAIL 04.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden
-  (21 steps, zero errors); marking and saving Attack - 3 there gives equal first and last keys. Builds
-  01 and 03 are open in the owner's windows; 02 can go. Waiting for the owner's hand test.
+- Keep my pose (owner, 8 Dec: "It adjusts the stand ready pose - even though its perfectly animated balls
+  of weight", "i want default to be strong", and "Toggle it, sometimes I want the chain to create a stand
+  ready/resting pose, sometimes I already have it"): `swing.keepPose`, a checkbox on the Swing row, on
+  unless `false`. On: each stick is carried along with its animated turn; the hang only tilts the
+  animated direction by the body's acceleration beyond `STILL` 0.5 g (idle hands measure under 0.4 g,
+  walks 0.5-2 g, attacks 3-6 g); balls may come as close as the animation has them; play-once
+  animations start on the animated pose (no settle) and fade back into it over the last `END_FADE`
+  25 %. Off: the gravity hang as before, including the build-04 same-pose loop rule. BazokaGuy_Attack3:
+  Stand Ready and Stand unchanged; Attack - 3 first and last keys equal the owner's, swing up to 149
+  units between. Looping animations (the spin) still loop on their own swung pose.
+- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-05`, launcher `_START HERE\TEST - TUNE SWING 05.cmd`
+  opening `test-models\TEST FLAIL 05.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden on
+  Attack - 1 (22 steps, zero errors; with Keep my pose on, Stand has no swing to save). Marking and
+  saving Attack - 3 there leaves the first and last keys equal to the owner's. Waiting for the owner's
+  hand test.

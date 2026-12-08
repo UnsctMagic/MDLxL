@@ -71,7 +71,7 @@ const GRAVITY = 9.8 * 60 / 1e6;
 // Easing: how long a swing takes per unit of weight (ms, grows with the square root of the weight that
 // hangs there), and how quickly the overshoot dies (0.6: one small overshoot, gone within a swing).
 const PERIOD = 110, DAMPING = 0.6;
-const BEND = 50, STEP = 1000 / 240, SETTLE = 1200, LOOPS = 8, REPEATS = 0.5, FADE = 0.4, PUSHES = 4;
+const BEND = 50, STEP = 1000 / 240, SETTLE = 1200, LOOPS = 8, REPEATS = 0.5, FADE = 0.4, END_FADE = 0.25, STILL = 0.5, PUSHES = 4;
 const radians = Math.PI / 180;
 
 /** The swing marks of a tune that still name a bone: { [id]: mark }. */
@@ -231,8 +231,12 @@ function turnToward(a, b, t) {
 
 const mix = (a, b, f) => { const v = a.clone().lerp(b, f); return v.lengthSq() > 1e-12 ? v.normalize() : a.clone(); };
 
-/** Aims the sticks through the animation. Returns the end of each stick at each sample. */
-function simulate(bones, sticks, times, looping) {
+/** Aims the sticks through the animation. Returns the end of each stick at each sample. `keep` (Keep my
+ * pose, owner 8 Dec: "sometimes I already have it and just want the chain to do the rest of the
+ * animation"): the animated pose is the resting pose. Each stick is carried along with its animated
+ * turn and only the body's movement swings it away; balls may come as close as the animation has
+ * them; a play-once animation starts on its pose and settles back into it by the end. */
+function simulate(bones, sticks, times, looping, keep = false) {
   const n = bones.length, count = sticks.length;
   const animated = sticks.map(frame => frame.map(s => s.tip.clone().sub(s.pivot).normalize()));
   // How the top of each chain is pushed around: its animated pivot's acceleration, smoothed. A loop's
@@ -253,10 +257,16 @@ function simulate(bones, sticks, times, looping) {
     for (let pass = 0; pass < 3; pass++) list = list.map((a, k) => a.clone().multiplyScalar(2).add(list[at(k - 1)]).add(list[at(k + 1)]).multiplyScalar(0.25));
     accel.set(top, list.map(a => a.length() > 6 * GRAVITY ? a.setLength(6 * GRAVITY) : a));
   }
-  // Where each stick aims: its weight's hang, mixed with its animated direction by Slack.
+  // Where each stick aims: its weight's hang, mixed with its animated direction by Slack. Keeping the
+  // pose, the hang only tilts the animated direction as far as the body's movement tilts it from down.
+  const down = new Vector3(0, 0, -1), tilt = new Quaternion();
   const targets = sticks.map((_, k) => bones.map((bone, i) => {
-    const hang = new Vector3(0, 0, -GRAVITY).sub(accel.get(bone.top)[k]);
-    return turnToward(animated[k][i], hang.lengthSq() > 1e-18 ? hang.normalize() : new Vector3(0, 0, -1), bone.slack);
+    const hang = new Vector3(0, 0, -GRAVITY).sub(accel.get(bone.top)[k]), dir = hang.lengthSq() > 1e-18 ? hang.normalize() : down.clone();
+    if (!keep) return turnToward(animated[k][i], dir, bone.slack);
+    // Gentle movement (idle animations stay under 0.4 g at the hand, attacks reach 3-6 g) leaves the pose.
+    const push = accel.get(bone.top)[k], felt = Math.max(0, push.length() - STILL * GRAVITY);
+    const leaned = new Vector3(0, 0, -GRAVITY).addScaledVector(push, felt > 0 ? -felt / push.length() : 0).normalize();
+    return turnToward(animated[k][i], animated[k][i].clone().applyQuaternion(tilt.setFromUnitVectors(down, leaned)), bone.slack);
   }));
   // Nothing turns faster than the fastest hand-made movement of a marked bone in this animation.
   let fastest = 0.15;
@@ -315,7 +325,8 @@ function simulate(bones, sticks, times, looping) {
       let moved = false;
       for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
         const i = balls[a], j = balls[b], bi = bones[i], bj = bones[j];
-        const reach = (bi.radius * bi.mark.size + bj.radius * bj.mark.size) * (1 - Math.max(0, Math.min(1, (bi.mark.overlap + bj.mark.overlap) / 2)));
+        let reach = (bi.radius * bi.mark.size + bj.radius * bj.mark.size) * (1 - Math.max(0, Math.min(1, (bi.mark.overlap + bj.mark.overlap) / 2)));
+        if (keep) reach = Math.min(reach, p.pivot[i].clone().addScaledVector(p.A[i], p.L[i]).distanceTo(p.pivot[j].clone().addScaledVector(p.A[j], p.L[j])));
         const normal = tips[i].clone().sub(tips[j]), size = normal.length(), key = i + ',' + j;
         if (size >= reach || size < 1e-9) { if (pass === 0) touching.delete(key); continue; }
         normal.divideScalar(size);
@@ -341,7 +352,9 @@ function simulate(bones, sticks, times, looping) {
       place(p);
     }
   };
+  let carried = null;
   const step = (p, dt) => {
+    if (keep) { if (carried) for (let i = 0; i < n; i++) d[i].applyQuaternion(q.setFromUnitVectors(carried[i], p.A[i])).normalize(); carried = p.A; }
     for (let i = 0; i < n; i++) aim(i, p, dt);
     place(p);
     if (balls.length > 1) collide(p, dt);
@@ -351,15 +364,20 @@ function simulate(bones, sticks, times, looping) {
     const length = Math.max(1e-6, times[k1] - times[k0]), steps = Math.max(1, Math.ceil(length / STEP)), dt = length / steps;
     for (let s = 1; s <= steps; s++) step(pose(k0, k1, s / steps), dt);
   };
-  // Settle first: hold the first pose until the swing comes to rest, so the start does not jump.
+  // Settle first: hold the first pose until the swing comes to rest, so the start does not jump. Keeping
+  // the pose, the start is the animated pose itself.
   const still = pose(0, 0, 0);
   place(still);
-  for (let s = 0; s < Math.ceil(SETTLE / STEP); s++) step(still, STEP);
+  if (!keep) for (let s = 0; s < Math.ceil(SETTLE / STEP); s++) step(still, STEP);
+  else carried = still.A;
   const record = () => tips.map(v => v.clone());
   if (!period) {
     const out = [record()];
     for (let k = 1; k < count; k++) { run(k - 1, k); out.push(record()); }
-    return out;
+    if (!keep) return out;
+    // Settle back into the animated pose over the last part.
+    const fadeFrom = 1 - END_FADE, weight = k => { const f = ((times[k] - times[0]) / (span || 1) - fadeFrom) / END_FADE; if (f <= 0) return 0; const c = Math.min(1, f); return c * c * (3 - 2 * c); };
+    return out.map((points, k) => points.map((v, i) => v.clone().lerp(sticks[k][i].tip, weight(k))));
   }
   // Looping: rounds until one repeats the one before. Its end is then (nearly) its own start; what is
   // left is faded over the last part of the loop into the round before, whose end is exactly this
@@ -389,8 +407,8 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
   const bones = prepare(model, marks);
   if (!bones.length) return;
   const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
-  const sticks = animatedSticks(model, bones, samples, frames), loop = looping || samePose(sticks);
-  const ends = amount ? simulate(bones, sticks, times, loop) : null;
+  const keep = swing.keepPose !== false, sticks = animatedSticks(model, bones, samples, frames), loop = looping || (!keep && samePose(sticks));
+  const ends = amount ? simulate(bones, sticks, times, loop, keep) : null;
   if (!ends) return;
   if (loop && !looping) ends[ends.length - 1] = ends[0].map(end => end.clone());
   const from = new Vector3(), to = new Vector3();
@@ -410,8 +428,8 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
 /** For tests and reports: the swung ends of the marked bones without writing rotations. */
 export function swingEnds(model, swing, { samples, frames, times, looping }) {
   const bones = prepare(model, swingMarks(swing));
-  const sticks = animatedSticks(model, bones, samples, frames);
-  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: sticks, ends: simulate(bones, sticks, times, looping || samePose(sticks)) };
+  const keep = swing.keepPose !== false, sticks = animatedSticks(model, bones, samples, frames);
+  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: sticks, ends: simulate(bones, sticks, times, looping || (!keep && samePose(sticks)), keep) };
 }
 
 /** The marked bones stand exactly where they started at the end: every pivot and end within 0.1 unit. */

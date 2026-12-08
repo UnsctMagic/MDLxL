@@ -1143,6 +1143,7 @@
   {"id":"transfer:setup-load","label":"Load setup","group":"transfer","category":"Transfer"},
   {"id":"transfer:setup-save","label":"Save setup","group":"transfer","category":"Transfer"},
   {"id":"transfer:sounds","label":"Sounds","group":"transfer","category":"Transfer"},
+  {"id":"transfer:swing-keep-pose","label":"Keep my pose","group":"transfer","category":"Transfer"},
   {"id":"transfer:swing-mark-chain","label":"Mark its chain","group":"transfer","category":"Transfer"},
   {"id":"transfer:take-from","label":"Take from the donor view","group":"transfer","category":"Transfer"},
   {"id":"transfer:take-whole-body","label":"Take whole body","group":"transfer","category":"Transfer"},
