@@ -124,6 +124,15 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       await controls.getByRole('button', { name: 'Mark its chain' }).click();
       for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2']) await page.waitForFunction(id => /Chain/.test(document.querySelector(`[role="dialog"][aria-label="Transfer"] button[data-part="swing:${id}"]`)?.innerText || ''), idOf(name));
     });
+    // Owner, 8 Dec: "Hide handles should hide the dots".
+    await step('Handles off hides the swing dots; on shows them again', async () => {
+      const handles = dialog.locator('section[aria-label="Result"] button[data-hotkey="transfer:handles"]');
+      assert.equal(await handles.getAttribute('aria-pressed'), 'false');
+      assert.equal((await readResult()).config.dots?.length || 0, 0, 'no dots while Handles is off');
+      await handles.click();
+      await page.waitForFunction(() => document.querySelector('[role="dialog"][aria-label="Transfer"] section[aria-label="Result"] button[data-hotkey="transfer:handles"]')?.getAttribute('aria-pressed') === 'true');
+      assert.ok((await readResult()).config.dots?.length > 0, 'dots back with Handles on');
+    });
     await step('every chain link has a dot; clicking each picks it', async () => {
       results.dots = [];
       for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain2_1', 'Flail_Chain2_2', 'Flail_Chain3_1', 'Flail_Chain3_2', 'Flail_Ball2', 'Flail_Ball3', 'Cape_2', 'BackSkirt_1']) {

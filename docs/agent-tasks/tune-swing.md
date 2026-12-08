@@ -148,3 +148,11 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
 - Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-08`, launcher `_START HERE\TEST - TUNE SWING 08.cmd`
   opening `test-models\TEST FLAIL 08.mdx`. Click-through passed hidden (23 steps, zero errors). Waiting
   for the owner's hand test.
+
+## Handles hide the dots (owner, 8 Dec, on build 08) — built in build 09
+
+- Owner: "Hide handles should hide the dots". With Handles off, the Swing view shows no dots, no picked
+  bone and no highlight (`swingPose` in `app/Transfer.jsx`); on shows them again. Click-through step
+  `Handles off hides the swing dots; on shows them again` (fails on build 08: 18 dots shown). Build
+  `TestBuilds\tune-swing-09`, launcher `TEST - TUNE SWING 09.cmd`, model `TEST FLAIL 09.mdx`; click-through
+  passed hidden (24 steps, zero errors).
