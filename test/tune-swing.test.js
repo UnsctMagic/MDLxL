@@ -190,28 +190,23 @@ real('Keep my pose off: a play-once animation that ends in its start pose closes
   assert.ok(steps.at(-1) <= typical * 1.5 && seam <= typical * 1.5, `the last step ${steps.at(-1).toFixed(1)} and the seam ${seam.toFixed(1)} against a usual ${typical.toFixed(1)}`);
 });
 
-// Owner, 8 Dec: "It adjusts the stand ready pose - even though its perfectly animated balls of weight ...
-// if i cant get it from a perfect stand ready to a perfect stand ready" and "sometimes I already have it
-// and just want the chain to do the rest of the animation". Keep my pose (on unless switched off).
-real('Keep my pose: idle stays as animated, a play-once attack starts and ends on its pose and swings between', () => {
-  const plain = load('tune-swing-attack3'), model = load('tune-swing-attack3');
-  const bones = {};
-  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
-  for (const name of ['Stand Ready', 'Stand']) {
-    const sequence = sequenceOf(model, name);
-    const built = buildTune(model, sequence, { sequence, actor: 'both', parts: {}, sources: {}, swing: { bones } });
-    assert.ok(built.driven.every(id => !bones[id]), `${name}: the gentle idle leaves every flail bone as animated`);
+// Owner, 8 Dec: "if i cant get it from a perfect stand ready to a perfect stand ready", then of the swing
+// that did not do that: "the result before WAS GOOD ... It has to find a way to animate what it did before
+// FROM the start and to the end". Keep my pose (on unless switched off).
+real('Keep my pose: a play-once attack starts and ends on its own pose and plays the same swing between', () => {
+  const plain = load('tune-swing-attack3'), keep = load('tune-swing-attack3'), off = load('tune-swing-attack3');
+  const name = 'Attack - 3', sequence = sequenceOf(plain, name), [start, end] = plain.Sequences[sequence].Interval, bones = {};
+  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(plain, bone)] = { kind };
+  swingAndSave(keep, name, { bones });
+  swingAndSave(off, name, { bones, keepPose: false });
+  const at = (model, ball, t) => new Vector3().setFromMatrixPosition(transferSample(model, sequence, t).world.get(idOf(model, ball)));
+  for (const ball of BALLS) for (const t of [start, end]) assert.ok(at(keep, ball, t).distanceTo(at(plain, ball, t)) < 0.5, `${ball} on its own pose at ${t - start}`);
+  for (const ball of BALLS) for (const f of [0.3, 0.5, 0.7]) {
+    const t = Math.round(start + (end - start) * f);
+    assert.ok(at(keep, ball, t).distanceTo(at(off, ball, t)) < 1, `${ball} plays the same swing at ${Math.round(f * 100)}%`);
   }
-  const name = 'Attack - 3';
-  swingAndSave(model, name, { bones });
-  const swung = ballPath(model, name), made = ballPath(plain, name);
-  const off = k => Math.max(...swung[k].map((ball, i) => ball.distanceTo(made[k][i])));
-  assert.ok(off(0) < 0.5, `starts on the animated pose (${off(0).toFixed(2)})`);
-  const [, end] = model.Sequences[sequenceOf(model, name)].Interval;
-  for (const ball of BALLS) {
-    const id = idOf(model, ball), a = new Vector3().setFromMatrixPosition(transferSample(model, sequenceOf(model, name), end).world.get(id)), b = new Vector3().setFromMatrixPosition(transferSample(plain, sequenceOf(plain, name), end).world.get(id));
-    assert.ok(a.distanceTo(b) < 0.5, `${ball} on its last animated frame`);
-  }
-  const most = Math.max(...swung.map((_, k) => off(k)));
-  assert.ok(most > 60, `the swing is strong in between (${most.toFixed(1)})`);
+  const swung = ballPath(keep, name), made = ballPath(plain, name), handMade = measure(made);
+  const most = Math.max(...swung.map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(made[k][i])))));
+  assert.ok(most > 60, `the swing is strong (${most.toFixed(1)} from the animated path)`);
+  assert.ok(measure(swung).fastest <= handMade.fastest, `blending in and out is no faster than the animation itself (${measure(swung).fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
 });

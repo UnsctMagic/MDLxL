@@ -828,7 +828,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     {swingId == null ? <>
       <div className="xf-part-title"><b>Swing</b></div>
       {swingSlider(SWING_FIELDS.amount, Math.round((swing.amount ?? SWING_DEFAULTS.amount) * 100), (v, live) => writeSwing({ ...swing, amount: v / 100 }, live))}
-      <label className="xf-check" title="On: the animation's own pose is the resting pose. Gentle movement such as Stand leaves the chain as animated, only real movement swings it, and an animation that plays once starts and ends on its own pose. Off: the chain hangs by its weight and makes its own resting pose."><input type="checkbox" data-hotkey="transfer:swing-keep-pose" data-hotkey-manual data-hotkey-label="Keep my pose" checked={swing.keepPose !== false} onChange={e => writeSwing({ ...swing, keepPose: e.target.checked ? undefined : false })}/> Keep my pose</label>
+      <label className="xf-check" title="On: an animation that plays once, such as an attack, starts on its own pose, blends into the swing and back into its own pose at the end. Off: the swing plays from the first frame to the last."><input type="checkbox" data-hotkey="transfer:swing-keep-pose" data-hotkey-manual data-hotkey-label="Keep my pose" checked={swing.keepPose !== false} onChange={e => writeSwing({ ...swing, keepPose: e.target.checked ? undefined : false })}/> Keep my pose</label>
       <p className="xf-note">Double-click a part of the model to mark it as a ball or a chain.</p>
     </> : <>
       <div className="xf-part-title"><b translate="no">{boneName(swingId)}</b></div>
