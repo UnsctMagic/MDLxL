@@ -45,5 +45,5 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   view shows only a dot per bone that can swing (`swingDots`: middle of its own skin, else its pivot),
   clicked like plate dots; double-click still works. On a Ball, **Mark its chain** marks the links it
   hangs from up to where the chain splits (`chainAbove`).
-- Test build: `D:\Claude\MDLxL\TestBuilds	une-swing-02`, launcher `_START HERE\TEST - TUNE SWING 02.cmd`
+- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-02`, launcher `_START HERE\TEST - TUNE SWING 02.cmd`
   opening `test-models\TEST FLAIL 02.mdx` (build 01 kept for now). Waiting for the owner's hand test.
