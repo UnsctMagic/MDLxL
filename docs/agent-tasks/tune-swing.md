@@ -55,17 +55,17 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   clicked like plate dots; double-click still works. On a Ball, **Mark its chain** marks the links it
   hangs from up to where the chain splits (`chainAbove`).
 - Defaults (owner, 8 Dec: "the results I got with that model are pretty good - so default settings should
-  aim for results like this"): fitted to his saved spin (`D:\Claude\MDLxL\TestBuilds\saved\BazokaGuy20
-  SWING.mdx`, written from build 01's recovery backup). His per-bone settings reproduce it to 3.7° mean:
+  aim for results like this"): fitted to the owner's saved spin (`D:\Claude\MDLxL\TestBuilds\saved\BazokaGuy20
+  SWING.mdx`, written from build 01's recovery backup). The owner's per-bone settings reproduce it to 3.7° mean:
   Swing ~175 %, balls weight 18-20, top links slack 30-45 %, links holding a ball 75-85 %, small or deep-
   overlapping balls. One default set can't copy per-chain choices; the chosen one gets 9.4° (old defaults
   28°): `SWING_DEFAULTS` amount 1.75, ball weight 18 / size 75 % / overlap 50 % / bounce 40 %, chain slack
-  45 %, and 80 % for the link a ball hangs from directly (`swingHolders`, `swingMark(mark, holder)`). His
+  45 %, and 80 % for the link a ball hangs from directly (`swingHolders`, `swingMark(mark, holder)`). The owner's
   result is calm (balls at most 46 per 1/30 s against the hand-made 80) and lets balls pass through each
   other (3.2 apart), so the defaults test checks calm, and the clash test sets Size 100 % / Overlap 10 %.
 - Stacked dots: the three chain tops can sit within a few pixels; clicking the same spot again picks
   the next dot there (the shared Movement selection cycle in `pickPoseHandle`).
 - Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-03`, launcher `_START HERE\TEST - TUNE SWING 03.cmd`
-  opening `test-models\TEST FLAIL 03.mdx` (the owner's model with his own edits, just before his swing
+  opening `test-models\TEST FLAIL 03.mdx` (the owner's model with the owner's own edits, just before the swing
   Save). Click-through passed hidden on it (21 steps, zero errors). Builds 01 (owner's live window) and
   02 kept for now. Waiting for the owner's hand test.
