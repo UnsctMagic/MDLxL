@@ -84,3 +84,24 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   opening `test-models\TEST FLAIL 06.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden on
   Attack - 1 (22 steps, zero errors). Marking and saving Attack - 3 there leaves the first and last keys
   equal to the owner's. Waiting for the owner's hand test.
+
+## Next: Stiff chain (owner, 8 Dec, after build 06; not built yet, waiting for go)
+
+- Owner on build 06: "Still very bad ... before the chains were stiff - so they were straight like the
+  pole and animated like that, now they are starting already hanging". Build 04 worked on
+  `BazokaGuy_Attack34.mdx` because its flail had no hanging keys: "if I used straight starting points
+  (so un-adjusted flail in stand ready) - it works good".
+- **The rule (owner's words, keep exactly):** "If you use a SLACKED position to measure - it wont work.
+  What happened here was the pose it was before was the UNANIMATED pose of stand ready - before we added
+  the weight to the flail, if I use that the path is correct. Therefore the first position - with the
+  chains already hanging down - wont read the same as what I did in version 4 with an unanimated chain
+  to begin with."
+- So the swing's reference is the **unanimated chain**: the marked bones without their own keys in that
+  animation (bind pose), carried by the weapon/hand animation. NOT the first frame, NOT any hanging
+  (slacked) pose. Measured: the unkeyed flail bends only 8/1, 2/1 and 12/1 degrees between links
+  (straight like a pole).
+- Planned: a Stiff chain checkbox on the Swing row, ticked by default. On: `animatedSticks` for the
+  swing are taken with the marked bones' own keys dropped (bind pose under the animated weapon); the
+  build 04 `simulate` runs on those. Keep my pose then blends from the owner's real (hanging) first-frame
+  pose into that swing and back at the end. Off: the chain's own keys as now. Check on Attack - 3 of
+  `BazokaGuy_Attack3.mdx` against the build 04 result on Attack34; then build 07.
