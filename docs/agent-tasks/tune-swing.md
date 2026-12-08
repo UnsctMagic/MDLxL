@@ -41,7 +41,9 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   checks; loops close; Swing 0 % writes nothing; only marked bones written; picking rules) and
   `test/tune-swing.electron.cjs` (packaged, hidden: every new control, − and +, camera drag, Save writes
   only the marked bones, Ctrl+Z). Fixtures `tune-swing-bazoka`, `tune-swing-bad` in MDLxL-TestModels/tune-swing.
-- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-01`, launcher `_START HERE\TEST - TUNE SWING 01.cmd`
-  opening `test-models\TEST FLAIL 01.mdx`. Waiting for the owner's hand test.
-- Known: the thin first chain links are hard to hit with a double-click from the default camera
-  (a ball can hang in front of a link); turn the view or pick the next link.
+- Picking (owner, 8 Dec: "I find it impossible to click the bones"): while Swing is chosen the result
+  view shows only a dot per bone that can swing (`swingDots`: middle of its own skin, else its pivot),
+  clicked like plate dots; double-click still works. On a Ball, **Mark its chain** marks the links it
+  hangs from up to where the chain splits (`chainAbove`).
+- Test build: `D:\Claude\MDLxL\TestBuilds	une-swing-02`, launcher `_START HERE\TEST - TUNE SWING 02.cmd`
+  opening `test-models\TEST FLAIL 02.mdx` (build 01 kept for now). Waiting for the owner's hand test.
