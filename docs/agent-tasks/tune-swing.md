@@ -70,18 +70,17 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   41 units from its start). `applySwing` now treats a play-once animation whose marked bones end where
   they start (`samePose`, 0.1 unit) as a loop and ends on the first frame's swing; others (Death) keep a
   free end. Fixture `tune-swing-attack3` (`BazokaGuy_Attack3.mdx`, owner's model with Attack - 3).
-- Keep my pose (owner, 8 Dec: "It adjusts the stand ready pose - even though its perfectly animated balls
-  of weight", "i want default to be strong", and "Toggle it, sometimes I want the chain to create a stand
-  ready/resting pose, sometimes I already have it"): `swing.keepPose`, a checkbox on the Swing row, on
-  unless `false`. On: each stick is carried along with its animated turn; the hang only tilts the
-  animated direction by the body's acceleration beyond `STILL` 0.5 g (idle hands measure under 0.4 g,
-  walks 0.5-2 g, attacks 3-6 g); balls may come as close as the animation has them; play-once
-  animations start on the animated pose (no settle) and fade back into it over the last `END_FADE`
-  25 %. Off: the gravity hang as before, including the build-04 same-pose loop rule. BazokaGuy_Attack3:
-  Stand Ready and Stand unchanged; Attack - 3 first and last keys equal the owner's, swing up to 149
-  units between. Looping animations (the spin) still loop on their own swung pose.
-- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-05`, launcher `_START HERE\TEST - TUNE SWING 05.cmd`
-  opening `test-models\TEST FLAIL 05.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden on
-  Attack - 1 (22 steps, zero errors; with Keep my pose on, Stand has no swing to save). Marking and
-  saving Attack - 3 there leaves the first and last keys equal to the owner's. Waiting for the owner's
-  hand test.
+- Keep my pose (owner, 8 Dec: "if i cant get it from a perfect stand ready to a perfect stand ready",
+  "Toggle it", then after build 05 changed the swing itself: "now it does 0 animation ... the result
+  before WAS GOOD. It has to find a way to animate what it did before FROM the start and to the end"):
+  `swing.keepPose`, a checkbox on the Swing row, on unless `false`. The swing is build 04's, unchanged
+  (`simulate` untouched; build 05's idle dead zone, carried pose and ball-distance cap were removed). On
+  a play-once animation `applySwing` turns each stick from its animated direction toward the swung one
+  by `keepShare`: 0 on the first and last frame, eased to 1 over the first and last fifth (`BLEND` 0.2;
+  never through the pivot: a straight blend of positions jumped 222 units). Attack - 3: first and last
+  keys equal the owner's; 20-80 % identical to build 04; fastest ball 87 per 1/30 s against the owner's
+  own 100 (blend 0.25: 84, 0.3: 82). Off: build 04 exactly. Looping animations are not blended.
+- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-06`, launcher `_START HERE\TEST - TUNE SWING 06.cmd`
+  opening `test-models\TEST FLAIL 06.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden on
+  Attack - 1 (22 steps, zero errors). Marking and saving Attack - 3 there leaves the first and last keys
+  equal to the owner's. Waiting for the owner's hand test.
