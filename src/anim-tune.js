@@ -189,8 +189,9 @@ function stanceSamples(model, sequence, rig, part, samples, times) {
   });
 }
 
-function collectTracks(samples, frames, built) {
+function collectTracks(samples, frames, built, keep) {
   const tracks = new Map(built.tracks), changed = new Map();
+  for (const id of keep || []) if (samples[0]?.local.has(id)) changed.set(id, new Set(['Rotation']));
   for (const [k, over] of frames.entries()) for (const [id, value] of over) {
     const original = samples[k].local.get(id), dense = built.tracks.get(id);
     const rotation = dense?.Rotation ? new Quaternion().fromArray(dense.Rotation, 4*k).normalize() : original.r;
@@ -235,14 +236,15 @@ export function tuneRecipe(model, sequence, tune) {
 }
 
 /** Dense engine shared by Tune preview, aiming and Save. Does not mutate model or Stage A. */
-export function buildTune(model, sequence, tune = {}, { sources = new Map(), stageA } = {}) {
+/** `keep`: bones whose Rotation is always written (src/tune-swing.js swingBase: a saved swing put back). */
+export function buildTune(model, sequence, tune = {}, { sources = new Map(), stageA, keep } = {}) {
   const { Interval: [start,end], NonLooping } = model.Sequences[sequence];
   const base = { sequence, actor: tune.actor };
   const built = stageA || buildTransfer(model, sources, tuneRecipe(model, sequence, tune));
   const parts = tune.parts || {};
   const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length || (!p.donor && Number(p.sync)));
   const swing = hasSwing(tune.swing);
-  if (!edited.length && !swing) return built;
+  if (!edited.length && !swing && !keep?.length) return built;
   const rig = tuneRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
   const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
   const looping = !NonLooping, { times,length } = built;
@@ -297,7 +299,7 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
   // Swing (src/tune-swing.js) last: the marked bones react to the body as it now moves.
   if (swing) applySwing(model, tune.swing, { samples, frames, times, looping });
   if (looping && frames.length > 1) frames[frames.length-1] = frames[0];
-  return collectTracks(samples,frames,built);
+  return collectTracks(samples,frames,built,keep);
 }
 
 /** Replace the dense result in an existing animation. The caller owns the editor transaction. */

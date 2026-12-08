@@ -25,9 +25,42 @@ import { Quaternion, Vector3 } from 'three';
 import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
 import { transferPoseTools, transferRotation } from './anim-transfer.js';
 
+/** Save bakes Swing into the marked bones' keys, and the window keeps the marks afterwards. The base
+ * holds those bones' Rotation and Translation from before the animation's first Save (bones already
+ * in `base` keep their entry). `swingBaseModel` shows the model with them, so a later build swings the
+ * animation as it was made instead of swinging the saved swing again. */
+export function swingBase(model, swing, base) {
+  const next = new Map(base || []);
+  for (const id of Object.keys(swing?.bones || {}).map(Number)) {
+    const bone = (model.Bones || []).find(b => b.ObjectId === id);
+    if (!bone || next.has(id)) continue;
+    const entry = {};
+    for (const property of ['Rotation', 'Translation']) if (Object.hasOwn(bone, property)) entry[property] = structuredClone(bone[property]);
+    next.set(id, entry);
+  }
+  return next;
+}
+
+export function swingBaseModel(model, base) {
+  if (!base?.size) return model;
+  return { ...model, Bones: model.Bones.map(bone => base.has(bone.ObjectId) ? { ...bone, ...base.get(bone.ObjectId) } : bone) };
+}
+
+/** The keys of `ids` inside the animation, as text: tells whether the model still holds a Save. */
+export function swingKeysPrint(model, sequence, ids) {
+  const [start, end] = model.Sequences?.[sequence]?.Interval || [0, -1], wanted = new Set(ids);
+  return JSON.stringify((model.Bones || []).filter(bone => wanted.has(bone.ObjectId)).map(bone => ['Rotation', 'Translation']
+    .map(property => (bone[property]?.Keys || []).filter(key => key.Frame >= start && key.Frame <= end).map(key => [key.Frame, ...key.Vector]))));
+}
+
+// Defaults (owner, 8 Dec: "the results I got with that model are pretty good - so default settings should
+// aim for results like this"): measured from the owner's saved BazokaGuy20 spin. Heavy balls that meet
+// softly, links that hang tighter at the top and loosest where the ball hangs (`holder`), Swing 175%.
 export const SWING_DEFAULTS = Object.freeze({
-  ball: Object.freeze({ weight: 5, size: 1, overlap: 0.1, bounce: 0.4 }),
-  chain: Object.freeze({ slack: 0.5 }),
+  amount: 1.75,
+  ball: Object.freeze({ weight: 18, size: 0.75, overlap: 0.5, bounce: 0.4 }),
+  chain: Object.freeze({ slack: 0.45 }),
+  holder: Object.freeze({ slack: 0.8 }),
 });
 
 // Model units per millisecond squared: 9.8 m/s² at about 60 units to the metre (a Footman is ~100 tall).
@@ -46,9 +79,22 @@ export function swingMarks(swing) {
 
 export const hasSwing = swing => Object.keys(swingMarks(swing)).length > 0;
 
-/** A mark with its kind's defaults filled in. */
-export function swingMark(mark) {
-  return { ...SWING_DEFAULTS[mark.kind], ...mark };
+/** A mark with its kind's defaults filled in; a link a ball hangs from directly (`holder`) starts looser. */
+export function swingMark(mark, holder = false) {
+  return { ...SWING_DEFAULTS[mark.kind], ...(holder && mark.kind === 'chain' ? SWING_DEFAULTS.holder : {}), ...mark };
+}
+
+/** The marked bones a marked ball hangs from directly: the nearest marked bone above each ball. */
+export function swingHolders(model, swing) {
+  const marks = swingMarks(swing), byId = new Map(allNodes(model).map(node => [node.ObjectId, node])), result = new Set();
+  for (const [id, mark] of Object.entries(marks)) {
+    if (mark.kind !== 'ball') continue;
+    for (let p = byId.get(Number(id))?.Parent, seen = new Set(); p != null && p >= 0 && !seen.has(p); p = byId.get(p)?.Parent) {
+      seen.add(p);
+      if (marks[p]) { result.add(p); break; }
+    }
+  }
+  return result;
 }
 
 /** Bones that may swing: animated by their own rotation (not a global sequence), not the root, and not a
@@ -121,7 +167,8 @@ function prepare(model, marks) {
   const depth = id => { let n = 0; for (let p = parentOf(id), seen = new Set(); p != null && !seen.has(p); p = parentOf(p)) { seen.add(p); n++; } return n; };
   const skin = skinOf(model), pivot = id => new Vector3().fromArray(nodePivot(model, byId.get(id), id));
   const order = ids.sort((a, b) => depth(a) - depth(b));
-  const bones = order.map(id => ({ id, mark: swingMark(marks[id]), holder: holder(id), pivot: pivot(id) }));
+  const holders = new Set(ids.filter(id => marks[id].kind === 'ball').map(holder).filter(id => id != null));
+  const bones = order.map(id => ({ id, mark: swingMark(marks[id], holders.has(id)), holder: holder(id), pivot: pivot(id) }));
   const index = new Map(bones.map((bone, i) => [bone.id, i]));
   for (const bone of bones) {
     bone.parent = bone.holder == null ? -1 : index.get(bone.holder);
@@ -338,7 +385,7 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
   if (!Object.keys(marks).length || !samples.length) return;
   const bones = prepare(model, marks);
   if (!bones.length) return;
-  const amount = Math.max(0, Number(swing.amount ?? 1));
+  const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
   const sticks = animatedSticks(model, bones, samples, frames);
   const ends = amount ? simulate(bones, sticks, times, looping) : null;
   if (!ends) return;

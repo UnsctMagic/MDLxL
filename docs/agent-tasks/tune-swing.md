@@ -34,8 +34,17 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   bones listed under it; while Swing or a swing bone is chosen, double-clicking the model picks the bone
   under the mouse (`deepestBone` of `partBones` filtered by `canSwing`; key `swing:<id>`); None / Ball /
   Chain buttons; Ball: Weight 1-20, Size 25-300 %, Overlap 0-100 %, Bounce 0-100 %; Chain: Slack 0-100 %;
-  Swing row: Swing 0-200 %. Marks carry to the next animation chosen in Tune unless that animation was
-  saved with swing in this window. A tail part (BazokaGuy's back skirt reads as one) can be marked.
+  Swing row: Swing 0-200 %. Marks carry to the next animation chosen in Tune. A tail part (BazokaGuy's
+  back skirt reads as one) can be marked.
+- Save keeps the marks (owner, 8 Dec: after Save the marks vanished, so the settings looked lost and
+  Save stayed grey). Save bakes the swing and leaves `tunes[seq] = { swing }`; `swingBases[seq]` holds
+  each swung bone's Rotation/Translation from before the animation's first Save (`swingBase`). Builds
+  then run on `swingBaseModel(model, base)` with `keep` (those bones always written), so a change
+  after Save replaces the swing instead of stacking it, and unmarking all puts the made keys back.
+  `savedSwing` (tune + `swingKeysPrint`) greys Save and silences the close warning until something
+  changes; an editor Undo of the Save makes it saveable again. Other Tune edits still leave the tune on
+  Save, as before. Limits: the base lives in the open window only; a model saved with swing and opened
+  again has no base, so marking those bones again swings the saved swing.
 - Tests: `test/tune-swing.test.js` (spin measured as played every 1/30 s: balls never closer than their
   sizes less Overlap, no ball faster than 1.35x the hand-made spin, the owner's bad example fails the same
   checks; loops close; Swing 0 % writes nothing; only marked bones written; picking rules) and

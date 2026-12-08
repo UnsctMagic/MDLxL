@@ -1,7 +1,8 @@
 // XFER Tune Swing with the real mouse in a packaged build (run hidden via scripts/hidden-run.ps1, MDLXL_TEST_EXE set).
 // BazokaGuy's flail: choose Swing, double-click a ball and a chain link on the model, mark them Ball and Chain, use
 // every slider (drag and its − / +), the None button and the whole-result Swing slider; Save rewrites only the
-// marked bones in that animation, and the editor's Ctrl+Z brings the old one back. Zero page errors throughout.
+// marked bones in that animation and keeps the marks (owner, 8 Dec), a change saves again on the same bones, and
+// the editor's Ctrl+Z brings the old one back. Zero page errors throughout.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -51,6 +52,7 @@ async function dotPoint(id) {
   const { projectPoseHandles } = await import('../app/pose-overlay.js'), { withNodeTracks } = await import('../src/transfer-window.js');
   const handles = projectPoseHandles(withNodeTracks(model, view.liveTracks), view.config, view.frame, view.sequence, camera, view.box.width, view.box.height, view.frame, undefined, undefined, view.transformMode);
   const dot = handles.find(handle => handle.dot && handle.id === id && handle.visible);
+  results.dotsAt = handles.filter(handle => handle.dot).map(handle => [handle.id, Math.round(handle.x), Math.round(handle.y), handle.visible]);
   return dot && { x: view.box.x + dot.x, y: view.box.y + dot.y, count: handles.filter(handle => handle.dot).length };
 }
 const signature = () => page.evaluate(() => {
@@ -104,7 +106,8 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
     });
     for (const field of ['weight', 'size', 'overlap', 'bounce']) await step(`${field}: click the slider, then + and −`, async () => {
       const input = controls.locator(`input[data-field="${field}"]`), start = Number(await input.inputValue()), box = await input.boundingBox();
-      await page.mouse.click(box.x + box.width * .8, box.y + box.height / 2);
+      const [min, max] = [Number(await input.getAttribute('min')), Number(await input.getAttribute('max'))];
+      await page.mouse.click(box.x + box.width * ((start - min) / (max - min) > .5 ? .2 : .8), box.y + box.height / 2);
       await page.waitForFunction(({ field, start }) => Number(document.querySelector(`aside[aria-label="Parts"] input[data-field="${field}"]`)?.value) !== start, { field, start });
       const moved = Number(await input.inputValue()), row = input.locator('xpath=ancestor::div[contains(@class,"xf-slider")]');
       await row.locator('button.range-step-down').click();
@@ -121,8 +124,15 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain2_1', 'Flail_Chain2_2', 'Flail_Chain3_1', 'Flail_Chain3_2', 'Flail_Ball2', 'Flail_Ball3', 'Cape_2', 'BackSkirt_1']) {
         const point = await dotPoint(idOf(name));
         assert.ok(point, name + ' has a visible dot');
-        await page.mouse.click(point.x, point.y);
-        await pressed(`button[data-part="swing:${idOf(name)}"]`);
+        // Dots on top of each other: each click on the same spot picks the next one there.
+        const wanted = `[role="dialog"][aria-label="Transfer"] button[data-part="swing:${idOf(name)}"]`;
+        for (let i = 0; i < 6 && await page.evaluate(s => document.querySelector(s)?.getAttribute('aria-pressed') !== 'true', wanted); i++) {
+          await page.mouse.click(point.x, point.y); await page.waitForTimeout(250);
+        }
+        try { await pressed(`button[data-part="swing:${idOf(name)}"]`); } catch (error) {
+          results.dotMiss = { name, point, others: results.dotsAt, picked: await dialog.locator('[aria-label="Parts list"] button[aria-pressed="true"]').evaluateAll(list => list.map(b => b.dataset.part)) };
+          await dialog.screenshot({ path: path.join(out, 'tune-swing-dot-miss.png') }); throw error;
+        }
         results.dots.push(name);
       }
     });
@@ -135,7 +145,7 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       await controls.locator('button[data-swing-kind="chain"]').click();
       await pressed('button[data-swing-kind="chain"]');
       const input = controls.locator('input[data-field="slack"]'), start = Number(await input.inputValue()), box = await input.boundingBox();
-      await page.mouse.click(box.x + box.width * .85, box.y + box.height / 2);
+      await page.mouse.click(box.x + box.width * (start > 50 ? .15 : .85), box.y + box.height / 2);
       await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="slack"]')?.value) !== start, start);
     });
     await step('None unmarks, Chain marks again', async () => {
@@ -148,7 +158,7 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
     await step('the Swing row slider changes the whole result', async () => {
       await dialog.locator('button[data-part="swing"]').click();
       const input = controls.locator('input[data-field="swing"]'), start = Number(await input.inputValue()), box = await input.boundingBox();
-      await page.mouse.click(box.x + box.width * .75, box.y + box.height / 2);
+      await page.mouse.click(box.x + box.width * (start > 100 ? .25 : .75), box.y + box.height / 2);
       await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="swing"]')?.value) !== start, start);
     });
     await step('the camera still turns with the mouse', async () => {
@@ -166,10 +176,40 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       results.changed = changed;
       assert.deepEqual(changed, ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', link].sort());
     });
-    await step('Ctrl+Z brings the old animation back', async () => {
+    // Owner, 8 Dec: after Save the marks vanished and nothing could be saved again.
+    const marked = ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', link];
+    const marksShown = () => page.waitForFunction(ids => ids.every(id => /Ball|Chain/.test(document.querySelector(`[role="dialog"][aria-label="Transfer"] button[data-part="swing:${id}"]`)?.innerText || '')), marked.map(idOf), { timeout: 10000 });
+    const saveButton = dialog.getByRole('button', { name: 'Save', exact: true });
+    await step('after Save the marks stay, and Save waits for a change', async () => {
+      await marksShown();
+      assert.equal(await saveButton.isDisabled(), true, 'nothing new to save');
+    });
+    await step('another animation and back: the marks are still there', async () => {
+      const menu = dialog.locator('section[aria-label="Result"] select.xs-animation'), spin = await menu.inputValue();
+      const other = await menu.locator('option', { hasText: /^Stand$/ }).getAttribute('value');
+      await menu.selectOption(other); await waitBuilt();
+      await menu.selectOption(spin); await waitBuilt();
+      await marksShown();
+      assert.equal(await saveButton.isDisabled(), true, 'still saved');
+    });
+    const firstSave = await signature();
+    await step('a change after Save can be saved again, on the same bones', async () => {
+      await dialog.locator('button[data-part="swing"]').click();
+      const input = controls.locator('input[data-field="swing"]'), start = Number(await input.inputValue());
+      await input.locator('xpath=ancestor::div[contains(@class,"xf-slider")]').locator('button.range-step-up').click();
+      await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="swing"]')?.value) > start, start);
+      await waitBuilt();
+      await saveButton.click();
+      await dialog.getByText('Saved', { exact: true }).waitFor();
+      const after = await signature();
+      assert.deepEqual(Object.keys(after).filter(name => after[name] !== before[name]).sort(), [...marked].sort());
+      assert.notEqual(after.Flail_Ball1, firstSave.Flail_Ball1, 'the new swing replaced the first');
+      await marksShown();
+    });
+    await step('Ctrl+Z twice brings the old animation back', async () => {
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       await dialog.waitFor({ state: 'detached' });
-      await page.keyboard.press('Control+z');
+      await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
       await page.waitForFunction(old => { const node = window.__mdlxl.model().Bones.find(bone => bone.Name === 'Flail_Ball1'); return JSON.stringify([node.Translation, node.Rotation, node.Scaling]) === old; }, before.Flail_Ball1, { timeout: 10000 });
     });
     assert.deepEqual(results.errors, [], 'zero page errors');

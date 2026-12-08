@@ -7,7 +7,7 @@ import { allNodes } from '../src/animation.js';
 import { transferSample } from '../src/anim-transfer.js';
 import { applyTune, buildTune } from '../src/anim-tune.js';
 import { tuneHasEdits } from '../src/tune-window.js';
-import { canSwing, chainAbove, deepestBone, swingDots } from '../src/tune-swing.js';
+import { canSwing, chainAbove, deepestBone, swingBase, swingBaseModel, swingDots, swingKeysPrint } from '../src/tune-swing.js';
 import { tuneRig } from '../src/tune-plates.js';
 import { fixturePath, skipWithoutModels } from './helpers/tune-samples.js';
 
@@ -21,12 +21,12 @@ const idOf = (model, name) => allNodes(model).find(node => node.Name === name).O
 const BALLS = [1, 2, 3].map(n => `Flail_Ball${n}`);
 
 /** The marks as the Tune window writes them: Ball and Chain with the window's defaults. */
-function flailMarks(model, slack = 0.8) {
+function flailMarks(model, slack = 0.8, ball = {}) {
   const bones = {};
   for (const n of [1, 2, 3]) {
     bones[idOf(model, `Flail_Chain${n}_1`)] = { kind: 'chain', slack };
     bones[idOf(model, `Flail_Chain${n}_2`)] = { kind: 'chain', slack };
-    bones[idOf(model, `Flail_Ball${n}`)] = { kind: 'ball' };
+    bones[idOf(model, `Flail_Ball${n}`)] = { kind: 'ball', ...ball };
   }
   for (const name of ['Cape_1', 'Cape_2', 'Cape_3', 'Cape_4', 'BackSkirt_1', 'BackSkirt_2', 'BackSkirt_3']) bones[idOf(model, name)] = { kind: 'chain', slack: 0.5 };
   return bones;
@@ -68,15 +68,15 @@ function measure(frames) {
   return { closest, fastest };
 }
 
-// Balls are 26.4 across (mean radius 13.2); the default Overlap lets them sink 10%.
-const TOUCH = 26.4 * 0.9;
+// Balls are 26.4 across (mean radius 13.2). At Size 100% and Overlap 10% they meet at 90% of that.
+const TOUCH = 26.4 * 0.9, CLASH = { size: 1, overlap: 0.1 };
 
 real('Swing keeps the spin controlled where the owner\'s free-physics examples ran wild', () => {
   const bad = measure(ballPath(load('tune-swing-bad'), 'Attack Walk Stand Spin'));
   assert.ok(bad.closest < TOUCH * 0.5 || bad.fastest > 100, `the bad example is caught by these checks (closest ${bad.closest.toFixed(1)}, fastest ${bad.fastest.toFixed(1)})`);
 
   const model = load('tune-swing-bazoka'), before = ballPath(model, 'Attack Walk Stand Spin'), handMade = measure(before);
-  swingAndSave(model, 'Attack Walk Stand Spin', { amount: 1, bones: flailMarks(model) });
+  swingAndSave(model, 'Attack Walk Stand Spin', { amount: 1, bones: flailMarks(model, 0.8, CLASH) });
   const swung = ballPath(model, 'Attack Walk Stand Spin'), result = measure(swung);
   assert.ok(result.closest >= TOUCH - 1, `balls never sink in past Overlap (closest ${result.closest.toFixed(1)})`);
   assert.ok(result.fastest <= handMade.fastest * 1.35, `no ball moves much faster than the hand-made spin (${result.fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
@@ -84,14 +84,27 @@ real('Swing keeps the spin controlled where the owner\'s free-physics examples r
   assert.ok(moved > 10, 'the flail does swing away from its unanimated pose');
 });
 
+// Owner, 8 Dec, of his own saved spin (balls at most 46 per 1/30 s against the hand-made 80): "pretty good -
+// so default settings should aim for results like this". Plain marks, nothing set: calmer than hand-made.
+real('Swing defaults: the flail swings and stays calmer than the hand-made spin, like the owner result', () => {
+  const model = load('tune-swing-bazoka'), before = ballPath(model, 'Attack Walk Stand Spin'), handMade = measure(before);
+  const bones = {};
+  for (const n of [1, 2, 3]) for (const [name, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, name)] = { kind };
+  swingAndSave(model, 'Attack Walk Stand Spin', { bones });
+  const swung = ballPath(model, 'Attack Walk Stand Spin'), result = measure(swung);
+  assert.ok(result.fastest <= handMade.fastest, `no ball faster than the hand-made spin (${result.fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
+  const moved = Math.max(...swung.flatMap((balls, k) => balls.map((ball, i) => ball.distanceTo(before[k][i]))));
+  assert.ok(moved > 20, `the flail swings away from its animated path (${moved.toFixed(1)})`);
+});
+
 real('Swing loops close and repeat: building twice gives the same keys', () => {
   const model = load('tune-swing-bazoka'), name = 'Stand Ready', sequence = sequenceOf(model, name);
-  const swing = { amount: 1, bones: flailMarks(model) }, tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
+  const swing = { amount: 1, bones: flailMarks(model, 0.8, CLASH) }, tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
   const first = buildTune(model, sequence, tune), second = buildTune(model, sequence, tune);
   for (const [id, dense] of first.tracks) assert.deepEqual([...dense.Rotation], [...second.tracks.get(id).Rotation]);
   const ball = idOf(model, 'Flail_Ball1'), track = first.tracks.get(ball).Rotation, last = track.length - 4;
   const same = Math.abs(track[0] * track[last] + track[1] * track[last + 1] + track[2] * track[last + 2] + track[3] * track[last + 3]);
-  assert.ok(same > 1 - 1e-9, 'the loop ends where it starts');
+  assert.ok(same > 1 - 1e-6, 'the loop ends where it starts (within 0.1°: the keys are 32-bit numbers)');
   swingAndSave(model, name, swing);
   const { closest } = measure(ballPath(model, name));
   assert.ok(closest >= TOUCH - 1, `Stand Ready balls touch but stay apart (closest ${closest.toFixed(1)})`);
@@ -123,4 +136,32 @@ real('Swing dots: one per bone that may swing, and Mark its chain finds the link
   const middle = new Vector3().fromArray(pivots[idOf(model, 'Flail_Chain1_2')]).add(new Vector3().fromArray(pivots[idOf(model, 'Flail_Ball1')])).multiplyScalar(0.5);
   assert.ok(new Vector3().fromArray(link).distanceTo(middle) < 5, 'link dot near the middle of the link');
   for (const n of [1, 2, 3]) assert.deepEqual(chainAbove(model, idOf(model, `Flail_Ball${n}`), rig), [idOf(model, `Flail_Chain${n}_2`), idOf(model, `Flail_Chain${n}_1`)], `ball ${n}: its two links, not the flail head`);
+});
+
+// Owner, 8 Dec: after Save the marks vanished, so the settings looked lost and could not be saved
+// again. The window now keeps them and builds from each bone's keys before the first Save.
+real('After Save the marks stay: changing and saving again replaces the swing, never stacks it', () => {
+  const model = load('tune-swing-bazoka'), name = 'Attack Walk Stand Spin', sequence = sequenceOf(model, name);
+  const bones = flailMarks(model), ids = Object.keys(bones).map(Number);
+  const tune = swing => ({ sequence, actor: 'both', parts: {}, sources: {}, swing });
+  const strong = { amount: 1.5, bones }, calm = { amount: 0.5, bones };
+  const fresh = load('tune-swing-bazoka');
+  // The window passes keep: null until an animation has been saved with swing.
+  assert.ok(buildTune(fresh, sequence, tune(calm), { keep: null }).driven.length > 0, 'builds with nothing kept');
+  applyTune(fresh, sequence, buildTune(fresh, sequence, tune(calm)));
+  const base = swingBase(model, strong);
+  applyTune(model, sequence, buildTune(model, sequence, tune(strong)));
+  const saved = swingKeysPrint(model, sequence, ids);
+  assert.notEqual(saved, swingKeysPrint(fresh, sequence, ids));
+  const again = buildTune(swingBaseModel(model, base), sequence, tune(calm), { keep: [...base.keys()] });
+  applyTune(model, sequence, again);
+  assert.equal(swingKeysPrint(model, sequence, ids), swingKeysPrint(fresh, sequence, ids), 'the second Save equals a single Save of the new marks');
+  // Unmarking every bone and saving puts the animation back as it was made.
+  const plain = load('tune-swing-bazoka');
+  applyTune(model, sequence, buildTune(swingBaseModel(model, base), sequence, tune({ amount: 1, bones: {} }), { keep: [...base.keys()] }));
+  const start = plain.Sequences[sequence].Interval[0];
+  for (const id of ids) for (const t of [0, 300, 700]) {
+    const a = transferSample(model, sequence, start + t).local.get(id).r, b = transferSample(plain, sequence, start + t).local.get(id).r;
+    assert.ok(1 - Math.abs(a.dot(b)) < 1e-4, `bone ${id} back to its own keys at ${t}`);
+  }
 });

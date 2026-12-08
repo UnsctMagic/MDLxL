@@ -25,7 +25,7 @@ import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
 import { withTunePlates } from '../src/tune-plates.js';
-import { SWING_DEFAULTS, canSwing, chainAbove, deepestBone, hasSwing, swingDots, swingMark, swingMarks } from '../src/tune-swing.js';
+import { SWING_DEFAULTS, canSwing, chainAbove, deepestBone, hasSwing, swingDots, swingBase, swingBaseModel, swingHolders, swingKeysPrint, swingMark, swingMarks } from '../src/tune-swing.js';
 import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
@@ -87,7 +87,7 @@ const offsetField = (index, limb, trunk) => ({
 const SYNC_FIELD = { id: 'sync', label: () => 'Sync', min: -100, max: 100, step: 5, unit: '%', tip: () => "Plus swings this part between its own furthest poses in time with the chest's rise and fall; minus moves it off that beat, early or late. 0 leaves it as it is.", reset: () => 0 };
 /** Tune's Swing (src/tune-swing.js): the whole-result slider and the sliders of a Ball or Chain bone. */
 const SWING_FIELDS = {
-  amount: { id: 'swing', label: () => 'Swing', min: 0, max: 200, step: 5, unit: '%', reset: () => 100, tip: () => 'How much of the swing plays on every marked bone. 0% is the animation as it is, 100% the swing as set, over 100% stronger.' },
+  amount: { id: 'swing', label: () => 'Swing', min: 0, max: 200, step: 5, unit: '%', reset: () => SWING_DEFAULTS.amount * 100, tip: () => 'How much of the swing plays on every marked bone. 0% is the animation as it is, 100% the swing as set, over 100% stronger.' },
   weight: { id: 'weight', label: () => 'Weight', min: 1, max: 20, step: 1, unit: '', scale: 1, reset: () => SWING_DEFAULTS.ball.weight, tip: () => 'How heavy the ball is, counted in chain links. A heavier ball swings slower and further out, and its chain follows it.' },
   size: { id: 'size', label: () => 'Size', min: 25, max: 300, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.size * 100, tip: () => "How big the ball is when it meets another ball. 100% is the ball's own size." },
   overlap: { id: 'overlap', label: () => 'Overlap', min: 0, max: 100, step: 1, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.overlap * 100, tip: () => 'How far the ball may sink into another ball before they push apart.' },
@@ -175,10 +175,13 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [handlesShown, setHandlesShown] = useState(true), [peek, setPeek] = useState(null);
   const shownHandle = key => handlesShown || key === peek;
   const sequence = sequences[target] ? target : Math.max(0, initialBase);
-  // Swing marks carry to the next animation chosen in Tune, except one already saved with swing in
-  // this window: Save bakes the swing into its keys, and swinging those again would double it.
-  const [swingCarry, setSwingCarry] = useState(null), swungSaved = useRef(new Set());
-  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {}, ...(swingCarry && !swungSaved.current.has(sequence) ? { swing: swingCarry } : {}) }, [tunes, sequence, swingCarry]);
+  // Swing marks carry to the next animation chosen in Tune. Save bakes the swing into the marked bones'
+  // keys and keeps the marks shown; swingBases holds those bones' keys from before the first Save
+  // (src/tune-swing.js swingBase), so changing the marks later swings the animation as it was made,
+  // never the saved swing a second time. savedSwing: the tune each Save left and its keys, so Save and
+  // the close warning know nothing new is waiting.
+  const [swingCarry, setSwingCarry] = useState(null), [swingBases, setSwingBases] = useState({}), savedSwing = useRef({});
+  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {}, ...(swingCarry && !swingBases[sequence] ? { swing: swingCarry } : {}) }, [tunes, sequence, swingCarry, swingBases]);
   const recipe = useMemo(() => tuning && sequences[sequence] ? tuneWindowRecipe(model, ownTune) : retarget,
     [tuning, model, ownTune, retarget, doc.revision]);
   const [draft, setDraft] = useState(null);
@@ -201,7 +204,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (!old || (old.length === keys.length && old.every((key, i) => key === keys[i]))) return;
     const moved = index => movedSequence(old, keys, index);
     setTunes(previous => remapTunes(previous, old, keys));
-    swungSaved.current = new Set([...swungSaved.current].map(moved).filter(index => index != null));
+    setSwingBases(previous => Object.fromEntries(Object.entries(previous).map(([index, base]) => [moved(Number(index)), base]).filter(([index]) => index != null)));
+    savedSwing.current = {};
     tuneHistory.current = {};
     setTarget(current => current == null ? current : moved(current));
     setSaved(null);
@@ -372,10 +376,12 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const regionOfKey = key => /^(arm|wing)L/.test(key) ? 'armL' : /^(arm|wing)R/.test(key) ? 'armR' : /^legL/.test(key) ? 'legL' : /^legR/.test(key) ? 'legR' : null;
   methodDefaults.current = key => rtSuggestion?.suggested?.[regionOfKey(key)] === 2 ? 'B' : 'A';
   // Built motion. Slider drags change `draft` at most once per display frame.
+  const swingBaseNow = tuning ? swingBases[sequence] : null;
+  const tuneModel = useMemo(() => swingBaseModel(model, swingBaseNow), [model, swingBaseNow, doc.revision]);
   const outcome = useMemo(() => {
     if (!rigB.ok) return { error: '' };
-    try { return { built: activeTune ? buildTune(model, sequence, tuneFromRecipe(withMethods(effective)), { sources }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
-  }, [model, rigB, sources, effective, rtSuggestion]);
+    try { return { built: activeTune ? buildTune(tuneModel, sequence, tuneFromRecipe(withMethods(effective)), { sources, keep: swingBaseNow ? [...swingBaseNow.keys()] : null }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
+  }, [model, tuneModel, rigB, sources, effective, rtSuggestion]);
   const built = outcome.built;
 
   // The result view plays a private copy. It is rebuilt only when the body animation or
@@ -812,12 +818,16 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const markOf = swingId == null ? null : marks[swingId] || null;
   const ballLinks = markOf?.kind === 'ball' ? chainAbove(model, swingId, rigB) : [];
   const markChain = () => writeSwing({ ...swing, bones: { ...(swing.bones || {}), ...Object.fromEntries(ballLinks.filter(id => marks[id]?.kind !== 'chain').map(id => [id, { kind: 'chain' }])) } });
-  const markSlider = key => { const field = SWING_FIELDS[key], full = swingMark(markOf); return swingSlider(field, Math.round(full[key] * field.scale), (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live)); };
+  const markSlider = key => {
+    const holder = swingHolders(model, swing).has(swingId), full = swingMark(markOf, holder);
+    const field = { ...SWING_FIELDS[key], reset: () => swingMark({ kind: markOf.kind }, holder)[key] * SWING_FIELDS[key].scale };
+    return swingSlider(field, Math.round(full[key] * field.scale), (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live));
+  };
   const SWING_KINDS = [['none', 'None', 'Plays as animated.'], ['ball', 'Ball', 'Swings on the chain it hangs from, with weight, and meets other balls.'], ['chain', 'Chain', 'A link that follows the bone above it and swings with the weight below it.']];
   const swingControls = swingOn && <div className="xf-part-controls" role="group" aria-label={swingId == null ? 'Swing' : boneName(swingId)}>
     {swingId == null ? <>
       <div className="xf-part-title"><b>Swing</b></div>
-      {swingSlider(SWING_FIELDS.amount, Math.round((swing.amount ?? 1) * 100), (v, live) => writeSwing({ ...swing, amount: v / 100 }, live))}
+      {swingSlider(SWING_FIELDS.amount, Math.round((swing.amount ?? SWING_DEFAULTS.amount) * 100), (v, live) => writeSwing({ ...swing, amount: v / 100 }, live))}
       <p className="xf-note">Double-click a part of the model to mark it as a ball or a chain.</p>
     </> : <>
       <div className="xf-part-title"><b translate="no">{boneName(swingId)}</b></div>
@@ -880,13 +890,21 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const replaced = plan.clips.filter(clip => clip.replaces.length).map(clip => clip.name);
   const addAllTip = !donor || !fromDonor ? 'Take a part from the donor first: Add all repeats those parts for each of its animations.' : !plan.clips.length ? 'This model already has every animation of the donor, or only Decay and Portrait animations are left.' : `Adds: ${plan.clips.map(clip => clip.name).join(', ')}` + (replaced.length ? `. Replaces: ${replaced.join(', ')}` : '');
   useEffect(() => { if (added && addedRecipe.current !== JSON.stringify(recipe)) setAdded(''); }, [recipe]);
-  const unapplied = !doc.readOnly && (Object.values(tunes).some(tuneHasEdits) || Object.keys(retarget.parts).length > 0 && addedRecipe.current !== JSON.stringify(retarget));
+  const tuneSaved = (index, tune) => { const last = savedSwing.current[index]; return !!last && last.tune === tune && last.print === swingKeysPrint(doc.model, index, [...(swingBases[index]?.keys() || [])]); };
+  const tuneUnsaved = (index, tune) => !!tune && (tuneHasEdits(tune) || !!swingBases[index]) && !tuneSaved(index, tune);
+  const unapplied = !doc.readOnly && (Object.entries(tunes).some(([index, tune]) => tuneUnsaved(Number(index), tune)) || Object.keys(retarget.parts).length > 0 && addedRecipe.current !== JSON.stringify(retarget));
   const saveTune = () => {
-    if (!built || !tuneHasEdits(ownTune) || doc.readOnly) return;
+    if (!built || !tuneUnsaved(sequence, ownTune) || doc.readOnly) return;
+    const base = hasSwing(ownTune.swing) || swingBases[sequence] ? swingBase(doc.model, ownTune.swing, swingBases[sequence]) : null;
     if (edit('Tune: ' + sequenceName(model, sequence), SECTIONS, m => applyTune(m, sequence, built)) === false) return;
-    if (hasSwing(ownTune.swing)) swungSaved.current.add(sequence);
     clearTransferCache(model); endDrag();
-    setTunes(old => { const next = { ...old }; delete next[sequence]; return next; });
+    // Other edits are now in the keys and leave the tune; the swing marks stay to be changed again.
+    const kept = base?.size ? { sequence, actor: ownTune.actor, parts: {}, sources: {}, swing: ownTune.swing } : null;
+    if (kept) {
+      setSwingBases(old => ({ ...old, [sequence]: base }));
+      savedSwing.current[sequence] = { tune: kept, print: swingKeysPrint(doc.model, sequence, [...base.keys()]) };
+    }
+    setTunes(old => { const next = { ...old }; if (kept) next[sequence] = kept; else delete next[sequence]; return next; });
     delete tuneHistory.current[sequence]; setSaved(sequence);
   };
 
@@ -1347,7 +1365,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
         {saved === sequence && <span className="xf-added" role="status">Saved</span>}
         <span className="xf-spacer"/>
         <button data-hotkey="transfer:tune-cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
-        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
+        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneUnsaved(sequence, ownTune) || doc.readOnly} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
       </footer> : <footer className="xf-footer">
         <label className="xf-name" title="Name of the new animation.">Name <input data-hotkey="transfer:name" data-hotkey-manual data-hotkey-label="Animation name" aria-label="Name" value={shownName} maxLength={79} onChange={event => setName(event.target.value)}/></label>
         {added && <span className="xf-added" role="status">{added.count ? `Added ${added.count} animations` : <>Added <span translate="no">{added.name}</span></>}</span>}
