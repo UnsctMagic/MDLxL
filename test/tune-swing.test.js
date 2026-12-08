@@ -247,3 +247,23 @@ real('Stiff chain with Keep my pose: starts and ends hanging on its own pose, sw
   for (const f of [0.4, 0.5, 0.6, 0.7]) { const k = Math.round((swung.length - 1) * f); assert.ok(apart(k) < 5, `the stiff swing at ${Math.round(f * 100)}% (${apart(k).toFixed(1)} apart)`); }
   assert.ok(measure(swung).fastest <= measure(made).fastest, `going in and out is no faster than the animation itself (${measure(swung).fastest.toFixed(1)} against ${measure(made).fastest.toFixed(1)})`);
 });
+
+// Owner, 8 Dec, moving a ball's Weight from 10 to 13 while the balls bumped: "the jumps in weight are not
+// good - they jump a lot, theres no fine controls". Balls that meet push apart toward their own side and
+// the push eases in, so one Weight step moves the swing a little, never onto another path.
+real('Swing: one Weight step moves bumping balls a little, never onto another path', () => {
+  const name = 'Attack - 3', paths = [];
+  for (const weight of [8, 9, 10, 11, 12]) {
+    const model = load('tune-swing-attack3'), bones = attackMarks(model), id = idOf(model, 'Flail_Ball1');
+    // The owner's ball at Size 65 % and Overlap 25 %, the other balls big enough to bump into it.
+    for (const key of Object.keys(bones)) if (bones[key].kind === 'ball') Object.assign(bones[key], { size: 2, overlap: 0 });
+    Object.assign(bones[id], { weight, size: 0.65, overlap: 0.25 });
+    swingAndSave(model, name, { bones });
+    paths.push(ballPath(model, name));
+  }
+  for (let w = 1; w < paths.length; w++) {
+    const moved = paths[w].map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(paths[w - 1][k][i]))));
+    const mean = moved.reduce((sum, d) => sum + d, 0) / moved.length, middle = moved[Math.round((moved.length - 1) / 2)];
+    assert.ok(mean < 8 && middle < 15, `Weight ${7 + w} to ${8 + w}: the balls move ${mean.toFixed(1)} on average, ${middle.toFixed(1)} halfway`);
+  }
+});

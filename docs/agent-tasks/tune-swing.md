@@ -124,3 +124,27 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   opening `test-models\TEST FLAIL 07.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden
   (23 steps, zero errors); marking and saving Attack - 3 there leaves the first and last keys equal to the
   owner's. Waiting for the owner's hand test.
+
+## Smooth Weight (owner, 8 Dec, on build 07) — built in build 08
+
+- Owner, moving Flail_Ball1's Weight 10 to 13 with Size 65 % and Overlap 25 %: "the jumps in weight are
+  not good - they jump a lot, theres no fine controls tbh". Owner chose "build both" (soft bumps + finer
+  Weight steps).
+- Cause, measured on Attack - 3: without bumps one Weight step moved a ball 3-6 units; with balls bumping
+  one step moved it up to 99-123 (Bounce 0 too). Two parts: the hard push sent balls that cross round
+  each other on a side picked by where they happened to meet, and a link at its bend limit lost half its
+  speed at once.
+- Built (`simulate` in `src/tune-swing.js`): balls push apart toward the side each has in the pose the
+  swing follows (`p.R`, the reference ends), with a smooth floor easing in over `SOFT` 30 % of the
+  distance around sizes less Overlap (never closer than that); Bounce adds speed apart while they come
+  into that zone, by how fast they met, spread over it. At a bend or reach limit a link only stops turning
+  further out. Weight slider steps 0.5 (label shows the half).
+- Measured (other balls Size 150-200 %, Overlap 0): one Weight step now moves the balls 5-9 at most; one
+  case (12 to 13 at Size 150 %) has a one-frame difference of 55 with mean 4. Attack - 3 Stiff chain with
+  Keep my pose: 40-70 % equal to the stiff swing, ends on the owner's pose, fastest 79.
+- Test `Swing: one Weight step moves bumping balls a little ...` (owner's ball settings, others Size 200 %,
+  Overlap 0; fails on the build 07 engine: "Weight 9 to 10 ... 21.5 halfway"). Click-through checks the
+  half step.
+- Test build: `D:\Claude\MDLxL\TestBuilds	une-swing-08`, launcher `_START HERE\TEST - TUNE SWING 08.cmd`
+  opening `test-models\TEST FLAIL 08.mdx`. Click-through passed hidden (23 steps, zero errors). Waiting
+  for the owner's hand test.

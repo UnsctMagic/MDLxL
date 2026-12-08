@@ -16,8 +16,9 @@
 //   (Weight, and what hangs below a link) is slower; a tight link follows its animation quickly.
 // - limits: a link bends only so far from the one above, a top link only so far from its animated
 //   direction (by Slack), nothing turns faster than the fastest hand-made movement in the animation,
-//   and balls never sink into each other past Overlap. A bump gives a small nudge (Bounce), no rebound
-//   chain.
+//   and balls push apart softly as they sink in past Overlap, each toward its own side, so a small change
+//   in a setting gives a small change (owner, 8 Dec: "the jumps in weight are not good"). Bounce keeps
+//   more of the speed they meet with.
 // The ends are turned back into the bones' rotations, keeping each bone's own twist. Only rotations of
 // the marked bones are written. A looping animation runs until a round repeats the one before; what
 // little differs is faded over the last part of the loop, so it closes without a jump. Keep my pose
@@ -78,7 +79,7 @@ const GRAVITY = 9.8 * 60 / 1e6;
 // Easing: how long a swing takes per unit of weight (ms, grows with the square root of the weight that
 // hangs there), and how quickly the overshoot dies (0.6: one small overshoot, gone within a swing).
 const PERIOD = 110, DAMPING = 0.6;
-const BEND = 50, STEP = 1000 / 240, SETTLE = 1200, LOOPS = 8, REPEATS = 0.5, FADE = 0.4, BLEND = 0.2, PIN_IN = 0.08, PIN_OUT = 0.25, PUSHES = 4;
+const BEND = 50, STEP = 1000 / 240, SETTLE = 1200, LOOPS = 8, REPEATS = 0.5, FADE = 0.4, BLEND = 0.2, PIN_IN = 0.08, PIN_OUT = 0.25, SOFT = 0.3, PUSHES = 4;
 const radians = Math.PI / 180;
 
 /** The swing marks of a tune that still name a bone: { [id]: mark }. */
@@ -277,7 +278,7 @@ function simulate(bones, sticks, times, looping) {
   const d = animated[0].map(v => v.clone()), w = bones.map(() => new Vector3());
   const tips = bones.map(() => new Vector3()), pivots = bones.map(() => new Vector3());
   const axis = new Vector3(), r = new Vector3(), q = new Quaternion();
-  const touching = new Set();
+  const entered = new Map();
   let previous = null;
 
   const pose = (k0, k1, f) => ({
@@ -285,6 +286,7 @@ function simulate(bones, sticks, times, looping) {
     T: targets[k0].map((a, i) => mix(a, targets[k1][i], f)),
     pivot: sticks[k0].map((s, i) => s.pivot.clone().lerp(sticks[k1][i].pivot, f)),
     L: sticks[k0].map((s, i) => s.length + (sticks[k1][i].length - s.length) * f),
+    R: sticks[k0].map((s, i) => s.tip.clone().lerp(sticks[k1][i].tip, f)),
   });
   const place = p => {
     for (let i = 0; i < n; i++) {
@@ -309,40 +311,55 @@ function simulate(bones, sticks, times, looping) {
     const turn = spin.length() * dt;
     if (turn > 1e-9) dir.applyQuaternion(q.setFromAxisAngle(axis.copy(spin).normalize(), turn)).normalize();
     // Limits: a link bends only so far from the one above it (more if the animation bends it more), a top
-    // stick only so far from its animated direction.
+    // stick only so far from its animated direction. At a limit it stops turning further out and keeps the
+    // rest of its speed (halving it all at once made a small change in a setting jump the swing).
     const holder = bone.parent, ref = holder < 0 ? p.A[i] : d[holder];
     const limit = holder < 0 ? bone.reach : Math.max(BEND * radians, p.A[i].angleTo(p.A[holder]) + 10 * radians);
     const off = dir.angleTo(ref);
-    if (off > limit) { dir.copy(turnToward(ref, dir, limit / off)); spin.multiplyScalar(0.5); }
+    if (off > limit) { dir.copy(turnToward(ref, dir, limit / off)); const out = r.crossVectors(ref, dir); if (out.lengthSq() > 1e-12) { out.normalize(); const along = spin.dot(out); if (along > 0) spin.addScaledVector(out, -along); } }
   };
-  // Balls that meet push apart along their chains (the lighter one gives way more), never closer than
-  // their sizes less Overlap. Meeting gives a small nudge apart by Bounce.
+  // Balls that come near push apart along their chains (the lighter one gives way more), never closer than
+  // their sizes less Overlap, and so that a small change in a setting gives a small change in the swing
+  // (owner, 8 Dec: "the jumps in weight are not good - they jump a lot"):
+  // - each ball goes toward the side it has in the pose the swing follows, so balls that cross always go
+  //   round each other the same way (a push along where they happened to meet picked a side at random);
+  // - the push eases in over a small zone around that distance instead of switching on at it;
+  // - Bounce adds speed apart as they come into the zone, by how fast they met, spread over the zone.
   const collide = (p, dt) => {
     for (let pass = 0; pass < PUSHES; pass++) {
       let moved = false;
       for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
-        const i = balls[a], j = balls[b], bi = bones[i], bj = bones[j];
+        const i = balls[a], j = balls[b], bi = bones[i], bj = bones[j], key = i * n + j;
         const reach = (bi.radius * bi.mark.size + bj.radius * bj.mark.size) * (1 - Math.max(0, Math.min(1, (bi.mark.overlap + bj.mark.overlap) / 2)));
-        const normal = tips[i].clone().sub(tips[j]), size = normal.length(), key = i + ',' + j;
-        if (size >= reach || size < 1e-9) { if (pass === 0) touching.delete(key); continue; }
-        normal.divideScalar(size);
-        const first = !touching.has(key);
-        touching.add(key);
-        for (const [ball, sign, share] of [[i, 1, bj.weight / (bi.weight + bj.weight)], [j, -1, bi.weight / (bi.weight + bj.weight)]]) {
-          const top = bones[ball].top, push = normal.clone().multiplyScalar(sign * (reach - size) * share);
-          r.copy(tips[ball]).sub(pivots[top]);
-          if (r.lengthSq() < 1e-9) continue;
-          axis.crossVectors(r, push);
-          if (axis.lengthSq() < 1e-12) continue;
-          q.setFromAxisAngle(axis.normalize(), push.length() / r.length());
-          for (const k of paths[ball]) d[k].applyQuaternion(q).normalize();
-          if (first && previous && bones[ball].mark.bounce > 0) {
+        const zone = reach * SOFT, size = tips[i].distanceTo(tips[j]);
+        if (size >= reach + zone || reach < 1e-6) { if (pass === 0) entered.delete(key); continue; }
+        const normal = p.R[i].clone().sub(p.R[j]);
+        if (normal.lengthSq() < 1e-12) normal.copy(tips[i]).sub(tips[j]);
+        if (normal.lengthSq() < 1e-12) continue;
+        normal.normalize();
+        // Smooth floor: the distance they keep is `size` far out, `reach` deep in, eased between.
+        const x = (size - reach) / zone, keep = x <= -1 ? reach : reach + zone * (x + 1) ** 2 / 4, gap = keep - size;
+        let kick = 0;
+        if (pass === 0) {
+          const into = ease((1 - x) / 2), before = entered.get(key) ?? 0;
+          entered.set(key, Math.max(before, into));
+          if (into > before && previous) {
             const closing = Math.max(0, -normal.dot(tips[i].clone().sub(previous[i]).sub(tips[j].clone().sub(previous[j])).divideScalar(dt)));
-            const kick = Math.min(fastest, closing * bones[ball].mark.bounce * 0.5) / r.length();
-            for (const k of paths[ball]) w[k].addScaledVector(axis, kick);
+            kick = Math.min(fastest, closing * (bi.mark.bounce + bj.mark.bounce) / 2 * 0.5) * (into - before);
           }
         }
-        moved = true;
+        if (gap <= 1e-6 && kick <= 0) continue;
+        for (const [ball, sign, share] of [[i, 1, bj.weight / (bi.weight + bj.weight)], [j, -1, bi.weight / (bi.weight + bj.weight)]]) {
+          const top = bones[ball].top;
+          r.copy(tips[ball]).sub(pivots[top]);
+          if (r.lengthSq() < 1e-9) continue;
+          axis.crossVectors(r, normal).multiplyScalar(sign);
+          if (axis.lengthSq() < 1e-12) continue;
+          axis.normalize();
+          if (gap > 1e-6) { q.setFromAxisAngle(axis, gap * share / r.length()); for (const k of paths[ball]) d[k].applyQuaternion(q).normalize(); }
+          if (kick > 0) for (const k of paths[ball]) w[k].addScaledVector(axis, kick * share / r.length());
+        }
+        if (gap > 1e-6) moved = true;
       }
       if (!moved) break;
       place(p);

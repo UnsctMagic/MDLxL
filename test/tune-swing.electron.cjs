@@ -115,6 +115,8 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       const moved = Number(await input.inputValue()), row = input.locator('xpath=ancestor::div[contains(@class,"xf-slider")]');
       await row.locator('button.range-step-down').click();
       await page.waitForFunction(({ field, moved }) => Number(document.querySelector(`aside[aria-label="Parts"] input[data-field="${field}"]`)?.value) < moved, { field, moved });
+      // Weight moves in half steps (owner, 8 Dec: "theres no fine controls"), and the label shows the half.
+      if (field === 'weight') { assert.equal(Number(await input.inputValue()), moved - 0.5); assert.ok((await row.innerText()).includes(String(moved - 0.5)), `label shows ${moved - 0.5}`); }
       await row.locator('button.range-step-up').click();
     });
     await dialog.screenshot({ path: path.join(out, 'tune-swing-ball.png') });

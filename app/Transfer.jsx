@@ -88,7 +88,7 @@ const SYNC_FIELD = { id: 'sync', label: () => 'Sync', min: -100, max: 100, step:
 /** Tune's Swing (src/tune-swing.js): the whole-result slider and the sliders of a Ball or Chain bone. */
 const SWING_FIELDS = {
   amount: { id: 'swing', label: () => 'Swing', min: 0, max: 200, step: 5, unit: '%', reset: () => SWING_DEFAULTS.amount * 100, tip: () => 'How much of the swing plays on every marked bone. 0% is the animation as it is, 100% the swing as set, over 100% stronger.' },
-  weight: { id: 'weight', label: () => 'Weight', min: 1, max: 20, step: 1, unit: '', scale: 1, reset: () => SWING_DEFAULTS.ball.weight, tip: () => 'How heavy the ball is, counted in chain links. A heavier ball swings slower and further out, and its chain follows it.' },
+  weight: { id: 'weight', label: () => 'Weight', min: 1, max: 20, step: 0.5, unit: '', scale: 1, reset: () => SWING_DEFAULTS.ball.weight, tip: () => 'How heavy the ball is, counted in chain links. A heavier ball swings slower and further out, and its chain follows it.' },
   size: { id: 'size', label: () => 'Size', min: 25, max: 300, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.size * 100, tip: () => "How big the ball is when it meets another ball. 100% is the ball's own size." },
   overlap: { id: 'overlap', label: () => 'Overlap', min: 0, max: 100, step: 1, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.overlap * 100, tip: () => 'How far the ball may sink into another ball before they push apart.' },
   bounce: { id: 'bounce', label: () => 'Bounce', min: 0, max: 100, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.bounce * 100, tip: () => 'How big the clank is when balls meet: a small push apart. 0% only touches.' },
@@ -152,7 +152,7 @@ function PartSlider({ field, kind, value, mixed, onDraft, onCommit, onReset }) {
   const tip = field.tip(kind);
   return <div className="xf-slider" onDoubleClick={onReset} title={tip}>
     <RangeField label={field.label(kind)} title={tip} inputProps={{ title: tip, 'data-field': field.id }} min={field.min} max={field.max} step={field.step} ends={field.ends}
-      output={shown => mixed && shown === value ? '–' : `${Math.round(shown)}${field.unit}`} value={value} onDraft={onDraft} onCommit={onCommit}/>
+      output={shown => mixed && shown === value ? '–' : `${field.step < 1 ? Math.round(shown * 10) / 10 : Math.round(shown)}${field.unit}`} value={value} onDraft={onDraft} onCommit={onCommit}/>
   </div>;
 }
 
@@ -821,7 +821,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const markSlider = key => {
     const holder = swingHolders(model, swing).has(swingId), full = swingMark(markOf, holder);
     const field = { ...SWING_FIELDS[key], reset: () => swingMark({ kind: markOf.kind }, holder)[key] * SWING_FIELDS[key].scale };
-    return swingSlider(field, Math.round(full[key] * field.scale), (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live));
+    return swingSlider(field, Math.round(full[key] * field.scale / field.step) * field.step, (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live));
   };
   const SWING_KINDS = [['none', 'None', 'Plays as animated.'], ['ball', 'Ball', 'Swings on the chain it hangs from, with weight, and meets other balls.'], ['chain', 'Chain', 'A link that follows the bone above it and swings with the weight below it.']];
   const swingControls = swingOn && <div className="xf-part-controls" role="group" aria-label={swingId == null ? 'Swing' : boneName(swingId)}>
