@@ -170,6 +170,12 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), false);
       await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), true);
     });
+    await step('Stiff chain: on by default, switches off and on again', async () => {
+      const box = controls.getByRole('checkbox', { name: 'Stiff chain' });
+      assert.equal(await box.isChecked(), true);
+      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), false);
+      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), true);
+    });
     await step('the camera still turns with the mouse', async () => {
       const first = (await readResult()).camera, { box } = await readResult(), x = box.x + box.width * .3, y = box.y + box.height * .5;
       await page.mouse.move(x, y); await page.mouse.down();

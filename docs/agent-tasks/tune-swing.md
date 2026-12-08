@@ -85,7 +85,7 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   Attack - 1 (22 steps, zero errors). Marking and saving Attack - 3 there leaves the first and last keys
   equal to the owner's. Waiting for the owner's hand test.
 
-## Next: Stiff chain (owner, 8 Dec, after build 06; not built yet, waiting for go)
+## Stiff chain (owner, 8 Dec, after build 06) — built in build 07
 
 - Owner on build 06: "Still very bad ... before the chains were stiff - so they were straight like the
   pole and animated like that, now they are starting already hanging". Build 04 worked on
@@ -95,15 +95,32 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   What happened here was the pose it was before was the UNANIMATED pose of stand ready - before we added
   the weight to the flail, if I use that the path is correct. Therefore the first position - with the
   chains already hanging down - wont read the same as what I did in version 4 with an unanimated chain
-  to begin with."
-- Owner, with a screenshot of the flail straight out sideways as modelled: "Stiff chain = geoset pose
-  actually."
-- So the swing's reference is the **unanimated chain** (the geoset pose): the marked bones without their own keys in that
-  animation (bind pose), carried by the weapon/hand animation. NOT the first frame, NOT any hanging
-  (slacked) pose. Measured: the unkeyed flail bends only 8/1, 2/1 and 12/1 degrees between links
-  (straight like a pole).
-- Planned: a Stiff chain checkbox on the Swing row, ticked by default. On: `animatedSticks` for the
-  swing are taken with the marked bones' own keys dropped (bind pose under the animated weapon); the
-  build 04 `simulate` runs on those. Keep my pose then blends from the owner's real (hanging) first-frame
-  pose into that swing and back at the end. Off: the chain's own keys as now. Check on Attack - 3 of
-  `BazokaGuy_Attack3.mdx` against the build 04 result on Attack34; then build 07.
+  to begin with." Then, with a screenshot of the flail straight out sideways as modelled: "Stiff chain =
+  geoset pose actually."
+- **The transition (owner's words):** "you have to measure a correct transition as well from whatever the
+  first frame is (if its not stiff itself) to the first position in which the chain has whipped backwards
+  - so he starts the movement the chain is heavy - then he moves his hand thats when the chain becomes
+  "stiff" for measurement - you have to move it into that position to begin the actual animation from
+  that, and make the transition smooth."
+- Built: `swing.stiff` (checkbox Stiff chain on the Swing row, on unless `false`). `referenceSticks` in
+  `src/tune-swing.js`: the swing follows the marked bones with their own rotation keys dropped (geoset
+  pose, carried by the body). With Keep my pose on a play-once animation the reference is the bones' own
+  pose turned toward the stiff one by a grip per chain: 0 at rest, rising (eased) over one chain length
+  of the chain end's travel in the stiff pose, and falling the same way over the last chain length before
+  the end. The build 04 `simulate` then swings on that reference (so the chain is dragged from hanging into
+  the whip), and Keep my pose pins the first and last pose over `PIN_IN` 8 % / `PIN_OUT` 25 % (Stiff chain
+  off keeps `BLEND` 20 % both ways). Unmeasured chain keys (Attack34, own flail ≈ identity) behave as before.
+- Measured on Attack - 3 of `BazokaGuy_Attack3.mdx` (31 samples): first and last frame on the owner's
+  pose (0); from 10 % to 80 % within 0-19 units of the plain stiff swing (Keep my pose off), 40-80 %
+  within 3; fastest ball 79 per 1/30 of the animation against the owner's own 100 (build 06: 87). A
+  longer return (time-based) was tried and gave no smoother end; the owner's own animation moves about 70
+  in the last step anyway. Attack34's hand animation differs from Attack3's (Flail_Base up to 97 apart),
+  so results are not compared across the two files.
+- Tests: `Stiff chain: the swing ignores the keys of the chain ...` (keyed + stiff equals unkeyed, differs
+  from the hanging keys by more than 30) and `Stiff chain with Keep my pose ...` (own pose at both ends,
+  40-70 % within 5 of the stiff swing, no faster than the animation). The Keep my pose test now runs with
+  Stiff chain off. Click-through has a Stiff chain step (23 steps).
+- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-07`, launcher `_START HERE\TEST - TUNE SWING 07.cmd`
+  opening `test-models\TEST FLAIL 07.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden
+  (23 steps, zero errors); marking and saving Attack - 3 there leaves the first and last keys equal to the
+  owner's. Waiting for the owner's hand test.

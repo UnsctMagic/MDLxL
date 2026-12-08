@@ -27,6 +27,10 @@
 // animation that ends in the pose it starts with (an attack played again and again) closes the same way
 // (owner, 8 Dec: "it creates a non-seamless loop for the chain even though the start and end pose are
 // the same").
+// Stiff chain (on unless swing.stiff is false; owner, 8 Dec: "Stiff chain = geoset pose"): the swing
+// follows the marked bones without their own rotation keys, carried by the body, so a chain the owner
+// keyed hanging still swings out like a pole. With Keep my pose the chain starts hanging on its own
+// pose, turns stiff as the hand moves and hangs again at the end (see referenceSticks).
 import { Quaternion, Vector3 } from 'three';
 import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
 import { transferPoseTools, transferRotation } from './anim-transfer.js';
@@ -74,7 +78,7 @@ const GRAVITY = 9.8 * 60 / 1e6;
 // Easing: how long a swing takes per unit of weight (ms, grows with the square root of the weight that
 // hangs there), and how quickly the overshoot dies (0.6: one small overshoot, gone within a swing).
 const PERIOD = 110, DAMPING = 0.6;
-const BEND = 50, STEP = 1000 / 240, SETTLE = 1200, LOOPS = 8, REPEATS = 0.5, FADE = 0.4, BLEND = 0.2, PUSHES = 4;
+const BEND = 50, STEP = 1000 / 240, SETTLE = 1200, LOOPS = 8, REPEATS = 0.5, FADE = 0.4, BLEND = 0.2, PIN_IN = 0.08, PIN_OUT = 0.25, PUSHES = 4;
 const radians = Math.PI / 180;
 
 /** The swing marks of a tune that still name a bone: { [id]: mark }. */
@@ -392,19 +396,19 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
   const bones = prepare(model, marks);
   if (!bones.length) return;
   const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
-  const sticks = animatedSticks(model, bones, samples, frames), loop = looping || samePose(sticks);
+  const { sticks, loop } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
   const ends = amount ? simulate(bones, sticks, times, loop) : null;
   if (!ends) return;
   if (loop && !looping) ends[ends.length - 1] = ends[0].map(end => end.clone());
-  const share = !looping && swing.keepPose !== false ? keepShare(times) : () => 1;
+  const share = !looping && swing.keepPose !== false ? swing.stiff !== false ? keepShare(times, PIN_IN, PIN_OUT) : keepShare(times, BLEND) : () => 1;
   const from = new Vector3(), to = new Vector3();
   frames.forEach((over, k) => {
     const tools = transferPoseTools(model, samples[k], over), blend = share(k);
     bones.forEach((bone, i) => {
-      const animated = sticks[k][i];
-      let goal = animated.tip.clone().lerp(ends[k][i], amount);
-      // Keep my pose blends by turning from the animated direction, never through the bone's pivot.
-      if (blend < 1) { const made = animated.tip.clone().sub(animated.pivot), swung = goal.sub(animated.pivot); goal = animated.pivot.clone().addScaledVector(turnToward(made.clone().normalize(), swung.clone().normalize(), blend), made.length() + (swung.length() - made.length()) * blend); }
+      const reference = sticks[k][i];
+      let goal = reference.tip.clone().lerp(ends[k][i], amount);
+      // Keep my pose blends by turning from the reference direction, never through the bone's pivot.
+      if (blend < 1) { const made = reference.tip.clone().sub(reference.pivot), swung = goal.sub(reference.pivot); goal = reference.pivot.clone().addScaledVector(turnToward(made.clone().normalize(), swung.clone().normalize(), blend), made.length() + (swung.length() - made.length()) * blend); }
       const matrix = tools.world(bone.id), pivot = bone.pivot.clone().applyMatrix4(matrix), tip = bone.tip.clone().applyMatrix4(matrix);
       from.copy(tip).sub(pivot); to.copy(goal).sub(pivot);
       if (from.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
@@ -414,18 +418,62 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
   });
 }
 
+/**
+ * What the swing follows. Stiff chain off: the marked bones as animated. Stiff chain on (owner, 8 Dec:
+ * "the pose it was before was the UNANIMATED pose of stand ready ... if I use that the path is correct",
+ * "Stiff chain = geoset pose"): the marked bones without their own rotation keys, carried by the rest of
+ * the body. With Keep my pose on a play-once animation the reference starts on the bones' own pose (a
+ * hanging chain) and turns into the stiff one as the hand moves (owner: "he starts the movement the chain
+ * is heavy - then he moves his hand thats when the chain becomes stiff"), over one chain length of the
+ * chain end's travel; before the end it turns back the same way.
+ */
+function referenceSticks(model, bones, swing, { samples, frames, times, looping }) {
+  const own = animatedSticks(model, bones, samples, frames);
+  if (swing.stiff === false) return { sticks: own, loop: looping || samePose(own) };
+  const stiffFrames = frames.map((over, k) => {
+    const copy = new Map(over);
+    for (const bone of bones) { const current = over.get(bone.id) || samples[k].local.get(bone.id); copy.set(bone.id, { t: current.t, r: new Quaternion(), s: current.s }); }
+    return copy;
+  });
+  const stiff = animatedSticks(model, bones, samples, stiffFrames);
+  const keep = !looping && swing.keepPose !== false;
+  if (!keep) return { sticks: stiff, loop: looping || samePose(stiff) };
+  // How far into the stiff reference each chain is at each sample, by its end's travel.
+  const reach = [], ends = new Map();
+  bones.forEach((bone, i) => {
+    reach[i] = stiff[0][i].length + (bone.parent >= 0 ? reach[bone.parent] : 0);
+    if (!ends.has(bone.top) || reach[i] > ends.get(bone.top).length) ends.set(bone.top, { i, length: reach[i] });
+  });
+  const grip = new Map();
+  for (const top of new Set(bones.map(bone => bone.top))) {
+    const { i, length } = ends.get(top), travel = [0];
+    for (let k = 1; k < stiff.length; k++) travel.push(travel[k - 1] + stiff[k][i].tip.distanceTo(stiff[k - 1][i].tip));
+    const total = travel.at(-1), size = Math.max(1, length);
+    grip.set(top, travel.map(done => Math.min(ease(done / size), ease((total - done) / size))));
+  }
+  const sticks = frames.map((over, k) => {
+    const mixed = new Map(over), mine = transferPoseTools(model, samples[k], over), held = transferPoseTools(model, samples[k], stiffFrames[k]), tools = transferPoseTools(model, samples[k], mixed);
+    for (const bone of bones) tools.setWorld(bone.id, transferRotation(mine.world(bone.id)).slerp(transferRotation(held.world(bone.id)), grip.get(bone.top)[k]));
+    return mixed;
+  });
+  const reference = animatedSticks(model, bones, samples, sticks);
+  return { sticks: reference, loop: samePose(reference) };
+}
+
+const ease = f => { const c = Math.max(0, Math.min(1, f)); return c * c * (3 - 2 * c); };
+
 /** For tests and reports: the swung ends of the marked bones without writing rotations. */
 export function swingEnds(model, swing, { samples, frames, times, looping }) {
   const bones = prepare(model, swingMarks(swing));
-  const sticks = animatedSticks(model, bones, samples, frames);
-  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: sticks, ends: simulate(bones, sticks, times, looping || samePose(sticks)) };
+  const own = animatedSticks(model, bones, samples, frames), { sticks, loop } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
+  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: own, reference: sticks, ends: simulate(bones, sticks, times, loop) };
 }
 
 /** Keep my pose: how much of the swing plays at sample k: none on the first and last pose, all of it
- * from a fifth in to a fifth before the end, eased in and out. */
-function keepShare(times) {
-  const span = times[times.length - 1] - times[0] || 1, ease = f => { const c = Math.max(0, Math.min(1, f)); return c * c * (3 - 2 * c); };
-  return k => { const f = (times[k] - times[0]) / span; return ease(Math.min(f, 1 - f) / BLEND); };
+ * from `blend` of the animation in to `blend` before the end, eased in and out. */
+function keepShare(times, blend, out = blend) {
+  const span = times[times.length - 1] - times[0] || 1;
+  return k => { const f = (times[k] - times[0]) / span; return ease(Math.min(f / blend, (1 - f) / out)); };
 }
 
 /** The marked bones stand exactly where they started at the end: every pivot and end within 0.1 unit. */

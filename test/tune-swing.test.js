@@ -32,6 +32,13 @@ function flailMarks(model, slack = 0.8, ball = {}) {
   return bones;
 }
 
+/** The flail on BazokaGuy_Attack3 as the Tune window marks it (defaults). */
+function attackMarks(model) {
+  const bones = {};
+  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
+  return bones;
+}
+
 function swingAndSave(model, name, swing) {
   const sequence = sequenceOf(model, name), tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
   assert.ok(tuneHasEdits(tune), 'marks alone make the animation saveable');
@@ -192,13 +199,12 @@ real('Keep my pose off: a play-once animation that ends in its start pose closes
 
 // Owner, 8 Dec: "if i cant get it from a perfect stand ready to a perfect stand ready", then of the swing
 // that did not do that: "the result before WAS GOOD ... It has to find a way to animate what it did before
-// FROM the start and to the end". Keep my pose (on unless switched off).
+// FROM the start and to the end". Keep my pose (on unless switched off), here with Stiff chain off.
 real('Keep my pose: a play-once attack starts and ends on its own pose and plays the same swing between', () => {
   const plain = load('tune-swing-attack3'), keep = load('tune-swing-attack3'), off = load('tune-swing-attack3');
-  const name = 'Attack - 3', sequence = sequenceOf(plain, name), [start, end] = plain.Sequences[sequence].Interval, bones = {};
-  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(plain, bone)] = { kind };
-  swingAndSave(keep, name, { bones });
-  swingAndSave(off, name, { bones, keepPose: false });
+  const name = 'Attack - 3', sequence = sequenceOf(plain, name), [start, end] = plain.Sequences[sequence].Interval, bones = attackMarks(plain);
+  swingAndSave(keep, name, { bones, stiff: false });
+  swingAndSave(off, name, { bones, keepPose: false, stiff: false });
   const at = (model, ball, t) => new Vector3().setFromMatrixPosition(transferSample(model, sequence, t).world.get(idOf(model, ball)));
   for (const ball of BALLS) for (const t of [start, end]) assert.ok(at(keep, ball, t).distanceTo(at(plain, ball, t)) < 0.5, `${ball} on its own pose at ${t - start}`);
   for (const ball of BALLS) for (const f of [0.3, 0.5, 0.7]) {
@@ -209,4 +215,35 @@ real('Keep my pose: a play-once attack starts and ends on its own pose and plays
   const most = Math.max(...swung.map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(made[k][i])))));
   assert.ok(most > 60, `the swing is strong (${most.toFixed(1)} from the animated path)`);
   assert.ok(measure(swung).fastest <= handMade.fastest, `blending in and out is no faster than the animation itself (${measure(swung).fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
+});
+
+// Owner, 8 Dec, on a chain keyed hanging: "If you use a SLACKED position to measure - it wont work ... the
+// pose it was before was the UNANIMATED pose", "Stiff chain = geoset pose". Stiff chain (on unless
+// switched off) swings from the chain without its own keys.
+real('Stiff chain: the swing ignores the keys of the chain and swings as if the chain had none', () => {
+  const keyed = load('tune-swing-attack3'), bare = load('tune-swing-attack3'), loose = load('tune-swing-attack3'), name = 'Attack - 3';
+  for (const node of allNodes(bare)) if (/^Flail_(Chain|Ball)/.test(node.Name)) node.Rotation = null;
+  const bones = attackMarks(keyed);
+  swingAndSave(keyed, name, { bones, keepPose: false });
+  swingAndSave(bare, name, { bones, keepPose: false, stiff: false });
+  swingAndSave(loose, name, { bones, keepPose: false, stiff: false });
+  const stiff = ballPath(keyed, name), unkeyed = ballPath(bare, name), hanging = ballPath(loose, name);
+  const apart = (a, b) => Math.max(...a.map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(b[k][i])))));
+  assert.ok(apart(stiff, unkeyed) < 1, `the same swing as the unkeyed chain (${apart(stiff, unkeyed).toFixed(2)} apart)`);
+  assert.ok(apart(stiff, hanging) > 30, `a different swing from the hanging keys (${apart(stiff, hanging).toFixed(1)} apart)`);
+});
+
+// Owner, 8 Dec: "he starts the movement the chain is heavy - then he moves his hand thats when the chain
+// becomes stiff ... make the transition smooth". Stiff chain with Keep my pose (both on by default).
+real('Stiff chain with Keep my pose: starts and ends hanging on its own pose, swings stiff between, smoothly', () => {
+  const plain = load('tune-swing-attack3'), keep = load('tune-swing-attack3'), stiff = load('tune-swing-attack3');
+  const name = 'Attack - 3', sequence = sequenceOf(plain, name), [start, end] = plain.Sequences[sequence].Interval, bones = attackMarks(plain);
+  swingAndSave(keep, name, { bones });
+  swingAndSave(stiff, name, { bones, keepPose: false });
+  const at = (model, ball, t) => new Vector3().setFromMatrixPosition(transferSample(model, sequence, t).world.get(idOf(model, ball)));
+  for (const ball of BALLS) for (const t of [start, end]) assert.ok(at(keep, ball, t).distanceTo(at(plain, ball, t)) < 0.5, `${ball} on its own pose at ${t - start}`);
+  const swung = ballPath(keep, name), held = ballPath(stiff, name), made = ballPath(plain, name);
+  const apart = k => Math.max(...swung[k].map((ball, i) => ball.distanceTo(held[k][i])));
+  for (const f of [0.4, 0.5, 0.6, 0.7]) { const k = Math.round((swung.length - 1) * f); assert.ok(apart(k) < 5, `the stiff swing at ${Math.round(f * 100)}% (${apart(k).toFixed(1)} apart)`); }
+  assert.ok(measure(swung).fastest <= measure(made).fastest, `going in and out is no faster than the animation itself (${measure(swung).fastest.toFixed(1)} against ${measure(made).fastest.toFixed(1)})`);
 });
