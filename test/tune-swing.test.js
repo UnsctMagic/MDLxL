@@ -165,3 +165,26 @@ real('After Save the marks stay: changing and saving again replaces the swing, n
     assert.ok(1 - Math.abs(a.dot(b)) < 1e-4, `bone ${id} back to its own keys at ${t}`);
   }
 });
+
+// Owner, 8 Dec, on the added Attack - 3 (play-once, like every attack): "it creates a non-seamless loop for
+// the chain even though the start and end pose are the same in this loop". The game plays it again and
+// again, so the swing ends exactly where it starts.
+real('A play-once animation that ends in its start pose: the swing closes the loop', () => {
+  const model = load('tune-swing-attack3'), name = 'Attack - 3', sequence = sequenceOf(model, name);
+  assert.ok(model.Sequences[sequence].NonLooping, 'Attack - 3 is a play-once animation');
+  const bones = {};
+  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
+  swingAndSave(model, name, { bones });
+  const path = ballPath(model, name), [start, end] = model.Sequences[sequence].Interval;
+  const last = transferSample(model, sequence, end).world, first = transferSample(model, sequence, start).world;
+  for (const ball of BALLS) {
+    const id = idOf(model, ball), a = new Vector3().setFromMatrixPosition(first.get(id)), b = new Vector3().setFromMatrixPosition(last.get(id));
+    assert.ok(a.distanceTo(b) < 0.5, `${ball} ends where it starts (${a.distanceTo(b).toFixed(2)} apart)`);
+  }
+  const moved = Math.max(...path.map((balls, k) => balls[0].distanceTo(path[0][0])));
+  assert.ok(moved > 10, 'the flail still swings in between');
+  // Closed smoothly, not snapped: the steps into the end and on into the start again are ordinary steps.
+  const steps = path.slice(1).map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(path[k][i]))));
+  const seam = Math.max(...path[0].map((ball, i) => ball.distanceTo(path.at(-1)[i]))), typical = steps.slice().sort((x, y) => x - y)[Math.floor(steps.length * 0.9)];
+  assert.ok(steps.at(-1) <= typical * 1.5 && seam <= typical * 1.5, `the last step ${steps.at(-1).toFixed(1)} and the seam ${seam.toFixed(1)} against a usual ${typical.toFixed(1)}`);
+});

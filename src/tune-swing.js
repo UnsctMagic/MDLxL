@@ -20,7 +20,10 @@
 //   chain.
 // The ends are turned back into the bones' rotations, keeping each bone's own twist. Only rotations of
 // the marked bones are written. A looping animation runs until a round repeats the one before; what
-// little differs is faded over the last part of the loop, so it closes without a jump.
+// little differs is faded over the last part of the loop, so it closes without a jump. A play-once
+// animation that ends in the pose it starts with (an attack played again and again) closes the same way
+// (owner, 8 Dec: "it creates a non-seamless loop for the chain even though the start and end pose are
+// the same").
 import { Quaternion, Vector3 } from 'three';
 import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
 import { transferPoseTools, transferRotation } from './anim-transfer.js';
@@ -386,9 +389,10 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
   const bones = prepare(model, marks);
   if (!bones.length) return;
   const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
-  const sticks = animatedSticks(model, bones, samples, frames);
-  const ends = amount ? simulate(bones, sticks, times, looping) : null;
+  const sticks = animatedSticks(model, bones, samples, frames), loop = looping || samePose(sticks);
+  const ends = amount ? simulate(bones, sticks, times, loop) : null;
   if (!ends) return;
+  if (loop && !looping) ends[ends.length - 1] = ends[0].map(end => end.clone());
   const from = new Vector3(), to = new Vector3();
   frames.forEach((over, k) => {
     const tools = transferPoseTools(model, samples[k], over);
@@ -407,5 +411,11 @@ export function applySwing(model, swing, { samples, frames, times, looping }) {
 export function swingEnds(model, swing, { samples, frames, times, looping }) {
   const bones = prepare(model, swingMarks(swing));
   const sticks = animatedSticks(model, bones, samples, frames);
-  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: sticks, ends: simulate(bones, sticks, times, looping) };
+  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: sticks, ends: simulate(bones, sticks, times, looping || samePose(sticks)) };
+}
+
+/** The marked bones stand exactly where they started at the end: every pivot and end within 0.1 unit. */
+function samePose(sticks) {
+  const first = sticks[0], last = sticks[sticks.length - 1];
+  return sticks.length > 2 && first.every((stick, i) => stick.pivot.distanceTo(last[i].pivot) < 0.1 && stick.tip.distanceTo(last[i].tip) < 0.1);
 }

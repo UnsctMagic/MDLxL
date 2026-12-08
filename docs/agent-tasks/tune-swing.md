@@ -65,7 +65,12 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   other (3.2 apart), so the defaults test checks calm, and the clash test sets Size 100 % / Overlap 10 %.
 - Stacked dots: the three chain tops can sit within a few pixels; clicking the same spot again picks
   the next dot there (the shared Movement selection cycle in `pickPoseHandle`).
-- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-03`, launcher `_START HERE\TEST - TUNE SWING 03.cmd`
-  opening `test-models\TEST FLAIL 03.mdx` (the owner's model with the owner's own edits, just before the swing
-  Save). Click-through passed hidden on it (21 steps, zero errors). Builds 01 (owner's live window) and
-  02 kept for now. Waiting for the owner's hand test.
+- Play-once loops (owner, 8 Dec, Attack - 3: "it creates a non-seamless loop for the chain even though
+  the start and end pose are the same"): attacks are NonLooping, so Swing let the chain trail off (ball
+  41 units from its start). `applySwing` now treats a play-once animation whose marked bones end where
+  they start (`samePose`, 0.1 unit) as a loop and ends on the first frame's swing; others (Death) keep a
+  free end. Fixture `tune-swing-attack3` (`BazokaGuy_Attack3.mdx`, owner's model with Attack - 3).
+- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-04`, launcher `_START HERE\TEST - TUNE SWING 04.cmd`
+  opening `test-models\TEST FLAIL 04.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden
+  (21 steps, zero errors); marking and saving Attack - 3 there gives equal first and last keys. Builds
+  01 and 03 are open in the owner's windows; 02 can go. Waiting for the owner's hand test.
