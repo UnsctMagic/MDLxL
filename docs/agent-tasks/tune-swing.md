@@ -30,15 +30,18 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
 - Latest numbers on BazokaGuy20 (slack 0.8 flail, 0.6 cape/skirt): spin biggest ball step 76 (hand-made
   63, bad files 112), closest ball centres 23.7 (reach 23.8 with 10% overlap; bad files pass through),
   loops close exactly. Attack - 1 biggest step 54 (hand-made 92).
-- Not done: TUNE window controls (app/Transfer.jsx). Plan:
-  - a **Swing** row at the end of Tune's parts list (like All parts), marked bones listed under it like plates;
-  - while Swing or a swing bone is chosen, double-clicking the model picks the exact bone under the mouse
-    (`deepestBone` of `partBones` filtered by `canSwing`), selection key `swing:<id>`;
-  - bone panel: None / Ball / Chain buttons (xf-scope look), Ball: Weight 1-20, Size 25-300 %, Overlap
-    0-100 %, Bounce 0-100 %; Chain: Slack 0-100 %; Swing row: Swing 0-200 % (default 100). Sliders via
-    `PartSlider` (RangeField, − and +), tooltips on each;
-  - highlight the chosen bone with `inspectPaths: [[parent, id]]`;
-  - marks carry to the next animation chosen in Tune unless that animation was already saved with swing
-    in this window (Save bakes the swing; a second pass would double it).
-- Then: unit tests (engine: no NaN, loop closes, balls keep Overlap, speed cap, Swing 0 % = unchanged),
-  packaged hidden click-through, test build opened with `TEST FLAIL 01.mdx` (a BazokaGuy20 copy).
+- Done: TUNE controls in `app/Transfer.jsx`: a **Swing** row at the end of Tune's parts list, marked
+  bones listed under it; while Swing or a swing bone is chosen, double-clicking the model picks the bone
+  under the mouse (`deepestBone` of `partBones` filtered by `canSwing`; key `swing:<id>`); None / Ball /
+  Chain buttons; Ball: Weight 1-20, Size 25-300 %, Overlap 0-100 %, Bounce 0-100 %; Chain: Slack 0-100 %;
+  Swing row: Swing 0-200 %. Marks carry to the next animation chosen in Tune unless that animation was
+  saved with swing in this window. A tail part (BazokaGuy's back skirt reads as one) can be marked.
+- Tests: `test/tune-swing.test.js` (spin measured as played every 1/30 s: balls never closer than their
+  sizes less Overlap, no ball faster than 1.35x the hand-made spin, the owner's bad example fails the same
+  checks; loops close; Swing 0 % writes nothing; only marked bones written; picking rules) and
+  `test/tune-swing.electron.cjs` (packaged, hidden: every new control, − and +, camera drag, Save writes
+  only the marked bones, Ctrl+Z). Fixtures `tune-swing-bazoka`, `tune-swing-bad` in MDLxL-TestModels/tune-swing.
+- Test build: `D:\Claude\MDLxL\TestBuilds	une-swing-01`, launcher `_START HERE\TEST - TUNE SWING 01.cmd`
+  opening `test-models\TEST FLAIL 01.mdx`. Waiting for the owner's hand test.
+- Known: the thin first chain links are hard to hit with a double-click from the default camera
+  (a ball can hang in front of a link); turn the view or pick the next link.
