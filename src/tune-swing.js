@@ -69,6 +69,34 @@ export function deepestBone(model, ids) {
   return [...ids].sort((a, b) => depth(b) - depth(a))[0] ?? null;
 }
 
+/**
+ * The dots Tune shows while Swing is chosen (owner, 8 Dec 2026: "I find it impossible to click the bones"):
+ * one per bone that may swing, at the middle of its own skin (a chain link's middle, a ball's centre), else
+ * at its pivot. [{ id, point }] with the point in bind space, as plate dots.
+ */
+export function swingDots(model, rig) {
+  const skin = skinOf(model);
+  return allNodes(model).filter(node => canSwing(model, node.ObjectId, rig)).map(node => {
+    const points = skin.get(node.ObjectId) || [];
+    const point = points.length ? points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length) : new Vector3().fromArray(nodePivot(model, node, node.ObjectId));
+    return { id: node.ObjectId, point: point.toArray() };
+  });
+}
+
+/** The links a ball hangs from: its parents that may swing, up to the first that carries more than one bone
+ * (where chains split, such as a flail's head) or may not swing. Nearest first. */
+export function chainAbove(model, id, rig) {
+  const nodes = allNodes(model), byId = new Map(nodes.map(node => [node.ObjectId, node]));
+  const children = parent => nodes.filter(node => node.Parent === parent && (model.Bones || []).some(bone => bone.ObjectId === node.ObjectId)).length;
+  const links = [], seen = new Set([id]);
+  for (let p = byId.get(id)?.Parent; p != null && p >= 0 && !seen.has(p); p = byId.get(p)?.Parent) {
+    seen.add(p);
+    if (!canSwing(model, p, rig) || children(p) > 1) break;
+    links.push(p);
+  }
+  return links;
+}
+
 function skinOf(model) {
   const sums = new Map();
   for (const geoset of model.Geosets || []) {

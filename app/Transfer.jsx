@@ -25,7 +25,7 @@ import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
 import { withTunePlates } from '../src/tune-plates.js';
-import { SWING_DEFAULTS, canSwing, deepestBone, hasSwing, swingMark, swingMarks } from '../src/tune-swing.js';
+import { SWING_DEFAULTS, canSwing, chainAbove, deepestBone, hasSwing, swingDots, swingMark, swingMarks } from '../src/tune-swing.js';
 import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
@@ -572,7 +572,11 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const chooseRtMethod = id => { setRtMix(id === 'mix'); if (id !== 'mix') setPartMethods(methodLimbs, id); };
   const [rtChip, setRtChip] = useState(null), rtPointer = useRef({ x: 0, y: 0 });
   const openRtChip = key => { if (!tuning && rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
-  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : swingId != null ? [[allNodes(model).find(node => node.ObjectId === swingId)?.Parent, swingId].filter(id => id != null && id >= 0)] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
+  // While Swing is chosen the result shows only a dot per bone that may swing; clicking one picks it.
+  const swingDotList = useMemo(() => tuning && swingOn && rigB.ok ? swingDots(model, rigB) : [], [tuning, swingOn, model, doc.revision, rigB]);
+  const swingPose = useMemo(() => poseB && swingDotList.length ? { ...poseB, chains: [], nodes: [], body: -1, dots: swingDotList, enabled: true, picking: null, pins: [],
+    target: swingId != null ? { kind: 'node', id: swingId } : null, inspectPaths: swingId != null ? [[allNodes(model).find(node => node.ObjectId === swingId)?.Parent, swingId].filter(id => id != null && id >= 0)] : [], inspectColor: HIGHLIGHT } : null, [poseB, swingDotList, swingId]);
+  const resultPose = useMemo(() => { if (swingPose) return swingPose; const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : swingId != null ? [[allNodes(model).find(node => node.ObjectId === swingId)?.Parent, swingId].filter(id => id != null && id >= 0)] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [swingPose, poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
   const donorPose = useMemo(() => {
     if (!poseA || !donor) return null;
     const shown = selectedPart && !donorLacks(selected) ? feedsFrom(selected) : null;
@@ -604,7 +608,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (!rigB.parts[key]) { setMessage(`This model has no ${transferPartLabel(key)}.`); return; }
     setMessage(''); take(key);
   };
-  latestHandlers.current.resultHandle = target => { const key = handlePart(rigB, poseB, target); if (key) { select(key); if (!tuning) openRtChip(key); } };
+  latestHandlers.current.resultHandle = target => { if (swingOn && target?.kind === 'node' && swingDotList.some(dot => dot.id === target.id)) { select('swing:' + target.id); return; } const key = handlePart(rigB, poseB, target); if (key) { select(key); if (!tuning) openRtChip(key); } };
   const onDonorHandle = useCallback(target => latestHandlers.current.donorHandle(target), []);
   // Stable props so the memoised donor preview does not redraw with every result-preview tick.
   const shownDonorId = donor?.id;
@@ -806,6 +810,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     onDraft={v => v == null ? endDrag() : onValue(v, true)} onCommit={v => onValue(v, false)} onReset={() => onValue(field.reset(), false)}/>;
   const swingRows = [...new Set([...Object.keys(marks).map(Number), ...(swingId != null ? [swingId] : [])])].sort((a, b) => a - b);
   const markOf = swingId == null ? null : marks[swingId] || null;
+  const ballLinks = markOf?.kind === 'ball' ? chainAbove(model, swingId, rigB) : [];
+  const markChain = () => writeSwing({ ...swing, bones: { ...(swing.bones || {}), ...Object.fromEntries(ballLinks.filter(id => marks[id]?.kind !== 'chain').map(id => [id, { kind: 'chain' }])) } });
   const markSlider = key => { const field = SWING_FIELDS[key], full = swingMark(markOf); return swingSlider(field, Math.round(full[key] * field.scale), (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live)); };
   const SWING_KINDS = [['none', 'None', 'Plays as animated.'], ['ball', 'Ball', 'Swings on the chain it hangs from, with weight, and meets other balls.'], ['chain', 'Chain', 'A link that follows the bone above it and swings with the weight below it.']];
   const swingControls = swingOn && <div className="xf-part-controls" role="group" aria-label={swingId == null ? 'Swing' : boneName(swingId)}>
@@ -820,6 +826,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
           onClick={() => (markOf?.kind || 'none') !== kind && setMark(swingId, kind === 'none' ? null : { kind })}>{label}</button>)}
       </div>
       {markOf?.kind === 'ball' && ['weight', 'size', 'overlap', 'bounce'].map(markSlider)}
+      {markOf?.kind === 'ball' && ballLinks.length > 0 && <button data-hotkey="transfer:swing-mark-chain" data-hotkey-manual data-hotkey-label="Mark its chain" disabled={ballLinks.every(id => marks[id]?.kind === 'chain')}
+        title="Marks every link this ball hangs from as Chain, up to where the chain starts. Links already marked keep their Slack." onClick={markChain}>Mark its chain</button>}
       {markOf?.kind === 'chain' && markSlider('slack')}
     </>}
   </div>;

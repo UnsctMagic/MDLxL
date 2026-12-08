@@ -21,7 +21,7 @@ async function readResult() {
   return page.evaluate(() => {
     const root = document.querySelector('[role="dialog"][aria-label="Transfer"] section[aria-label="Result"] .game-preview-root');
     const preview = window.__mdlxl.preview(root), canvas = root.querySelector('canvas'), box = canvas.getBoundingClientRect();
-    return { liveTracks: preview.props.liveNodeTracks || [], camera: preview.runtime.controls.object.toJSON(), frame: preview.runtime.native.getFrame(),
+    return { config: preview.props.poseConfig, transformMode: preview.props.transformMode, liveTracks: preview.props.liveNodeTracks || [], camera: preview.runtime.controls.object.toJSON(), frame: preview.runtime.native.getFrame(),
       sequence: preview.props.sequenceIndex, box: { x: box.x, y: box.y, width: canvas.clientWidth, height: canvas.clientHeight } };
   });
 }
@@ -43,6 +43,15 @@ async function boneScreenPoint(boneName) {
   const best = { world: sum.divideScalar(count).applyMatrix4(matrix) };
   const screen = best.world.clone().project(camera);
   return { x: view.box.x + (screen.x + 1) * view.box.width / 2, y: view.box.y + (1 - screen.y) * view.box.height / 2 };
+}
+// A swing bone's dot on the result view, where the app draws it now.
+async function dotPoint(id) {
+  const view = await readResult(), { ObjectLoader } = await import('three');
+  const camera = new ObjectLoader().parse(view.camera); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+  const { projectPoseHandles } = await import('../app/pose-overlay.js'), { withNodeTracks } = await import('../src/transfer-window.js');
+  const handles = projectPoseHandles(withNodeTracks(model, view.liveTracks), view.config, view.frame, view.sequence, camera, view.box.width, view.box.height, view.frame, undefined, undefined, view.transformMode);
+  const dot = handles.find(handle => handle.dot && handle.id === id && handle.visible);
+  return dot && { x: view.box.x + dot.x, y: view.box.y + dot.y, count: handles.filter(handle => handle.dot).length };
 }
 const signature = () => page.evaluate(() => {
   const model = window.__mdlxl.model(), nodes = [...(model.Bones || []), ...(model.Helpers || [])];
@@ -103,20 +112,26 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       await row.locator('button.range-step-up').click();
     });
     await dialog.screenshot({ path: path.join(out, 'tune-swing-ball.png') });
-    // A chain link the camera sees (a ball may hang in front of one): the first that a double-click picks.
-    let link = null;
-    await step('double-click a chain link and mark it Chain: Slack appears', async () => {
-      results.chainPicks = [];
-      for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain2_1', 'Flail_Chain2_2', 'Flail_Chain3_1', 'Flail_Chain3_2']) {
-        await dialog.locator('button[data-part="swing"]').click();
-        const point = await boneScreenPoint(name);
-        await page.mouse.dblclick(point.x, point.y);
-        await page.waitForTimeout(500);
-        const picked = await dialog.locator('[aria-label="Parts list"] button[aria-pressed="true"]').evaluateAll(list => list.map(button => button.dataset.part));
-        results.chainPicks.push({ name, picked });
-        if (picked.includes('swing:' + idOf(name))) { link = name; break; }
+    await step('Mark its chain marks both links the ball hangs from', async () => {
+      await controls.getByRole('button', { name: 'Mark its chain' }).click();
+      for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2']) await page.waitForFunction(id => /Chain/.test(document.querySelector(`[role="dialog"][aria-label="Transfer"] button[data-part="swing:${id}"]`)?.innerText || ''), idOf(name));
+    });
+    await step('every chain link has a dot; clicking each picks it', async () => {
+      results.dots = [];
+      for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain2_1', 'Flail_Chain2_2', 'Flail_Chain3_1', 'Flail_Chain3_2', 'Flail_Ball2', 'Flail_Ball3', 'Cape_2', 'BackSkirt_1']) {
+        const point = await dotPoint(idOf(name));
+        assert.ok(point, name + ' has a visible dot');
+        await page.mouse.click(point.x, point.y);
+        await pressed(`button[data-part="swing:${idOf(name)}"]`);
+        results.dots.push(name);
       }
-      assert.ok(link, 'a double-click picks a chain link: ' + JSON.stringify(results.chainPicks));
+    });
+    await dialog.screenshot({ path: path.join(out, 'tune-swing-dots.png') });
+    const link = 'Flail_Chain2_2';
+    await step('a link picked by its dot is marked Chain: Slack appears', async () => {
+      const point = await dotPoint(idOf(link));
+      await page.mouse.click(point.x, point.y);
+      await pressed(`button[data-part="swing:${idOf(link)}"]`);
       await controls.locator('button[data-swing-kind="chain"]').click();
       await pressed('button[data-swing-kind="chain"]');
       const input = controls.locator('input[data-field="slack"]'), start = Number(await input.inputValue()), box = await input.boundingBox();
@@ -149,7 +164,7 @@ const pressed = selector => page.waitForFunction(s => document.querySelector(`[r
       await dialog.getByText('Saved', { exact: true }).waitFor();
       const after = await signature(), changed = Object.keys(after).filter(name => after[name] !== before[name]).sort();
       results.changed = changed;
-      assert.deepEqual(changed, ['Flail_Ball1', link].sort());
+      assert.deepEqual(changed, ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', link].sort());
     });
     await step('Ctrl+Z brings the old animation back', async () => {
       await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -7,7 +7,7 @@ import { allNodes } from '../src/animation.js';
 import { transferSample } from '../src/anim-transfer.js';
 import { applyTune, buildTune } from '../src/anim-tune.js';
 import { tuneHasEdits } from '../src/tune-window.js';
-import { canSwing, deepestBone } from '../src/tune-swing.js';
+import { canSwing, chainAbove, deepestBone, swingDots } from '../src/tune-swing.js';
 import { tuneRig } from '../src/tune-plates.js';
 import { fixturePath, skipWithoutModels } from './helpers/tune-samples.js';
 
@@ -111,4 +111,16 @@ real('Double-click picking: flail and cape bones can be marked, body parts and t
   for (const name of ['Flail_Ball2', 'Flail_Chain1_1', 'Cape_2', 'BackSkirt_1']) assert.ok(canSwing(model, idOf(model, name), rig), name);
   for (const name of ['Pelvis', 'Hand_R', 'Torso']) assert.ok(!canSwing(model, idOf(model, name), rig), name);
   assert.equal(deepestBone(model, [idOf(model, 'Flail_Chain2_2'), idOf(model, 'Flail_Ball2')]), idOf(model, 'Flail_Ball2'));
+});
+
+real('Swing dots: one per bone that may swing, and Mark its chain finds the links a ball hangs from', () => {
+  const model = load('tune-swing-bazoka'), rig = tuneRig(model, { sequence: sequenceOf(model, 'Stand'), actor: 'both' });
+  const dots = swingDots(model, rig), names = dots.map(dot => allNodes(model).find(node => node.ObjectId === dot.id).Name);
+  for (const name of ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain3_2', 'Cape_1', 'BackSkirt_2']) assert.ok(names.includes(name), name);
+  for (const name of ['Pelvis', 'Torso', 'Hand_R', 'ShoulderGuard_L']) assert.ok(!names.includes(name), name);
+  // A chain link's dot sits in the middle of the link, not on a neighbour.
+  const link = dots.find(dot => dot.id === idOf(model, 'Flail_Chain1_2')).point, pivots = model.PivotPoints;
+  const middle = new Vector3().fromArray(pivots[idOf(model, 'Flail_Chain1_2')]).add(new Vector3().fromArray(pivots[idOf(model, 'Flail_Ball1')])).multiplyScalar(0.5);
+  assert.ok(new Vector3().fromArray(link).distanceTo(middle) < 5, 'link dot near the middle of the link');
+  for (const n of [1, 2, 3]) assert.deepEqual(chainAbove(model, idOf(model, `Flail_Ball${n}`), rig), [idOf(model, `Flail_Chain${n}_2`), idOf(model, `Flail_Chain${n}_1`)], `ball ${n}: its two links, not the flail head`);
 });
