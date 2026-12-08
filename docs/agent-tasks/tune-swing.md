@@ -96,7 +96,9 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   the weight to the flail, if I use that the path is correct. Therefore the first position - with the
   chains already hanging down - wont read the same as what I did in version 4 with an unanimated chain
   to begin with."
-- So the swing's reference is the **unanimated chain**: the marked bones without their own keys in that
+- Owner, with a screenshot of the flail straight out sideways as modelled: "Stiff chain = geoset pose
+  actually."
+- So the swing's reference is the **unanimated chain** (the geoset pose): the marked bones without their own keys in that
   animation (bind pose), carried by the weapon/hand animation. NOT the first frame, NOT any hanging
   (slacked) pose. Measured: the unkeyed flail bends only 8/1, 2/1 and 12/1 degrees between links
   (straight like a pole).
