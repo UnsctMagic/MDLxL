@@ -38,6 +38,8 @@ const FIXTURES = {
   'transfer-grunt': ['MDLXL_TRANSFER_GRUNT', testModel('corpus-sd/orc__grunt.mdx')], // SD Grunt: axe on the +Y arm, Attack - 1 non-looping
   'transfer-lord-of-change': ['MDLXL_TRANSFER_LORD_OF_CHANGE', testModel('pose-wings/Lord_of_Changes_Repaired.mdx')], // v800 winged demon, shared shoulder helpers, global FX ribbons
   'transfer-demon-hunter': ['MDLXL_TRANSFER_DEMON_HUNTER', testModel('corpus-sd/nightelf__herodemonhunter.mdx')], // two skeletons: Attack moves the plain one, "... Alternate" is the demon form
+  'tune-swing-bazoka': ['MDLXL_TUNE_SWING_BAZOKA', testModel('tune-swing/BazokaGuy20.mdx')], // three-ball flail on the right hand, cape and back skirt chains; spin attack with an unanimated flail
+  'tune-swing-bad': ['MDLXL_TUNE_SWING_BAD', testModel('tune-swing/BazokaGuy22_v1_solver.mdx')], // owner's BAD free-physics spin: balls pass through each other
   'tune-plates-northener': ['MDLXL_TUNE_PLATES_NORTHENER', testModel('tune-plates/TheNorthener08.mdx')], // shoulder guards, hip plates and skirt flaps: solid pieces on their own keyed bones
   'tune-plates-graveguard': ['MDLXL_TUNE_PLATES_GRAVEGUARD', testModel('graveguard/WH_VC_Graveguard03.mdx')], // Bone_HipL: a solid hip piece once read as part of the hips
   'transfer-abomination': ['MDLXL_TRANSFER_ABOMINATION', testModel('corpus-sd/undead__abomination.mdx')],

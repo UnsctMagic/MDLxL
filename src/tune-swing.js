@@ -51,12 +51,15 @@ export function swingMark(mark) {
   return { ...SWING_DEFAULTS[mark.kind], ...mark };
 }
 
-/** Bones that may swing: animated by their own rotation (not a global sequence), not the root, and not a joint of a Tune part. */
+/** Bones that may swing: animated by their own rotation (not a global sequence), not the root, and not a
+ * joint of the body (hips, chest, head, an arm, a leg) or a plate. A tail is allowed: a back skirt or a
+ * cape often reads as one. */
 export function canSwing(model, id, rig) {
   const node = allNodes(model).find(item => item.ObjectId === id);
   if (!node || node.Parent == null || node.Parent < 0 || isGlobalTrack(node.Rotation, model)) return false;
   if (!(model.Bones || []).some(bone => bone.ObjectId === id)) return false;
-  return !Object.values(rig?.parts || {}).some(part => part.joints.includes(id));
+  const tail = part => part.kind === 'tail' || part.limbKind === 'tail' || /^tail/.test(part.key || '');
+  return !Object.values(rig?.parts || {}).some(part => !tail(part) && part.joints.includes(id));
 }
 
 /** The deepest bone of a list (the one the mouse is most likely on): the one with most ancestors. */

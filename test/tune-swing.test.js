@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseMDX } from 'war3-model';
+import { Vector3 } from 'three';
+import { allNodes } from '../src/animation.js';
+import { transferSample } from '../src/anim-transfer.js';
+import { applyTune, buildTune } from '../src/anim-tune.js';
+import { tuneHasEdits } from '../src/tune-window.js';
+import { canSwing, deepestBone } from '../src/tune-swing.js';
+import { tuneRig } from '../src/tune-plates.js';
+import { fixturePath, skipWithoutModels } from './helpers/tune-samples.js';
+
+// Tune Swing (owner, 8 Dec 2026): bones marked Ball or Chain follow the animation. The owner's bad
+// examples were free physics: "too uncontrollable and wild ... it will look like a mess". These
+// checks measure the saved animation as the game plays it, every 1/30 s.
+const real = skipWithoutModels(test);
+const load = key => parseMDX(readFileSync(fixturePath(key)).buffer);
+const sequenceOf = (model, name) => model.Sequences.findIndex(s => s.Name === name);
+const idOf = (model, name) => allNodes(model).find(node => node.Name === name).ObjectId;
+const BALLS = [1, 2, 3].map(n => `Flail_Ball${n}`);
+
+/** The marks as the Tune window writes them: Ball and Chain with the window's defaults. */
+function flailMarks(model, slack = 0.8) {
+  const bones = {};
+  for (const n of [1, 2, 3]) {
+    bones[idOf(model, `Flail_Chain${n}_1`)] = { kind: 'chain', slack };
+    bones[idOf(model, `Flail_Chain${n}_2`)] = { kind: 'chain', slack };
+    bones[idOf(model, `Flail_Ball${n}`)] = { kind: 'ball' };
+  }
+  for (const name of ['Cape_1', 'Cape_2', 'Cape_3', 'Cape_4', 'BackSkirt_1', 'BackSkirt_2', 'BackSkirt_3']) bones[idOf(model, name)] = { kind: 'chain', slack: 0.5 };
+  return bones;
+}
+
+function swingAndSave(model, name, swing) {
+  const sequence = sequenceOf(model, name), tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
+  assert.ok(tuneHasEdits(tune), 'marks alone make the animation saveable');
+  const built = buildTune(model, sequence, tune);
+  applyTune(model, sequence, built);
+  return built;
+}
+
+/** Ball centres (the middle of each ball's skin) every 1/30 s of an animation. */
+function ballPath(model, name) {
+  const sequence = sequenceOf(model, name), [start, end] = model.Sequences[sequence].Interval;
+  const centres = BALLS.map(ball => {
+    const id = idOf(model, ball), sum = new Vector3();
+    let count = 0;
+    for (const geoset of model.Geosets) geoset.VertexGroup.forEach((group, v) => {
+      if ([...geoset.Groups[group]].includes(id)) { sum.add(new Vector3(geoset.Vertices[v * 3], geoset.Vertices[v * 3 + 1], geoset.Vertices[v * 3 + 2])); count++; }
+    });
+    return { id, centre: sum.divideScalar(count) };
+  });
+  const frames = [];
+  for (let t = start; t <= end; t += 1000 / 30) {
+    const sample = transferSample(model, sequence, Math.round(t));
+    frames.push(centres.map(({ id, centre }) => centre.clone().applyMatrix4(sample.world.get(id))));
+  }
+  return frames;
+}
+
+function measure(frames) {
+  let closest = Infinity, fastest = 0;
+  frames.forEach((balls, k) => {
+    for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) closest = Math.min(closest, balls[a].distanceTo(balls[b]));
+    if (k) balls.forEach((ball, i) => { fastest = Math.max(fastest, ball.distanceTo(frames[k - 1][i])); });
+  });
+  return { closest, fastest };
+}
+
+// Balls are 26.4 across (mean radius 13.2); the default Overlap lets them sink 10%.
+const TOUCH = 26.4 * 0.9;
+
+real('Swing keeps the spin controlled where the owner\'s free-physics examples ran wild', () => {
+  const bad = measure(ballPath(load('tune-swing-bad'), 'Attack Walk Stand Spin'));
+  assert.ok(bad.closest < TOUCH * 0.5 || bad.fastest > 100, `the bad example is caught by these checks (closest ${bad.closest.toFixed(1)}, fastest ${bad.fastest.toFixed(1)})`);
+
+  const model = load('tune-swing-bazoka'), before = ballPath(model, 'Attack Walk Stand Spin'), handMade = measure(before);
+  swingAndSave(model, 'Attack Walk Stand Spin', { amount: 1, bones: flailMarks(model) });
+  const swung = ballPath(model, 'Attack Walk Stand Spin'), result = measure(swung);
+  assert.ok(result.closest >= TOUCH - 1, `balls never sink in past Overlap (closest ${result.closest.toFixed(1)})`);
+  assert.ok(result.fastest <= handMade.fastest * 1.35, `no ball moves much faster than the hand-made spin (${result.fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
+  const moved = Math.max(...swung.flatMap((balls, k) => balls.map((ball, i) => ball.distanceTo(before[k][i]))));
+  assert.ok(moved > 10, 'the flail does swing away from its unanimated pose');
+});
+
+real('Swing loops close and repeat: building twice gives the same keys', () => {
+  const model = load('tune-swing-bazoka'), name = 'Stand Ready', sequence = sequenceOf(model, name);
+  const swing = { amount: 1, bones: flailMarks(model) }, tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
+  const first = buildTune(model, sequence, tune), second = buildTune(model, sequence, tune);
+  for (const [id, dense] of first.tracks) assert.deepEqual([...dense.Rotation], [...second.tracks.get(id).Rotation]);
+  const ball = idOf(model, 'Flail_Ball1'), track = first.tracks.get(ball).Rotation, last = track.length - 4;
+  const same = Math.abs(track[0] * track[last] + track[1] * track[last + 1] + track[2] * track[last + 2] + track[3] * track[last + 3]);
+  assert.ok(same > 1 - 1e-9, 'the loop ends where it starts');
+  swingAndSave(model, name, swing);
+  const { closest } = measure(ballPath(model, name));
+  assert.ok(closest >= TOUCH - 1, `Stand Ready balls touch but stay apart (closest ${closest.toFixed(1)})`);
+});
+
+real('Swing at 0% leaves the animation as it is, and only marked bones change', () => {
+  const model = load('tune-swing-bazoka'), sequence = sequenceOf(model, 'Attack - 1');
+  const still = buildTune(model, sequence, { sequence, actor: 'both', parts: {}, sources: {}, swing: { amount: 0, bones: flailMarks(model) } });
+  assert.equal(still.driven.length, 0);
+  const marks = flailMarks(model), swung = buildTune(model, sequence, { sequence, actor: 'both', parts: {}, sources: {}, swing: { amount: 1, bones: marks } });
+  assert.ok(swung.driven.length > 0);
+  for (const id of swung.driven) assert.ok(marks[id], 'only marked bones are written: ' + id);
+});
+
+real('Double-click picking: flail and cape bones can be marked, body parts and the root cannot', () => {
+  const model = load('tune-swing-bazoka'), rig = tuneRig(model, { sequence: sequenceOf(model, 'Stand'), actor: 'both' });
+  for (const name of ['Flail_Ball2', 'Flail_Chain1_1', 'Cape_2', 'BackSkirt_1']) assert.ok(canSwing(model, idOf(model, name), rig), name);
+  for (const name of ['Pelvis', 'Hand_R', 'Torso']) assert.ok(!canSwing(model, idOf(model, name), rig), name);
+  assert.equal(deepestBone(model, [idOf(model, 'Flail_Chain2_2'), idOf(model, 'Flail_Ball2')]), idOf(model, 'Flail_Ball2'));
+});

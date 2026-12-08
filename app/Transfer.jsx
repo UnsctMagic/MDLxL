@@ -25,6 +25,7 @@ import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
 import { withTunePlates } from '../src/tune-plates.js';
+import { SWING_DEFAULTS, canSwing, deepestBone, hasSwing, swingMark, swingMarks } from '../src/tune-swing.js';
 import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
@@ -84,6 +85,15 @@ const offsetField = (index, limb, trunk) => ({
 });
 /** Tune's Sync: plus follows the chest's beat, minus moves off it (src/anim-tune.js prepareSync). */
 const SYNC_FIELD = { id: 'sync', label: () => 'Sync', min: -100, max: 100, step: 5, unit: '%', tip: () => "Plus swings this part between its own furthest poses in time with the chest's rise and fall; minus moves it off that beat, early or late. 0 leaves it as it is.", reset: () => 0 };
+/** Tune's Swing (src/tune-swing.js): the whole-result slider and the sliders of a Ball or Chain bone. */
+const SWING_FIELDS = {
+  amount: { id: 'swing', label: () => 'Swing', min: 0, max: 200, step: 5, unit: '%', reset: () => 100, tip: () => 'How much of the swing plays on every marked bone. 0% is the animation as it is, 100% the swing as set, over 100% stronger.' },
+  weight: { id: 'weight', label: () => 'Weight', min: 1, max: 20, step: 1, unit: '', scale: 1, reset: () => SWING_DEFAULTS.ball.weight, tip: () => 'How heavy the ball is, counted in chain links. A heavier ball swings slower and further out, and its chain follows it.' },
+  size: { id: 'size', label: () => 'Size', min: 25, max: 300, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.size * 100, tip: () => "How big the ball is when it meets another ball. 100% is the ball's own size." },
+  overlap: { id: 'overlap', label: () => 'Overlap', min: 0, max: 100, step: 1, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.overlap * 100, tip: () => 'How far the ball may sink into another ball before they push apart.' },
+  bounce: { id: 'bounce', label: () => 'Bounce', min: 0, max: 100, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.bounce * 100, tip: () => 'How big the clank is when balls meet: a small push apart. 0% only touches.' },
+  slack: { id: 'slack', label: () => 'Slack', min: 0, max: 100, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.chain.slack * 100, tip: () => 'How loose this link is. 0% keeps its animated pose, 100% hangs by the weight below it and swings later and further.' },
+};
 const FIELDS = [
   { id: 'amount', label: () => 'Strength', min: 0, max: 150, step: 1, unit: '%', tip: () => 'How much of the taken movement plays. 100% is the donor\'s movement, 0% is this model\'s own.', get: part => part.amount * 100, set: (part, value) => ({ ...part, amount: value / 100 }), reset: d => d.amount * 100 },
   // Pose: `stance` on Head, Chest and Hips, `match` on limbs (poseKey); `kind` is the part's.
@@ -165,7 +175,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const [handlesShown, setHandlesShown] = useState(true), [peek, setPeek] = useState(null);
   const shownHandle = key => handlesShown || key === peek;
   const sequence = sequences[target] ? target : Math.max(0, initialBase);
-  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {} }, [tunes, sequence]);
+  // Swing marks carry to the next animation chosen in Tune, except one already saved with swing in
+  // this window: Save bakes the swing into its keys, and swinging those again would double it.
+  const [swingCarry, setSwingCarry] = useState(null), swungSaved = useRef(new Set());
+  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {}, ...(swingCarry && !swungSaved.current.has(sequence) ? { swing: swingCarry } : {}) }, [tunes, sequence, swingCarry]);
   const recipe = useMemo(() => tuning && sequences[sequence] ? tuneWindowRecipe(model, ownTune) : retarget,
     [tuning, model, ownTune, retarget, doc.revision]);
   const [draft, setDraft] = useState(null);
@@ -188,6 +201,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     if (!old || (old.length === keys.length && old.every((key, i) => key === keys[i]))) return;
     const moved = index => movedSequence(old, keys, index);
     setTunes(previous => remapTunes(previous, old, keys));
+    swungSaved.current = new Set([...swungSaved.current].map(moved).filter(index => index != null));
     tuneHistory.current = {};
     setTarget(current => current == null ? current : moved(current));
     setSaved(null);
@@ -522,7 +536,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   // Selection, the handles and the path the selected limb's hand or foot draws.
   // 'all' edits every taken part at once (Strength, Pose, Timing, Travel, Keep foot on the ground).
   const allMode = !tuning && selected === 'all' && taken.length > 0;
-  const selectedPart = selected && selected !== 'all' ? rigB.parts[selected] : null, selectedTaken = selectedPart && effective.parts[selected] ? effective.parts[selected] : null;
+  // Swing: 'swing' is the Swing row (the whole-result slider); 'swing:<id>' a bone picked on the model.
+  const swingId = tuning && /^swing:\d+$/.test(selected || '') ? Number(selected.slice(6)) : null;
+  const swingOn = tuning && (selected === 'swing' || swingId != null);
+  const selectedPart = selected && selected !== 'all' && !swingOn ? rigB.parts[selected] : null, selectedTaken = selectedPart && effective.parts[selected] ? effective.parts[selected] : null;
   const selectedFrom = selectedTaken && selectedTaken.source === donor?.id ? feedsFrom(selected) : null;
   // at: which clip of the selected part(s) the sliders edit (0 = the first; chained clips after it).
   const clipCount = key => partClips(effective.parts[key]).length;
@@ -555,7 +572,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const chooseRtMethod = id => { setRtMix(id === 'mix'); if (id !== 'mix') setPartMethods(methodLimbs, id); };
   const [rtChip, setRtChip] = useState(null), rtPointer = useRef({ x: 0, y: 0 });
   const openRtChip = key => { if (!tuning && rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
-  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
+  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : swingId != null ? [[allNodes(model).find(node => node.ObjectId === swingId)?.Parent, swingId].filter(id => id != null && id >= 0)] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
   const donorPose = useMemo(() => {
     if (!poseA || !donor) return null;
     const shown = selectedPart && !donorLacks(selected) ? feedsFrom(selected) : null;
@@ -596,7 +613,14 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const onResultHandle = useCallback(target => latestHandlers.current.resultHandle(target), []);
   // Double-click on the model: the part under the mouse, as if its handle were clicked.
   const partAt = (rig, shownModel, target) => partOfBones(rig, model, target.nodeId != null ? [target.nodeId] : partBones(shownModel, target.geosetIndex, target.vertexIndex));
-  latestHandlers.current.resultPart = (target, shownModel = preview?.model || model) => { const key = partAt(rigB, shownModel, target); if (!key) return; if (!handlesShown) setPeek(key); select(key); if (!tuning) openRtChip(key); };
+  latestHandlers.current.resultPart = (target, shownModel = preview?.model || model) => {
+    // While Swing is chosen, a double-click picks the very bone under the mouse to mark.
+    if (swingOn) {
+      const ids = (target.nodeId != null ? [target.nodeId] : partBones(shownModel, target.geosetIndex, target.vertexIndex)).filter(id => canSwing(model, id, rigB));
+      const id = deepestBone(model, ids);
+      if (id != null) { select('swing:' + id); return; }
+    }
+    const key = partAt(rigB, shownModel, target); if (!key) return; if (!handlesShown) setPeek(key); select(key); if (!tuning) openRtChip(key); };
   const onResultPart = useCallback(target => latestHandlers.current.resultPart(target), []);
   const onComparePart = useCallback(target => latestHandlers.current.resultPart(target, model), [model]);
   // In Tune the left view is the comparison: always this model's own animation as it is (unsaved
@@ -731,7 +755,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const writeTune = (next, live = false) => {
     const value = tuneWindowRecipe(model, next);
     if (live) { sliderValue.current = value; slider.current.schedule(); }
-    else { endDrag(); change(value); }
+    else { endDrag(); change(value); if (next.swing !== ownTune.swing) setSwingCarry(hasSwing(next.swing) ? next.swing : null); }
   };
   const updateOwn = (patch, live) => writeTune(withTunePart(ownTune, selected, { ...tunePart, ...patch }), live);
   const ownSlider = (field, getValue, patch) => <PartSlider key={field.id} field={field} kind={kind} value={getValue}
@@ -771,6 +795,33 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
     {syncKeys.length ? <PartSlider field={SYNC_FIELD} kind={kind} value={syncValues[0]} mixed={syncValues.some(v => v !== syncValues[0])}
       onDraft={v => v == null ? endDrag() : writeTune(withTuneSync(ownTune, syncKeys, v/100), true)} onCommit={v => writeTune(withTuneSync(ownTune, syncKeys, v/100))}
       onReset={() => writeTune(withTuneSync(ownTune, syncKeys, 0))}/> : <p className="xf-note">No part follows All.</p>}
+  </div>;
+
+  // Swing (src/tune-swing.js): bones marked Ball or Chain follow the animation with weight and a soft delay.
+  const swing = ownTune.swing || {}, marks = swingMarks(swing);
+  const boneName = id => allNodes(model).find(node => node.ObjectId === id)?.Name || translate('Bone {0}').replace('{0}', () => String(id));
+  const writeSwing = (next, live) => writeTune({ ...ownTune, swing: next }, live);
+  const setMark = (id, mark, live) => { const bones = { ...(swing.bones || {}) }; if (mark) bones[id] = mark; else delete bones[id]; writeSwing({ ...swing, bones }, live); };
+  const swingSlider = (field, value, onValue) => <PartSlider key={field.id} field={field} value={value}
+    onDraft={v => v == null ? endDrag() : onValue(v, true)} onCommit={v => onValue(v, false)} onReset={() => onValue(field.reset(), false)}/>;
+  const swingRows = [...new Set([...Object.keys(marks).map(Number), ...(swingId != null ? [swingId] : [])])].sort((a, b) => a - b);
+  const markOf = swingId == null ? null : marks[swingId] || null;
+  const markSlider = key => { const field = SWING_FIELDS[key], full = swingMark(markOf); return swingSlider(field, Math.round(full[key] * field.scale), (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live)); };
+  const SWING_KINDS = [['none', 'None', 'Plays as animated.'], ['ball', 'Ball', 'Swings on the chain it hangs from, with weight, and meets other balls.'], ['chain', 'Chain', 'A link that follows the bone above it and swings with the weight below it.']];
+  const swingControls = swingOn && <div className="xf-part-controls" role="group" aria-label={swingId == null ? 'Swing' : boneName(swingId)}>
+    {swingId == null ? <>
+      <div className="xf-part-title"><b>Swing</b></div>
+      {swingSlider(SWING_FIELDS.amount, Math.round((swing.amount ?? 1) * 100), (v, live) => writeSwing({ ...swing, amount: v / 100 }, live))}
+      <p className="xf-note">Double-click a part of the model to mark it as a ball or a chain.</p>
+    </> : <>
+      <div className="xf-part-title"><b translate="no">{boneName(swingId)}</b></div>
+      <div className="xf-scope" role="group" aria-label="Swing as">
+        {SWING_KINDS.map(([kind, label, tip]) => <button key={kind} data-swing-kind={kind} aria-pressed={(markOf?.kind || 'none') === kind} title={tip}
+          onClick={() => (markOf?.kind || 'none') !== kind && setMark(swingId, kind === 'none' ? null : { kind })}>{label}</button>)}
+      </div>
+      {markOf?.kind === 'ball' && ['weight', 'size', 'overlap', 'bounce'].map(markSlider)}
+      {markOf?.kind === 'chain' && markSlider('slack')}
+    </>}
   </div>;
 
   // Add animation: one edit, one Undo step, built afresh from the document's own model.
@@ -825,6 +876,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const saveTune = () => {
     if (!built || !tuneHasEdits(ownTune) || doc.readOnly) return;
     if (edit('Tune: ' + sequenceName(model, sequence), SECTIONS, m => applyTune(m, sequence, built)) === false) return;
+    if (hasSwing(ownTune.swing)) swungSaved.current.add(sequence);
     clearTransferCache(model); endDrag();
     setTunes(old => { const next = { ...old }; delete next[sequence]; return next; });
     delete tuneHistory.current[sequence]; setSaved(sequence);
@@ -1232,6 +1284,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                 <button data-part={key} aria-pressed={selected === key} className="xf-part-name" title={part ? `Taken from ${chainName(part)}.` : holders.has(key) ? 'Keeps its hand on the weapon.' : 'Select this part.'} onClick={() => select(key)}>{transferPartLabel(key)}{part ? <small translate="no">{chainName(part)}</small> : holders.has(key) && <small className="xf-holds">holds the weapon</small>}</button>
               </div>;
             })}
+            {tuning && <div className={'gf-row xf-part xf-all xf-swing-head' + (selected === 'swing' ? ' selected' : '')}><button data-part="swing" data-hotkey="transfer:tune-swing" data-hotkey-manual data-hotkey-label="Swing" aria-pressed={selected === 'swing'} className="xf-part-name" title="Bones marked as a ball or a chain swing with the animation. Choose this, then double-click a part of the model to mark it." onClick={() => select('swing')}>Swing</button></div>}
+            {tuning && swingRows.map(id => <div key={'swing:' + id} className={'gf-row xf-part xf-plate' + (swingId === id ? ' selected' : '')}>
+              <button data-part={'swing:' + id} aria-pressed={swingId === id} className="xf-part-name" onClick={() => select('swing:' + id)}><span translate="no">{boneName(id)}</span>
+                <small>{marks[id]?.kind === 'ball' ? 'Ball' : marks[id]?.kind === 'chain' ? 'Chain' : ''}</small></button></div>)}
           </div>
           {gripKeys.length + tuneGripKeys.length > 0 && <SharedCheck data-hotkey="transfer:both-hands" data-hotkey-manual data-hotkey-label="Both hands on the weapon" label="Both hands on the weapon" title="The other hand stays on the weapon where it holds it." values={[...gripKeys.map(key => effective.parts[key].grip ?? true), ...tuneGripKeys.map(key => ownTune.parts[key]?.grip !== false)]} onChange={setGrip}/>}
           {!tuning && features.length > 0 && <Section className="xf-features-box" hotkeyId="Own features" defaultOpen={false} title={translate('Own features ({0})').replace('{0}', () => String(features.length))} note={keptCount ? translate('{0} kept').replace('{0}', () => String(keptCount)) : null}>
@@ -1270,7 +1326,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             {/^arm/.test(selected) && kind === 'limb' && <label className="xf-check" title={AVOID_TIP}><input data-hotkey="transfer:avoid-body" data-hotkey-manual data-hotkey-label="Keep arm out of the body" type="checkbox" checked={selectedTaken.avoid > 0} onChange={event => setPart(selected, { avoid: event.target.checked ? 1 : 0 })}/> Keep arm out of the body</label>}
             <Section className="xf-timing" title="Timing" defaultOpen={false}>{slidersFor(true)}</Section>
             {tuning && <>{bends}<button data-hotkey="transfer:use-own-motion" data-hotkey-manual data-hotkey-label="Use own motion" title="Drop the taken movement and go back to this animation's own" onClick={() => remove([selected])}>Use own motion</button></>}
-          </div> : tuning ? tuneAllControls || ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
+          </div> : tuning ? tuneAllControls || swingControls || ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
           {tuning && selectedPart && <button data-hotkey="transfer:reset-part" data-hotkey-manual data-hotkey-label="Reset part" title="Remove every change to this part" onClick={() => writeTune(withTunePart(ownTune, selected, null))}>Reset part</button>}
         </aside>}
       </div>
