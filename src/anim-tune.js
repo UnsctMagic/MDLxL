@@ -4,6 +4,7 @@ import { buildTransfer, clearTransferCache, newSequenceExtents, transferNodeTrac
   transferPoseTools, transferRotation, transferRotationAmount, transferSample, transferWorldPosition } from './anim-transfer.js';
 import { motionFootfalls, motionRig } from './motion-rig.js';
 import { tuneRig } from './tune-plates.js';
+import { applySwing, hasSwing } from './tune-swing.js';
 
 const radians = Math.PI / 180;
 const identity = new Quaternion();
@@ -240,7 +241,8 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
   const built = stageA || buildTransfer(model, sources, tuneRecipe(model, sequence, tune));
   const parts = tune.parts || {};
   const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length || (!p.donor && Number(p.sync)));
-  if (!edited.length) return built;
+  const swing = hasSwing(tune.swing);
+  if (!edited.length && !swing) return built;
   const rig = tuneRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
   const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
   const looping = !NonLooping, { times,length } = built;
@@ -292,6 +294,8 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
     if (looping) for (let k = Math.max(0,frames.length-7); k < frames.length-1; k++) gripFrame(k,new Map(frames[k]));
     frames.forEach((over,k) => gripFrame(k,over));
   }
+  // Swing (src/tune-swing.js) last: the marked bones react to the body as it now moves.
+  if (swing) applySwing(model, tune.swing, { samples, frames, times, looping });
   if (looping && frames.length > 1) frames[frames.length-1] = frames[0];
   return collectTracks(samples,frames,built);
 }

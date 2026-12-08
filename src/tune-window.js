@@ -1,4 +1,5 @@
 import { tuneRecipe } from './anim-tune.js';
+import { hasSwing } from './tune-swing.js';
 
 /** Keep the three Stage B values local to Tune while the existing clip controls edit the donor recipe. */
 export function tuneWindowRecipe(model, tune) {
@@ -72,7 +73,7 @@ export function withTuneSync(tune, keys, sync) {
 }
 
 export function tuneHasEdits(tune) {
-  return !!tune && (Object.keys(tune.parts || {}).some(key => changesMotion(tune.parts[key])));
+  return !!tune && (Object.keys(tune.parts || {}).some(key => changesMotion(tune.parts[key])) || hasSwing(tune.swing));
 }
 
 /** The recipient lane always covers T. A borrowed part carries its corrections on its clip lane. */
