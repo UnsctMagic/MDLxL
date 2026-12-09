@@ -86,6 +86,14 @@ export function previewGeosetTint(model, geosetIndex, layer, frame, sequenceInde
   return [...Array.from(rgb, (value, index) => Math.max(0, Math.min(1, override?.[index] ?? value)) * (layer?.FilterMode === 3 ? alpha : 1)), alpha];
 }
 
+// Surface View and Bone influence draw one layer per geoset: the first layer
+// that carries the body shape. A leading Additive/Modulate effect layer (a faint
+// glow over the real texture) is passed over; all-effect materials keep layer 0.
+export function surfaceBodyLayer(material) {
+  const layers = material?.Layers || [];
+  return layers.find(layer => (layer?.FilterMode ?? 0) < 3) || layers[0];
+}
+
 export function resetPreviewEffects(native) {
   for (const emitter of native.particlesController?.emitters || []) {
     emitter.particles.length = 0; emitter.emission = 0; emitter.squirtFrame = -1;
@@ -348,7 +356,7 @@ export function installWarcraftPreviewAdapter(gl, model, getClock, isUVWorkingGe
           // Bone influence is a see-through Surface View. Additive and modulate
           // effect cards carry no body shape, so they would only cloud it.
           const influence = getClock().boneInfluence, surface = getClock().surface || !!influence;
-          if (surface && activeLayer !== model.Materials?.[model.Geosets[geosetIndex].MaterialID]?.Layers?.[0]) return;
+          if (surface && activeLayer !== surfaceBodyLayer(model.Materials?.[model.Geosets[geosetIndex].MaterialID])) return;
           if (influence && (activeLayer?.FilterMode ?? 0) >= 3) return;
           if (surfaceLocation) this.uniform1f(surfaceLocation, surface ? 1 : 0);
           const { frame, sequenceIndex, globalTime, hideRgbGeoset, hideAllRgb, rgbOverride, geosetRgb } = getClock();
