@@ -269,3 +269,24 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   Bounce 0-100%, Slack 0-100%), single chains, standalone balls, branching chains, Cape/BackSkirt, Death, and 8 other
   WC3 models. Build `TestBuilds\tune-swing-12`, launcher `TEST - TUNE SWING 12.cmd`, model `TEST FLAIL 12.mdx`;
   hidden packaged click-through passed (24 steps, zero errors).
+
+## Build 12 kept, landing smoothed (owner, 9 Dec: "Yes, keep 12") — built in build 13
+
+- Neon's engine (`2023253d` on `neon/tune-swing`) is now the base on `claude/tune-swing` (cherry-picked; the
+  `neon/` hand-over folder stays on Neon's branch only).
+- Review of build 12 against build 11 (same sweep, `out/stiff/sweep2.mjs`, 20 runs): straighter chains (spin
+  link-to-link bend 26-38° -> 7-11°; Neon's own flail 2-4°), calmer (Attack - 3 biggest turn per 1/30 s 98 -> 67,
+  head marked 96 -> 43), spin speed near the script's (fastest 108 -> 86, script ~78), balls never closer than 25.
+  One regression: Attack - 3 landing with `Flail_Base` unmarked, last-moments lurch 16/16 -> 19/30 (median/worst).
+- Cause: Attack - 3's hand swings hard at the very end (the followed pose moves ~40 units per 1/30 s); the guided
+  weights lag up to ~100 units and are still ~25 units off the own last pose at the last sample, and the final
+  frame closed that gap at once.
+- Fix (`landOn` in `simulate`, Keep my pose only): the turn each link and ball has left at the end is spread over
+  the guided part (from `GUIDE_FROM`, smoothstep), each link turning with the link above and adding only its own
+  remainder; balls that come too close turn their whole chain from its top (a ball-only push kinked balls to 81°).
+  Tried and dropped: shifting positions instead of turning (swung short balls round), a fixed 160-400 ms window
+  (Weight 14 still jerked 27-33).
+- Sweep, build 12 -> 13: no-head Attack - 3 lurch 19/30 -> 17/19, bend 39/40 -> 37/39, closest 25/25; head marked
+  lurch 10/12 -> 8/10; spin unchanged (loops untouched). Tune and Swing tests: 52 pass, 1 todo (Weight steps).
+  Build `TestBuilds\tune-swing-13`, launcher `TEST - TUNE SWING 13.cmd`, model `TEST FLAIL 13.mdx` (BazokaGuy_Attack3).
+  Hidden packaged click-through passed (24 steps, zero errors).

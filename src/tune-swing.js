@@ -896,6 +896,67 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     turn: turn.map(t => t.clone()),
   });
 
+  // Keep my pose: what the guide leaves between the weights and the bones' own last pose (after a fast last
+  // swing of the hand) is closed gradually over the guided part of the animation, not in the final frame (owner,
+  // 9 Dec: build 12 kept a landing jerk of up to 30 units in the last 1/30 s with the flail head unmarked).
+  // Each link and ball turns (never shifts, which swung short balls around) by a growing share of the turn
+  // that is left at the end. A link turns with the link above it and adds only its own remainder, so the
+  // chain turns together and does not bend more than the swing or the pose bends it; the chain is rebuilt
+  // from the top so links keep their lengths.
+  const landOn = out => {
+    const last = out.length - 1, none = new Quaternion(), carried = i => { const holder = bones[i].parent; return holder >= 0 && !swivel[holder]; };
+    const left = [], whole = [];
+    for (let i = 0; i < n; i++) {
+      left[i] = whole[i] = null;
+      if (swivel[i]) continue;
+      const above = carried(i) ? whole[bones[i].parent] : null;
+      const was = out[last][i].clone().sub(out[last].pivots[i]), want = end[i].tip.clone().sub(end[i].pivot);
+      if (above) was.applyQuaternion(above);
+      left[i] = was.lengthSq() > 1e-9 && want.lengthSq() > 1e-9 ? unitTurn(was.normalize(), want.normalize()) : new Quaternion();
+      whole[i] = above ? left[i].clone().multiply(above) : left[i].clone();
+    }
+    const share = [];
+    for (let k = 1; k <= last; k++) {
+      const u = ((times[k] - times[0]) / (span || 1) - GUIDE_FROM) / (1 - GUIDE_FROM);
+      if (u <= 0) continue;
+      const w = u >= 1 ? 1 : u * u * (3 - 2 * u), frame = out[k];
+      for (let i = 0; i < n; i++) {
+        if (swivel[i]) continue;
+        const above = carried(i) ? share[bones[i].parent] : null;
+        share[i] = none.clone().slerp(left[i], w);
+        if (above) share[i].multiply(above);
+        const holder = bones[i].parent, from = frame.pivots[i].clone();
+        const pivot = carried(i) ? frame[holder] : from, dir = frame[i].clone().sub(from).applyQuaternion(share[i]);
+        frame.pivots[i].copy(pivot);
+        frame[i].copy(pivot).add(dir);
+      }
+      // Turned balls keep apart as the swing keeps them (reach easing to the end pose's own as the guide
+      // does): each turns its whole chain from the chain's top, so a ball is never kinked off its link.
+      guideAmt = quintic(u);
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
+          const i = balls[a], j = balls[b], reach = reachOf(i, j), d = frame[i].clone().sub(frame[j]), dist = d.length();
+          if (dist >= reach || dist < 1e-6) continue;
+          d.multiplyScalar((reach - dist) * 0.5 / dist);
+          turnChain(frame, i, d);
+          turnChain(frame, j, d.negate());
+          moved = true;
+        }
+        if (!moved) break;
+      }
+    }
+  };
+  const turnChain = (frame, i, push) => {
+    const top = chainTop[i], pivot = frame.pivots[top], was = frame[i].clone().sub(pivot), to = was.clone().add(push);
+    if (was.lengthSq() < 1e-9 || to.lengthSq() < 1e-9) return;
+    const q = unitTurn(was.normalize(), to.normalize());
+    for (let j = 0; j < n; j++) if (chainTop[j] === top && !swivel[j]) {
+      frame[j].sub(pivot).applyQuaternion(q).add(pivot);
+      if (j !== top) frame.pivots[j].copy(frame[bones[j].parent]);
+    }
+  };
+
   // Moving landing target for Keep my pose (world end pose offset carried by the root anchor, with exact
   // finite-difference target velocity so a moving hand has zero lag and zero overshoot).
   const targetBuf = bones.map(() => new Vector3());
@@ -968,6 +1029,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       runSample(k, calmFn, guideFn);
       out.push(record());
     }
+    if (keep && end) landOn(out);
     return out;
   }
 
