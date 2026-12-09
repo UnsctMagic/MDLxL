@@ -227,3 +227,45 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   Build `TestBuilds\tune-swing-11`, launcher `TEST - TUNE SWING 11.cmd`, model `TEST FLAIL 11.mdx` (the
   script's start); click-through passed hidden (24 steps, zero errors); marking and saving Attack - 3 keeps the
   same first and last pose.
+
+## Reworked general XPBD chain physics (Neon, 9 Dec, branch `neon/tune-swing`) — built in build 12
+
+- Owner asked Neon to rework `src/tune-swing.js` to match `BazokaGuy_Improved.mdx` / `_v2.mdx` quality as a
+  general tool for any marked ball or chain on any model, without modifying body animations or existing controls.
+- Root causes fixed in `src/tune-swing.js`:
+  - Non-uniform sample times (e.g. a 1 ms wrap stub `[..., 1633, 1667, 1668]` in Spin) spiked uniform Catmull-Rom
+    anchor velocities; replaced with time-parameterized monotone cubic Hermite interpolation plus gentle zero-phase
+    time-domain smoothing of the driving anchor (`ANCHOR_SMOOTH_MS = 26 ms`, endpoints pinned on play-once clips,
+    body bones untouched, marked bones reconstructed on their exact animated pivots).
+  - Unconverged top-down Gauss-Seidel (14 passes at 13:1 mass ratio) and over-dragged links let chains buckle into
+    33-56° zigzags. Replaced with alternating two-way XPBD sweeps + Long-Range Attachment (LRA) tethers, realistic
+    loaded-chain vs cloth drag, length-weighted hinge friction (preserving straight rigid rotation while damping
+    whip), post-velocity non-elastic straightening scaled by mass ratio (taut steel chains, soft flowing capes/skirts),
+    sibling link separation, and soft ball-ball cushion forces.
+  - Loop guidance previously pulled spinning balls back toward `t = 0` from 60 % onward (fighting the spin and
+    spiking at f44); loops now warm up and smoothly track the previous round's natural trajectory (whose end equals
+    the kept round's start).
+  - Keep my pose previously injected velocity spikes via `LEAD` and snapped in the last 2 frames; now tracks the
+    moving end pose with exact target velocity and critical damping, preserves end-pose ball/bend/floor clearances,
+    breaks multi-ball lane swap deadlocks with a latched orbit, and blends swivels smoothly in world space.
+  - Sibling lanes now parallel-transport step-by-step along the actual swing axis (works with unmarked flail head
+    without 180° flips); branching chain-only trees swivel toward leaf chains; `Slack < 100 %` uses critical damping;
+    `Swing` 0-200 % scales directions spherically without folding through pivots; final world-space ball clearance
+    keeps rendered balls outside Overlap.
+- Measured on `BazokaGuy_Attack3.mdx` (defaults, build 11 -> build 12):
+  - Attack - 3 (nohead): link1-2 bend mean 21.2° -> 13.0° (max 59° -> 40°), reach 94.1% -> 97.1%, max turn 153° -> 91°,
+    closest balls 20.8 -> 24.9. Head marked: link1-2 18.5° -> 7.0°, reach 94.9% -> 99.0%, max turn 113° -> 58° (0 > 90°),
+    max accel 111 -> 25, closest 21.7 -> 24.8.
+  - Attack Walk Stand Spin (nohead): link1-2 bend mean 33.3° -> 8.4°, link2-ball 27.0° -> 9.1°, reach 89.8% -> 98.6%,
+    max turn 103° -> 73° (0 > 90°), twist 0.1° mean / 1° max, closest 25.0. Head marked: link1-2 20.3° -> 10.5°,
+    max turn 97° -> 79° (0 > 90°), closest 24.8.
+- Sweep (`neon/swing-lab/sweep2.mjs`, 20 runs, build 11 -> build 12):
+  - nohead Attack - 3: turn 98/107 -> 67/67 (>90: 0/0), bend 57/72 -> 39/40, closest 22/22 -> 25/25.
+  - nohead Spin: turn 138/142 -> 94/118, fastest 108/117 -> 86/106, closest 25/25.
+  - head Attack - 3: turn 96/100 -> 43/43 (>90: 0/0), bend 57/58 -> 36/36, lurch 29/29 -> 10/12, closest 25/25.
+  - head Spin: turn 130/163 -> 89/97 (>90: 0/1), bend 79/93 -> 58/74, closest 25/25.
+- Verified: all 52 Tune & Swing automated tests pass (`node --test test/anim-tune*.test.js test/tune-*.test.js`,
+  1 pre-existing TODO); stress-tested across all sliders (Swing 0-200%, Weight 1-20, Size 25-300%, Overlap 0-100%,
+  Bounce 0-100%, Slack 0-100%), single chains, standalone balls, branching chains, Cape/BackSkirt, Death, and 8 other
+  WC3 models. Build `TestBuilds\tune-swing-12`, launcher `TEST - TUNE SWING 12.cmd`, model `TEST FLAIL 12.mdx`;
+  hidden packaged click-through passed (24 steps, zero errors).
