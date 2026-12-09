@@ -79,7 +79,10 @@ const LANE = 22, LANE_CALM = 2.4, SWIVEL = 84, SWIVEL_EASE = 0.036, BEND_LINK = 
 // before an animation that does not start on its own pose. Keep my pose: calmer from CALM_FROM of the
 // animation (up to CALM per second), guided onto the last pose from GUIDE_FROM (GUIDE_PULL, GUIDE_CALM).
 const SUBSTEP = 1, ITERATIONS = 14, SETTLE = 1200, SETTLE_CALM = 3, CALM = 5.2, CALM_FROM = 0.52, GUIDE_FROM = 0.6, GUIDE_PULL = 240, GUIDE_CALM = 32;
-const LOOPS = 10, REPEATS = 0.5, BLEND = 0.2, PIN_IN = 0.02, PIN_OUT = 0.06;
+// LEAD (s): how fast the landing leads the weights onto the bones' own last pose at its end.
+const LEAD = 0.02;
+// Loops: WARM rounds before the one kept. Keep my pose: the share of the start and end blended into the bones' own pose.
+const WARM = 3, PIN_IN = 0.02, PIN_OUT = 0.06;
 const radians = Math.PI / 180;
 
 /** The swing marks of a tune that still name a bone: { [id]: mark }. */
@@ -247,8 +250,8 @@ function turnToward(a, b, t) {
  * each sample, as the controlled follow did.
  *
  * Play-once with Keep my pose: it starts on the bones' own first pose at rest, calms from half way and is
- * guided onto the bones' own last pose over the last part. Looping: rounds until one repeats the one
- * before (at most LOOPS), then the last two rounds are blended so the end meets the start.
+ * guided onto the bones' own last pose over the last part. Looping: a few rounds, then one guided back onto
+ * where and how fast it began, so the end runs on into the start.
  */
 function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null } = {}) {
   const n = bones.length, count = sticks.length, span = times[count - 1] - times[0];
@@ -309,6 +312,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       if (angle > SWIVEL * radians) goal.copy(new Quaternion().slerp(goal, SWIVEL * radians / angle));
       // Keep my pose: the guide turns it onto its own last pose as well.
       if (guide > 0 && end) goal.slerp(end[s].rot.clone().multiply(r.rot[s].clone().invert()), guide);
+      else if (guide > 0 && home) goal.slerp(home.turn[s], guide);
       // It has weight of its own: where it points in the world eases toward the goal, so a fast turn of the
       // hand leaves it behind for a moment.
       const world = turn[s].clone().multiply(lastRot[s] || r.rot[s]).slerp(goal.multiply(r.rot[s]), 1 - Math.exp(-h / SWIVEL_EASE));
@@ -330,10 +334,14 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   };
   // Where two balls meet: from one to the other; on top of each other, the side each has in the followed pose.
   const sideOf = (r, i, j) => { const nrm = x[i].clone().sub(x[j]); if (nrm.lengthSq() < 1e-12) nrm.copy(r.tip[i]).sub(r.tip[j]); return nrm.lengthSq() < 1e-12 ? null : nrm.normalize(); };
-  const reachOf = (i, j) => (ballSize[i] + ballSize[j]) * (1 - Math.max(0, Math.min(1, ((bones[i].mark.overlap ?? 0) + (bones[j].mark.overlap ?? 0)) / 2)));
+  // (Landing on the bones' own last pose, the limits give way as the guide takes over: the owner's pose may bend
+  // further, or have balls overlap or touch the body, and the swing must still end exactly on it.)
+  let give = 1;
+  const reachOf = (i, j) => give * (ballSize[i] + ballSize[j]) * (1 - Math.max(0, Math.min(1, ((bones[i].mark.overlap ?? 0) + (bones[j].mark.overlap ?? 0)) / 2)));
   const capsule = (c, point) => { const ab = c.b.clone().sub(c.a), len = ab.lengthSq(), s = len > 1e-9 ? Math.max(0, Math.min(1, point.clone().sub(c.a).dot(ab) / len)) : 0; return c.a.clone().addScaledVector(ab, s); };
 
   const step = (r, h, calm, guide, target) => {
+    give = end ? 1 - guide ** 4 : 1;
     swivels(r, h, guide);
     pivots(r, h);
     // Forces: gravity, air, friction, lanes, slack and the guide onto the last pose.
@@ -342,7 +350,9 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       a.addScaledVector(v[i], -(ball ? DRAG_BALL : DRAG_LINK) * speed - (ball ? FRICTION_BALL : FRICTION_LINK) - calm);
       const slack = 1 - bones[i].slack;
       if (slack > 0) a.add(tmp2.copy(r.tip[i]).sub(r.pivot[i]).setLength(r.L[i]).add(P[i]).sub(x[i]).multiplyScalar(slack * slack * HOLD));
-      if (guide > 0 && target) a.add(tmp2.copy(target[i]).sub(x[i]).multiplyScalar(GUIDE_PULL * guide)).addScaledVector(v[i], -GUIDE_CALM * guide);
+      // (It slows only movement apart from the chain's top: slowing all of it held the weights back behind
+      // a hand still moving at the end, as far as 40 units off the pose they had to land on.)
+      if (guide > 0 && target) a.add(tmp2.copy(target[i]).sub(x[i]).multiplyScalar(GUIDE_PULL * guide)).addScaledVector(tmp2.copy(v[i]).sub(home ? home.v[i] : Pv[topOf(i)]), -GUIDE_CALM * guide);
       v[i].addScaledVector(a, h);
     }
     for (const lane of lanes) {
@@ -364,12 +374,16 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       v[i].addScaledVector(nrm, J * inv(i)); v[j].addScaledVector(nrm, -J * inv(j));
     }
     for (let i = 0; i < n; i++) if (!swivel[i]) {
-      if (floor != null && x[i].z <= floor + ballSize[i] && v[i].z < 0) { v[i].z *= -0.1; v[i].x *= 0.99; v[i].y *= 0.99; }
-      r.body.forEach(c => { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(); if (size < c.r + ballSize[i] && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) { d.divideScalar(size); const into = v[i].dot(d); if (into < 0) v[i].addScaledVector(d, -1.04 * into); } });
+      if (floor != null && x[i].z <= floor + ballSize[i] * give && v[i].z < 0) { v[i].z *= -0.1; v[i].x *= 0.99; v[i].y *= 0.99; }
+      if (give > 0) r.body.forEach(c => { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(); if (size < (c.r + ballSize[i]) * give && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) { d.divideScalar(size); const into = v[i].dot(d); if (into < 0) v[i].addScaledVector(d, -1.04 * into); } });
     }
     const before = x.map(p => p.clone());
     for (let i = 0; i < n; i++) if (!swivel[i]) x[i].addScaledVector(v[i], h);
     for (let it = 0; it < ITERATIONS; it++) lengthPass(r);
+    // Landing: over the last of the guide the weights are also led onto the pose, so whatever way the swing
+    // happens to be moving when the guide begins, they arrive (the pull alone left them up to 45 units off).
+    const lead = target ? guide ** 4 * (1 - Math.exp(-h / LEAD)) : 0;
+    if (lead > 0) { for (let i = 0; i < n; i++) if (!swivel[i]) x[i].lerp(target[i], lead); lengthPass(r); }
     for (let i = 0; i < n; i++) if (!swivel[i]) v[i].copy(x[i]).sub(before[i]).divideScalar(h);
     // Clean-up that moves without adding speed: bends, balls apart, floor, body, lengths again.
     for (let pass = 0; pass < 3; pass++) {
@@ -379,7 +393,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
         const above = bones[holder].parent, top = above >= 0 && !swivel[above] ? x[above] : P[holder];
         const pivot = x[holder], up = tmp.copy(x[holder]).sub(top), seg = tmp2.copy(x[i]).sub(pivot);
         if (up.lengthSq() < 1e-9 || seg.lengthSq() < 1e-9) continue;
-        const limit = (isBall[i] ? BEND_BALL : BEND_LINK) * radians, angle = up.angleTo(seg);
+        const bend = (isBall[i] ? BEND_BALL : BEND_LINK) * radians, limit = bend + (Math.PI - bend) * (1 - give), angle = up.angleTo(seg);
         if (angle <= limit) continue;
         const dir = turnToward(up.normalize(), seg.clone().normalize(), limit / angle);
         x[i].lerp(pivot.clone().addScaledVector(dir, seg.length()), isBall[i] ? 0.4 : 0.35);
@@ -393,8 +407,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
         x[i].addScaledVector(nrm, gap * wi); x[j].addScaledVector(nrm, -gap * wj);
       }
       for (let i = 0; i < n; i++) if (!swivel[i]) {
-        if (floor != null) x[i].z = Math.max(x[i].z, floor + ballSize[i]);
-        for (const c of r.body) { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(), room = c.r + ballSize[i]; if (size < room && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= room) x[i].copy(near).addScaledVector(d.divideScalar(size), room); }
+        if (floor != null) x[i].z = Math.max(x[i].z, floor + ballSize[i] * give);
+        for (const c of r.body) { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(), room = (c.r + ballSize[i]) * give; if (size < room && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) x[i].copy(near).addScaledVector(d.divideScalar(size), room); }
       }
       lengthPass(r);
     }
@@ -405,9 +419,13 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       v[i].addScaledVector(tmp.copy(v[i]).sub(above.clone().add(v[child]).multiplyScalar(0.5)), -LINK_CALM);
     }
   };
-  const record = () => bones.map((_, i) => x[i].clone());
-  // Keep my pose lands on the bones' own last pose, carried along with the top of each chain.
-  const landing = r => end ? bones.map((_, i) => { const t = topOf(i); return end[i].tip.clone().sub(end[t].pivot).add(r.pivot[t]); }) : null;
+  // Each moment: every stick's end, and how each swivel is turned from its animated pose (`turn`).
+  const record = () => Object.assign(bones.map((_, i) => x[i].clone()), { turn: turn.map(t => t.clone()) });
+  // Keep my pose lands on the bones' own last pose, a loop on where its last round began (`home`), carried
+  // along with the top of each chain.
+  let home = null;
+  const landing = r => end ? bones.map((_, i) => { const t = topOf(i); return end[i].tip.clone().sub(end[t].pivot).add(r.pivot[t]); })
+    : home ? bones.map((_, i) => { const t = topOf(i); return home.x[i].clone().sub(home.top[t]).add(r.pivot[t]); }) : null;
   const runSample = (k, calm, guide) => {
     const length = (times[at(k + 1)] - times[at(k)] + (period && k + 1 >= period && at(k + 1) === 0 ? span : 0)) / 1000;
     const steps = Math.max(1, Math.ceil(length * 1000 / SUBSTEP)), h = Math.max(1e-6, length) / steps;
@@ -432,44 +450,16 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     }
     return out;
   }
-  const rounds = [];
-  const differs = (a, b) => Math.max(...a.flatMap((points, k) => points.map((p, i) => p.distanceTo(b[k][i]))));
-  for (let round = 0; round < LOOPS; round++) {
-    const out = [record()];
-    for (let k = 0; k < period; k++) { runSample(k, 0, 0); out.push(record()); }
-    rounds.push(out);
-    if (round >= 2 && differs(out, rounds[round - 1]) < REPEATS) break;
-  }
-  if (rounds.length < 2) return rounds[0];
-  // A weight on a chain seldom swings the same way twice, so the loop is closed between the two following
-  // rounds most alike (after the first two): the later round's start is the earlier one's end, and blending
-  // from the later into the earlier over the whole loop makes the end land on the start.
-  const apart = (a, b) => a.reduce((sum, points, k) => sum + points.reduce((s2, p, i) => s2 + p.distanceTo(b[k][i]), 0), 0);
-  let pick = rounds.length - 1;
-  for (let r = 3; r < rounds.length; r++) if (apart(rounds[r], rounds[r - 1]) < apart(rounds[pick], rounds[pick - 1])) pick = r;
-  const before = rounds[pick - 1], last = rounds[pick];
-  const blended = last.map((points, k) => { const f = (times[k] - times[0]) / (span || 1), w = 0.5 * (1 - Math.cos(Math.PI * f)); return points.map((p, i) => p.clone().lerp(before[k][i], w)); });
-  // A blend of two swings can put one ball inside another: push them apart again, each ball kept at its
-  // link's length from the link it hangs on.
-  for (const [k, points] of blended.entries()) for (let pass = 0; pass < 4; pass++) {
-    for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
-      const i = balls[a], j = balls[b], gap = reachOf(i, j) - points[i].distanceTo(points[j]);
-      if (gap <= 0) continue;
-      const nrm = points[i].clone().sub(points[j]);
-      if (nrm.lengthSq() < 1e-12) nrm.copy(sticks[at(k)][i].tip).sub(sticks[at(k)][j].tip);
-      if (nrm.lengthSq() < 1e-12) continue;
-      nrm.normalize();
-      const wi = inv(i) / (inv(i) + inv(j));
-      points[i].addScaledVector(nrm, gap * wi); points[j].addScaledVector(nrm, -gap * (1 - wi));
-    }
-    for (const i of balls) {
-      const holder = bones[i].parent;
-      if (holder < 0 || swivel[holder]) continue;
-      const d = points[i].clone().sub(points[holder]);
-      if (d.lengthSq() > 1e-12) points[i].copy(points[holder]).addScaledVector(d.normalize(), sticks[at(k)][i].length);
-    }
-  }
-  return blended;
+  // A loop: a few rounds so the swing forgets how it started, then one more that is guided over its last part
+  // back onto where and how fast it began, so the end runs on into the start. (Blending two rounds instead,
+  // which seldom swing alike, folded balls back over their chains half way through.)
+  const quintic = f => { const g = Math.max(0, (f - GUIDE_FROM) / (1 - GUIDE_FROM)); return g * g * g * (10 - 15 * g + 6 * g * g); };
+  for (let round = 0; round < WARM; round++) for (let k = 0; k < period; k++) runSample(k, 0, 0);
+  home = { x: x.map(p => p.clone()), v: v.map(p => p.clone()), turn: turn.map(t => t.clone()), top: first.pivot.map(p => p.clone()) };
+  const out = [record()];
+  for (let k = 0; k < period; k++) { runSample(k, 0, quintic((times[k] - times[0]) / (span || 1))); out.push(record()); }
+  out[period] = Object.assign(out[0].map(p => p.clone()), { turn: out[0].turn });
+  return out;
 }
 
 /** Bone i hangs (directly or further down) from bone s. */
@@ -492,22 +482,47 @@ export function applySwing(model, swing, { samples, frames, times, looping, rig 
   const physics = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : sticks;
   const ends = amount ? simulate(bones, physics, times, keep ? false : loop, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...bodyOf(model, rig, samples, frames) }) : null;
   if (!ends) return;
-  if (loop && !looping && !keep) ends[ends.length - 1] = ends[0].map(end => end.clone());
+  if (loop && !looping && !keep) ends[ends.length - 1] = Object.assign(ends[0].map(end => end.clone()), { turn: ends[0].turn });
   const share = keep ? keepShare(times, PIN_IN, PIN_OUT) : () => 1;
-  const from = new Vector3(), to = new Vector3();
+  const swivel = bones.map(bone => bone.children.length > 1);
+  // First where each stick points: a swivel turned as the physics turned it, every other stick toward its
+  // swung end (turned the shortest way from its animated pose).
+  const from = new Vector3(), to = new Vector3(), dirs = [], made = [], span = times[times.length - 1] - times[0] || 1, last = frames.length - 1;
   frames.forEach((over, k) => {
-    const tools = transferPoseTools(model, samples[k], over), blend = share(k);
+    const tools = transferPoseTools(model, samples[k], over), blend = share(k), dir = [], rot = [];
     bones.forEach((bone, i) => {
+      const matrix = tools.world(bone.id), animated = transferRotation(matrix);
+      // (The physics turns it from the pose it follows; Swing and Keep my pose turn it from the reference.)
+      if (swivel[i] && ends[k].turn) { tools.setWorld(bone.id, sticks[k][i].rot.clone().slerp(ends[k].turn[i].clone().multiply(physics[k][i].rot), amount * blend).normalize()); return; }
       const reference = sticks[k][i];
       let goal = reference.tip.clone().lerp(ends[k][i], amount);
-      // Keep my pose blends by turning from the reference direction, never through the bone's pivot.
-      if (blend < 1) { const made = reference.tip.clone().sub(reference.pivot), swung = goal.sub(reference.pivot); goal = reference.pivot.clone().addScaledVector(turnToward(made.clone().normalize(), swung.clone().normalize(), blend), made.length() + (swung.length() - made.length()) * blend); }
-      const matrix = tools.world(bone.id), pivot = bone.pivot.clone().applyMatrix4(matrix), tip = bone.tip.clone().applyMatrix4(matrix);
+      // Keep my pose blends by turning, never through the bone's pivot, from where the bone points in its own
+      // first or last pose: the physics starts there and is guided back there (blending into the pose of the
+      // moment instead threw a ball out and back over the last frames where the animation still moves).
+      if (blend < 1) { const pin = (times[k] - times[0]) * 2 < span ? own[0][i] : own[last][i], was = pin.tip.clone().sub(pin.pivot), swung = goal.sub(reference.pivot);
+        goal = reference.pivot.clone().addScaledVector(turnToward(was.clone().normalize(), swung.clone().normalize(), blend), reference.length + (swung.length() - reference.length) * blend); }
+      const pivot = bone.pivot.clone().applyMatrix4(matrix), tip = bone.tip.clone().applyMatrix4(matrix);
       from.copy(tip).sub(pivot); to.copy(goal).sub(pivot);
       if (from.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
-      const turn = new Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
-      tools.setWorld(bone.id, turn.multiply(transferRotation(matrix)).normalize());
+      dir[i] = to.clone().normalize();
+      rot[i] = new Quaternion().setFromUnitVectors(from.normalize(), dir[i]).multiply(animated).normalize();
+      tools.setWorld(bone.id, rot[i]);
     });
+    dirs.push(dir); made.push(rot);
+  });
+  // Then how each link and ball turns about itself (owner, 9 Dec, of a flail that "looks like real physics":
+  // its links never twisted, ours spun up to half a turn from one moment to the next, copying the animation's
+  // twist): none, each carried on from the moment before by the smallest turn that points it. Where the
+  // swing must end on a pose (Keep my pose, or a loop ending on its start) it is carried back from there
+  // too, and the two meet gradually over the animation.
+  const pinned = keep || loop;
+  const carry = (q, a, b) => q && a && b ? new Quaternion().setFromUnitVectors(a, b).multiply(q).normalize() : null;
+  const forward = [], back = [];
+  for (let k = 0; k <= last; k++) forward.push(bones.map((_, i) => made[k][i] && (carry(forward[k - 1]?.[i], dirs[k - 1]?.[i], dirs[k][i]) || made[k][i].clone())));
+  if (pinned) for (let k = last; k >= 0; k--) back[k] = bones.map((_, i) => made[k][i] && (k === last ? (keep ? made[last][i] : forward[0][i]).clone() : carry(back[k + 1][i], dirs[k + 1]?.[i], dirs[k][i]) || made[k][i].clone()));
+  frames.forEach((over, k) => {
+    const tools = transferPoseTools(model, samples[k], over), w = pinned ? ease((times[k] - times[0]) / span) : 0;
+    bones.forEach((bone, i) => { if (forward[k][i]) tools.setWorld(bone.id, w > 0 ? forward[k][i].clone().slerp(back[k][i], w) : forward[k][i]); });
   });
 }
 

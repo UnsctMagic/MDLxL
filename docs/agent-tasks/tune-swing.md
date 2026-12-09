@@ -191,3 +191,39 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   pose and Stiff chain checks no longer demand the old engine's identical middle. Build
   `TestBuilds\tune-swing-10`, launcher `TEST - TUNE SWING 10.cmd`, model `TEST FLAIL 10.mdx`; click-through
   passed hidden (24 steps, zero errors); marking and saving Attack - 3 in the window keeps start = end keys.
+
+## Like the script's second flail (owner, 9 Dec, Neon's BazokaGuy_Improved_v2) — built in build 11
+
+- Owner: the script "is producing results way better than what we made ... it looks like real physics"; chose
+  "fix the flail only" (no change to the body). v2 redid only Attack Walk Stand Spin (Attack - 3 equals v1).
+  Its start is `MDLxL-TestModels\tune-swing\BazokaGuy_NeonBase.mdx` (fixture `tune-swing-neon-base`); v2 is
+  `BazokaGuy_Improved_v2.mdx`. The script also smoothed the arm (Attack - 3 hand jolt 71 -> 35).
+- Measured faults of build 10 on the base, all fixed in `src/tune-swing.js`:
+  - Links and balls turned about themselves up to 147° per 1/30 s (the animation's twist, and the shortest turn
+    flipping). Now each stick's turn is carried on from the moment before; where the swing must end on a pose
+    (Keep my pose, loops) it is carried back from there too and both meet over the animation. Script: 0-2°.
+  - A swivel (flail head) was turned only to point its middle; now it takes the turn the physics worked out
+    (from the pose the physics follows, so Attack - 3 no longer jumps 102° on its first frame).
+  - Keep my pose blended the first/last moments toward the pose of that moment, not the first/last pose: the balls
+    lurched 56 units in each of Attack - 3's last moments. The landing also slowed all movement, not movement
+    apart from the chain's top, holding weights up to 40 units behind a hand still moving; and the bend, ball,
+    body and floor limits kept them off the owner's own end pose. Now: relative slowing, limits give way as the
+    guide ends (`give`, guide⁴), and a lead (LEAD) onto the pose at the very end. Last moments now 13-16.
+  - Loops blended two rounds that swung differently, folding balls back over their chains (173°) and shortening
+    links (balls 24 apart met at 14 once the bones turned). Now WARM rounds, then one round guided back onto
+    where and how fast it began.
+- Tried and dropped: near-stiff links (drawing each link in line with the one above). It straightened chains
+  like the script's result but added energy (fastest 52 -> 94 on Attack - 3, more frames over 90°/frame) and
+  moved paths off the script's on its own body (30.7 apart). The script's straight chains come mostly from its
+  smoothed arm: our engine on its body already bends link-to-link 9-13°, the one-to-one port on the unsmoothed base
+  24°. Gradual push out of the body also tried: flung the spin's balls (fastest 134); the original push stays.
+- Sweep (`out/stiff/sweep2.mjs`, Weight 11-15, head marked or not, median/worst): frames with a flail bone over
+  90° per 1/30 s 1-2 (build 10 7-17); spin on the script's body builds up like the script's (fastest 79 vs 76).
+- Still different from the script: the spin with the head unmarked swings faster (fastest about 108 vs 78);
+  "Mark its chain" stops below the head (three chains hang from it), so the head stays fixed to the weapon,
+  while the script always turns it.
+- Test `Swing defaults: the flail swings like the physics script the owner liked` now checks twist (<10°),
+  folding (<100°), Attack - 3 landing (<35) and speed against the script (fails on build 10: twist 137°).
+  Build `TestBuilds\tune-swing-11`, launcher `TEST - TUNE SWING 11.cmd`, model `TEST FLAIL 11.mdx` (the
+  script's start); click-through passed hidden (24 steps, zero errors); marking and saving Attack - 3 keeps the
+  same first and last pose.

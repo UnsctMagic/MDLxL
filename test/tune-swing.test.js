@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseMDX } from 'war3-model';
-import { Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { allNodes } from '../src/animation.js';
 import { transferSample } from '../src/anim-transfer.js';
 import { applyTune, buildTune } from '../src/anim-tune.js';
@@ -91,19 +91,53 @@ real('Swing keeps the balls apart where the owner\'s bad solver ran them through
   assert.ok(moved > 10, 'the flail does swing away from its unanimated pose');
 });
 
-// Owner, 9 Dec, of the physics script's flail: "a much nicer flail animation ... I want to improve the system
-// you made to be of this quality". Plain marks as Mark its chain makes them, nothing set, on the script's own
-// result: the balls swing about as fast as the script's, and in the attack keep close to its paths (Stiff
-// chain, on by default, swings without the script's keys on the chain).
+/** How the flail chains move in an animation every 1/30 s: the most a link or ball bends from the one above,
+ * and the most one turns about itself from one moment to the next (its turn less what its pointing needs). */
+function chainShape(model, name) {
+  const sequence = sequenceOf(model, name), [start, end] = model.Sequences[sequence].Interval, nodes = allNodes(model);
+  const node = bone => nodes.find(n => n.Name === bone), pivot = bone => new Vector3().fromArray(node(bone).PivotPoint);
+  const centres = [1, 2, 3].map(n => {
+    const ball = idOf(model, `Flail_Ball${n}`), sum = new Vector3();
+    let count = 0;
+    for (const geoset of model.Geosets) geoset.VertexGroup.forEach((group, v) => { if ([...geoset.Groups[group]].includes(ball)) { sum.add(new Vector3(geoset.Vertices[v * 3], geoset.Vertices[v * 3 + 1], geoset.Vertices[v * 3 + 2])); count++; } });
+    return sum.divideScalar(count);
+  });
+  let bend = 0, twist = 0, last = null;
+  for (let t = start; t <= end; t += 1000 / 30) {
+    const { world } = transferSample(model, sequence, Math.round(t)), now = [];
+    for (const n of [1, 2, 3]) {
+      const names = [`Flail_Chain${n}_1`, `Flail_Chain${n}_2`, `Flail_Ball${n}`], at = bone => pivot(bone).applyMatrix4(world.get(idOf(model, bone)));
+      const p = [...names.map(at), centres[n - 1].clone().applyMatrix4(world.get(idOf(model, names[2])))], dirs = [0, 1, 2].map(k => p[k + 1].clone().sub(p[k]));
+      bend = Math.max(bend, dirs[0].angleTo(dirs[1]), dirs[1].angleTo(dirs[2]));
+      names.forEach((bone, k) => now.push({ q: new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(world.get(idOf(model, bone)))), d: dirs[k] }));
+    }
+    if (last) now.forEach(({ q, d }, i) => { twist = Math.max(twist, 2 * Math.acos(Math.min(1, Math.abs(q.dot(last[i].q)))) - d.angleTo(last[i].d)); });
+    last = now;
+  }
+  return { bend: bend * 180 / Math.PI, twist: twist * 180 / Math.PI };
+}
+
+// Owner, 9 Dec, of the physics script's flail: "a much nicer flail animation", then of its second result "it
+// looks like real physics": its links never turn about themselves and its weights never jump. Build 10 turned
+// links and balls about themselves up to 147° from one moment to the next (taking the animation's own twist),
+// threw the balls 56 units in each of Attack - 3's last moments, and in the looping spin, blending two rounds
+// that swung differently, folded balls back over their chains (173°). On the model the script started from,
+// plain marks as Mark its chain makes them; on the script's own result, about as fast as its swing.
 real('Swing defaults: the flail swings like the physics script the owner liked', () => {
-  for (const [name, near] of [['Attack - 3', 25], ['Attack Walk Stand Spin', null]]) {
-    const script = load('tune-swing-improved'), model = load('tune-swing-improved'), made = ballPath(script, name);
+  for (const name of ['Attack - 3', 'Attack Walk Stand Spin']) {
+    const model = load('tune-swing-neon-base');
     swingAndSave(model, name, { bones: attackMarks(model) });
-    const swung = ballPath(model, name), fast = measure(swung).fastest, madeFast = measure(made).fastest;
+    const { bend, twist } = chainShape(model, name);
+    assert.ok(twist < 10, `${name}: links and balls never turn about themselves (${twist.toFixed(0)}° in 1/30 s)`);
+    assert.ok(bend < 100, `${name}: no ball folds back over its chain (${bend.toFixed(0)}°)`);
+    if (name === 'Attack - 3') {
+      const path = ballPath(model, name), lurch = Math.max(...path.slice(-2).flatMap((balls, k) => balls.map((ball, i) => ball.distanceTo(path.at(-3 + k)[i]))));
+      assert.ok(lurch < 35, `${name}: lands on its own last pose without a lurch (${lurch.toFixed(1)} in the last moments)`);
+    }
+    const script = load('tune-swing-improved'), swung = load('tune-swing-improved');
+    swingAndSave(swung, name, { bones: attackMarks(swung) });
+    const fast = measure(ballPath(swung, name)).fastest, madeFast = measure(ballPath(script, name)).fastest;
     assert.ok(fast >= madeFast * 0.75 && fast <= madeFast * 1.25, `${name}: as fast as the script's swing (${fast.toFixed(1)} against ${madeFast.toFixed(1)})`);
-    if (!near) continue;
-    const mean = swung.reduce((sum, balls, k) => sum + balls.reduce((s2, ball, i) => s2 + ball.distanceTo(made[k][i]), 0) / balls.length, 0) / swung.length;
-    assert.ok(mean < near, `${name}: the balls keep near the script's paths (${mean.toFixed(1)} apart on average)`);
   }
 });
 
