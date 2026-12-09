@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useRef, useState, useSyncExternalStore } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { EachPieceToggle, Tool, Coordinate, TransformTools, WorkplaneControls } from './EditorControls.jsx';
 import { translate } from '../src/localization.js';
@@ -69,16 +69,24 @@ export function GeosetPicker({
 
 /** The detached Geosets panel: dragged by its title bar, kept inside the window. */
 function FloatingGeosets({ at, onMove, onContextMenu, actionsRef, children }) {
-  const [drag, setDrag] = useState(null), panel = useRef(null);
-  const place = drag?.at || at, width = panel.current?.offsetWidth || 228;
-  const left = Math.min(Math.max(0, place.x), Math.max(0, innerWidth - width)), top = Math.min(Math.max(0, place.y), Math.max(0, innerHeight - 32));
+  const [drag, setDrag] = useState(null), panel = useRef(null), frame = useRef(0), latest = useRef(null);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const width = panel.current?.offsetWidth || 228;
+  const clamp = place => ({ x: Math.min(Math.max(0, place.x), Math.max(0, innerWidth - width)), y: Math.min(Math.max(0, place.y), Math.max(0, innerHeight - 32)) });
+  const { x: left, y: top } = clamp(drag?.at || at);
   const grab = event => {
     if (event.button !== 0 || event.target.closest('button')) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    latest.current = { x: left, y: top };
     setDrag({ from: [event.clientX, event.clientY], start: { x: left, y: top }, at: { x: left, y: top } });
   };
-  const move = event => drag && setDrag({ ...drag, at: { x: drag.start.x + event.clientX - drag.from[0], y: drag.start.y + event.clientY - drag.from[1] } });
-  const drop = () => { if (drag) { onMove({ x: left, y: top }); setDrag(null); } };
+  // The pointer is recorded per event; the panel moves once per display frame.
+  const move = event => {
+    if (!drag) return;
+    latest.current = { x: drag.start.x + event.clientX - drag.from[0], y: drag.start.y + event.clientY - drag.from[1] };
+    if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; const next = latest.current; setDrag(current => current && { ...current, at: next }); });
+  };
+  const drop = () => { cancelAnimationFrame(frame.current); frame.current = 0; if (drag) { onMove(clamp(latest.current || drag.at)); setDrag(null); } };
   return <section ref={panel} className="geosets-float" aria-label="Geosets" style={{ left, top }} onContextMenu={onContextMenu}>
     <header title="Drag to move Geosets anywhere over the view." onPointerDown={grab} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop}><span className="geosets-float-grip" aria-hidden="true">⠿</span><b>Geosets</b><span className="geoset-tab-controls" ref={actionsRef}/><button type="button" className="geosets-dock-back" aria-label="Dock Geosets back" title="Put Geosets back in the sidebar" onClick={() => onMove(null)}><span aria-hidden="true">⇲</span></button></header>
     <div className="classic-geosets">{children}</div>

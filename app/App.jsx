@@ -1082,7 +1082,9 @@ export default function App() {
     const previousPath = target.path;
     try {
       const pending = target.uvPreviews, hasPreviews = Object.keys(pending).length > 0;
-      const staged = hasPreviews || calculateSaveExtents ? EditorDocument.restoreRecoveryState(target.doc.captureRecoveryState({ includeHistory: false })) : target.doc;
+      // Copying the model and calculating extents can take seconds: let "Saving…" paint first.
+      if (hasPreviews || calculateSaveExtents) await afterPaint(1);
+      const staged =hasPreviews || calculateSaveExtents ? EditorDocument.restoreRecoveryState(target.doc.captureRecoveryState({ includeHistory: false })) : target.doc;
       const extentSections = ['Info', 'Sequences', 'Geosets'];
       let extentChanges = [], extentWarning;
       if (calculateSaveExtents) {

@@ -25,6 +25,7 @@ import { textureFromAsset } from './Viewport.jsx';
 import { drawGeosetHighlight } from './geoset-highlight.js';
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
+import { prepareOverlayCanvas } from './overlay-canvas.js';
 import { motionPathInputs, motionPathMarker, motionPaths, sameInputs } from '../src/motion-path.js';
 import { allNodes, NODE_COLLECTION_KEYS, localSequenceAtFrame, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack, skinGeoset, skinGeosetNormals } from '../src/animation.js';
 import { isolateGlobalSequence } from '../src/global-sequence-preview.js';
@@ -1794,7 +1795,7 @@ export default function GamePreview(inputProps) {
       if (!captureOnly) {
       if (p.showCollisionSpheres) {
         if (!collisionCanvas) { collisionCanvas = ownerDocument.createElement('canvas'); collisionCanvas.dataset.collisionOverlay = ''; collisionCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:30'; hostElement.appendChild(collisionCanvas); }
-        collisionCanvas.width=canvas.width; collisionCanvas.height=canvas.height;
+        prepareOverlayCanvas(collisionCanvas,canvas.width,canvas.height);
         drawCollisionShapes(collisionCanvas.getContext('2d'),collisionStageSnapshot(native,camera,canvas.width,canvas.height,ownedModel.CollisionShapes,null));
       } else if (collisionCanvas) { collisionCanvas.remove(); collisionCanvas=null; }
       const overlayOptions = { ...previewOverlayOptions(p.overlays, p.showNodes, p.editorDisplayMode, p.vanilla), vanilla:p.vanilla, preferences: p.preferences, workplane: p.workplane };

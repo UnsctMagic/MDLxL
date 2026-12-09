@@ -116,12 +116,30 @@ export function layerMaterial(layer, shaded = true, { extendShader, cacheKey, en
 
 export function updateWideWireGeometry(entry) {
   if (!entry?.wireGeometry || !entry.edgeIndices) return;
-  const source = entry.geometry.attributes.position.array, positions = new Float32Array(Math.max(6, entry.edgeIndices.length * 3));
+  // Playback and vertex drags call this every frame: when the edge count is unchanged, write into the
+  // existing buffers instead of allocating new ones (and new GPU buffers) each time.
+  const length = Math.max(6, entry.edgeIndices.length * 3), start = entry.wireGeometry.attributes.instanceStart;
+  const reuse = start?.data?.stride === 6 && start.data.array.length === length;
+  const source = entry.geometry.attributes.position.array, positions = reuse ? start.data.array : new Float32Array(length);
+  if (!entry.edgeIndices.length) positions.fill(0);
   for (let edge = 0; edge < entry.edgeIndices.length; edge++) {
     const vertex = entry.edgeIndices[edge], target = edge * 3, from = vertex * 3;
     positions[target] = source[from]; positions[target + 1] = source[from + 1]; positions[target + 2] = source[from + 2];
   }
-  entry.wireGeometry.setPositions(positions); entry.wire.computeLineDistances();
+  if (!reuse) { entry.wireGeometry.setPositions(positions); entry.wire.computeLineDistances(); }
+  else {
+    start.data.needsUpdate = true; entry.wireGeometry.computeBoundingBox(); entry.wireGeometry.computeBoundingSphere();
+    const distances = entry.wireGeometry.attributes.instanceDistanceStart?.data;
+    if (distances?.stride !== 2 || distances.array.length !== length / 3) entry.wire.computeLineDistances();
+    else {
+      // Same running distances as LineSegments2.computeLineDistances, written in place.
+      const out = distances.array; let total = 0;
+      for (let i = 0, j = 0; i < length; i += 6, j += 2) {
+        out[j] = total; total += Math.hypot(positions[i + 3] - positions[i], positions[i + 4] - positions[i + 1], positions[i + 5] - positions[i + 2]); out[j + 1] = total;
+      }
+      distances.needsUpdate = true;
+    }
+  }
   if (entry.selectedWire) updateWideWireGeometry({ geometry: entry.geometry, edgeIndices: entry.selectedEdgeIndices || [], wireGeometry: entry.selectedWire.geometry, wire: entry.selectedWire });
 }
 
