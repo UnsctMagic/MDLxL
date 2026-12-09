@@ -159,9 +159,12 @@ input[type=range].range-input{display:block;width:100%;min-width:0;height:18px;m
 .classic-view-label .view-label-icon select{position:absolute;inset:0;width:100%!important;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
 .compact-view-label>button{display:inline-grid;place-items:center;min-width:24px}
 /* Busy labels wait half a second (BusyLabel.jsx, LoadingWindow): quick work shows nothing. Opacity
-   animations run outside the page script, so slow work still shows its label while it holds the window. */
-@keyframes mdlxl-busy-in{from{opacity:0}to{opacity:1}}@keyframes mdlxl-busy-out{from{opacity:1}to{opacity:0}}
-.busy-delay,.busy-swap-text,.busy-swap::before,.busy-swap-idle{animation:mdlxl-busy-in 1ms linear .5s both}
+   animations run outside the page script, so slow work still shows its label while it holds the window.
+   A swapped label takes no room until it shows (absolute, then in flow), so quick clicks never resize. */
+@keyframes mdlxl-busy-in{from{opacity:0}to{opacity:1}}@keyframes mdlxl-busy-out{from{opacity:1}to{opacity:0}}@keyframes mdlxl-busy-place{from{position:absolute}to{position:static}}
+.busy-delay,.busy-swap::before,.busy-swap-idle{animation:mdlxl-busy-in 1ms linear .5s both}
 .busy-swap::before,.busy-swap-idle{animation-name:mdlxl-busy-out}
-.busy-swap{display:inline-grid;justify-items:inherit}.busy-swap::before{content:attr(data-idle)}.busy-swap::before,.busy-swap>*{grid-area:1/1}
+.busy-swap-text{animation:mdlxl-busy-in 1ms linear .5s both,mdlxl-busy-place 1ms linear .5s both;position:absolute;justify-self:start;white-space:nowrap}
+button .busy-swap-text{justify-self:center}
+.busy-swap{display:inline-grid;position:relative}.busy-swap::before{content:attr(data-idle)}.busy-swap::before,.busy-swap>*{grid-area:1/1}
 .busy-label{display:inline-block}

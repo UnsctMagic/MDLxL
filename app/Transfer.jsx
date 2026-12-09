@@ -1,4 +1,5 @@
 import { useMousePressLost, useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
+import BusyLabel from './BusyLabel.jsx';
 import { windowCommandActions } from '../src/commands.js';
 import { partBones } from '../src/part-bones.js';
 import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1143,13 +1144,13 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                 {tpShown && tpSeq >= 0 ? <Suspense fallback={<span className="xf-note busy-delay">Loading preview…</span>}>
                   <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={tpShown.model} revision={tpShown.own ? `own|${doc.revision}` : tpShowsModel ? `doc|${doc.revision}` : tpBuilt.key} textureAssets={tpAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={tpSeq} time={tpTime} onTimeChange={setTpTime} playing={tpPlaying} onPlayingChange={setTpPlaying} playbackSpeed={tpSpeed} compareCamera={viewCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={tpShowsModel || tpBuilding ? null : tpMarks} poseDocumentModel={tpShown.model} onPoseSelect={onTpHandle} onPartBones={tpShowsModel || tpBuilding ? undefined : onTpPart} onPoseCommit={noop} onCaptureReady={onResultCapture}/>
-                </Suspense> : <div className="xf-placeholder">{!tpDonor ? 'Choose a model under From.' : tpBuilding ? 'Building…' : 'Loading preview…'}</div>}
+                </Suspense> : <div className="xf-placeholder">{!tpDonor ? 'Choose a model under From.' : <BusyLabel busy>{tpBuilding ? 'Building…' : 'Loading preview…'}</BusyLabel>}</div>}
                 {tpChip && <PartChip chip={{ label: transferPartLabel(tpChip.key), x: tpChip.x, y: tpChip.y, avoid: tpChip.avoid, region: tpChip.region, value: tpEngines[tpChip.region] === 2 ? 2 : 1, weapon: tpChip.weapon, weaponValue: tpEngines.weapon === 2 ? 2 : 1, reason: tpChip.reason }}
                   onPick={choosePart} onClose={() => setTpChip(null)} sameAsAll={methodScope === 'this' && engineOwn ? sameAsAll : null}
                   frontLegs={frontLegChoice && /^leg/.test(tpChip.key) && (tpChip.reason || /2$/.test(tpChip.key)) ? <FrontLegs mirrorLegs={selectedRepairs.includes('mirrorLegs')} useArms={selectedRepairs.includes('useArms')} onChange={changeRepair}
                     legTiming={tpLegTiming} onLegTiming={value => setLegTiming({ context: tpContext, value })} labels={AUTO_FIX_LABELS}/> : null}/>}
                 {tpDonor && tpBuilt?.key === tpKey && tpBuilt.error && <div className="xf-overlay-note" role="status">{tpBuilt.error}</div>}
-                {tpDonor && tpShown && tpBuilding && <div className="xf-overlay-note xf-message" role="status" data-transplant-building="">Building…</div>}
+                {tpDonor && tpShown && tpBuilding && <div className="xf-overlay-note xf-message busy-delay" role="status" data-transplant-building="">Building…</div>}
               </div>
               <TransferViewStrip name="Result view" playing={tpPlaying} onPlay={() => setTpPlaying(v => !v)} onReset={() => capture.current?.resetView()} playTitle="Play or pause this view."
                 interval={tpInterval || null} time={tpTime} onSeek={value => { setTpPlaying(false); setTpTime(value); }} speed={tpSpeed} onSpeed={setTpSpeed}

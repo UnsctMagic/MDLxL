@@ -1322,7 +1322,6 @@ export default function Viewport({ children, ...inputProps }) {
           if (!anchorCanvas) { anchorCanvas = document.createElement('canvas'); anchorCanvas.dataset.anchorOverlay = ''; anchorCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2'; overlayHost.appendChild(anchorCanvas); }
           prepareOverlayCanvas(anchorCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           const context = anchorCanvas.getContext('2d'), pixelRatio = renderer.getPixelRatio(), width = surface.clientWidth, height = surface.clientHeight;
-          context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, anchorCanvas.width, anchorCanvas.height);
           context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
           anchorCanvas.dataset.cut = cutting && drawCut(context, p, width, height) ? (state.cut.hover?.pane === boundPane.id && state.cut.hover.kind) || 'start' : '';
           context.fillStyle = p.choosingZoomAnchor === 'align' ? '#ff4fd8' : '#39ff14';
