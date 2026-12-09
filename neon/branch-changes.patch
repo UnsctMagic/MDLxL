@@ -258,10 +258,10 @@ index 99b61aba..65eb8812 100644
  | Model Maker: humanoid base bodies with race molds, sliders, gold handles and sculpt brushes (owner, 3 Dec) | Rounds 4 and 5 (lean bodies, Frame and Legs sliders, plain starting face, opening mouth; textures per part, horn and ear sliders, claws, spikes, mane and fur, Simplify, Edit UV) are local on `claude/model-maker`, on top of the combined round 3. Build 10 is with the owner for hand-testing. | [Model Maker](model-maker.md), [round 3 work order](model-maker-round3-codex.md) / Codex and Claude Code |
 diff --git a/docs/agent-tasks/tune-swing.md b/docs/agent-tasks/tune-swing.md
 new file mode 100644
-index 00000000..df82192b
+index 00000000..0cac14c4
 --- /dev/null
 +++ b/docs/agent-tasks/tune-swing.md
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,292 @@
 +# Tune Swing: Ball and Chain bones (owner, 8 Dec 2026)
 +
 +Owner's request: in XFER **Tune**, select bones and mark them **Ball** (weight, size, overlap with other
@@ -491,6 +491,69 @@ index 00000000..df82192b
 +  Build `TestBuilds\tune-swing-11`, launcher `TEST - TUNE SWING 11.cmd`, model `TEST FLAIL 11.mdx` (the
 +  script's start); click-through passed hidden (24 steps, zero errors); marking and saving Attack - 3 keeps the
 +  same first and last pose.
++
++## Reworked general XPBD chain physics (Neon, 9 Dec, branch `neon/tune-swing`) — built in build 12
++
++- Owner asked Neon to rework `src/tune-swing.js` to match `BazokaGuy_Improved.mdx` / `_v2.mdx` quality as a
++  general tool for any marked ball or chain on any model, without modifying body animations or existing controls.
++- Root causes fixed in `src/tune-swing.js`:
++  - Non-uniform sample times (e.g. a 1 ms wrap stub `[..., 1633, 1667, 1668]` in Spin) spiked uniform Catmull-Rom
++    anchor velocities; replaced with time-parameterized monotone cubic Hermite interpolation plus gentle zero-phase
++    time-domain smoothing of the driving anchor (`ANCHOR_SMOOTH_MS = 26 ms`, endpoints pinned on play-once clips,
++    body bones untouched, marked bones reconstructed on their exact animated pivots).
++  - Unconverged top-down Gauss-Seidel (14 passes at 13:1 mass ratio) and over-dragged links let chains buckle into
++    33-56° zigzags. Replaced with alternating two-way XPBD sweeps + Long-Range Attachment (LRA) tethers, realistic
++    loaded-chain vs cloth drag, length-weighted hinge friction (preserving straight rigid rotation while damping
++    whip), post-velocity non-elastic straightening scaled by mass ratio (taut steel chains, soft flowing capes/skirts),
++    sibling link separation, and soft ball-ball cushion forces.
++  - Loop guidance previously pulled spinning balls back toward `t = 0` from 60 % onward (fighting the spin and
++    spiking at f44); loops now warm up and smoothly track the previous round's natural trajectory (whose end equals
++    the kept round's start).
++  - Keep my pose previously injected velocity spikes via `LEAD` and snapped in the last 2 frames; now tracks the
++    moving end pose with exact target velocity and critical damping, preserves end-pose ball/bend/floor clearances,
++    breaks multi-ball lane swap deadlocks with a latched orbit, and blends swivels smoothly in world space.
++  - Sibling lanes now parallel-transport step-by-step along the actual swing axis (works with unmarked flail head
++    without 180° flips); branching chain-only trees swivel toward leaf chains; `Slack < 100 %` uses critical damping;
++    `Swing` 0-200 % scales directions spherically without folding through pivots; final world-space ball clearance
++    keeps rendered balls outside Overlap.
++- Measured on `BazokaGuy_Attack3.mdx` (defaults, build 11 -> build 12):
++  - Attack - 3 (nohead): link1-2 bend mean 21.2° -> 13.0° (max 59° -> 40°), reach 94.1% -> 97.1%, max turn 153° -> 91°,
++    closest balls 20.8 -> 24.9. Head marked: link1-2 18.5° -> 7.0°, reach 94.9% -> 99.0%, max turn 113° -> 58° (0 > 90°),
++    max accel 111 -> 25, closest 21.7 -> 24.8.
++  - Attack Walk Stand Spin (nohead): link1-2 bend mean 33.3° -> 8.4°, link2-ball 27.0° -> 9.1°, reach 89.8% -> 98.6%,
++    max turn 103° -> 73° (0 > 90°), twist 0.1° mean / 1° max, closest 25.0. Head marked: link1-2 20.3° -> 10.5°,
++    max turn 97° -> 79° (0 > 90°), closest 24.8.
++- Sweep (`neon/swing-lab/sweep2.mjs`, 20 runs, build 11 -> build 12):
++  - nohead Attack - 3: turn 98/107 -> 67/67 (>90: 0/0), bend 57/72 -> 39/40, closest 22/22 -> 25/25.
++  - nohead Spin: turn 138/142 -> 94/118, fastest 108/117 -> 86/106, closest 25/25.
++  - head Attack - 3: turn 96/100 -> 43/43 (>90: 0/0), bend 57/58 -> 36/36, lurch 29/29 -> 10/12, closest 25/25.
++  - head Spin: turn 130/163 -> 89/97 (>90: 0/1), bend 79/93 -> 58/74, closest 25/25.
++- Verified: all 52 Tune & Swing automated tests pass (`node --test test/anim-tune*.test.js test/tune-*.test.js`,
++  1 pre-existing TODO); stress-tested across all sliders (Swing 0-200%, Weight 1-20, Size 25-300%, Overlap 0-100%,
++  Bounce 0-100%, Slack 0-100%), single chains, standalone balls, branching chains, Cape/BackSkirt, Death, and 8 other
++  WC3 models. Build `TestBuilds\tune-swing-12`, launcher `TEST - TUNE SWING 12.cmd`, model `TEST FLAIL 12.mdx`;
++  hidden packaged click-through passed (24 steps, zero errors).
++
++## Build 12 kept, landing smoothed (owner, 9 Dec: "Yes, keep 12") — built in build 13
++
++- Neon's engine (`2023253d` on `neon/tune-swing`) is now the base on `claude/tune-swing` (cherry-picked; the
++  `neon/` hand-over folder stays on Neon's branch only).
++- Review of build 12 against build 11 (same sweep, `out/stiff/sweep2.mjs`, 20 runs): straighter chains (spin
++  link-to-link bend 26-38° -> 7-11°; Neon's own flail 2-4°), calmer (Attack - 3 biggest turn per 1/30 s 98 -> 67,
++  head marked 96 -> 43), spin speed near the script's (fastest 108 -> 86, script ~78), balls never closer than 25.
++  One regression: Attack - 3 landing with `Flail_Base` unmarked, last-moments lurch 16/16 -> 19/30 (median/worst).
++- Cause: Attack - 3's hand swings hard at the very end (the followed pose moves ~40 units per 1/30 s); the guided
++  weights lag up to ~100 units and are still ~25 units off the own last pose at the last sample, and the final
++  frame closed that gap at once.
++- Fix (`landOn` in `simulate`, Keep my pose only): the turn each link and ball has left at the end is spread over
++  the guided part (from `GUIDE_FROM`, smoothstep), each link turning with the link above and adding only its own
++  remainder; balls that come too close turn their whole chain from its top (a ball-only push kinked balls to 81°).
++  Tried and dropped: shifting positions instead of turning (swung short balls round), a fixed 160-400 ms window
++  (Weight 14 still jerked 27-33).
++- Sweep, build 12 -> 13: no-head Attack - 3 lurch 19/30 -> 17/19, bend 39/40 -> 37/39, closest 25/25; head marked
++  lurch 10/12 -> 8/10; spin unchanged (loops untouched). Tune and Swing tests: 52 pass, 1 todo (Weight steps).
++  Build `TestBuilds\tune-swing-13`, launcher `TEST - TUNE SWING 13.cmd`, model `TEST FLAIL 13.mdx` (BazokaGuy_Attack3).
++  Hidden packaged click-through passed (24 steps, zero errors).
 diff --git a/scripts/tune-swing/check.mjs b/scripts/tune-swing/check.mjs
 new file mode 100644
 index 00000000..d639b9f8
@@ -657,10 +720,10 @@ index 392e06a3..a73f7157 100644
    {"id":"transfer:whole-movement","label":"Whole movement","group":"transfer","category":"Transfer"},
 diff --git a/src/tune-swing.js b/src/tune-swing.js
 new file mode 100644
-index 00000000..bf61395d
+index 00000000..db6fb119
 --- /dev/null
 +++ b/src/tune-swing.js
-@@ -0,0 +1,623 @@
+@@ -0,0 +1,1275 @@
 +// Swing for XFER Tune (owner, 8 Dec 2026): bones marked Ball or Chain react to the animation with
 +// weight, gravity and bumps instead of being keyed by hand. "I select the ball bone and set it as a
 +// ball with weight. I select each chain link and set it as a chain - they are connected to the ball so
@@ -732,20 +795,30 @@ index 00000000..bf61395d
 +
 +// The weight (owner, 9 Dec 2026: "improve the system you made to be of this quality"). Model units and
 +// seconds: gravity about 10 m/s² at 90 units to the metre (a 168 unit warrior is about 1.85 m). Air
-+// (speed² and speed) and friction slow balls and links; links pass a little speed to their neighbours.
-+const GRAVITY = 950, DRAG_BALL = 0.00026, DRAG_LINK = 0.001, FRICTION_BALL = 0.3, FRICTION_LINK = 0.85, LINK_CALM = 0.05;
-+// Balls of one head keep to their lanes (a weak spring, per second²); a swivel turns at most SWIVEL degrees
-+// from its animated pose, easing there over SWIVEL_EASE seconds; a link bends at most BEND_LINK from the
-+// one above, a ball's link BEND_BALL. Slack below 100 % pulls a link toward the followed pose (HOLD, per s²).
-+const LANE = 22, LANE_CALM = 2.4, SWIVEL = 84, SWIVEL_EASE = 0.036, BEND_LINK = 56, BEND_BALL = 40, HOLD = (2 * Math.PI / 0.12) ** 2, LINK_RADIUS = 3;
-+// Steps of SUBSTEP ms, ITERATIONS rounds of keeping lengths. Settle SETTLE ms (with SETTLE_CALM friction)
-+// before an animation that does not start on its own pose. Keep my pose: calmer from CALM_FROM of the
-+// animation (up to CALM per second), guided onto the last pose from GUIDE_FROM (GUIDE_PULL, GUIDE_CALM).
-+const SUBSTEP = 1, ITERATIONS = 14, SETTLE = 1200, SETTLE_CALM = 3, CALM = 5.2, CALM_FROM = 0.52, GUIDE_FROM = 0.6, GUIDE_PULL = 240, GUIDE_CALM = 32;
-+// LEAD (s): how fast the landing leads the weights onto the bones' own last pose at its end.
-+const LEAD = 0.02;
-+// Loops: WARM rounds before the one kept. Keep my pose: the share of the start and end blended into the bones' own pose.
-+const WARM = 3, PIN_IN = 0.02, PIN_OUT = 0.06;
++// (speed² and speed) and friction slow balls and links; links pass transverse speed to their neighbours
++// via length-weighted hinge friction (preserving straight rigid rotation while damping chain whip).
++const GRAVITY = 950;
++const DRAG_BALL = 0.00030, DRAG_CHAIN_LOADED = 0.00036, DRAG_CLOTH = 0.0012;
++const FRICTION_BALL = 0.42, FRICTION_CHAIN_LOADED = 0.52, FRICTION_CLOTH = 1.25;
++const LINK_FRICTION = 95; // per second: transverse hinge friction between adjacent chain links
++// Balls of one head keep to their lanes (perpendicular to the actual swing axis); a swivel turns at most
++// SWIVEL degrees from its animated pose, easing over SWIVEL_EASE seconds; a link bends at most BEND_LINK
++// from the one above, a ball's link BEND_BALL (with soft non-elastic straightening on heavy-ball chains
++// above SOFT_BEND so steel chains stay taut while weightless capes/skirts flow freely). Slack below 100 %
++// pulls a link toward the followed pose with a critically damped spring (HOLD, per s²).
++const LANE = 26, LANE_AXIAL = 12, LANE_CALM = 3.0, SWIVEL = 84, SWIVEL_EASE = 0.036;
++const BEND_LINK = 48, BEND_BALL = 36, SOFT_BEND = 14, HOLD = (2 * Math.PI / 0.14) ** 2;
++const BODY_BALL_SCALE = 0.72, BALL_CUSHION = 0.10;
++// Substepped XPBD: SUBSTEP ms steps, ITERATIONS alternating distance sweeps + LRA tether. Settle
++// SETTLE ms (with SETTLE_CALM friction) before an animation that does not start on its own pose.
++// Keep my pose: calmer from CALM_FROM, guided onto the moving last pose from GUIDE_FROM with critical
++// damping. Loops: warm rounds, then guided smoothly onto the previous round's natural trajectory so the
++// end runs on into the start without fighting the motion.
++const SUBSTEP = 1, ITERATIONS = 16, SETTLE = 1200, SETTLE_CALM = 3.5;
++const ANCHOR_SMOOTH_MS = 26; // zero-phase time-domain smoothing of driving anchor (body bones stay untouched)
++const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 520, GUIDE_CALM = 46;
++const LOOP_WARM = 5, LOOP_GUIDE_FROM = 0.5, LOOP_GUIDE_PULL = 320, LOOP_GUIDE_CALM = 36;
++const PIN_IN = 0.03, PIN_OUT = 0.06;
 +const radians = Math.PI / 180;
 +
 +/** The swing marks of a tune that still name a bone: { [id]: mark }. */
@@ -863,22 +936,27 @@ index 00000000..bf61395d
 +      tip = bone.pivot.clone().add(up.lengthSq() > 1e-6 ? up.normalize().multiplyScalar(10) : new Vector3(0, 0, -10));
 +    }
 +    bone.tip = tip;
++    bone.length = bone.pivot.distanceTo(tip);
 +    bone.joined = bone.children.length === 1; // its one marked child hangs from its end
 +    const centreOrTip = centre || tip;
-+    bone.radius = points.length ? points.reduce((sum, p) => sum + p.distanceTo(centreOrTip), 0) / points.length : bone.pivot.distanceTo(tip) * 0.3;
++    bone.radius = points.length ? points.reduce((sum, p) => sum + p.distanceTo(centreOrTip), 0) / points.length : bone.length * 0.3;
++    bone.linkRadius = Math.max(0.5, Math.min(bone.radius * 0.55, bone.length * 0.25));
 +  }
 +  // Weight that hangs from each stick (its own plus everything below); Slack of a ball is its chain's.
 +  for (let i = bones.length - 1; i >= 0; i--) {
 +    const bone = bones[i];
 +    bone.weight = bone.mark.kind === 'ball' ? Math.max(1, Number(bone.mark.weight) || 1) : 1;
 +    bone.below = bone.weight + bone.children.reduce((sum, child) => sum + bones[child].below, 0);
++    bone.hasBallBelow = bone.mark.kind === 'ball' || bone.children.some(child => bones[child].hasBallBelow);
 +  }
-+  for (const bone of bones) {
++  for (let i = 0; i < bones.length; i++) {
++    const bone = bones[i];
 +    const chain = bone.mark.kind === 'chain' ? bone : bone.parent >= 0 ? bones[bone.parent] : null;
 +    bone.slack = chain?.mark.kind === 'chain' ? Math.max(0, Math.min(1, Number(chain.mark.slack))) : 1;
-+    let top = bones.indexOf(bone);
-+    while (bones[top].parent >= 0) top = bones[top].parent;
++    let top = i, depth = 0;
++    while (bones[top].parent >= 0) { top = bones[top].parent; depth++; }
 +    bone.top = top;
++    bone.depth = depth;
 +  }
 +  return bones;
 +}
@@ -894,66 +972,257 @@ index 00000000..bf61395d
 +  });
 +}
 +
-+/** A direction turned from `a` toward `b` by the share `t` (0 = a, 1 = b). */
++/** A direction turned from `a` toward `b` by the share `t` (0 = a, 1 = b; t > 1 scales the angle cleanly). */
 +function turnToward(a, b, t) {
-+  const q = new Quaternion().setFromUnitVectors(a, b);
-+  return a.clone().applyQuaternion(new Quaternion().slerp(q, t)).normalize();
++  if (t <= 0) return a.clone();
++  if (t === 1) return b.clone();
++  const angle = a.angleTo(b);
++  if (angle < 1e-6) return b.clone();
++  const axis = new Vector3().crossVectors(a, b);
++  if (axis.lengthSq() < 1e-12) return t < 0.5 ? a.clone() : b.clone();
++  return a.clone().applyAxisAngle(axis.normalize(), Math.min(Math.PI * 0.96, angle * t)).normalize();
 +}
 +
++/** Shortest rotation from unit vector `a` to `b`, guarding antiparallel flips with a stable fallback axis. */
++function unitTurn(a, b, fallback = null) {
++  const dot = a.dot(b);
++  if (dot > 1 - 1e-9) return new Quaternion();
++  if (dot < -1 + 1e-6) {
++    const axis = fallback && fallback.lengthSq() > 1e-6 ? fallback.clone().addScaledVector(a, -fallback.dot(a)) : new Vector3();
++    if (axis.lengthSq() < 1e-6) axis.crossVectors(a, Math.abs(a.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0));
++    return new Quaternion().setFromAxisAngle(axis.normalize(), Math.PI);
++  }
++  return new Quaternion().setFromUnitVectors(a, b);
++}
 +
 +/**
-+ * The swing, worked out with weight (owner, 9 Dec 2026, of a physics script's flail: "I want to improve the
-+ * system you made to be of this quality"). Each marked bone's end is a weight: a ball weighs its Weight in
-+ * chain links, a link one. They hang on links that do not stretch, pulled along by the body, with gravity,
-+ * air and friction slowing them. A marked bone that several marked chains hang from (a flail's head) turns
-+ * toward where they pull, within a cone. Balls of one head keep to their own lanes, meet with a small
-+ * rebound (Bounce) and never sink in past their sizes less Overlap, each pushed toward its own side. Balls
-+ * and links stay above the floor and out of the body (only where the animation itself keeps them out).
-+ * Slack below 100 % pulls a link back toward the pose the swing follows. Returns the end of each stick at
-+ * each sample, as the controlled follow did.
-+ *
-+ * Play-once with Keep my pose: it starts on the bones' own first pose at rest, calms from half way and is
-+ * guided onto the bones' own last pose over the last part. Looping: a few rounds, then one guided back onto
-+ * where and how fast it began, so the end runs on into the start.
++ * Zero-phase time-domain Gaussian filter for a 3D point track (handles non-uniform sample times cleanly).
++ * Smooths raw 1-frame keyframe acceleration jolts in the simulation's driving anchor without touching any
++ * body bone. Pins non-looping endpoints exactly; wraps periodically on loops.
++ */
++function smoothPoints(pts, times, period, sigmaMs) {
++  const count = pts.length;
++  if (count < 3 || sigmaMs <= 0) return pts.map(p => p.clone());
++  const span = times[count - 1] - times[0];
++  if (span <= 1) return pts.map(p => p.clone());
++  const n = period || count;
++  // Trapezoidal integration weights per sample so uneven intervals (e.g. a 1 ms wrap stub) never bias the average.
++  const wt = new Float64Array(n);
++  for (let k = 0; k < n; k++) {
++    const dp = period ? ((times[k] - times[(k - 1 + n) % n] + span) % span || span) : (k > 0 ? times[k] - times[k - 1] : times[1] - times[0]);
++    const dn = period ? ((times[(k + 1) % n] - times[k] + span) % span || span) : (k < n - 1 ? times[k + 1] - times[k] : times[n - 1] - times[n - 2]);
++    wt[k] = 0.5 * (dp + dn);
++  }
++  const out = new Array(count);
++  for (let k = 0; k < n; k++) {
++    const tk = times[k];
++    // On non-looping clips, taper sigma smoothly to 0 at both ends so start and end anchor positions are exact.
++    const edge = period ? 1 : Math.min(1, (tk - times[0]) / (sigmaMs * 1.5), (times[count - 1] - tk) / (sigmaMs * 1.5));
++    const sig = sigmaMs * edge;
++    if (sig < 2) { out[k] = pts[k].clone(); continue; }
++    const inv2s2 = 0.5 / (sig * sig), cutoff = sig * 3.2;
++    const sum = new Vector3();
++    let wSum = 0;
++    for (let j = 0; j < n; j++) {
++      let dt = times[j] - tk;
++      if (period) {
++        if (dt > span * 0.5) dt -= span;
++        else if (dt < -span * 0.5) dt += span;
++      }
++      if (Math.abs(dt) > cutoff) continue;
++      const w = wt[j] * Math.exp(-dt * dt * inv2s2);
++      sum.addScaledVector(pts[j], w);
++      wSum += w;
++    }
++    out[k] = wSum > 0 ? sum.divideScalar(wSum) : pts[k].clone();
++  }
++  if (period) out[period] = out[0].clone();
++  return out;
++}
++
++/**
++ * Time-parameterized monotone cubic Hermite evaluator for a point track across possibly non-uniform
++ * sample times (e.g. a 1 ms final sample before loop wrap). Never spikes on tiny intervals or overshoots
++ * sharp reversals.
++ */
++function makeHermiteTrack(pts, dt, period) {
++  const count = pts.length, last = count - 1;
++  const tan = new Array(count);
++  const vPrev = new Vector3(), vNext = new Vector3();
++  for (let k = 0; k < count; k++) {
++    if (period && k === period) { tan[k] = tan[0].clone(); continue; }
++    if (!period && k === 0) { tan[k] = pts[Math.min(1, last)].clone().sub(pts[0]).divideScalar(dt[0] || 1); continue; }
++    if (!period && k === last) { tan[k] = pts[last].clone().sub(pts[Math.max(0, last - 1)]).divideScalar(dt[Math.max(0, last - 1)] || 1); continue; }
++    const kp = period ? (k - 1 + period) % period : k - 1;
++    const kn = period ? (k + 1) % period : k + 1;
++    const dp = dt[kp], dn = dt[k];
++    const t = pts[kn].clone().sub(pts[kp]).divideScalar(dp + dn);
++    if (dp >= 0.008 && dn >= 0.008) {
++      vPrev.copy(pts[k]).sub(pts[kp]).divideScalar(dp);
++      vNext.copy(pts[kn]).sub(pts[k]).divideScalar(dn);
++      const maxSp = Math.max(vPrev.length(), vNext.length());
++      if (vPrev.dot(vNext) <= 0) t.multiplyScalar(0.35);
++      else if (t.length() > maxSp * 1.2) t.setLength(maxSp * 1.2);
++    }
++    tan[k] = t;
++  }
++  return (k, f, out) => {
++    const kn = period ? (k + 1) % period : Math.min(last, k + 1);
++    const h = dt[k], f2 = f * f, f3 = f2 * f;
++    const h00 = 2 * f3 - 3 * f2 + 1, h10 = (f3 - 2 * f2 + f) * h;
++    const h01 = -2 * f3 + 3 * f2, h11 = (f3 - f2) * h;
++    const p0 = pts[k], p1 = pts[kn], m0 = tan[k], m1 = tan[kn];
++    return out.set(
++      h00 * p0.x + h10 * m0.x + h01 * p1.x + h11 * m1.x,
++      h00 * p0.y + h10 * m0.y + h01 * p1.y + h11 * m1.y,
++      h00 * p0.z + h10 * m0.z + h01 * p1.z + h11 * m1.z,
++    );
++  };
++}
++
++/**
++ * Substepped XPBD chain & ball physics for any marked bones on any model.
++ * - Distance constraints + Long-Range Attachment (LRA) tethers keep chains inextensible at any mass ratio.
++ * - Ball-ball soft cushion + exact restitution, sibling link separation, floor and body capsules are solved
++ *   inside the position loop with post-solve contact velocity clamping (no depenetration pops).
++ * - Length-weighted hinge friction damps transverse chain whip while preserving straight rigid rotation.
++ * - Sibling balls keep to lanes parallel-transported to the actual swing axis (whether or not a shared head
++ *   bone is marked). Swivels turn smoothly toward their hanging weight (balls or leaf chains).
++ * - Keep my pose: starts at rest on the bones' first pose and tracks the moving last pose with critical
++ *   damping. Loops: warm rounds, then guided smoothly onto the previous round's natural trajectory so the
++ *   end runs on into the start without fighting the motion.
 + */
 +function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null } = {}) {
 +  const n = bones.length, count = sticks.length, span = times[count - 1] - times[0];
 +  const period = looping && count > 2 ? count - 1 : 0;
 +  const at = k => period ? ((k % period) + period) % period : Math.max(0, Math.min(count - 1, k));
 +  const swivel = bones.map(bone => bone.children.length > 1);
-+  const mass = bones.map(bone => bone.mark.kind === 'ball' ? Math.max(1, Number(bone.mark.weight) || 1) : 1);
-+  const ballSize = bones.map(bone => bone.mark.kind === 'ball' ? bone.radius * (Number(bone.mark.size) || 1) : LINK_RADIUS);
 +  const isBall = bones.map(bone => bone.mark.kind === 'ball');
-+  // The balls of chains that hang from one swivel, or from one unmarked bone (a flail's head left
-+  // unmarked), keep to lanes together.
-+  const anchorOf = i => { let j = i; while (bones[j].parent >= 0 && !swivel[bones[j].parent]) j = bones[j].parent; return bones[j].parent >= 0 ? bones[j].parent : `node ${bones[j].node}`; };
-+  const groups = new Map();
-+  bones.forEach((bone, i) => { if (isBall[i]) { const key = anchorOf(i); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(i); } });
-+  const lanes = [...groups.values()].filter(list => list.length > 1);
-+  const pulled = bones.map((_, s) => swivel[s] ? bones.map((__, i) => i).filter(i => isBall[i] && descends(bones, i, s)) : []);
-+  const balls = isBall.map((ball, i) => ball ? i : -1).filter(i => i >= 0);
-+  const topOf = i => { let j = i; while (bones[j].parent >= 0) j = bones[j].parent; return j; };
++  const hasBall = bones.map(bone => bone.hasBallBelow);
++  const mass = bones.map(bone => isBall[bones.indexOf(bone)] ? Math.max(1, Number(bone.mark.weight) || 1) : 1);
++  const invMass = mass.map(m => 1 / m);
++  const ballSize = bones.map((bone, i) => isBall[i] ? bone.radius * (Number(bone.mark.size) || 1) : bone.linkRadius);
++  const bodyClear = bones.map((bone, i) => isBall[i] ? ballSize[i] * BODY_BALL_SCALE : bone.linkRadius);
++  const groundClear = bones.map((bone, i) => isBall[i] ? ballSize[i] : bone.linkRadius * 1.4);
 +
-+  // The pose the swing follows at a moment: sample k plus a share f toward k + 1. Anchors run on a smooth
-+  // curve through the samples so the hand's path has no kinks.
-+  const curve = (list, k, f) => { const p0 = list[at(k - 1)], p1 = list[at(k)], p2 = list[at(k + 1)], p3 = list[at(k + 2)], f2 = f * f, f3 = f2 * f;
-+    return p1.clone().multiplyScalar(2).add(p2.clone().sub(p0).multiplyScalar(f)).add(p0.clone().multiplyScalar(2).sub(p1.clone().multiplyScalar(5)).add(p2.clone().multiplyScalar(4)).sub(p3).multiplyScalar(f2)).add(p1.clone().multiplyScalar(3).sub(p0).sub(p2.clone().multiplyScalar(3)).add(p3).multiplyScalar(f3)).multiplyScalar(0.5); };
-+  const pivotsOf = sticks.map(frame => frame.map(s => s.pivot)), tipsOf = sticks.map(frame => frame.map(s => s.tip));
-+  const ref = (k, f) => ({
-+    pivot: bones.map((_, i) => curve(pivotsOf.map(list => list[i]), k, f)),
-+    tip: bones.map((_, i) => curve(tipsOf.map(list => list[i]), k, f)),
-+    L: bones.map((_, i) => sticks[at(k)][i].length + (sticks[at(k + 1)][i].length - sticks[at(k)][i].length) * f),
-+    rot: bones.map((_, i) => swivel[i] ? sticks[at(k)][i].rot.clone().slerp(sticks[at(k + 1)][i].rot, f) : null),
-+    body: bodies ? bodies[at(k)].map((c, j) => ({ a: c.a.clone().lerp(bodies[at(k + 1)][j].a, f), b: c.b.clone().lerp(bodies[at(k + 1)][j].b, f), r: c.r })) : [],
++  // Chain root below any swivel (for LRA tether): every non-swivel link measures max reach from its chain root.
++  const chainTop = bones.map((_, i) => {
++    let j = i;
++    while (bones[j].parent >= 0 && !swivel[bones[j].parent]) j = bones[j].parent;
++    return j;
++  });
++  const chainAncestors = bones.map((_, i) => {
++    const list = [];
++    for (let j = i; j >= 0 && !swivel[j]; j = bones[j].parent) { list.push(j); if (j === chainTop[i]) break; }
++    return list;
 +  });
 +
-+  const x = bones.map(() => new Vector3()), v = bones.map(() => new Vector3()), turn = bones.map(() => new Quaternion());
-+  const lastRot = bones.map(() => null);
++  // Group sibling balls under the same swivel or unmarked parent bone for lane keeping, and sibling
++  // intermediate chain links at the same depth for link-link anti-tangle separation.
++  const anchorOf = i => {
++    const t = chainTop[i];
++    return bones[t].parent >= 0 ? bones[t].parent : `node ${bones[t].node}`;
++  };
++  const ballGroups = new Map(), linkGroups = new Map();
++  bones.forEach((bone, i) => {
++    const key = anchorOf(i);
++    if (isBall[i]) {
++      if (!ballGroups.has(key)) ballGroups.set(key, []);
++      ballGroups.get(key).push(i);
++    } else if (!swivel[i]) {
++      const lkey = `${key}:${bone.depth}`;
++      if (!linkGroups.has(lkey)) linkGroups.set(lkey, []);
++      linkGroups.get(lkey).push(i);
++    }
++  });
++  const lanes = [...ballGroups.values()].filter(list => list.length > 1);
++  const linkPairs = [];
++  for (const list of linkGroups.values()) {
++    for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) {
++      const i = list[a], j = list[b], bindDist = bones[i].tip.distanceTo(bones[j].tip);
++      const sep = Math.min(bindDist * 0.72, (bones[i].linkRadius + bones[j].linkRadius) * 1.25);
++      if (sep > 0.5) linkPairs.push([i, j, sep]);
++    }
++  }
++  // Swivel pull targets: descending balls if any exist, otherwise descending leaf chains.
++  const pulled = bones.map((_, s) => {
++    if (!swivel[s]) return [];
++    const descBalls = bones.map((__, i) => i).filter(i => isBall[i] && descends(bones, i, s));
++    if (descBalls.length) return descBalls;
++    return bones.map((__, i) => i).filter(i => bones[i].children.length === 0 && descends(bones, i, s));
++  });
++  const balls = isBall.map((b, i) => b ? i : -1).filter(i => i >= 0);
++  const topOf = i => bones[i].top;
++
++  // Time intervals (seconds) and prebuilt non-uniform monotone Hermite tracks per bone.
++  // Driving root pivots are zero-phase time-smoothed so raw 1-frame hand jolts don't whip chains violently
++  // (body bones are never modified; applySwing keeps every marked bone locked to its true animated pivot).
++  const segDt = new Array(Math.max(1, count - 1));
++  for (let k = 0; k < count - 1; k++) segDt[k] = Math.max(1e-4, (times[k + 1] - times[k]) / 1000);
++  const simPivots = bones.map((bone, i) => {
++    const raw = sticks.map(f => f[i].pivot);
++    return bone.parent < 0 ? smoothPoints(raw, times, period, ANCHOR_SMOOTH_MS) : raw;
++  });
++  const pivotTracks = bones.map((_, i) => makeHermiteTrack(simPivots[i], segDt, period));
++  const tipTracks = bones.map((_, i) => makeHermiteTrack(sticks.map(f => f[i].tip), segDt, period));
++  // Align quaternion signs along each swivel track for smooth slerp.
++  const swivelRots = bones.map((_, i) => {
++    if (!swivel[i]) return null;
++    const list = sticks.map(f => f[i].rot.clone());
++    for (let k = 1; k < list.length; k++) if (list[k].dot(list[k - 1]) < 0) list[k].set(-list[k].x, -list[k].y, -list[k].z, -list[k].w);
++    return list;
++  });
++
++  // Reusable reference frame struct (zero per-substep array allocations).
++  const refBuf = {
++    pivot: bones.map(() => new Vector3()),
++    tip: bones.map(() => new Vector3()),
++    L: new Float64Array(n),
++    maxReach: new Float64Array(n),
++    rot: bones.map((_, i) => swivel[i] ? new Quaternion() : null),
++    body: bodies ? bodies[0].map(c => ({ a: new Vector3(), b: new Vector3(), r: c.r })) : [],
++  };
++  const evalRef = (k, f) => {
++    const k0 = at(k), k1 = at(k + 1);
++    for (let i = 0; i < n; i++) {
++      pivotTracks[i](k0, f, refBuf.pivot[i]);
++      tipTracks[i](k0, f, refBuf.tip[i]);
++      refBuf.L[i] = sticks[k0][i].length + (sticks[k1][i].length - sticks[k0][i].length) * f;
++      if (swivel[i]) refBuf.rot[i].copy(swivelRots[i][k0]).slerp(swivelRots[i][k1], f).normalize();
++    }
++    for (let i = 0; i < n; i++) if (!swivel[i]) {
++      let sum = 0;
++      for (const j of chainAncestors[i]) sum += refBuf.L[j];
++      refBuf.maxReach[i] = sum;
++    }
++    if (bodies) {
++      const b0 = bodies[k0], b1 = bodies[k1];
++      for (let j = 0; j < b0.length; j++) {
++        refBuf.body[j].a.copy(b0[j].a).lerp(b1[j].a, f);
++        refBuf.body[j].b.copy(b0[j].b).lerp(b1[j].b, f);
++      }
++    }
++    return refBuf;
++  };
++
++  // Precompute which body capsules each bone is already clear of in the reference pose (per sample).
++  const bodyActive = bodies ? sticks.map((frame, k) => bones.map((_, i) => bodies[k].map(c => {
++    const ab = c.b.clone().sub(c.a), len = ab.lengthSq();
++    const s = len > 1e-9 ? Math.max(0, Math.min(1, frame[i].tip.clone().sub(c.a).dot(ab) / len)) : 0;
++    return c.a.clone().addScaledVector(ab, s).distanceTo(frame[i].tip) >= c.r + bodyClear[i];
++  }))) : null;
++
++  const x = bones.map(() => new Vector3()), v = bones.map(() => new Vector3());
++  const before = bones.map(() => new Vector3());
++  const turn = bones.map(() => new Quaternion()), lastRot = bones.map(() => null), lastSwivelAxis = bones.map(() => new Vector3(0, 1, 0));
 +  const P = bones.map(() => new Vector3()), Pv = bones.map(() => new Vector3()), lastP = bones.map(() => null);
-+  const tmp = new Vector3(), tmp2 = new Vector3(), q = new Quaternion();
-+  const inv = i => 1 / mass[i];
-+  // Where each stick hangs from now: its animated pivot at the top, the end of the link above, or its socket
-+  // on a swivel (turned with it).
++  const rTipV = bones.map(() => new Vector3()), lastRTip = bones.map(() => null);
++  const laneAxes = lanes.map(() => new Vector3());
++  const laneQuats = lanes.map(() => new Quaternion());
++  const laneInited = lanes.map(() => false);
++  const laneSwirl = lanes.map(() => 0);
++  const tmp = new Vector3(), tmp2 = new Vector3(), tmp3 = new Vector3(), tmp4 = new Vector3();
++
 +  const pivots = (r, h) => {
 +    for (let i = 0; i < n; i++) {
 +      const holder = bones[i].parent;
@@ -961,167 +1230,550 @@ index 00000000..bf61395d
 +      else if (swivel[holder]) P[i].copy(bones[i].pivot).sub(bones[holder].pivot).applyQuaternion(r.rot[holder]).applyQuaternion(turn[holder]).add(P[holder]);
 +      else P[i].copy(x[holder]);
 +      if (swivel[i]) x[i].copy(r.tip[i]).sub(r.pivot[i]).applyQuaternion(turn[i]).add(P[i]);
-+      if (h && lastP[i]) Pv[i].copy(P[i]).sub(lastP[i]).divideScalar(h);
++      if (h > 0 && lastP[i]) Pv[i].copy(P[i]).sub(lastP[i]).divideScalar(h);
++      else Pv[i].set(0, 0, 0);
 +      lastP[i] = (lastP[i] || new Vector3()).copy(P[i]);
++      if (h > 0 && lastRTip[i]) rTipV[i].copy(r.tip[i]).sub(lastRTip[i]).divideScalar(h);
++      else rTipV[i].set(0, 0, 0);
++      lastRTip[i] = (lastRTip[i] || new Vector3()).copy(r.tip[i]);
 +    }
 +  };
-+  // A swivel turns toward the middle of the balls it carries, within SWIVEL of where the animation points it.
-+  const swivels = (r, h, guide = 0) => {
++
++  const swivels = (r, h, guide = 0, targetTurn = null) => {
 +    for (let s = 0; s < n; s++) if (swivel[s] && pulled[s].length) {
 +      const was = tmp.set(0, 0, 0), now = tmp2.set(0, 0, 0);
-+      for (const i of pulled[s]) { was.add(r.tip[i]).sub(r.pivot[s]); now.add(x[i]).sub(P[s]); }
++      for (const i of pulled[s]) {
++        const w = mass[i];
++        was.addScaledVector(tmp3.copy(r.tip[i]).sub(r.pivot[s]), w);
++        now.addScaledVector(tmp3.copy(x[i]).sub(P[s]), w);
++      }
 +      if (was.lengthSq() < 1e-9 || now.lengthSq() < 1e-9) continue;
-+      const goal = new Quaternion().setFromUnitVectors(was.normalize(), now.normalize()), angle = 2 * Math.acos(Math.min(1, Math.abs(goal.w)));
++      was.normalize(); now.normalize();
++      const goal = unitTurn(was, now, lastSwivelAxis[s]);
++      const angle = 2 * Math.acos(Math.min(1, Math.abs(goal.w)));
++      if (angle > 1e-4) lastSwivelAxis[s].set(goal.x, goal.y, goal.z).normalize();
 +      if (angle > SWIVEL * radians) goal.copy(new Quaternion().slerp(goal, SWIVEL * radians / angle));
-+      // Keep my pose: the guide turns it onto its own last pose as well.
-+      if (guide > 0 && end) goal.slerp(end[s].rot.clone().multiply(r.rot[s].clone().invert()), guide);
-+      else if (guide > 0 && home) goal.slerp(home.turn[s], guide);
-+      // It has weight of its own: where it points in the world eases toward the goal, so a fast turn of the
-+      // hand leaves it behind for a moment.
-+      const world = turn[s].clone().multiply(lastRot[s] || r.rot[s]).slerp(goal.multiply(r.rot[s]), 1 - Math.exp(-h / SWIVEL_EASE));
++      let goalWorld = goal.multiply(r.rot[s]).normalize();
++      if (guide > 0) {
++        if (targetTurn?.[s]) goalWorld.slerp(targetTurn[s].clone().multiply(r.rot[s]).normalize(), guide);
++        else if (end) goalWorld.slerp(end[s].rot, guide);
++      }
++      const prevWorld = turn[s].clone().multiply(lastRot[s] || r.rot[s]).normalize();
++      const world = prevWorld.slerp(goalWorld, 1 - Math.exp(-h / SWIVEL_EASE)).normalize();
 +      turn[s].copy(world.multiply(r.rot[s].clone().invert())).normalize();
-+      lastRot[s] = r.rot[s].clone();
++      lastRot[s] = (lastRot[s] || new Quaternion()).copy(r.rot[s]);
 +    }
 +  };
-+  const lengthPass = r => {
-+    for (let i = 0; i < n; i++) if (!swivel[i]) {
-+      const holder = bones[i].parent, free = holder >= 0 && !swivel[holder];
-+      const pivot = holder < 0 ? P[i] : swivel[holder] ? P[i] : x[holder];
-+      const d = tmp.copy(x[i]).sub(pivot), size = d.length();
-+      if (size < 1e-9) continue;
-+      const wi = inv(i), wp = free ? inv(holder) : 0, c = (size - r.L[i]) / (wi + wp);
-+      d.divideScalar(size);
-+      x[i].addScaledVector(d, -wi * c);
-+      if (free) x[holder].addScaledVector(d, wp * c);
-+    }
-+  };
-+  // Where two balls meet: from one to the other; on top of each other, the side each has in the followed pose.
-+  const sideOf = (r, i, j) => { const nrm = x[i].clone().sub(x[j]); if (nrm.lengthSq() < 1e-12) nrm.copy(r.tip[i]).sub(r.tip[j]); return nrm.lengthSq() < 1e-12 ? null : nrm.normalize(); };
-+  // (Landing on the bones' own last pose, the limits give way as the guide takes over: the owner's pose may bend
-+  // further, or have balls overlap or touch the body, and the swing must still end exactly on it.)
-+  let give = 1;
-+  const reachOf = (i, j) => give * (ballSize[i] + ballSize[j]) * (1 - Math.max(0, Math.min(1, ((bones[i].mark.overlap ?? 0) + (bones[j].mark.overlap ?? 0)) / 2)));
-+  const capsule = (c, point) => { const ab = c.b.clone().sub(c.a), len = ab.lengthSq(), s = len > 1e-9 ? Math.max(0, Math.min(1, point.clone().sub(c.a).dot(ab) / len)) : 0; return c.a.clone().addScaledVector(ab, s); };
 +
-+  const step = (r, h, calm, guide, target) => {
-+    give = end ? 1 - guide ** 4 : 1;
-+    swivels(r, h, guide);
-+    pivots(r, h);
-+    // Forces: gravity, air, friction, lanes, slack and the guide onto the last pose.
++  // End-pose clearances (Keep my pose): limits only relax down to what the owner's own end pose requires,
++  // never dropping to zero when the end pose already keeps balls apart or chains unbent.
++  const endBend = end ? bones.map((bone, i) => {
++    const h = bone.parent;
++    if (swivel[i] || h < 0 || swivel[h]) return 0;
++    const u1 = end[h].tip.clone().sub(end[h].pivot), u2 = end[i].tip.clone().sub(end[i].pivot);
++    return u1.lengthSq() > 1e-9 && u2.lengthSq() > 1e-9 ? u1.angleTo(u2) : 0;
++  }) : null;
++  const endFloorClear = end && floor != null ? bones.map((_, i) => Math.max(0, end[i].tip.z - floor)) : null;
++
++  let guideAmt = 0;
++  const reachOf = (i, j) => {
++    const full = (ballSize[i] + ballSize[j]) * (1 - Math.max(0, Math.min(1, ((bones[i].mark.overlap ?? 0) + (bones[j].mark.overlap ?? 0)) / 2)));
++    if (!end || guideAmt <= 0) return full;
++    const endDist = end[i].tip.distanceTo(end[j].tip);
++    const target = Math.min(full, endDist);
++    return full + (target - full) * (guideAmt * guideAmt);
++  };
++  const sideOf = (r, i, j, out) => {
++    out.copy(x[i]).sub(x[j]);
++    if (out.lengthSq() < 1e-12) out.copy(r.tip[i]).sub(r.tip[j]);
++    return out.lengthSq() < 1e-12 ? null : out.normalize();
++  };
++  const closestOnSeg = (c, pt, out) => {
++    tmp4.copy(c.b).sub(c.a);
++    const len = tmp4.lengthSq();
++    const s = len > 1e-9 ? Math.max(0, Math.min(1, tmp3.copy(pt).sub(c.a).dot(tmp4) / len)) : 0;
++    return out.copy(c.a).addScaledVector(tmp4, s);
++  };
++
++  const solveLink = (r, i) => {
++    if (swivel[i]) return;
++    const holder = bones[i].parent, free = holder >= 0 && !swivel[holder];
++    const pivot = holder < 0 || swivel[holder] ? P[i] : x[holder];
++    const d = tmp.copy(x[i]).sub(pivot), size = d.length();
++    if (size < 1e-9) return;
++    const wi = invMass[i], wp = free ? invMass[holder] : 0;
++    const c = (size - r.L[i]) / (wi + wp);
++    d.divideScalar(size);
++    x[i].addScaledVector(d, -wi * c);
++    if (free) x[holder].addScaledVector(d, wp * c);
++  };
++
++  const solveLRA = (r, i) => {
++    if (swivel[i] || i === chainTop[i]) return;
++    const rootP = P[chainTop[i]];
++    const d = tmp.copy(x[i]).sub(rootP), dist = d.length(), maxR = r.maxReach[i];
++    if (dist > maxR && dist > 1e-9) x[i].copy(rootP).addScaledVector(d, maxR / dist);
++  };
++
++  const solveLengthSweeps = (r, passes) => {
++    for (let it = 0; it < passes; it++) {
++      if ((it & 1) === 0) {
++        for (let i = 0; i < n; i++) { solveLRA(r, i); solveLink(r, i); }
++      } else {
++        for (let i = n - 1; i >= 0; i--) { solveLink(r, i); solveLRA(r, i); }
++      }
++    }
++  };
++
++  const tensionShare = bones.map((bone, i) => {
++    if (!hasBall[i]) return 0;
++    const refBelow = isBall[i] ? bone.weight : bone.below - bone.weight;
++    return Math.max(0, Math.min(1, (refBelow - 1) / (refBelow + 3)));
++  });
++
++  const solveBend = (r, i, strength) => {
++    const holder = bones[i].parent;
++    if (swivel[i] || holder < 0 || swivel[holder]) return;
++    const above = bones[holder].parent, top = above >= 0 && !swivel[above] ? x[above] : P[holder];
++    const pivot = x[holder], up = tmp.copy(pivot).sub(top), seg = tmp2.copy(x[i]).sub(pivot);
++    if (up.lengthSq() < 1e-9 || seg.lengthSq() < 1e-9) return;
++    const angle = up.angleTo(seg);
++    const baseLimit = (isBall[i] ? BEND_BALL : BEND_LINK) * radians;
++    const limit = end && guideAmt > 0 ? baseLimit + Math.max(0, endBend[i] - baseLimit) * (guideAmt * guideAmt) : baseLimit;
++    if (angle > limit) {
++      const dir = turnToward(up.normalize(), seg.clone().normalize(), limit / angle);
++      x[i].lerp(tmp3.copy(pivot).addScaledVector(dir, seg.length()), strength);
++      return;
++    }
++    // Non-elastic post-velocity straightening on chains carrying a heavy ball: keeps steel chains taut
++    // without adding kinetic energy, while leaving weightless capes/skirts (tensionShare = 0) completely free.
++    const tShare = tensionShare[i] * (1 - 0.5 * guideAmt);
++    const soft = SOFT_BEND * radians;
++    if (tShare > 0.05 && angle > soft) {
++      const relax = tShare * 0.06 * ((angle - soft) / Math.max(1e-4, limit - soft));
++      const dir = turnToward(up.normalize(), seg.clone().normalize(), (soft + (angle - soft) * (1 - relax)) / angle);
++      x[i].copy(pivot).addScaledVector(dir, seg.length());
++    }
++  };
++
++  const bodyRoomOf = (c, i) => {
++    const full = c.r + bodyClear[i];
++    if (!end || guideAmt <= 0) return full;
++    return full * (1 - 0.5 * guideAmt * guideAmt * guideAmt);
++  };
++
++  const floorOf = i => {
++    if (floor == null) return -Infinity;
++    const full = groundClear[i];
++    if (!endFloorClear || guideAmt <= 0) return floor + full;
++    const target = Math.min(full, endFloorClear[i]);
++    return floor + full + (target - full) * (guideAmt * guideAmt);
++  };
++
++  const solveCollisions = (r, capMask, doLinks) => {
++    for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
++      const i = balls[a], j = balls[b], reach = reachOf(i, j);
++      const gap = reach - x[i].distanceTo(x[j]);
++      if (gap <= 0) continue;
++      if (!sideOf(r, i, j, tmp)) continue;
++      const wi = invMass[i] / (invMass[i] + invMass[j]), wj = 1 - wi;
++      x[i].addScaledVector(tmp, gap * wi);
++      x[j].addScaledVector(tmp, -gap * wj);
++    }
++    if (doLinks) {
++      const linkGive = end ? Math.max(0.25, 1 - guideAmt * guideAmt) : 1;
++      for (const [i, j, sep] of linkPairs) {
++        const minD = sep * linkGive, d = tmp.copy(x[i]).sub(x[j]), dist = d.length();
++        if (dist < minD && dist > 1e-6) {
++          const corr = 0.35 * (minD - dist) / dist;
++          x[i].addScaledVector(d, corr);
++          x[j].addScaledVector(d, -corr);
++        }
++      }
++    }
 +    for (let i = 0; i < n; i++) if (!swivel[i]) {
-+      const a = tmp.set(0, 0, -GRAVITY), speed = v[i].length(), ball = isBall[i];
-+      a.addScaledVector(v[i], -(ball ? DRAG_BALL : DRAG_LINK) * speed - (ball ? FRICTION_BALL : FRICTION_LINK) - calm);
-+      const slack = 1 - bones[i].slack;
-+      if (slack > 0) a.add(tmp2.copy(r.tip[i]).sub(r.pivot[i]).setLength(r.L[i]).add(P[i]).sub(x[i]).multiplyScalar(slack * slack * HOLD));
-+      // (It slows only movement apart from the chain's top: slowing all of it held the weights back behind
-+      // a hand still moving at the end, as far as 40 units off the pose they had to land on.)
-+      if (guide > 0 && target) a.add(tmp2.copy(target[i]).sub(x[i]).multiplyScalar(GUIDE_PULL * guide)).addScaledVector(tmp2.copy(v[i]).sub(home ? home.v[i] : Pv[topOf(i)]), -GUIDE_CALM * guide);
++      if (floor != null) {
++        const minZ = floorOf(i);
++        if (x[i].z < minZ) x[i].z = minZ;
++      }
++      if (capMask) {
++        const mask = capMask[i];
++        for (let cIdx = 0; cIdx < r.body.length; cIdx++) {
++          if (!mask[cIdx]) continue;
++          const c = r.body[cIdx], near = closestOnSeg(c, x[i], tmp2);
++          const d = tmp.copy(x[i]).sub(near), dist = d.length(), room = bodyRoomOf(c, i);
++          if (dist < room && dist > 1e-6) x[i].copy(near).addScaledVector(d, room / dist);
++        }
++      }
++    }
++  };
++
++  // Scratch vectors for lane math & target tracking
++  const laneMid = new Vector3(), laneMidRef = new Vector3(), laneMidV = new Vector3();
++  const laneRoot = new Vector3(), laneRefRoot = new Vector3(), laneAxis = new Vector3(), laneRefAxis = new Vector3();
++  const capNear = new Vector3();
++
++  const step = (r, h, calm, guide, target, targetV, targetTurn, capMask) => {
++    guideAmt = guide;
++    swivels(r, h, guide, targetTurn);
++    pivots(r, h);
++
++    // 1. External forces: gravity, realistic drag/friction, critically-damped Slack, and moving-target Guide.
++    for (let i = 0; i < n; i++) if (!swivel[i]) {
++      const speed = v[i].length(), ball = isBall[i], loaded = hasBall[i];
++      const drag = ball ? DRAG_BALL : loaded ? DRAG_CHAIN_LOADED : DRAG_CLOTH;
++      const fric = ball ? FRICTION_BALL : loaded ? FRICTION_CHAIN_LOADED : FRICTION_CLOTH;
++      const a = tmp.set(0, 0, -GRAVITY).addScaledVector(v[i], -drag * speed - fric - calm);
++      // Scale-aware angular damping for standalone short pendulums (no chain above or below) so small
++      // charms, earrings or lone balls don't spin violently when their rigid parent whips.
++      if (bones[i].parent < 0 && bones[i].children.length === 0 && r.L[i] > 1e-3) {
++        tmp2.copy(v[i]).sub(Pv[i]);
++        const relSp = tmp2.length();
++        const shortScale = Math.max(0, 1 - r.L[i] / 40);
++        if (shortScale > 0) a.addScaledVector(tmp2, -(2.5 + 0.018 * relSp / Math.max(6, r.L[i])) * shortScale);
++      }
++      const stiff = 1 - bones[i].slack;
++      if (stiff > 0) {
++        const kHold = stiff * stiff * HOLD, cHold = 1.6 * Math.sqrt(kHold);
++        const refPos = tmp2.copy(r.tip[i]).sub(r.pivot[i]);
++        if (refPos.lengthSq() > 1e-9) {
++          refPos.setLength(r.L[i]).add(P[i]);
++          a.addScaledVector(refPos.sub(x[i]), kHold).addScaledVector(tmp3.copy(rTipV[i]).sub(v[i]), cHold);
++        }
++      }
++      if (guide > 0 && target) {
++        // Intermediate links carrying a heavy ball follow the guided ball naturally rather than kinking ahead of it.
++        const gScale = !ball && loaded && end ? 0.35 : 1;
++        const kG = (end ? GUIDE_PULL : LOOP_GUIDE_PULL) * guide * gScale;
++        const cG = (end ? GUIDE_CALM : LOOP_GUIDE_CALM) * guide * gScale;
++        a.addScaledVector(tmp2.copy(target[i]).sub(x[i]), kG);
++        if (targetV) a.addScaledVector(tmp2.copy(targetV[i]).sub(v[i]), cG);
++        else a.addScaledVector(tmp2.copy(Pv[topOf(i)]).sub(v[i]), cG);
++      }
 +      v[i].addScaledVector(a, h);
 +    }
-+    for (const lane of lanes) {
-+      const mid = new Vector3(), midRef = new Vector3(), midV = new Vector3(), s = anchorOf(lane[0]), spin = typeof s === 'number' ? turn[s] : null;
-+      for (const i of lane) { mid.add(x[i]); midRef.add(r.tip[i]); midV.add(v[i]); }
-+      mid.divideScalar(lane.length); midRef.divideScalar(lane.length); midV.divideScalar(lane.length);
-+      for (const i of lane) { const off = tmp.copy(r.tip[i]).sub(midRef); if (spin) off.applyQuaternion(spin); v[i].add(off.sub(x[i]).add(mid).multiplyScalar(LANE * (1 - guide) * h)).addScaledVector(tmp2.copy(v[i]).sub(midV), -LANE_CALM * h); }
++
++    // 2. Singularity-free parallel-transported sibling ball lanes (works whether head bone is marked or unmarked).
++    const laneScale = LANE * (1 - guide);
++    for (let li = 0; li < lanes.length; li++) {
++      const lane = lanes[li], invLen = 1 / lane.length;
++      laneMid.set(0, 0, 0); laneMidRef.set(0, 0, 0); laneMidV.set(0, 0, 0);
++      laneRoot.set(0, 0, 0); laneRefRoot.set(0, 0, 0);
++      for (const i of lane) {
++        laneMid.add(x[i]); laneMidRef.add(r.tip[i]); laneMidV.add(v[i]);
++        laneRoot.add(P[chainTop[i]]); laneRefRoot.add(r.pivot[chainTop[i]]);
++      }
++      laneMid.multiplyScalar(invLen); laneMidRef.multiplyScalar(invLen); laneMidV.multiplyScalar(invLen);
++      laneRoot.multiplyScalar(invLen); laneRefRoot.multiplyScalar(invLen);
++      laneAxis.copy(laneMid).sub(laneRoot);
++      laneRefAxis.copy(laneMidRef).sub(laneRefRoot);
++      const hasAxis = laneAxis.lengthSq() > 1e-6;
++      if (hasAxis) laneAxis.normalize();
++      const s = anchorOf(lane[0]);
++      let qLane = null;
++      if (typeof s === 'number') {
++        qLane = turn[s];
++      } else if (hasAxis && laneRefAxis.lengthSq() > 1e-6) {
++        laneRefAxis.normalize();
++        if (!laneInited[li]) {
++          laneQuats[li].copy(unitTurn(laneRefAxis, laneAxis));
++          laneAxes[li].copy(laneAxis);
++          laneInited[li] = true;
++        } else {
++          // Parallel-transport the lane frame step by step along laneAxis so 180° swings behind the hand never flip.
++          const stepQ = unitTurn(laneAxes[li], laneAxis);
++          laneQuats[li].premultiply(stepQ).normalize();
++          // Gently re-align to reference spread only when well away from the antiparallel singularity.
++          if (laneRefAxis.dot(laneAxis) > -0.3) {
++            const refQ = unitTurn(laneRefAxis, laneAxis);
++            laneQuats[li].slerp(refQ, 1 - Math.exp(-h * 3)).normalize();
++          }
++          laneAxes[li].copy(laneAxis);
++        }
++        qLane = laneQuats[li];
++      }
++      // Deadlock-breaking orbit during Keep my pose landing: if sibling balls swapped sides during the swing,
++      // latch a consistent orbit direction around the pull axis so they untwist smoothly around each other.
++      let needSwirl = false;
++      if (guide > 0.03 && end && target && hasAxis) {
++        tmp4.set(0, 0, 0);
++        for (const i of lane) tmp4.add(target[i]);
++        tmp4.multiplyScalar(invLen);
++        let torque = 0, oppCount = 0;
++        for (const i of lane) {
++          tmp.copy(x[i]).sub(laneMid);
++          tmp.addScaledVector(laneAxis, -tmp.dot(laneAxis));
++          tmp2.copy(target[i]).sub(tmp4);
++          tmp2.addScaledVector(laneAxis, -tmp2.dot(laneAxis));
++          if (tmp.lengthSq() > 1 && tmp2.lengthSq() > 1) {
++            const d = tmp.dot(tmp2);
++            if (d < 0) oppCount++;
++            torque += tmp3.crossVectors(tmp, tmp2).dot(laneAxis);
++          }
++        }
++        if (oppCount > 0) {
++          needSwirl = true;
++          if (!laneSwirl[li]) laneSwirl[li] = torque >= 0 ? 1 : -1;
++        } else {
++          laneSwirl[li] = 0;
++        }
++      } else {
++        laneSwirl[li] = 0;
++      }
++      for (const i of lane) {
++        const off = tmp.copy(r.tip[i]).sub(laneMidRef);
++        if (qLane) off.applyQuaternion(qLane);
++        const rel = tmp2.copy(x[i]).sub(laneMid);
++        if (hasAxis) {
++          const offDot = off.dot(laneAxis), relDot = rel.dot(laneAxis);
++          off.addScaledVector(laneAxis, -offDot);
++          const relPerp = tmp3.copy(rel).addScaledVector(laneAxis, -relDot);
++          v[i].addScaledVector(off.sub(relPerp), laneScale * h);
++          v[i].addScaledVector(laneAxis, -relDot * LANE_AXIAL * (1 - guide) * h);
++          if (needSwirl && relPerp.lengthSq() > 1) {
++            tmp.crossVectors(laneAxis, relPerp).normalize();
++            v[i].addScaledVector(tmp, laneSwirl[li] * 1800 * Math.max(0.25, guide) * h);
++          }
++        } else {
++          v[i].addScaledVector(off.sub(rel), laneScale * h);
++        }
++        v[i].addScaledVector(tmp3.copy(v[i]).sub(laneMidV), -LANE_CALM * h);
++      }
 +    }
-+    // Meeting: balls lose their closing speed but for Bounce; the floor and the body stop what goes in.
++
++    // 3. Soft ball-ball cushion & velocity-level contact impulses (bounce, floor, body) — no depenetration pops.
 +    for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
-+      const i = balls[a], j = balls[b];
-+      if (x[i].distanceTo(x[j]) >= reachOf(i, j)) continue;
-+      const nrm = sideOf(r, i, j);
-+      if (!nrm) continue;
-+      const closing = tmp.copy(v[i]).sub(v[j]).dot(nrm);
-+      if (closing >= 0) continue;
++      const i = balls[a], j = balls[b], reach = reachOf(i, j), cush = reach * BALL_CUSHION;
++      const dist = x[i].distanceTo(x[j]);
++      if (dist >= reach + cush || dist < 1e-4) continue;
++      if (!sideOf(r, i, j, tmp)) continue;
 +      const bounce = Math.max(0, Math.min(1, ((bones[i].mark.bounce ?? 0) + (bones[j].mark.bounce ?? 0)) / 2));
-+      const J = -(1 + bounce) * closing / (inv(i) + inv(j));
-+      v[i].addScaledVector(nrm, J * inv(i)); v[j].addScaledVector(nrm, -J * inv(j));
++      const vn = tmp2.copy(v[i]).sub(v[j]).dot(tmp);
++      const wi = invMass[i] / (invMass[i] + invMass[j]), wj = 1 - wi;
++      if (cush > 0) {
++        const pen = reach + cush - dist;
++        const f = (35 * (1 - 0.5 * bounce) * pen - 7 * (1 - 0.7 * bounce) * Math.min(0, vn)) * h;
++        v[i].addScaledVector(tmp, f * wi);
++        v[j].addScaledVector(tmp, -f * wj);
++      }
++      if (dist < reach && vn < 0) {
++        const vnNow = tmp2.copy(v[i]).sub(v[j]).dot(tmp);
++        if (vnNow < 0) {
++          const J = -(1 + bounce) * vnNow;
++          v[i].addScaledVector(tmp, J * wi);
++          v[j].addScaledVector(tmp, -J * wj);
++        }
++      }
 +    }
 +    for (let i = 0; i < n; i++) if (!swivel[i]) {
-+      if (floor != null && x[i].z <= floor + ballSize[i] * give && v[i].z < 0) { v[i].z *= -0.1; v[i].x *= 0.99; v[i].y *= 0.99; }
-+      if (give > 0) r.body.forEach(c => { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(); if (size < (c.r + ballSize[i]) * give && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) { d.divideScalar(size); const into = v[i].dot(d); if (into < 0) v[i].addScaledVector(d, -1.04 * into); } });
++      if (floor != null && x[i].z <= floorOf(i) + 0.1 && v[i].z < 0) {
++        v[i].z *= -0.08;
++        const dragF = Math.exp(-h * 12);
++        v[i].x *= dragF; v[i].y *= dragF;
++      }
++      if (capMask) {
++        const mask = capMask[i];
++        for (let cIdx = 0; cIdx < r.body.length; cIdx++) {
++          if (!mask[cIdx]) continue;
++          const c = r.body[cIdx], near = closestOnSeg(c, x[i], capNear);
++          const d = tmp.copy(x[i]).sub(near), dist = d.length(), room = bodyRoomOf(c, i);
++          if (dist < room + 0.1 && dist > 1e-6) {
++            d.divideScalar(dist);
++            const into = v[i].dot(d);
++            if (into < 0) v[i].addScaledVector(d, -1.04 * into);
++          }
++        }
++      }
 +    }
-+    const before = x.map(p => p.clone());
-+    for (let i = 0; i < n; i++) if (!swivel[i]) x[i].addScaledVector(v[i], h);
-+    for (let it = 0; it < ITERATIONS; it++) lengthPass(r);
-+    // Landing: over the last of the guide the weights are also led onto the pose, so whatever way the swing
-+    // happens to be moving when the guide begins, they arrive (the pull alone left them up to 45 units off).
-+    const lead = target ? guide ** 4 * (1 - Math.exp(-h / LEAD)) : 0;
-+    if (lead > 0) { for (let i = 0; i < n; i++) if (!swivel[i]) x[i].lerp(target[i], lead); lengthPass(r); }
++
++    // 4. Predict positions & solve pure distance + LRA constraints before velocity update (inextensible tension).
++    for (let i = 0; i < n; i++) if (!swivel[i]) {
++      before[i].copy(x[i]);
++      x[i].addScaledVector(v[i], h);
++    }
++    solveLengthSweeps(r, ITERATIONS);
 +    for (let i = 0; i < n; i++) if (!swivel[i]) v[i].copy(x[i]).sub(before[i]).divideScalar(h);
-+    // Clean-up that moves without adding speed: bends, balls apart, floor, body, lengths again.
++
++    // 5. Post-velocity geometric clean-up (bends, balls apart, sibling links, floor, body) followed by
++    //    converged length + LRA sweeps so bone lengths stay exact without injecting depenetration velocity spikes.
 +    for (let pass = 0; pass < 3; pass++) {
-+      for (let i = 0; i < n; i++) {
-+        const holder = bones[i].parent;
-+        if (swivel[i] || holder < 0 || swivel[holder]) continue;
-+        const above = bones[holder].parent, top = above >= 0 && !swivel[above] ? x[above] : P[holder];
-+        const pivot = x[holder], up = tmp.copy(x[holder]).sub(top), seg = tmp2.copy(x[i]).sub(pivot);
-+        if (up.lengthSq() < 1e-9 || seg.lengthSq() < 1e-9) continue;
-+        const bend = (isBall[i] ? BEND_BALL : BEND_LINK) * radians, limit = bend + (Math.PI - bend) * (1 - give), angle = up.angleTo(seg);
-+        if (angle <= limit) continue;
-+        const dir = turnToward(up.normalize(), seg.clone().normalize(), limit / angle);
-+        x[i].lerp(pivot.clone().addScaledVector(dir, seg.length()), isBall[i] ? 0.4 : 0.35);
-+      }
-+      for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
-+        const i = balls[a], j = balls[b], gap = reachOf(i, j) - x[i].distanceTo(x[j]);
-+        if (gap <= 0) continue;
-+        const nrm = sideOf(r, i, j);
-+        if (!nrm) continue;
-+        const wi = inv(i) / (inv(i) + inv(j)), wj = 1 - wi;
-+        x[i].addScaledVector(nrm, gap * wi); x[j].addScaledVector(nrm, -gap * wj);
-+      }
-+      for (let i = 0; i < n; i++) if (!swivel[i]) {
-+        if (floor != null) x[i].z = Math.max(x[i].z, floor + ballSize[i] * give);
-+        for (const c of r.body) { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(), room = (c.r + ballSize[i]) * give; if (size < room && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) x[i].copy(near).addScaledVector(d.divideScalar(size), room); }
-+      }
-+      lengthPass(r);
++      for (let i = 0; i < n; i++) solveBend(r, i, isBall[i] ? 0.35 : 0.3);
++      solveCollisions(r, capMask, true);
++      solveLengthSweeps(r, 6);
 +    }
-+    // Links pass a little of their speed on to their neighbours (iron rubbing on iron).
++    solveCollisions(r, capMask, false);
++    solveLengthSweeps(r, 4);
++
++    // 6. Length-weighted hinge friction: damps transverse chain whip while preserving straight rigid rotation.
++    const hingeAlpha = 1 - Math.exp(-h * LINK_FRICTION);
 +    for (let i = 0; i < n; i++) {
 +      if (swivel[i] || bones[i].children.length !== 1) continue;
-+      const child = bones[i].children[0], holder = bones[i].parent, above = holder >= 0 && !swivel[holder] ? v[holder] : Pv[i];
-+      v[i].addScaledVector(tmp.copy(v[i]).sub(above.clone().add(v[child]).multiplyScalar(0.5)), -LINK_CALM);
++      const child = bones[i].children[0], holder = bones[i].parent;
++      const above = holder >= 0 && !swivel[holder] ? v[holder] : Pv[i];
++      const L1 = r.L[i], L2 = r.L[child], wChild = (L1 + L2) > 1e-6 ? L1 / (L1 + L2) : 0.5;
++      tmp.copy(above).multiplyScalar(1 - wChild).addScaledVector(v[child], wChild);
++      v[i].addScaledVector(tmp.sub(v[i]), hingeAlpha);
 +    }
 +  };
-+  // Each moment: every stick's end, and how each swivel is turned from its animated pose (`turn`).
-+  const record = () => Object.assign(bones.map((_, i) => x[i].clone()), { turn: turn.map(t => t.clone()) });
-+  // Keep my pose lands on the bones' own last pose, a loop on where its last round began (`home`), carried
-+  // along with the top of each chain.
-+  let home = null;
-+  const landing = r => end ? bones.map((_, i) => { const t = topOf(i); return end[i].tip.clone().sub(end[t].pivot).add(r.pivot[t]); })
-+    : home ? bones.map((_, i) => { const t = topOf(i); return home.x[i].clone().sub(home.top[t]).add(r.pivot[t]); }) : null;
-+  const runSample = (k, calm, guide) => {
-+    const length = (times[at(k + 1)] - times[at(k)] + (period && k + 1 >= period && at(k + 1) === 0 ? span : 0)) / 1000;
-+    const steps = Math.max(1, Math.ceil(length * 1000 / SUBSTEP)), h = Math.max(1e-6, length) / steps;
-+    for (let s = 1; s <= steps; s++) { const r = ref(k, s / steps); step(r, h, calm, guide, guide > 0 ? landing(r) : null); }
++
++  const record = () => Object.assign(bones.map((_, i) => x[i].clone()), {
++    v: bones.map((_, i) => v[i].clone()),
++    pivots: bones.map((_, i) => P[i].clone()),
++    turn: turn.map(t => t.clone()),
++  });
++
++  // Keep my pose: what the guide leaves between the weights and the bones' own last pose (after a fast last
++  // swing of the hand) is closed gradually over the guided part of the animation, not in the final frame (owner,
++  // 9 Dec: build 12 kept a landing jerk of up to 30 units in the last 1/30 s with the flail head unmarked).
++  // Each link and ball turns (never shifts, which swung short balls around) by a growing share of the turn
++  // that is left at the end. A link turns with the link above it and adds only its own remainder, so the
++  // chain turns together and does not bend more than the swing or the pose bends it; the chain is rebuilt
++  // from the top so links keep their lengths.
++  const landOn = out => {
++    const last = out.length - 1, none = new Quaternion(), carried = i => { const holder = bones[i].parent; return holder >= 0 && !swivel[holder]; };
++    const left = [], whole = [];
++    for (let i = 0; i < n; i++) {
++      left[i] = whole[i] = null;
++      if (swivel[i]) continue;
++      const above = carried(i) ? whole[bones[i].parent] : null;
++      const was = out[last][i].clone().sub(out[last].pivots[i]), want = end[i].tip.clone().sub(end[i].pivot);
++      if (above) was.applyQuaternion(above);
++      left[i] = was.lengthSq() > 1e-9 && want.lengthSq() > 1e-9 ? unitTurn(was.normalize(), want.normalize()) : new Quaternion();
++      whole[i] = above ? left[i].clone().multiply(above) : left[i].clone();
++    }
++    const share = [];
++    for (let k = 1; k <= last; k++) {
++      const u = ((times[k] - times[0]) / (span || 1) - GUIDE_FROM) / (1 - GUIDE_FROM);
++      if (u <= 0) continue;
++      const w = u >= 1 ? 1 : u * u * (3 - 2 * u), frame = out[k];
++      for (let i = 0; i < n; i++) {
++        if (swivel[i]) continue;
++        const above = carried(i) ? share[bones[i].parent] : null;
++        share[i] = none.clone().slerp(left[i], w);
++        if (above) share[i].multiply(above);
++        const holder = bones[i].parent, from = frame.pivots[i].clone();
++        const pivot = carried(i) ? frame[holder] : from, dir = frame[i].clone().sub(from).applyQuaternion(share[i]);
++        frame.pivots[i].copy(pivot);
++        frame[i].copy(pivot).add(dir);
++      }
++      // Turned balls keep apart as the swing keeps them (reach easing to the end pose's own as the guide
++      // does): each turns its whole chain from the chain's top, so a ball is never kinked off its link.
++      guideAmt = quintic(u);
++      for (let pass = 0; pass < 3; pass++) {
++        let moved = false;
++        for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
++          const i = balls[a], j = balls[b], reach = reachOf(i, j), d = frame[i].clone().sub(frame[j]), dist = d.length();
++          if (dist >= reach || dist < 1e-6) continue;
++          d.multiplyScalar((reach - dist) * 0.5 / dist);
++          turnChain(frame, i, d);
++          turnChain(frame, j, d.negate());
++          moved = true;
++        }
++        if (!moved) break;
++      }
++    }
++  };
++  const turnChain = (frame, i, push) => {
++    const top = chainTop[i], pivot = frame.pivots[top], was = frame[i].clone().sub(pivot), to = was.clone().add(push);
++    if (was.lengthSq() < 1e-9 || to.lengthSq() < 1e-9) return;
++    const q = unitTurn(was.normalize(), to.normalize());
++    for (let j = 0; j < n; j++) if (chainTop[j] === top && !swivel[j]) {
++      frame[j].sub(pivot).applyQuaternion(q).add(pivot);
++      if (j !== top) frame.pivots[j].copy(frame[bones[j].parent]);
++    }
 +  };
 +
-+  // Start: the bones' own first pose at rest (Keep my pose), or the followed pose let hang still a while.
-+  const first = ref(0, 0);
-+  bones.forEach((bone, i) => { if (swivel[i] && start) turn[i].copy(start[i].rot).multiply(sticks[0][i].rot.clone().invert()).normalize(); });
++  // Moving landing target for Keep my pose (world end pose offset carried by the root anchor, with exact
++  // finite-difference target velocity so a moving hand has zero lag and zero overshoot).
++  const targetBuf = bones.map(() => new Vector3());
++  const targetVBuf = bones.map(() => new Vector3());
++  const prevTargetBuf = bones.map(() => new Vector3());
++  let hasPrevTarget = false;
++  const evalEndTarget = (r, h) => {
++    for (let i = 0; i < n; i++) {
++      const t = topOf(i);
++      targetBuf[i].copy(end[i].tip).sub(end[t].pivot).add(r.pivot[t]);
++      if (hasPrevTarget && h > 0) targetVBuf[i].copy(targetBuf[i]).sub(prevTargetBuf[i]).divideScalar(h);
++      else targetVBuf[i].copy(Pv[t]);
++      prevTargetBuf[i].copy(targetBuf[i]);
++    }
++    hasPrevTarget = true;
++  };
++
++  // Loop guidance toward the previous round's natural trajectory (smoothly interpolated in time).
++  let prevRound = null;
++  const targetTurnBuf = bones.map(() => new Quaternion());
++  const evalLoopTarget = (k, f) => {
++    const k0 = k, k1 = k + 1;
++    const p0 = prevRound[k0], p1 = prevRound[k1];
++    for (let i = 0; i < n; i++) {
++      targetBuf[i].copy(p0[i]).lerp(p1[i], f);
++      targetVBuf[i].copy(p0.v[i]).lerp(p1.v[i], f);
++      if (swivel[i]) targetTurnBuf[i].copy(p0.turn[i]).slerp(p1.turn[i], f).normalize();
++    }
++  };
++
++  const quintic = u => { const c = Math.max(0, Math.min(1, u)); return c * c * c * (10 - 15 * c + 6 * c * c); };
++
++  const runSample = (k, calmFn, guideFn) => {
++    const segLen = segDt[at(k)];
++    const steps = Math.max(1, Math.ceil(segLen * 1000 / SUBSTEP)), h = segLen / steps;
++    const capMask = bodyActive ? bodyActive[at(k)] : null;
++    for (let s = 1; s <= steps; s++) {
++      const f = s / steps;
++      const frac = ((times[at(k)] - times[0]) + segLen * 1000 * f) / (span || 1);
++      const calm = calmFn ? calmFn(frac) : 0;
++      const guide = guideFn ? guideFn(frac) : 0;
++      const r = evalRef(k, f);
++      let tgt = null, tgtV = null, tgtT = null;
++      if (guide > 0) {
++        if (end) { evalEndTarget(r, h); tgt = targetBuf; tgtV = targetVBuf; }
++        else if (prevRound) { evalLoopTarget(k, f); tgt = targetBuf; tgtV = targetVBuf; tgtT = targetTurnBuf; }
++      } else {
++        hasPrevTarget = false;
++      }
++      step(r, h, calm, guide, tgt, tgtV, tgtT, capMask);
++    }
++  };
++
++  // Start: the bones' own first pose at rest (Keep my pose), or the followed pose settled under gravity.
++  const first = evalRef(0, 0);
++  bones.forEach((_, i) => { if (swivel[i] && start) turn[i].copy(start[i].rot).multiply(sticks[0][i].rot.clone().invert()).normalize(); });
 +  pivots(first, 0);
 +  for (let i = 0; i < n; i++) if (!swivel[i]) x[i].copy(start ? start[i].tip : first.tip[i]);
 +  pivots(first, 0);
-+  if (!start) { const h = SUBSTEP / 1000, still = { ...first, tip: first.tip, pivot: first.pivot }; for (let s = 0; s < SETTLE / SUBSTEP; s++) step(still, h, SETTLE_CALM, 0, null); }
++  if (!start) {
++    const h = SUBSTEP / 1000, capMask0 = bodyActive ? bodyActive[0] : null;
++    for (let s = 0; s < SETTLE / SUBSTEP; s++) step(first, h, SETTLE_CALM, 0, null, null, null, capMask0);
++  }
++
 +  if (!period) {
++    const calmFn = keep ? f => f > CALM_FROM ? CALM * ((f - CALM_FROM) / (1 - CALM_FROM)) ** 1.35 : 0 : null;
++    const guideFn = keep && end ? f => f > GUIDE_FROM ? quintic((f - GUIDE_FROM) / (1 - GUIDE_FROM)) : 0 : null;
 +    const out = [record()];
 +    for (let k = 0; k < count - 1; k++) {
-+      const f = (times[k] - times[0]) / (span || 1);
-+      const calm = keep && f > CALM_FROM ? CALM * ((f - CALM_FROM) / (1 - CALM_FROM)) ** 1.35 : 0;
-+      const g = keep && end && f > GUIDE_FROM ? ((f - GUIDE_FROM) / (1 - GUIDE_FROM)) : 0, guide = g * g * g * (10 - 15 * g + 6 * g * g);
-+      runSample(k, calm, guide);
++      runSample(k, calmFn, guideFn);
 +      out.push(record());
 +    }
++    if (keep && end) landOn(out);
 +    return out;
 +  }
-+  // A loop: a few rounds so the swing forgets how it started, then one more that is guided over its last part
-+  // back onto where and how fast it began, so the end runs on into the start. (Blending two rounds instead,
-+  // which seldom swing alike, folded balls back over their chains half way through.)
-+  const quintic = f => { const g = Math.max(0, (f - GUIDE_FROM) / (1 - GUIDE_FROM)); return g * g * g * (10 - 15 * g + 6 * g * g); };
-+  for (let round = 0; round < WARM; round++) for (let k = 0; k < period; k++) runSample(k, 0, 0);
-+  home = { x: x.map(p => p.clone()), v: v.map(p => p.clone()), turn: turn.map(t => t.clone()), top: first.pivot.map(p => p.clone()) };
++
++  // Looping animation: warm up until periodic (or LOOP_WARM rounds), recording the last warm round as a
++  // natural physical guide trajectory whose end equals the kept round's exact start state.
++  let roundRec = null;
++  for (let round = 0; round < LOOP_WARM; round++) {
++    roundRec = [record()];
++    for (let k = 0; k < period; k++) { runSample(k, null, null); roundRec.push(record()); }
++    const seam = Math.max(...bones.map((_, i) => swivel[i] ? 0 : roundRec[period][i].distanceTo(roundRec[0][i])));
++    if (round >= 1 && seam < 0.25) break;
++  }
++  prevRound = roundRec;
++  const seamErr = Math.max(...bones.map((_, i) => swivel[i] ? 0 : prevRound[period][i].distanceTo(prevRound[0][i])));
++  const loopGuideFn = seamErr > 0.25 ? f => f > LOOP_GUIDE_FROM ? quintic((f - LOOP_GUIDE_FROM) / (1 - LOOP_GUIDE_FROM)) : 0 : null;
 +  const out = [record()];
-+  for (let k = 0; k < period; k++) { runSample(k, 0, quintic((times[k] - times[0]) / (span || 1))); out.push(record()); }
-+  out[period] = Object.assign(out[0].map(p => p.clone()), { turn: out[0].turn });
++  for (let k = 0; k < period; k++) { runSample(k, null, loopGuideFn); out.push(record()); }
++  out[period] = Object.assign(out[0].map(p => p.clone()), { v: out[0].v, pivots: out[0].pivots.map(p => p.clone()), turn: out[0].turn.map(t => t.clone()) });
 +  return out;
 +}
 +
@@ -1145,41 +1797,104 @@ index 00000000..bf61395d
 +  const physics = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : sticks;
 +  const ends = amount ? simulate(bones, physics, times, keep ? false : loop, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...bodyOf(model, rig, samples, frames) }) : null;
 +  if (!ends) return;
-+  if (loop && !looping && !keep) ends[ends.length - 1] = Object.assign(ends[0].map(end => end.clone()), { turn: ends[0].turn });
++  if (loop && !looping && !keep) ends[ends.length - 1] = Object.assign(ends[0].map(end => end.clone()), { pivots: ends[0].pivots, turn: ends[0].turn });
 +  const share = keep ? keepShare(times, PIN_IN, PIN_OUT) : () => 1;
 +  const swivel = bones.map(bone => bone.children.length > 1);
++  const ballIndices = bones.map((bone, i) => bone.mark.kind === 'ball' ? i : -1).filter(i => i >= 0);
++  const ballReach = (i, j) => (bones[i].radius * (Number(bones[i].mark.size) || 1) + bones[j].radius * (Number(bones[j].mark.size) || 1))
++    * (1 - Math.max(0, Math.min(1, ((bones[i].mark.overlap ?? 0) + (bones[j].mark.overlap ?? 0)) / 2)));
 +  // First where each stick points: a swivel turned as the physics turned it, every other stick toward its
-+  // swung end (turned the shortest way from its animated pose).
-+  const from = new Vector3(), to = new Vector3(), dirs = [], made = [], span = times[times.length - 1] - times[0] || 1, last = frames.length - 1;
++  // swung end (scaled cleanly by `amount` in direction space so Swing > 100 % never folds through a pivot).
++  const from = new Vector3(), to = new Vector3(), refDir = new Vector3(), simDir = new Vector3();
++  const dirs = [], made = [], span = times[times.length - 1] - times[0] || 1, last = frames.length - 1;
 +  frames.forEach((over, k) => {
 +    const tools = transferPoseTools(model, samples[k], over), blend = share(k), dir = [], rot = [];
 +    bones.forEach((bone, i) => {
 +      const matrix = tools.world(bone.id), animated = transferRotation(matrix);
 +      // (The physics turns it from the pose it follows; Swing and Keep my pose turn it from the reference.)
-+      if (swivel[i] && ends[k].turn) { tools.setWorld(bone.id, sticks[k][i].rot.clone().slerp(ends[k].turn[i].clone().multiply(physics[k][i].rot), amount * blend).normalize()); return; }
++      if (swivel[i] && ends[k].turn) {
++        const targetRot = ends[k].turn[i].clone().multiply(physics[k][i].rot).normalize();
++        const baseRot = sticks[k][i].rot;
++        let qOut = baseRot.clone().slerp(targetRot, Math.min(1, amount)).normalize();
++        if (amount > 1) {
++          const delta = targetRot.clone().multiply(baseRot.clone().invert()).normalize();
++          const a = 2 * Math.acos(Math.min(1, Math.abs(delta.w)));
++          if (a > 1e-4) {
++            const ax = new Vector3(delta.x, delta.y, delta.z).normalize();
++            qOut = new Quaternion().setFromAxisAngle(ax, Math.min(Math.PI * 0.9, a * amount)).multiply(baseRot).normalize();
++          }
++        }
++        if (blend < 1) {
++          const pinRot = ((times[k] - times[0]) * 2 < span ? own[0][i] : own[last][i]).rot;
++          qOut = pinRot.clone().slerp(qOut, blend).normalize();
++        }
++        tools.setWorld(bone.id, qOut);
++        return;
++      }
 +      const reference = sticks[k][i];
-+      let goal = reference.tip.clone().lerp(ends[k][i], amount);
-+      // Keep my pose blends by turning, never through the bone's pivot, from where the bone points in its own
-+      // first or last pose: the physics starts there and is guided back there (blending into the pose of the
-+      // moment instead threw a ball out and back over the last frames where the animation still moves).
-+      if (blend < 1) { const pin = (times[k] - times[0]) * 2 < span ? own[0][i] : own[last][i], was = pin.tip.clone().sub(pin.pivot), swung = goal.sub(reference.pivot);
-+        goal = reference.pivot.clone().addScaledVector(turnToward(was.clone().normalize(), swung.clone().normalize(), blend), reference.length + (swung.length() - reference.length) * blend); }
 +      const pivot = bone.pivot.clone().applyMatrix4(matrix), tip = bone.tip.clone().applyMatrix4(matrix);
-+      from.copy(tip).sub(pivot); to.copy(goal).sub(pivot);
-+      if (from.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
-+      dir[i] = to.clone().normalize();
-+      rot[i] = new Quaternion().setFromUnitVectors(from.normalize(), dir[i]).multiply(animated).normalize();
++      from.copy(tip).sub(pivot);
++      if (from.lengthSq() < 1e-12) return;
++      // Simulated stick direction relative to the chain's exact simulated pivot at sample k.
++      const simPivot = ends[k].pivots ? ends[k].pivots[i] : (bone.parent < 0 ? physics[k][i].pivot : swivel[bone.parent] ? pivot : ends[k][bone.parent]);
++      refDir.copy(reference.tip).sub(reference.pivot);
++      simDir.copy(ends[k][i]).sub(simPivot);
++      if (simDir.lengthSq() < 1e-12) simDir.copy(refDir);
++      if (refDir.lengthSq() < 1e-12) refDir.copy(simDir);
++      let targetDir = amount === 1 ? simDir.clone().normalize() : turnToward(refDir.normalize(), simDir.normalize(), amount);
++      // Keep my pose blends cleanly in direction space into the bones' own first/last pose.
++      if (blend < 1) {
++        const pin = (times[k] - times[0]) * 2 < span ? own[0][i] : own[last][i];
++        const was = pin.tip.clone().sub(pin.pivot);
++        if (was.lengthSq() > 1e-12) targetDir = turnToward(was.normalize(), targetDir, blend);
++      }
++      to.copy(targetDir).normalize();
++      dir[i] = to.clone();
++      rot[i] = unitTurn(from.normalize(), dir[i]).multiply(animated).normalize();
 +      tools.setWorld(bone.id, rot[i]);
 +    });
++    // Exact world-space ball clearance polish: absorbs the tiny socket offset between the smoothed driving
++    // anchor and the untouched animated parent pivot so balls never sink past Overlap in the rendered pose.
++    if (ballIndices.length > 1 && amount >= 0.99 && blend > 0) {
++      const pinFrame = (times[k] - times[0]) * 2 < span ? own[0] : own[last];
++      for (let pass = 0; pass < 3; pass++) {
++        let moved = false;
++        const pos = ballIndices.map(i => bones[i].tip.clone().applyMatrix4(tools.world(bones[i].id)));
++        const piv = ballIndices.map(i => bones[i].pivot.clone().applyMatrix4(tools.world(bones[i].id)));
++        for (let a = 0; a < ballIndices.length; a++) for (let b = a + 1; b < ballIndices.length; b++) {
++          const i = ballIndices[a], j = ballIndices[b];
++          let minD = ballReach(i, j);
++          if (blend < 1) {
++            const pinD = pinFrame[i].tip.distanceTo(pinFrame[j].tip);
++            minD = Math.min(minD, pinD) + (minD - Math.min(minD, pinD)) * blend;
++          }
++          const d = pos[a].clone().sub(pos[b]), dist = d.length();
++          if (dist >= minD || dist < 1e-6) continue;
++          const gap = (minD - dist) * 0.55;
++          d.divideScalar(dist);
++          pos[a].addScaledVector(d, gap);
++          pos[b].addScaledVector(d, -gap);
++          moved = true;
++        }
++        if (!moved) break;
++        ballIndices.forEach((i, idx) => {
++          const bone = bones[i], matrix = tools.world(bone.id), animated = transferRotation(matrix);
++          const curTip = bone.tip.clone().applyMatrix4(matrix);
++          from.copy(curTip).sub(piv[idx]);
++          to.copy(pos[idx]).sub(piv[idx]);
++          if (from.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
++          dir[i] = to.normalize().clone();
++          rot[i] = unitTurn(from.normalize(), dir[i]).multiply(animated).normalize();
++          tools.setWorld(bone.id, rot[i]);
++        });
++      }
++    }
 +    dirs.push(dir); made.push(rot);
 +  });
-+  // Then how each link and ball turns about itself (owner, 9 Dec, of a flail that "looks like real physics":
-+  // its links never twisted, ours spun up to half a turn from one moment to the next, copying the animation's
-+  // twist): none, each carried on from the moment before by the smallest turn that points it. Where the
-+  // swing must end on a pose (Keep my pose, or a loop ending on its start) it is carried back from there
-+  // too, and the two meet gradually over the animation.
++  // Parallel-transport twist removal: carry each link/ball's orientation along its direction path with zero
++  // axial spin; where start and end poses are pinned (Keep my pose or loop), carry backward too and blend.
 +  const pinned = keep || loop;
-+  const carry = (q, a, b) => q && a && b ? new Quaternion().setFromUnitVectors(a, b).multiply(q).normalize() : null;
++  const carry = (q, a, b) => q && a && b ? unitTurn(a, b).multiply(q).normalize() : null;
 +  const forward = [], back = [];
 +  for (let k = 0; k <= last; k++) forward.push(bones.map((_, i) => made[k][i] && (carry(forward[k - 1]?.[i], dirs[k - 1]?.[i], dirs[k][i]) || made[k][i].clone())));
 +  if (pinned) for (let k = last; k >= 0; k--) back[k] = bones.map((_, i) => made[k][i] && (k === last ? (keep ? made[last][i] : forward[0][i]).clone() : carry(back[k + 1][i], dirs[k + 1]?.[i], dirs[k][i]) || made[k][i].clone()));

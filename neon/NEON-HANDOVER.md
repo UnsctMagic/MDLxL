@@ -2,10 +2,48 @@
 
 - Branch: `neon/tune-swing` in `D:\Claude\MDLxL\.claude\worktrees\neon-tune-swing` (your own copy; the
   owner's other work is untouched). Base: `main`. Started from `claude/tune-swing` at `95188f2f`.
-- The whole change: `git log main..neon/tune-swing` and `git diff main...neon/tune-swing` (14 files, about
-  1600 lines; `neon/branch-changes.patch` is the same diff saved as a file).
+- The whole change: `git log main..neon/tune-swing` and `git diff main...neon/tune-swing`
+  (`neon/branch-changes.patch` is the same diff saved as a file, without the `neon/` folder).
 - **Nothing goes online.** Do not push, open a GitHub PR, tag or post anything. Commit on this branch only.
   The owner says "merge" when it goes online, and Claude does that step.
+
+## Round 2 (9 Dec): your build 12 was kept; build 13 is the new start
+
+The owner tested your build 12 and kept it: your engine (`2023253d`) is now the base on the owner's branch too.
+Claude added one fix on top (`74cd4cc8`, the same code as the owner's build 13). This branch now holds exactly
+that code; the files below `neon/` are only for you.
+
+What the review measured (20-run sweep, `node neon/swing-lab/sweep2.mjs`; median/worst; build 11 -> your 12):
+- Much straighter chains (spin, link to link 26-38° -> 7-11°), calmer (Attack - 3 biggest turn per 1/30 s
+  98 -> 67, head marked 96 -> 43), spin speed close to your script's (fastest 108 -> 86; script about 78), balls
+  never closer than 25.
+- One regression, fixed in build 13: Attack - 3 with `Flail_Base` unmarked jerked in the last moment (lurch
+  16/16 -> 19/30). The hand swings hard at the very end, the guided balls were still ~25 units off the bones' own
+  last pose at the last sample, and the last frame closed it at once.
+
+Build 13's fix (`landOn()` inside `simulate()`, Keep my pose only): the turn each link and ball still has left at
+the end is spread over the guided part (from `GUIDE_FROM`, smoothstep). Each link turns with the link above and
+adds only its own remainder; balls that come too close turn their whole chain from its top (a ball-only push,
+like the final clearance step in `applySwing`, kinked a ball 81° off its link). Shifting positions instead of
+turning, and a fixed 160-400 ms window, were tried and dropped.
+
+Build 13 numbers (your 12 -> 13): unmarked head, Attack - 3 lurch 19/30 -> 17/19, bend 39/40 -> 37/39, closest
+25/25; head marked lurch 10/12 -> 8/10; the spin is unchanged (loops are not touched). Tune and Swing tests: 52
+pass, 1 todo (the Weight-step question below).
+
+Where it still differs from your flail (to improve, if you can, for any model):
+- Spin chains: 7-11° link to link here, 2-4° in your `BazokaGuy_Improved_v2.mdx`.
+- Spin speed: 86 with the head unmarked (yours about 78), 60 with it marked.
+- The landing still has to whip the balls onto the pose when the hand swings hard at the end; better physics that
+  arrives there by itself would beat the spreading in `landOn()`.
+
+Rules for this round:
+- No column of `sweep2.mjs` may get worse than build 13 in either head setting, and the last-moments lurch must
+  stay at or below 19 worst. `node neon/swing-lab/land.mjs "" nohead` prints the last 14 frames per Weight
+  (ball travel per 1/30 s; closest balls in brackets, flail head travel in brackets after).
+- Do not decide these for the owner (both are waiting on him): whether one Weight step may send bumping balls on
+  another path (test 12, todo), and whether "Mark its chain" should also mark `Flail_Base`.
+- Run `node --test test/anim-tune*.test.js test/tune-*.test.js` before you hand back.
 
 ## What the owner wants from you
 
