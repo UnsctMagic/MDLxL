@@ -5,7 +5,7 @@ import { useHoldPlayback } from './playback-hold.js';
 
 /** Shown while a window's code loads. `title` is the whole line, e.g. "Loading Forge…", so it translates as one text. */
 export function LoadingWindow({ title }) {
-  return <div className="classic-modal mdlxl-overlay"><section className="classic-modal-window mdlxl-window" aria-busy="true"><div className="classic-modal-body" role="status">{title}</div></section></div>;
+  return <div className="classic-modal mdlxl-overlay busy-delay"><section className="classic-modal-window mdlxl-window" aria-busy="true"><div className="classic-modal-body" role="status">{title}</div></section></div>;
 }
 
 const classes = (...names) => names.filter(Boolean).join(' ');

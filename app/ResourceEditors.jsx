@@ -111,7 +111,7 @@ function NodeAddOptions({ catalog, catalogError, modelPath, getSpawnChoices, tea
     {type && <>
       {catalog ? <EventDataPicker key={type} type={type} id={id} modelPath={modelPath} catalog={catalog} spawnLookup={spawnLookup} teamColor={teamColor} error={catalogError} onSelect={setId}/> :
         <p role="status">{catalogError || 'Loading event data…'}</p>}
-      {type === 'SPN' && catalog && !spawnLookup && <p role="status">Loading event data…</p>}
+      {type === 'SPN' && catalog && !spawnLookup && <p className="busy-delay" role="status">Loading event data…</p>}
       {catalog && !catalogError && choices && !choices.length && <p role="status">No entries in the configured game files.</p>}
     </>}
     <div className="re-node-add-actions">

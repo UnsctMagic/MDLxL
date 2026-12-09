@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import BusyLabel from './BusyLabel.jsx';
 import Viewport, { textureFromAsset } from './Viewport.jsx';
 import { openDocument, validateModel } from '../src/editor-document.js';
 import { HD_UNSUPPORTED_MESSAGE } from '../src/model-version.js';
@@ -187,7 +188,7 @@ export default function BitsAndParts({ model, selectionByGeoset, textureAssets =
       {bank?.children.length ? <FolderTree entries={bank.children} selected={selected} onSelect={choose} busy={busy}/> : <p>Store MDL and MDX parts here. Nested folders such as helms/horns stay organized.</p>}
       {bank?.directory && <small className="parts-directory" title={bank.directory}>{bank.directory}</small>}
       <input hidden ref={picker} type="file" webkitdirectory="" multiple onChange={event => { try { setBank(browserBank([...event.target.files])); setError(''); } catch (error) { setError(error.message); } event.target.value = ''; }}/>
-    </aside><main><div className="parts-preview">{preview ? <Viewport key="source" presentation="preview" model={preview} revision={0} textureAssets={assets} teamColor={teamColor} mode="textured" view="perspective" cameraMode="rotate" showGrid={false} showSkeleton={false} showVertices={false} overlays={{}} selectedGeoset={-1} sequenceIndex={-1} time={0} playing={false} shaded/> : <p>{busy ? 'Loading…' : replacing ? 'Choose a Bit to replace the selection.' : 'Select a part to preview it.'}</p>}
+    </aside><main><div className="parts-preview">{preview ? <Viewport key="source" presentation="preview" model={preview} revision={0} textureAssets={assets} teamColor={teamColor} mode="textured" view="perspective" cameraMode="rotate" showGrid={false} showSkeleton={false} showVertices={false} overlays={{}} selectedGeoset={-1} sequenceIndex={-1} time={0} playing={false} shaded/> : <p><BusyLabel busy={busy} idle={replacing ? 'Choose a Bit to replace the selection.' : 'Select a part to preview it.'}>Loading…</BusyLabel></p>}
     </div>
       {part && <><strong className="parts-filename">{part.name} · {part.model.Geosets.length} geosets</strong>{!replacing && <p className="parts-note">Import the whole part at its original coordinates and scale, attached to DummyBone. Source rig motion is not imported.</p>}
       <PartRgb options={rgbOptions} value={rgb} onChange={value => { setRgb(value); setChannels([null, null, null]); }} busy={busy}/>
@@ -200,7 +201,7 @@ export default function BitsAndParts({ model, selectionByGeoset, textureAssets =
       </div></>}
       {missing.length > 0 && <p className="parts-warning">Unavailable textures: {missing.join(', ')}. Import requires these textures unless an equivalent dependency already exists.</p>}
       {part.model.Version !== model.Version && <p className="parts-warning">Source format {part.model.Version}; destination format {model.Version}. Convert a copy to the destination format before import.</p>}</>}
-    </main></div><footer>{asking ? <><span>Apply its global animations?</span><button disabled={busy || invalidRgb} onClick={() => importPart(true)}>Yes</button><button disabled={busy || invalidRgb} onClick={() => importPart(false)}>No</button></> : <><span>{!replacing && 'The displayed RGB is imported; saved Bit tracks stay intact.'}</span><button onClick={onClose} disabled={busy}>Cancel</button>{(!replacing || rgbOptions.length > 1) && <button className="parts-import" disabled={!part || busy || invalidRgb || part?.model.Version !== model.Version} onClick={() => importPart()}>{busy ? 'Working…' : replacing ? 'Apply replacement' : 'Import whole part'}</button>}</>}</footer></>}
+    </main></div><footer>{asking ? <><span>Apply its global animations?</span><button disabled={busy || invalidRgb} onClick={() => importPart(true)}>Yes</button><button disabled={busy || invalidRgb} onClick={() => importPart(false)}>No</button></> : <><span>{!replacing && 'The displayed RGB is imported; saved Bit tracks stay intact.'}</span><button onClick={onClose} disabled={busy}>Cancel</button>{(!replacing || rgbOptions.length > 1) && <button className="parts-import" disabled={!part || busy || invalidRgb || part?.model.Version !== model.Version} onClick={() => importPart()}><BusyLabel busy={busy} idle={replacing ? 'Apply replacement' : 'Import whole part'}/></button>}</>}</footer></>}
     {error && <div className="parts-error" role="alert">{error}</div>}
   </section></div>;
 }

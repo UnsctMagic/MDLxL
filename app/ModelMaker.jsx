@@ -1,4 +1,5 @@
 import { usePaintedWork } from './painted-work.js';
+import BusyLabel from './BusyLabel.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { individualFields } from '../src/model-maker-digits.js';
 import { BODY_DETAILS, BODY_PARAMS, bodySliderHotkeyLabel } from '../src/model-maker-params.js';
@@ -441,7 +442,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       <span title={detailTip}>Detail</span>
       {Object.entries(BODY_DETAILS).map(([id,{name}]) =>
         <button key={id} {...manual('detail-' + id,name)} title={detailTip} aria-pressed={recipe.detail === id}
-          disabled={!!work.busy} onClick={() => {if(recipe.detail!==id) work.run('detail-'+id,()=>setRecipe(previous=>({...previous,detail:id})));}}>{work.busy==='detail-'+id?'Working…':name}</button>)}
+          disabled={!!work.busy} onClick={() => {if(recipe.detail!==id) work.run('detail-'+id,()=>setRecipe(previous=>({...previous,detail:id})));}}><BusyLabel busy={work.busy==='detail-'+id} idle={name}/></button>)}
       {/* A way of moving, like Mirror for the brushes: it never changes with the picked part, and
           ticking it changes nothing on the body. */}
       <label className="model-maker-joined" title={pullTip}><input type="checkbox" {...manual('joined','Pull together')}
@@ -475,7 +476,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
           {sequences.map((seq,i) => <option key={i} value={seq.Name}>{seq.Name}</option>)}
         </select>
       </>}
-      {work.busy==='polygons' && <span role="status">Working…</span>}
+      {work.busy==='polygons' && <span className="busy-delay" role="status">Working…</span>}
       <span className="model-maker-counts">{body.counts.triangles} <span>triangles</span> · {body.counts.vertices} <span>vertices</span></span>
     </div>
     <div className="model-maker-body">
@@ -538,7 +539,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
             title="Pick a picture for this piece from the model's own or the game's textures.">{texture ? textureName : 'Choose...'}</button>
             {texture && <button {...manual('texture-clear','Clear')} title="Back to clay." onClick={()=>setRecipe(withTexture(recipe,part,null))}>Clear</button>}
             {uvPieceName && <button {...manual('edit-uv','Edit UV')} title={editUVTip} disabled={animations.waiting || (recipe.simplify>0 && !createPieces)}
-              onClick={()=>work.run('edit-uv',()=>animations.create({uvPiece:uvPieceName}))}>{work.busy==='edit-uv'?'Working…':'Edit UV'}</button>}
+              onClick={()=>work.run('edit-uv',()=>animations.create({uvPiece:uvPieceName}))}><BusyLabel busy={work.busy==='edit-uv'} idle="Edit UV"/></button>}
           </div>
           {texture && <BodySlider field={textureRepeatField} range={{min:1,max:8,step:1,value:texture.repeat}}
             preview={preview} commit={commit}/>}
@@ -560,7 +561,7 @@ export default function ModelMaker({preferences, modelPath, onClose, onCreate}) 
       {animations.message && <span role="status">{animations.message}</span>}
       <button disabled={animations.waiting} data-hotkey="model-maker:cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
       <button data-hotkey="model-maker:create" data-hotkey-manual data-hotkey-label="Create" title={finishTip}
-        disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={()=>work.run('finish',()=>animations.create())}>{work.busy==='finish'?'Working…':'Finish shaping'}</button>
+        disabled={animations.waiting || (recipe.simplify>0 && !createPieces)} onClick={()=>work.run('finish',()=>animations.create())}><BusyLabel busy={work.busy==='finish'} idle="Finish shaping"/></button>
     </footer>
   </ToolWindow>;
 }
