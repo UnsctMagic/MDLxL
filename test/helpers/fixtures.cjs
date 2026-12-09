@@ -41,6 +41,7 @@ const FIXTURES = {
   'tune-swing-bazoka': ['MDLXL_TUNE_SWING_BAZOKA', testModel('tune-swing/BazokaGuy20.mdx')], // three-ball flail on the right hand, cape and back skirt chains; spin attack with an unanimated flail
   'tune-swing-bad': ['MDLXL_TUNE_SWING_BAD', testModel('tune-swing/BazokaGuy22_v1_solver.mdx')], // owner's BAD free-physics spin: balls pass through each other
   'tune-swing-attack3': ['MDLXL_TUNE_SWING_ATTACK3', testModel('tune-swing/BazokaGuy_Attack3.mdx')], // owner's Attack - 3: play-once, ends in its start pose
+  'tune-swing-improved': ['MDLXL_TUNE_SWING_IMPROVED', testModel('tune-swing/BazokaGuy_Improved.mdx')], // owner's physics script result (9 Dec): the flail quality Swing aims for
   'tune-plates-northener': ['MDLXL_TUNE_PLATES_NORTHENER', testModel('tune-plates/TheNorthener08.mdx')], // shoulder guards, hip plates and skirt flaps: solid pieces on their own keyed bones
   'tune-plates-graveguard': ['MDLXL_TUNE_PLATES_GRAVEGUARD', testModel('graveguard/WH_VC_Graveguard03.mdx')], // Bone_HipL: a solid hip piece once read as part of the hips
   'transfer-abomination': ['MDLXL_TRANSFER_ABOMINATION', testModel('corpus-sd/undead__abomination.mdx')],
