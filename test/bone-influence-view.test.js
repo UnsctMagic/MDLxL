@@ -7,7 +7,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { attachToBone, boneInfluenceMap, createRigNode } from '../src/bone-tools.js';
 import { createStarterDocument } from '../src/starter-model.js';
-import { patchWarcraftMeshFragmentShader, patchWarcraftMeshVertexShader } from '../app/warcraft-preview-adapter.js';
+import { patchWarcraftMeshFragmentShader, patchWarcraftMeshVertexShader, surfaceBodyLayer } from '../app/warcraft-preview-adapter.js';
 
 const app = readFileSync(new URL('../app/App.jsx', import.meta.url), 'utf8');
 const preview = readFileSync(new URL('../app/GamePreview.jsx', import.meta.url), 'utf8');
@@ -127,4 +127,13 @@ test('display switches the user picks survive a restart; untouched ones keep the
   store.set('mdlxl-editor-display', 'not json');
   assert.deepEqual(storedEditorDisplay(false, storage), defaultEditorDisplay());
   assert.deepEqual(storedEditorDisplay(false, { getItem() { throw new Error('blocked'); } }), defaultEditorDisplay());
+});
+
+test('Bone influence and Surface draw the body layer behind a leading glow layer', () => {
+  const glow = { FilterMode: 3, Alpha: .01 }, body = { FilterMode: 0, Alpha: 1 }, cutout = { FilterMode: 1 }, modulate = { FilterMode: 5 };
+  assert.equal(surfaceBodyLayer({ Layers: [glow, body] }), body, 'a faint Additive first layer must not hide the armour under it');
+  assert.equal(surfaceBodyLayer({ Layers: [modulate, cutout, glow] }), cutout);
+  assert.equal(surfaceBodyLayer({ Layers: [body, glow] }), body, 'ordinary materials keep their first layer');
+  assert.equal(surfaceBodyLayer({ Layers: [glow, modulate] }), glow, 'all-effect cards keep layer 0 (Bone influence then skips them)');
+  assert.equal(surfaceBodyLayer(undefined), undefined);
 });
