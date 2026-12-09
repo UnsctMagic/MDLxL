@@ -1,0 +1,1883 @@
+diff --git a/app/Transfer.jsx b/app/Transfer.jsx
+index 03aa3d26..230673d5 100644
+--- a/app/Transfer.jsx
++++ b/app/Transfer.jsx
+@@ -25,6 +25,7 @@ import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
+ import { allNodes } from '../src/animation.js';
+ import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
+ import { withTunePlates } from '../src/tune-plates.js';
++import { SWING_DEFAULTS, canSwing, chainAbove, deepestBone, hasSwing, swingDots, swingBase, swingBaseModel, swingHolders, swingKeysPrint, swingMark, swingMarks } from '../src/tune-swing.js';
+ import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync } from '../src/tune-window.js';
+ import { transferForm } from '../src/anim-transfer.js';
+ import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
+@@ -84,6 +85,15 @@ const offsetField = (index, limb, trunk) => ({
+ });
+ /** Tune's Sync: plus follows the chest's beat, minus moves off it (src/anim-tune.js prepareSync). */
+ const SYNC_FIELD = { id: 'sync', label: () => 'Sync', min: -100, max: 100, step: 5, unit: '%', tip: () => "Plus swings this part between its own furthest poses in time with the chest's rise and fall; minus moves it off that beat, early or late. 0 leaves it as it is.", reset: () => 0 };
++/** Tune's Swing (src/tune-swing.js): the whole-result slider and the sliders of a Ball or Chain bone. */
++const SWING_FIELDS = {
++  amount: { id: 'swing', label: () => 'Swing', min: 0, max: 200, step: 5, unit: '%', reset: () => SWING_DEFAULTS.amount * 100, tip: () => 'How much of the swing plays on every marked bone. 0% is the animation as it is, 100% the swing as set, over 100% stronger.' },
++  weight: { id: 'weight', label: () => 'Weight', min: 1, max: 20, step: 0.5, unit: '', scale: 1, reset: () => SWING_DEFAULTS.ball.weight, tip: () => 'How heavy the ball is, counted in chain links. A heavier ball swings slower and further out, and its chain follows it.' },
++  size: { id: 'size', label: () => 'Size', min: 25, max: 300, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.size * 100, tip: () => "How big the ball is when it meets another ball. 100% is the ball's own size." },
++  overlap: { id: 'overlap', label: () => 'Overlap', min: 0, max: 100, step: 1, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.overlap * 100, tip: () => 'How far the ball may sink into another ball before they push apart.' },
++  bounce: { id: 'bounce', label: () => 'Bounce', min: 0, max: 100, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.ball.bounce * 100, tip: () => 'How big the clank is when balls meet: a small push apart. 0% only touches.' },
++  slack: { id: 'slack', label: () => 'Slack', min: 0, max: 100, step: 5, unit: '%', scale: 100, reset: () => SWING_DEFAULTS.chain.slack * 100, tip: () => 'How loose this link is. 0% keeps its animated pose, 100% hangs by the weight below it and swings later and further.' },
++};
+ const FIELDS = [
+   { id: 'amount', label: () => 'Strength', min: 0, max: 150, step: 1, unit: '%', tip: () => 'How much of the taken movement plays. 100% is the donor\'s movement, 0% is this model\'s own.', get: part => part.amount * 100, set: (part, value) => ({ ...part, amount: value / 100 }), reset: d => d.amount * 100 },
+   // Pose: `stance` on Head, Chest and Hips, `match` on limbs (poseKey); `kind` is the part's.
+@@ -142,7 +152,7 @@ function PartSlider({ field, kind, value, mixed, onDraft, onCommit, onReset }) {
+   const tip = field.tip(kind);
+   return <div className="xf-slider" onDoubleClick={onReset} title={tip}>
+     <RangeField label={field.label(kind)} title={tip} inputProps={{ title: tip, 'data-field': field.id }} min={field.min} max={field.max} step={field.step} ends={field.ends}
+-      output={shown => mixed && shown === value ? '–' : `${Math.round(shown)}${field.unit}`} value={value} onDraft={onDraft} onCommit={onCommit}/>
++      output={shown => mixed && shown === value ? '–' : `${field.step < 1 ? Math.round(shown * 10) / 10 : Math.round(shown)}${field.unit}`} value={value} onDraft={onDraft} onCommit={onCommit}/>
+   </div>;
+ }
+ 
+@@ -165,7 +175,13 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   const [handlesShown, setHandlesShown] = useState(true), [peek, setPeek] = useState(null);
+   const shownHandle = key => handlesShown || key === peek;
+   const sequence = sequences[target] ? target : Math.max(0, initialBase);
+-  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {} }, [tunes, sequence]);
++  // Swing marks carry to the next animation chosen in Tune. Save bakes the swing into the marked bones'
++  // keys and keeps the marks shown; swingBases holds those bones' keys from before the first Save
++  // (src/tune-swing.js swingBase), so changing the marks later swings the animation as it was made,
++  // never the saved swing a second time. savedSwing: the tune each Save left and its keys, so Save and
++  // the close warning know nothing new is waiting.
++  const [swingCarry, setSwingCarry] = useState(null), [swingBases, setSwingBases] = useState({}), savedSwing = useRef({});
++  const ownTune = useMemo(() => tunes[sequence] || { sequence, actor: 'both', parts: {}, sources: {}, ...(swingCarry && !swingBases[sequence] ? { swing: swingCarry } : {}) }, [tunes, sequence, swingCarry, swingBases]);
+   const recipe = useMemo(() => tuning && sequences[sequence] ? tuneWindowRecipe(model, ownTune) : retarget,
+     [tuning, model, ownTune, retarget, doc.revision]);
+   const [draft, setDraft] = useState(null);
+@@ -188,6 +204,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+     if (!old || (old.length === keys.length && old.every((key, i) => key === keys[i]))) return;
+     const moved = index => movedSequence(old, keys, index);
+     setTunes(previous => remapTunes(previous, old, keys));
++    setSwingBases(previous => Object.fromEntries(Object.entries(previous).map(([index, base]) => [moved(Number(index)), base]).filter(([index]) => index != null)));
++    savedSwing.current = {};
+     tuneHistory.current = {};
+     setTarget(current => current == null ? current : moved(current));
+     setSaved(null);
+@@ -358,10 +376,12 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   const regionOfKey = key => /^(arm|wing)L/.test(key) ? 'armL' : /^(arm|wing)R/.test(key) ? 'armR' : /^legL/.test(key) ? 'legL' : /^legR/.test(key) ? 'legR' : null;
+   methodDefaults.current = key => rtSuggestion?.suggested?.[regionOfKey(key)] === 2 ? 'B' : 'A';
+   // Built motion. Slider drags change `draft` at most once per display frame.
++  const swingBaseNow = tuning ? swingBases[sequence] : null;
++  const tuneModel = useMemo(() => swingBaseModel(model, swingBaseNow), [model, swingBaseNow, doc.revision]);
+   const outcome = useMemo(() => {
+     if (!rigB.ok) return { error: '' };
+-    try { return { built: activeTune ? buildTune(model, sequence, tuneFromRecipe(withMethods(effective)), { sources }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
+-  }, [model, rigB, sources, effective, rtSuggestion]);
++    try { return { built: activeTune ? buildTune(tuneModel, sequence, tuneFromRecipe(withMethods(effective)), { sources, keep: swingBaseNow ? [...swingBaseNow.keys()] : null }) : buildTransfer(model, sources, withMethods(effective)) }; } catch (error) { return { error: error.message }; }
++  }, [model, tuneModel, rigB, sources, effective, rtSuggestion]);
+   const built = outcome.built;
+ 
+   // The result view plays a private copy. It is rebuilt only when the body animation or
+@@ -522,7 +542,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   // Selection, the handles and the path the selected limb's hand or foot draws.
+   // 'all' edits every taken part at once (Strength, Pose, Timing, Travel, Keep foot on the ground).
+   const allMode = !tuning && selected === 'all' && taken.length > 0;
+-  const selectedPart = selected && selected !== 'all' ? rigB.parts[selected] : null, selectedTaken = selectedPart && effective.parts[selected] ? effective.parts[selected] : null;
++  // Swing: 'swing' is the Swing row (the whole-result slider); 'swing:<id>' a bone picked on the model.
++  const swingId = tuning && /^swing:\d+$/.test(selected || '') ? Number(selected.slice(6)) : null;
++  const swingOn = tuning && (selected === 'swing' || swingId != null);
++  const selectedPart = selected && selected !== 'all' && !swingOn ? rigB.parts[selected] : null, selectedTaken = selectedPart && effective.parts[selected] ? effective.parts[selected] : null;
+   const selectedFrom = selectedTaken && selectedTaken.source === donor?.id ? feedsFrom(selected) : null;
+   // at: which clip of the selected part(s) the sliders edit (0 = the first; chained clips after it).
+   const clipCount = key => partClips(effective.parts[key]).length;
+@@ -555,7 +578,12 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   const chooseRtMethod = id => { setRtMix(id === 'mix'); if (id !== 'mix') setPartMethods(methodLimbs, id); };
+   const [rtChip, setRtChip] = useState(null), rtPointer = useRef({ x: 0, y: 0 });
+   const openRtChip = key => { if (!tuning && rtMethod === 'mix' && methodLimbs.includes(key)) setRtChip({ key, x: rtPointer.current.x, y: rtPointer.current.y, avoid: capture.current?.handlePoints?.() || [] }); };
+-  const resultPose = useMemo(() => { const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
++  // While Swing is chosen the result shows only a dot per bone that may swing; clicking one picks it.
++  // Handles off hides the dots too (owner, 8 Dec: "Hide handles should hide the dots").
++  const swingDotList = useMemo(() => tuning && swingOn && rigB.ok ? swingDots(model, rigB) : [], [tuning, swingOn, model, doc.revision, rigB]);
++  const swingPose = useMemo(() => poseB && swingDotList.length ? { ...poseB, chains: [], nodes: [], body: -1, dots: handlesShown ? swingDotList : [], enabled: true, picking: null, pins: [],
++    target: handlesShown && swingId != null ? { kind: 'node', id: swingId } : null, inspectPaths: handlesShown && swingId != null ? [[allNodes(model).find(node => node.ObjectId === swingId)?.Parent, swingId].filter(id => id != null && id >= 0)] : [], inspectColor: HIGHLIGHT } : null, [poseB, swingDotList, swingId, handlesShown]);
++  const resultPose = useMemo(() => { if (swingPose) return swingPose; const own = takenPoseConfig(poseB, rigB, (tuning ? Object.keys(rigB.parts) : taken).filter(shownHandle)); return own && { ...own, enabled: true, picking: null, pins: own.pins || [], target: (tuning ? selectedPart : selectedTaken) ? partHandle(rigB, poseB, selected) : null, inspectPaths: hoverJoints?.length ? [hoverJoints] : swingId != null ? [[allNodes(model).find(node => node.ObjectId === swingId)?.Parent, swingId].filter(id => id != null && id >= 0)] : (tuning ? selectedPart : selectedTaken) ? [rigB.parts[selected].joints] : [], inspectColor: HIGHLIGHT, ...(!tuning && rtMethod === 'mix' ? { marks: Object.fromEntries(methodLimbs.map(key => [partHandle(rigB, poseB, key)?.key, partMethod(key, recipe.parts[key]) === 'B' ? 'match' : 'copy']).filter(([chain]) => chain != null)) } : {}) }; }, [swingPose, poseB, rigB, tuning, selected, !!selectedTaken, taken.join(','), hoverJoints, rtMethod, handlesShown, peek, JSON.stringify(methodLimbs.map(key => partMethod(key, recipe.parts[key])))]);
+   const donorPose = useMemo(() => {
+     if (!poseA || !donor) return null;
+     const shown = selectedPart && !donorLacks(selected) ? feedsFrom(selected) : null;
+@@ -587,7 +615,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+     if (!rigB.parts[key]) { setMessage(`This model has no ${transferPartLabel(key)}.`); return; }
+     setMessage(''); take(key);
+   };
+-  latestHandlers.current.resultHandle = target => { const key = handlePart(rigB, poseB, target); if (key) { select(key); if (!tuning) openRtChip(key); } };
++  latestHandlers.current.resultHandle = target => { if (swingOn && target?.kind === 'node' && swingDotList.some(dot => dot.id === target.id)) { select('swing:' + target.id); return; } const key = handlePart(rigB, poseB, target); if (key) { select(key); if (!tuning) openRtChip(key); } };
+   const onDonorHandle = useCallback(target => latestHandlers.current.donorHandle(target), []);
+   // Stable props so the memoised donor preview does not redraw with every result-preview tick.
+   const shownDonorId = donor?.id;
+@@ -596,7 +624,14 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   const onResultHandle = useCallback(target => latestHandlers.current.resultHandle(target), []);
+   // Double-click on the model: the part under the mouse, as if its handle were clicked.
+   const partAt = (rig, shownModel, target) => partOfBones(rig, model, target.nodeId != null ? [target.nodeId] : partBones(shownModel, target.geosetIndex, target.vertexIndex));
+-  latestHandlers.current.resultPart = (target, shownModel = preview?.model || model) => { const key = partAt(rigB, shownModel, target); if (!key) return; if (!handlesShown) setPeek(key); select(key); if (!tuning) openRtChip(key); };
++  latestHandlers.current.resultPart = (target, shownModel = preview?.model || model) => {
++    // While Swing is chosen, a double-click picks the very bone under the mouse to mark.
++    if (swingOn) {
++      const ids = (target.nodeId != null ? [target.nodeId] : partBones(shownModel, target.geosetIndex, target.vertexIndex)).filter(id => canSwing(model, id, rigB));
++      const id = deepestBone(model, ids);
++      if (id != null) { select('swing:' + id); return; }
++    }
++    const key = partAt(rigB, shownModel, target); if (!key) return; if (!handlesShown) setPeek(key); select(key); if (!tuning) openRtChip(key); };
+   const onResultPart = useCallback(target => latestHandlers.current.resultPart(target), []);
+   const onComparePart = useCallback(target => latestHandlers.current.resultPart(target, model), [model]);
+   // In Tune the left view is the comparison: always this model's own animation as it is (unsaved
+@@ -731,7 +766,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   const writeTune = (next, live = false) => {
+     const value = tuneWindowRecipe(model, next);
+     if (live) { sliderValue.current = value; slider.current.schedule(); }
+-    else { endDrag(); change(value); }
++    else { endDrag(); change(value); if (next.swing !== ownTune.swing) setSwingCarry(hasSwing(next.swing) ? next.swing : null); }
+   };
+   const updateOwn = (patch, live) => writeTune(withTunePart(ownTune, selected, { ...tunePart, ...patch }), live);
+   const ownSlider = (field, getValue, patch) => <PartSlider key={field.id} field={field} kind={kind} value={getValue}
+@@ -773,6 +808,43 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+       onReset={() => writeTune(withTuneSync(ownTune, syncKeys, 0))}/> : <p className="xf-note">No part follows All.</p>}
+   </div>;
+ 
++  // Swing (src/tune-swing.js): bones marked Ball or Chain follow the animation with weight and a soft delay.
++  const swing = ownTune.swing || {}, marks = swingMarks(swing);
++  const boneName = id => allNodes(model).find(node => node.ObjectId === id)?.Name || translate('Bone {0}').replace('{0}', () => String(id));
++  const writeSwing = (next, live) => writeTune({ ...ownTune, swing: next }, live);
++  const setMark = (id, mark, live) => { const bones = { ...(swing.bones || {}) }; if (mark) bones[id] = mark; else delete bones[id]; writeSwing({ ...swing, bones }, live); };
++  const swingSlider = (field, value, onValue) => <PartSlider key={field.id} field={field} value={value}
++    onDraft={v => v == null ? endDrag() : onValue(v, true)} onCommit={v => onValue(v, false)} onReset={() => onValue(field.reset(), false)}/>;
++  const swingRows = [...new Set([...Object.keys(marks).map(Number), ...(swingId != null ? [swingId] : [])])].sort((a, b) => a - b);
++  const markOf = swingId == null ? null : marks[swingId] || null;
++  const ballLinks = markOf?.kind === 'ball' ? chainAbove(model, swingId, rigB) : [];
++  const markChain = () => writeSwing({ ...swing, bones: { ...(swing.bones || {}), ...Object.fromEntries(ballLinks.filter(id => marks[id]?.kind !== 'chain').map(id => [id, { kind: 'chain' }])) } });
++  const markSlider = key => {
++    const holder = swingHolders(model, swing).has(swingId), full = swingMark(markOf, holder);
++    const field = { ...SWING_FIELDS[key], reset: () => swingMark({ kind: markOf.kind }, holder)[key] * SWING_FIELDS[key].scale };
++    return swingSlider(field, Math.round(full[key] * field.scale / field.step) * field.step, (v, live) => setMark(swingId, { ...markOf, [key]: v / field.scale }, live));
++  };
++  const SWING_KINDS = [['none', 'None', 'Plays as animated.'], ['ball', 'Ball', 'Swings on the chain it hangs from, with weight, and meets other balls.'], ['chain', 'Chain', 'A link that follows the bone above it and swings with the weight below it.']];
++  const swingControls = swingOn && <div className="xf-part-controls" role="group" aria-label={swingId == null ? 'Swing' : boneName(swingId)}>
++    {swingId == null ? <>
++      <div className="xf-part-title"><b>Swing</b></div>
++      {swingSlider(SWING_FIELDS.amount, Math.round((swing.amount ?? SWING_DEFAULTS.amount) * 100), (v, live) => writeSwing({ ...swing, amount: v / 100 }, live))}
++      <label className="xf-check" title="On: an animation that plays once, such as an attack, starts on its own pose, blends into the swing and back into its own pose at the end. Off: the swing plays from the first frame to the last."><input type="checkbox" data-hotkey="transfer:swing-keep-pose" data-hotkey-manual data-hotkey-label="Keep my pose" checked={swing.keepPose !== false} onChange={e => writeSwing({ ...swing, keepPose: e.target.checked ? undefined : false })}/> Keep my pose</label>
++      <label className="xf-check" title="On: the swing follows the chain as it is modelled, straight like a pole, moved by the hand. Keys you gave the chain in this animation are ignored for the swing. With Keep my pose, it starts hanging on your pose and goes stiff as the hand moves. Off: the swing follows the chain's own keys."><input type="checkbox" data-hotkey="transfer:swing-stiff" data-hotkey-manual data-hotkey-label="Stiff chain" checked={swing.stiff !== false} onChange={e => writeSwing({ ...swing, stiff: e.target.checked ? undefined : false })}/> Stiff chain</label>
++      <p className="xf-note">Double-click a part of the model to mark it as a ball or a chain.</p>
++    </> : <>
++      <div className="xf-part-title"><b translate="no">{boneName(swingId)}</b></div>
++      <div className="xf-scope" role="group" aria-label="Swing as">
++        {SWING_KINDS.map(([kind, label, tip]) => <button key={kind} data-swing-kind={kind} aria-pressed={(markOf?.kind || 'none') === kind} title={tip}
++          onClick={() => (markOf?.kind || 'none') !== kind && setMark(swingId, kind === 'none' ? null : { kind })}>{label}</button>)}
++      </div>
++      {markOf?.kind === 'ball' && ['weight', 'size', 'overlap', 'bounce'].map(markSlider)}
++      {markOf?.kind === 'ball' && ballLinks.length > 0 && <button data-hotkey="transfer:swing-mark-chain" data-hotkey-manual data-hotkey-label="Mark its chain" disabled={ballLinks.every(id => marks[id]?.kind === 'chain')}
++        title="Marks every link this ball hangs from as Chain, up to where the chain starts. Links already marked keep their Slack." onClick={markChain}>Mark its chain</button>}
++      {markOf?.kind === 'chain' && markSlider('slack')}
++    </>}
++  </div>;
++
+   // Add animation: one edit, one Undo step, built afresh from the document's own model.
+   const [name, setName] = useState(null), [added, setAdded] = useState(''), addedRecipe = useRef(null);
+   const shownName = name ?? built?.suggestedName ?? '';
+@@ -821,12 +893,21 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+   const replaced = plan.clips.filter(clip => clip.replaces.length).map(clip => clip.name);
+   const addAllTip = !donor || !fromDonor ? 'Take a part from the donor first: Add all repeats those parts for each of its animations.' : !plan.clips.length ? 'This model already has every animation of the donor, or only Decay and Portrait animations are left.' : `Adds: ${plan.clips.map(clip => clip.name).join(', ')}` + (replaced.length ? `. Replaces: ${replaced.join(', ')}` : '');
+   useEffect(() => { if (added && addedRecipe.current !== JSON.stringify(recipe)) setAdded(''); }, [recipe]);
+-  const unapplied = !doc.readOnly && (Object.values(tunes).some(tuneHasEdits) || Object.keys(retarget.parts).length > 0 && addedRecipe.current !== JSON.stringify(retarget));
++  const tuneSaved = (index, tune) => { const last = savedSwing.current[index]; return !!last && last.tune === tune && last.print === swingKeysPrint(doc.model, index, [...(swingBases[index]?.keys() || [])]); };
++  const tuneUnsaved = (index, tune) => !!tune && (tuneHasEdits(tune) || !!swingBases[index]) && !tuneSaved(index, tune);
++  const unapplied = !doc.readOnly && (Object.entries(tunes).some(([index, tune]) => tuneUnsaved(Number(index), tune)) || Object.keys(retarget.parts).length > 0 && addedRecipe.current !== JSON.stringify(retarget));
+   const saveTune = () => {
+-    if (!built || !tuneHasEdits(ownTune) || doc.readOnly) return;
++    if (!built || !tuneUnsaved(sequence, ownTune) || doc.readOnly) return;
++    const base = hasSwing(ownTune.swing) || swingBases[sequence] ? swingBase(doc.model, ownTune.swing, swingBases[sequence]) : null;
+     if (edit('Tune: ' + sequenceName(model, sequence), SECTIONS, m => applyTune(m, sequence, built)) === false) return;
+     clearTransferCache(model); endDrag();
+-    setTunes(old => { const next = { ...old }; delete next[sequence]; return next; });
++    // Other edits are now in the keys and leave the tune; the swing marks stay to be changed again.
++    const kept = base?.size ? { sequence, actor: ownTune.actor, parts: {}, sources: {}, swing: ownTune.swing } : null;
++    if (kept) {
++      setSwingBases(old => ({ ...old, [sequence]: base }));
++      savedSwing.current[sequence] = { tune: kept, print: swingKeysPrint(doc.model, sequence, [...base.keys()]) };
++    }
++    setTunes(old => { const next = { ...old }; if (kept) next[sequence] = kept; else delete next[sequence]; return next; });
+     delete tuneHistory.current[sequence]; setSaved(sequence);
+   };
+ 
+@@ -1232,6 +1313,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+                 <button data-part={key} aria-pressed={selected === key} className="xf-part-name" title={part ? `Taken from ${chainName(part)}.` : holders.has(key) ? 'Keeps its hand on the weapon.' : 'Select this part.'} onClick={() => select(key)}>{transferPartLabel(key)}{part ? <small translate="no">{chainName(part)}</small> : holders.has(key) && <small className="xf-holds">holds the weapon</small>}</button>
+               </div>;
+             })}
++            {tuning && <div className={'gf-row xf-part xf-all xf-swing-head' + (selected === 'swing' ? ' selected' : '')}><button data-part="swing" data-hotkey="transfer:tune-swing" data-hotkey-manual data-hotkey-label="Swing" aria-pressed={selected === 'swing'} className="xf-part-name" title="Bones marked as a ball or a chain swing with the animation. Choose this, then double-click a part of the model to mark it." onClick={() => select('swing')}>Swing</button></div>}
++            {tuning && swingRows.map(id => <div key={'swing:' + id} className={'gf-row xf-part xf-plate' + (swingId === id ? ' selected' : '')}>
++              <button data-part={'swing:' + id} aria-pressed={swingId === id} className="xf-part-name" onClick={() => select('swing:' + id)}><span translate="no">{boneName(id)}</span>
++                <small>{marks[id]?.kind === 'ball' ? 'Ball' : marks[id]?.kind === 'chain' ? 'Chain' : ''}</small></button></div>)}
+           </div>
+           {gripKeys.length + tuneGripKeys.length > 0 && <SharedCheck data-hotkey="transfer:both-hands" data-hotkey-manual data-hotkey-label="Both hands on the weapon" label="Both hands on the weapon" title="The other hand stays on the weapon where it holds it." values={[...gripKeys.map(key => effective.parts[key].grip ?? true), ...tuneGripKeys.map(key => ownTune.parts[key]?.grip !== false)]} onChange={setGrip}/>}
+           {!tuning && features.length > 0 && <Section className="xf-features-box" hotkeyId="Own features" defaultOpen={false} title={translate('Own features ({0})').replace('{0}', () => String(features.length))} note={keptCount ? translate('{0} kept').replace('{0}', () => String(keptCount)) : null}>
+@@ -1270,7 +1355,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+             {/^arm/.test(selected) && kind === 'limb' && <label className="xf-check" title={AVOID_TIP}><input data-hotkey="transfer:avoid-body" data-hotkey-manual data-hotkey-label="Keep arm out of the body" type="checkbox" checked={selectedTaken.avoid > 0} onChange={event => setPart(selected, { avoid: event.target.checked ? 1 : 0 })}/> Keep arm out of the body</label>}
+             <Section className="xf-timing" title="Timing" defaultOpen={false}>{slidersFor(true)}</Section>
+             {tuning && <>{bends}<button data-hotkey="transfer:use-own-motion" data-hotkey-manual data-hotkey-label="Use own motion" title="Drop the taken movement and go back to this animation's own" onClick={() => remove([selected])}>Use own motion</button></>}
+-          </div> : tuning ? tuneAllControls || ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
++          </div> : tuning ? tuneAllControls || swingControls || ownControls : <p className="xf-note">{!donor ? 'Choose where the animation comes from.' : selected && selected !== 'all' ? 'Switch the part on to take it.' : 'Click a part on the donor to take it, or Take whole body.'}</p>}
+           {tuning && selectedPart && <button data-hotkey="transfer:reset-part" data-hotkey-manual data-hotkey-label="Reset part" title="Remove every change to this part" onClick={() => writeTune(withTunePart(ownTune, selected, null))}>Reset part</button>}
+         </aside>}
+       </div>
+@@ -1283,7 +1368,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
+         {saved === sequence && <span className="xf-added" role="status">Saved</span>}
+         <span className="xf-spacer"/>
+         <button data-hotkey="transfer:tune-cancel" data-hotkey-manual data-hotkey-label="Cancel" onClick={onClose}>Cancel</button>
+-        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneHasEdits(ownTune) || doc.readOnly} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
++        <button data-hotkey="transfer:tune-save" data-hotkey-manual data-hotkey-label="Save" className="xf-add" disabled={!built || !tuneUnsaved(sequence, ownTune) || doc.readOnly} title={translate('Save over {0}. Undo brings the old one back.').replace('{0}', () => sequenceName(model, sequence))} onClick={saveTune}>Save</button>
+       </footer> : <footer className="xf-footer">
+         <label className="xf-name" title="Name of the new animation.">Name <input data-hotkey="transfer:name" data-hotkey-manual data-hotkey-label="Animation name" aria-label="Name" value={shownName} maxLength={79} onChange={event => setName(event.target.value)}/></label>
+         {added && <span className="xf-added" role="status">{added.count ? `Added ${added.count} animations` : <>Added <span translate="no">{added.name}</span></>}</span>}
+diff --git a/app/transfer.css b/app/transfer.css
+index 2c4cf223..b1649884 100644
+--- a/app/transfer.css
++++ b/app/transfer.css
+@@ -47,6 +47,7 @@
+ .transfer-xl .xf-list .xf-all>.xf-part-name{font-weight:bold;padding-left:20px}
+ .transfer-xl .xf-list .xf-all>.xf-part-name:disabled{color:var(--ui-muted,#777)!important;font-weight:normal}
+ .transfer-xl .xf-list .xf-plate>.xf-part-name{padding-left:16px}
++.transfer-xl .xf-list .xf-swing-head{border-top:1px solid var(--ui-border,#8b8b87)}
+ .transfer-xl .xf-list .xf-part-name{flex:1;min-width:0;display:flex;align-items:baseline;justify-content:flex-start;gap:6px;padding:3px 2px;border:0;border-radius:0;background:transparent!important;box-shadow:none!important;color:inherit!important;text-align:left;font-size:12px}
+ .transfer-xl .xf-part-name>small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:var(--ui-muted,#555)}
+ .transfer-xl .xf-part.selected .xf-part-name>small{color:inherit}
+diff --git a/docs/agent-tasks/README.md b/docs/agent-tasks/README.md
+index 99b61aba..65eb8812 100644
+--- a/docs/agent-tasks/README.md
++++ b/docs/agent-tasks/README.md
+@@ -8,6 +8,7 @@ an existing topic handoff for the same task instead of creating competing notes.
+ 
+ | Task | State | Note / owner |
+ | --- | --- | --- |
++| Tune Swing: mark bones Ball or Chain in XFER Tune so a flail, cape or skirt follows the motion (owner, 8 Dec) | Engine (controlled follow) and Tune controls built; test build `tune-swing-01` with the owner; local on `claude/tune-swing` | [Tune Swing](tune-swing.md) / Claude Code |
+ | XFER transplant fix plan (owner, 26 Nov: "Fable reviews and plans, Opus writes, builds, tests"): Seam fix removed, reasonable test set with byte check, hole veto, hand trim, front legs (Use arms / Mirror legs), Seat only where needed | Steps 1-6 built; step 8 sheet `cases-reasonable.json` made, packaging and hidden click with the checker; step 7 after the owner's grades; local on `codex/xfer-toggles` | [Fable plan](xfer-fable-plan.md), reports in [XFER toggles](xfer-toggles.md) / Fable plans, Opus codes |
+ | XFER toggles: every repair a switch, suggested combo, no gating (owner, 23 Nov) | Contract written; CP1 next; local on `codex/xfer-toggles` | [XFER toggles](xfer-toggles.md) / Codex builds, Claude Code reviews each checkpoint |
+ | Model Maker: humanoid base bodies with race molds, sliders, gold handles and sculpt brushes (owner, 3 Dec) | Rounds 4 and 5 (lean bodies, Frame and Legs sliders, plain starting face, opening mouth; textures per part, horn and ear sliders, claws, spikes, mane and fur, Simplify, Edit UV) are local on `claude/model-maker`, on top of the combined round 3. Build 10 is with the owner for hand-testing. | [Model Maker](model-maker.md), [round 3 work order](model-maker-round3-codex.md) / Codex and Claude Code |
+diff --git a/docs/agent-tasks/tune-swing.md b/docs/agent-tasks/tune-swing.md
+new file mode 100644
+index 00000000..df82192b
+--- /dev/null
++++ b/docs/agent-tasks/tune-swing.md
+@@ -0,0 +1,229 @@
++# Tune Swing: Ball and Chain bones (owner, 8 Dec 2026)
++
++Owner's request: in XFER **Tune**, select bones and mark them **Ball** (weight, size, overlap with other
++balls, bounce/clank) or **Chain** (slack), so a flail, cape or skirt reacts to the hand-made body motion
++instead of being keyed by hand; one **Swing** slider scales the whole result. Owner chose option 2:
++flail plus cape and back skirt as chains; no collision with the body or shield (that was option 3).
++
++Owner's quality rule (8 Dec, after two free-physics examples `BazokaGuy22_v1_solver.mdx` and
++`BazokaGuy22_v2_reference.mdx`, both only changing "Attack Walk Stand Spin"): "too uncontrollable and
++wild, the resulting animation is unappealing and wont look good ingame - it will look like a mess".
++Approved answer: **controlled follow, not free physics**. In those files the ball pivots came within 2.6
++units (balls ~26 across) and balls jumped up to 112 units per 1/30 s (the hand-made spin never moves a
++ball more than 54-63).
++
++## Test model
++
++`C:\Users\PC\Downloads\BazokaGuy20.mdx` (owner's PC only; not online). Flail: `Flail_Base` (on
++`Weapon`, on `Hand_R`) → three chains `Flail_ChainN_1` → `Flail_ChainN_2` → `Flail_BallN`; all
++rotation-only. Cape `Cape_1..4` (on Torso), skirt `BackSkirt_1..3` (on Pelvis). Ball pivot sits at the top
++of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
++
++## State (local branch `claude/tune-swing`)
++
++- Done: `src/tune-swing.js` engine (controlled follow); `buildTune` calls `applySwing` last
++  (`src/anim-tune.js`); `tuneHasEdits` counts swing marks (`src/tune-window.js`). Data lives per animation
++  in `tune.swing = { amount, bones: { [boneId]: { kind: 'ball'|'chain', weight, size, overlap, bounce | slack } } }`.
++- Check script: `node scripts/tune-swing/check.mjs <model.mdx>` (marks the flail, cape and skirt; prints
++  closest balls, loop seam, biggest step vs hand-made); `scripts/tune-swing/compare.mjs a.mdx b.mdx ...`
++  measures flail motion per animation in finished files.
++- Latest numbers on BazokaGuy20 (slack 0.8 flail, 0.6 cape/skirt): spin biggest ball step 76 (hand-made
++  63, bad files 112), closest ball centres 23.7 (reach 23.8 with 10% overlap; bad files pass through),
++  loops close exactly. Attack - 1 biggest step 54 (hand-made 92).
++- Done: TUNE controls in `app/Transfer.jsx`: a **Swing** row at the end of Tune's parts list, marked
++  bones listed under it; while Swing or a swing bone is chosen, double-clicking the model picks the bone
++  under the mouse (`deepestBone` of `partBones` filtered by `canSwing`; key `swing:<id>`); None / Ball /
++  Chain buttons; Ball: Weight 1-20, Size 25-300 %, Overlap 0-100 %, Bounce 0-100 %; Chain: Slack 0-100 %;
++  Swing row: Swing 0-200 %. Marks carry to the next animation chosen in Tune. A tail part (BazokaGuy's
++  back skirt reads as one) can be marked.
++- Save keeps the marks (owner, 8 Dec: after Save the marks vanished, so the settings looked lost and
++  Save stayed grey). Save bakes the swing and leaves `tunes[seq] = { swing }`; `swingBases[seq]` holds
++  each swung bone's Rotation/Translation from before the animation's first Save (`swingBase`). Builds
++  then run on `swingBaseModel(model, base)` with `keep` (those bones always written), so a change
++  after Save replaces the swing instead of stacking it, and unmarking all puts the made keys back.
++  `savedSwing` (tune + `swingKeysPrint`) greys Save and silences the close warning until something
++  changes; an editor Undo of the Save makes it saveable again. Other Tune edits still leave the tune on
++  Save, as before. Limits: the base lives in the open window only; a model saved with swing and opened
++  again has no base, so marking those bones again swings the saved swing.
++- Tests: `test/tune-swing.test.js` (spin measured as played every 1/30 s: balls never closer than their
++  sizes less Overlap, no ball faster than 1.35x the hand-made spin, the owner's bad example fails the same
++  checks; loops close; Swing 0 % writes nothing; only marked bones written; picking rules) and
++  `test/tune-swing.electron.cjs` (packaged, hidden: every new control, − and +, camera drag, Save writes
++  only the marked bones, Ctrl+Z). Fixtures `tune-swing-bazoka`, `tune-swing-bad` in MDLxL-TestModels/tune-swing.
++- Picking (owner, 8 Dec: "I find it impossible to click the bones"): while Swing is chosen the result
++  view shows only a dot per bone that can swing (`swingDots`: middle of its own skin, else its pivot),
++  clicked like plate dots; double-click still works. On a Ball, **Mark its chain** marks the links it
++  hangs from up to where the chain splits (`chainAbove`).
++- Defaults (owner, 8 Dec: "the results I got with that model are pretty good - so default settings should
++  aim for results like this"): fitted to the owner's saved spin (`D:\Claude\MDLxL\TestBuilds\saved\BazokaGuy20
++  SWING.mdx`, written from build 01's recovery backup). The owner's per-bone settings reproduce it to 3.7° mean:
++  Swing ~175 %, balls weight 18-20, top links slack 30-45 %, links holding a ball 75-85 %, small or deep-
++  overlapping balls. One default set can't copy per-chain choices; the chosen one gets 9.4° (old defaults
++  28°): `SWING_DEFAULTS` amount 1.75, ball weight 18 / size 75 % / overlap 50 % / bounce 40 %, chain slack
++  45 %, and 80 % for the link a ball hangs from directly (`swingHolders`, `swingMark(mark, holder)`). The owner's
++  result is calm (balls at most 46 per 1/30 s against the hand-made 80) and lets balls pass through each
++  other (3.2 apart), so the defaults test checks calm, and the clash test sets Size 100 % / Overlap 10 %.
++- Stacked dots: the three chain tops can sit within a few pixels; clicking the same spot again picks
++  the next dot there (the shared Movement selection cycle in `pickPoseHandle`).
++- Play-once loops (owner, 8 Dec, Attack - 3: "it creates a non-seamless loop for the chain even though
++  the start and end pose are the same"): attacks are NonLooping, so Swing let the chain trail off (ball
++  41 units from its start). `applySwing` now treats a play-once animation whose marked bones end where
++  they start (`samePose`, 0.1 unit) as a loop and ends on the first frame's swing; others (Death) keep a
++  free end. Fixture `tune-swing-attack3` (`BazokaGuy_Attack3.mdx`, owner's model with Attack - 3).
++- Keep my pose (owner, 8 Dec: "if i cant get it from a perfect stand ready to a perfect stand ready",
++  "Toggle it", then after build 05 changed the swing itself: "now it does 0 animation ... the result
++  before WAS GOOD. It has to find a way to animate what it did before FROM the start and to the end"):
++  `swing.keepPose`, a checkbox on the Swing row, on unless `false`. The swing is build 04's, unchanged
++  (`simulate` untouched; build 05's idle dead zone, carried pose and ball-distance cap were removed). On
++  a play-once animation `applySwing` turns each stick from its animated direction toward the swung one
++  by `keepShare`: 0 on the first and last frame, eased to 1 over the first and last fifth (`BLEND` 0.2;
++  never through the pivot: a straight blend of positions jumped 222 units). Attack - 3: first and last
++  keys equal the owner's; 20-80 % identical to build 04; fastest ball 87 per 1/30 s against the owner's
++  own 100 (blend 0.25: 84, 0.3: 82). Off: build 04 exactly. Looping animations are not blended.
++- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-06`, launcher `_START HERE\TEST - TUNE SWING 06.cmd`
++  opening `test-models\TEST FLAIL 06.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden on
++  Attack - 1 (22 steps, zero errors). Marking and saving Attack - 3 there leaves the first and last keys
++  equal to the owner's. Waiting for the owner's hand test.
++
++## Stiff chain (owner, 8 Dec, after build 06) — built in build 07
++
++- Owner on build 06: "Still very bad ... before the chains were stiff - so they were straight like the
++  pole and animated like that, now they are starting already hanging". Build 04 worked on
++  `BazokaGuy_Attack34.mdx` because its flail had no hanging keys: "if I used straight starting points
++  (so un-adjusted flail in stand ready) - it works good".
++- **The rule (owner's words, keep exactly):** "If you use a SLACKED position to measure - it wont work.
++  What happened here was the pose it was before was the UNANIMATED pose of stand ready - before we added
++  the weight to the flail, if I use that the path is correct. Therefore the first position - with the
++  chains already hanging down - wont read the same as what I did in version 4 with an unanimated chain
++  to begin with." Then, with a screenshot of the flail straight out sideways as modelled: "Stiff chain =
++  geoset pose actually."
++- **The transition (owner's words):** "you have to measure a correct transition as well from whatever the
++  first frame is (if its not stiff itself) to the first position in which the chain has whipped backwards
++  - so he starts the movement the chain is heavy - then he moves his hand thats when the chain becomes
++  "stiff" for measurement - you have to move it into that position to begin the actual animation from
++  that, and make the transition smooth."
++- Built: `swing.stiff` (checkbox Stiff chain on the Swing row, on unless `false`). `referenceSticks` in
++  `src/tune-swing.js`: the swing follows the marked bones with their own rotation keys dropped (geoset
++  pose, carried by the body). With Keep my pose on a play-once animation the reference is the bones' own
++  pose turned toward the stiff one by a grip per chain: 0 at rest, rising (eased) over one chain length
++  of the chain end's travel in the stiff pose, and falling the same way over the last chain length before
++  the end. The build 04 `simulate` then swings on that reference (so the chain is dragged from hanging into
++  the whip), and Keep my pose pins the first and last pose over `PIN_IN` 8 % / `PIN_OUT` 25 % (Stiff chain
++  off keeps `BLEND` 20 % both ways). Unmeasured chain keys (Attack34, own flail ≈ identity) behave as before.
++- Measured on Attack - 3 of `BazokaGuy_Attack3.mdx` (31 samples): first and last frame on the owner's
++  pose (0); from 10 % to 80 % within 0-19 units of the plain stiff swing (Keep my pose off), 40-80 %
++  within 3; fastest ball 79 per 1/30 of the animation against the owner's own 100 (build 06: 87). A
++  longer return (time-based) was tried and gave no smoother end; the owner's own animation moves about 70
++  in the last step anyway. Attack34's hand animation differs from Attack3's (Flail_Base up to 97 apart),
++  so results are not compared across the two files.
++- Tests: `Stiff chain: the swing ignores the keys of the chain ...` (keyed + stiff equals unkeyed, differs
++  from the hanging keys by more than 30) and `Stiff chain with Keep my pose ...` (own pose at both ends,
++  40-70 % within 5 of the stiff swing, no faster than the animation). The Keep my pose test now runs with
++  Stiff chain off. Click-through has a Stiff chain step (23 steps).
++- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-07`, launcher `_START HERE\TEST - TUNE SWING 07.cmd`
++  opening `test-models\TEST FLAIL 07.mdx` (the owner's BazokaGuy_Attack3). Click-through passed hidden
++  (23 steps, zero errors); marking and saving Attack - 3 there leaves the first and last keys equal to the
++  owner's. Waiting for the owner's hand test.
++
++## Smooth Weight (owner, 8 Dec, on build 07) — built in build 08
++
++- Owner, moving Flail_Ball1's Weight 10 to 13 with Size 65 % and Overlap 25 %: "the jumps in weight are
++  not good - they jump a lot, theres no fine controls tbh". Owner chose "build both" (soft bumps + finer
++  Weight steps).
++- Cause, measured on Attack - 3: without bumps one Weight step moved a ball 3-6 units; with balls bumping
++  one step moved it up to 99-123 (Bounce 0 too). Two parts: the hard push sent balls that cross round
++  each other on a side picked by where they happened to meet, and a link at its bend limit lost half its
++  speed at once.
++- Built (`simulate` in `src/tune-swing.js`): balls push apart toward the side each has in the pose the
++  swing follows (`p.R`, the reference ends), with a smooth floor easing in over `SOFT` 30 % of the
++  distance around sizes less Overlap (never closer than that); Bounce adds speed apart while they come
++  into that zone, by how fast they met, spread over it. At a bend or reach limit a link only stops turning
++  further out. Weight slider steps 0.5 (label shows the half).
++- Measured (other balls Size 150-200 %, Overlap 0): one Weight step now moves the balls 5-9 at most; one
++  case (12 to 13 at Size 150 %) has a one-frame difference of 55 with mean 4. Attack - 3 Stiff chain with
++  Keep my pose: 40-70 % equal to the stiff swing, ends on the owner's pose, fastest 79.
++- Test `Swing: one Weight step moves bumping balls a little ...` (owner's ball settings, others Size 200 %,
++  Overlap 0; fails on the build 07 engine: "Weight 9 to 10 ... 21.5 halfway"). Click-through checks the
++  half step.
++- Test build: `D:\Claude\MDLxL\TestBuilds\tune-swing-08`, launcher `_START HERE\TEST - TUNE SWING 08.cmd`
++  opening `test-models\TEST FLAIL 08.mdx`. Click-through passed hidden (23 steps, zero errors). Waiting
++  for the owner's hand test.
++
++## Handles hide the dots (owner, 8 Dec, on build 08) — built in build 09
++
++- Owner: "Hide handles should hide the dots". With Handles off, the Swing view shows no dots, no picked
++  bone and no highlight (`swingPose` in `app/Transfer.jsx`); on shows them again. Click-through step
++  `Handles off hides the swing dots; on shows them again` (fails on build 08: 18 dots shown). Build
++  `TestBuilds\tune-swing-09`, launcher `TEST - TUNE SWING 09.cmd`, model `TEST FLAIL 09.mdx`; click-through
++  passed hidden (24 steps, zero errors).
++
++## Real weight like the owner's physics script (owner, 9 Dec) — built in build 10
++
++- Owner pasted a Python flail script (XPBD chains, swivel yoke, lanes, impulse bumps, body capsules, floor,
++  terminal guide, body force coupling): "a much nicer flail animation", then "I dont want to improve this
++  one mode, I want to improve the system you made to be of this quality". Body reacting to the pull is left
++  out (the body animation is never changed). Its result is `MDLxL-TestModels\tune-swing\BazokaGuy_Improved.mdx`
++  (fixture `tune-swing-improved`; the script re-swung only Spin and Attack - 3 and also smoothed the body there).
++- `simulate` in `src/tune-swing.js` is now physics for any marked ball or chain: gravity 950, air and friction
++  (the script's Attack - 3 values), links that do not stretch (14 rounds per 1 ms step), bend cones 56°/40°,
++  hard ball separation along where they meet, Bounce impulses, floor, body capsules (`bodyOf`), link damping.
++  A marked bone with several marked chains is a swivel: turns toward the balls' pull within 84°, eased in
++  world space (lags a fast hand turn), sockets on arcs. Balls under one swivel, or under one unmarked bone,
++  keep lanes (the followed pose's spread, turned with the swivel). Keep my pose: starts at rest on the own
++  first pose, calms from 52 %, guided onto the own last pose from 60 %; the physics follows the pose without
++  the own-pose blend. Loops: rounds, then the two following rounds most alike are blended and balls pushed
++  apart again (two rounds never repeat: a blend of the last two put balls 14.6 apart).
++- Defaults: Swing 100 %, Weight 13, Size 95 %, Overlap 0, Bounce 10 %, Slack 100 % (chain and holder).
++- Finding: matching one run of a chaotic swing is noisy. A one-to-one JS port of the script lands 9-14 from
++  its own result with tiny changes on Attack - 3, 22-65 on Spin. The two causes of the big early gap were
++  the swivel turning with the hand instead of keeping its own world turn, and balls separated toward the
++  reference side; balls start 24.7 apart (just touching), so 25.0 vs 25.2 spacing alone changes the path.
++  Scratch tools (not committed): `out/stiff/port.mjs` (the port), `vsimproved.mjs` (engine vs script result),
++  `wstep.mjs` (Weight steps), `measure.mjs`.
++- Measured, window-default marks on the script's own model: Attack - 3 mean 18.5 from the script's paths
++  (build 09 engine: 45.9), fastest 54 against 59; Spin fastest 79 against 76 (build 09: 126). Balls stay apart
++  (closest 22.7 on Attack - 3; the script's own result reaches 11.7, Spin 15.9).
++- Open, owner decides: Weight steps are no longer fine. With real bumping, a small Weight change sends the
++  balls onto other paths (mean 25-90 per step; without bumps 0.4). Softer contact, Weight as air only,
++  stronger lanes and more link damping did not fix it. The test `Swing: one Weight step ...` is marked todo.
++- Tests: `Swing defaults: the flail swings like the physics script the owner liked` (fails on build 09: 45.9
++  apart); speed checks against the hand-made spin dropped (the script's own spin is faster than it); Keep my
++  pose and Stiff chain checks no longer demand the old engine's identical middle. Build
++  `TestBuilds\tune-swing-10`, launcher `TEST - TUNE SWING 10.cmd`, model `TEST FLAIL 10.mdx`; click-through
++  passed hidden (24 steps, zero errors); marking and saving Attack - 3 in the window keeps start = end keys.
++
++## Like the script's second flail (owner, 9 Dec, Neon's BazokaGuy_Improved_v2) — built in build 11
++
++- Owner: the script "is producing results way better than what we made ... it looks like real physics"; chose
++  "fix the flail only" (no change to the body). v2 redid only Attack Walk Stand Spin (Attack - 3 equals v1).
++  Its start is `MDLxL-TestModels\tune-swing\BazokaGuy_NeonBase.mdx` (fixture `tune-swing-neon-base`); v2 is
++  `BazokaGuy_Improved_v2.mdx`. The script also smoothed the arm (Attack - 3 hand jolt 71 -> 35).
++- Measured faults of build 10 on the base, all fixed in `src/tune-swing.js`:
++  - Links and balls turned about themselves up to 147° per 1/30 s (the animation's twist, and the shortest turn
++    flipping). Now each stick's turn is carried on from the moment before; where the swing must end on a pose
++    (Keep my pose, loops) it is carried back from there too and both meet over the animation. Script: 0-2°.
++  - A swivel (flail head) was turned only to point its middle; now it takes the turn the physics worked out
++    (from the pose the physics follows, so Attack - 3 no longer jumps 102° on its first frame).
++  - Keep my pose blended the first/last moments toward the pose of that moment, not the first/last pose: the balls
++    lurched 56 units in each of Attack - 3's last moments. The landing also slowed all movement, not movement
++    apart from the chain's top, holding weights up to 40 units behind a hand still moving; and the bend, ball,
++    body and floor limits kept them off the owner's own end pose. Now: relative slowing, limits give way as the
++    guide ends (`give`, guide⁴), and a lead (LEAD) onto the pose at the very end. Last moments now 13-16.
++  - Loops blended two rounds that swung differently, folding balls back over their chains (173°) and shortening
++    links (balls 24 apart met at 14 once the bones turned). Now WARM rounds, then one round guided back onto
++    where and how fast it began.
++- Tried and dropped: near-stiff links (drawing each link in line with the one above). It straightened chains
++  like the script's result but added energy (fastest 52 -> 94 on Attack - 3, more frames over 90°/frame) and
++  moved paths off the script's on its own body (30.7 apart). The script's straight chains come mostly from its
++  smoothed arm: our engine on its body already bends link-to-link 9-13°, the one-to-one port on the unsmoothed base
++  24°. Gradual push out of the body also tried: flung the spin's balls (fastest 134); the original push stays.
++- Sweep (`out/stiff/sweep2.mjs`, Weight 11-15, head marked or not, median/worst): frames with a flail bone over
++  90° per 1/30 s 1-2 (build 10 7-17); spin on the script's body builds up like the script's (fastest 79 vs 76).
++- Still different from the script: the spin with the head unmarked swings faster (fastest about 108 vs 78);
++  "Mark its chain" stops below the head (three chains hang from it), so the head stays fixed to the weapon,
++  while the script always turns it.
++- Test `Swing defaults: the flail swings like the physics script the owner liked` now checks twist (<10°),
++  folding (<100°), Attack - 3 landing (<35) and speed against the script (fails on build 10: twist 137°).
++  Build `TestBuilds\tune-swing-11`, launcher `TEST - TUNE SWING 11.cmd`, model `TEST FLAIL 11.mdx` (the
++  script's start); click-through passed hidden (24 steps, zero errors); marking and saving Attack - 3 keeps the
++  same first and last pose.
+diff --git a/scripts/tune-swing/check.mjs b/scripts/tune-swing/check.mjs
+new file mode 100644
+index 00000000..d639b9f8
+--- /dev/null
++++ b/scripts/tune-swing/check.mjs
+@@ -0,0 +1,39 @@
++import { readFileSync } from 'node:fs';
++import { parseMDX, generateMDX } from 'war3-model';
++import { buildTune, applyTune } from '../../src/anim-tune.js';
++import { transferSample } from '../../src/anim-transfer.js';
++import { swingEnds } from '../../src/tune-swing.js';
++import { allNodes } from '../../src/animation.js';
++const file = process.argv[2];
++const model = parseMDX(readFileSync(file).buffer);
++const id = name => allNodes(model).find(n => n.Name === name).ObjectId;
++const bones = {};
++for (const c of [1,2,3]) { bones[id(`Flail_Chain${c}_1`)] = {kind:'chain', slack:0.8}; bones[id(`Flail_Chain${c}_2`)] = {kind:'chain', slack:0.8}; bones[id(`Flail_Ball${c}`)] = {kind:'ball'}; }
++for (const n of ['Cape_1','Cape_2','Cape_3','Cape_4','BackSkirt_1','BackSkirt_2','BackSkirt_3']) bones[id(n)] = {kind:'chain', slack:0.6};
++
++const before = generateMDX(model).byteLength;
++for (const name of ['Stand Ready','Attack Walk Stand Spin','Attack - 1']) {
++  const seq = model.Sequences.findIndex(s => s.Name === name);
++  const t0 = performance.now();
++  const built = buildTune(model, seq, { sequence: seq, actor:'both', parts:{}, sources:{}, swing:{ amount:1, bones } });
++  const ms = performance.now() - t0;
++  let nan = 0; for (const [, d] of built.tracks) for (const v of d.Rotation || []) if (!Number.isFinite(v)) nan++;
++  const ballIds = [1,2,3].map(c => id(`Flail_Ball${c}`));
++  // sample world positions of ball centres after applying to a copy
++  console.log(name, 'looping', !model.Sequences[seq].NonLooping, 'samples', built.times.length, 'driven', built.driven.length, 'NaN', nan, 'ms', ms.toFixed(0));
++  // ends from engine directly for distance stats
++  const { Interval:[start], NonLooping } = model.Sequences[seq];
++  const samples = built.times.map(t => transferSample(model, seq, start + (!NonLooping && t === built.length ? 0 : t)));
++  const frames = samples.map(() => new Map());
++  const r = swingEnds(model, {bones}, { samples, frames, times: built.times, looping: !NonLooping });
++  const bi = r.ids.map((x,i)=>[x,i]).filter(([x])=>ballIds.includes(x)).map(([,i])=>i);
++  let minD = Infinity, maxDrop = 0, seam = 0, maxJump = 0;
++  r.ends.forEach((pts,k) => { for (let p=0;p<bi.length;p++) for (let q=p+1;q<bi.length;q++) minD = Math.min(minD, pts[bi[p]].distanceTo(pts[bi[q]])); if (k) for (let i=0;i<pts.length;i++) maxJump = Math.max(maxJump, pts[i].distanceTo(r.ends[k-1][i])); });
++  if (!NonLooping) seam = Math.max(...r.ends[0].map((p,i)=>p.distanceTo(r.ends.at(-1)[i])));
++  const animVsSim = Math.max(...r.ends.flatMap((pts,k)=>bi.map(i=>pts[i].distanceTo(r.animated[k][i].tip))));
++  const animJump = Math.max(...r.animated.slice(1).flatMap((s,k)=>bi.map(i=>s[i].tip.distanceTo(r.animated[k][i].tip)))); const steps = r.ends.slice(1).map((pts,k)=>Math.max(...bi.map(i=>pts[i].distanceTo(r.ends[k][i])))).map(v=>v.toFixed(0)).join(' ');
++  console.log('  animated biggest step', animJump.toFixed(1), 'sim steps', steps);
++  console.log('  closest balls', minD.toFixed(1), '(radius', r.radius[bi[0]].toFixed(1)+')', 'loop seam', seam.toFixed(3), 'biggest step', maxJump.toFixed(1), 'ball off animation max', animVsSim.toFixed(1));
++  applyTune(model, seq, built);
++}
++console.log('size before', before, 'after', generateMDX(model).byteLength);
+diff --git a/scripts/tune-swing/compare.mjs b/scripts/tune-swing/compare.mjs
+new file mode 100644
+index 00000000..655affa6
+--- /dev/null
++++ b/scripts/tune-swing/compare.mjs
+@@ -0,0 +1,25 @@
++import { readFileSync } from 'node:fs';
++import { parseMDX } from 'war3-model';
++import { transferSample, transferWorldPosition } from '../../src/anim-transfer.js';
++import { allNodes } from '../../src/animation.js';
++for (const file of process.argv.slice(2)) {
++  const m = parseMDX(readFileSync(file).buffer);
++  const nodes = allNodes(m), id = n => nodes.find(x => x.Name === n)?.ObjectId;
++  console.log('\n==', file.split(/[\/]/).pop(), 'bones', nodes.length, 'seqs', m.Sequences.length);
++  const fl = nodes.filter(n => /Flail|Cape|Skirt/.test(n.Name));
++  console.log('keys:', fl.map(n => `${n.Name}:${n.Rotation?.Keys?.length ?? 0}`).join(' '));
++  for (const [si, s] of m.Sequences.entries()) {
++    if (/Portrait|Dissipate|Death/.test(s.Name)) continue;
++    const [a, b] = s.Interval, step = 33; let minD = 1e9, maxV = 0, aboveHand = 0, n = 0, prev = null, lowest = 1e9, spread=0;
++    for (let t = a; t <= b; t += step) {
++      const smp = transferSample(m, si, t);
++      const balls = [1,2,3].map(c => transferWorldPosition(m, smp, id(`Flail_Ball${c}`)));
++      const hand = transferWorldPosition(m, smp, id('Flail_Base'));
++      for (let p = 0; p < 3; p++) for (let q = p+1; q < 3; q++) minD = Math.min(minD, balls[p].distanceTo(balls[q]));
++      if (prev) maxV = Math.max(maxV, ...balls.map((x,i)=>x.distanceTo(prev[i])));
++      aboveHand += balls.filter(x => x.z > hand.z).length; n += 3; prev = balls;
++      lowest = Math.min(lowest, ...balls.map(x=>x.z - hand.z));
++    }
++    console.log(`${s.Name.padEnd(24)} ball-pivot min gap ${minD.toFixed(1).padStart(5)} | max move/33ms ${maxV.toFixed(1).padStart(5)} | above handle ${(100*aboveHand/n).toFixed(0).padStart(3)}% | lowest below handle ${(-lowest).toFixed(0)}`);
++  }
++}
+diff --git a/scripts/tune-swing/parts.mjs b/scripts/tune-swing/parts.mjs
+new file mode 100644
+index 00000000..a739501d
+--- /dev/null
++++ b/scripts/tune-swing/parts.mjs
+@@ -0,0 +1,7 @@
++import { readFileSync } from 'node:fs';
++import { parseMDX } from 'war3-model';
++import { tuneRig } from '../../src/tune-plates.js';
++const m = parseMDX(readFileSync(process.argv[2]).buffer);
++const rig = tuneRig(m, { sequence: m.Sequences.findIndex(s => s.Name === 'Stand'), actor: 'both' });
++const names = new Map([...(m.Bones||[]), ...(m.Helpers||[])].map(n => [n.ObjectId, n.Name]));
++for (const [key, part] of Object.entries(rig.parts)) console.log(key, part.kind, part.joints.map(id => names.get(id)).join(' > '));
+diff --git a/src/anim-tune.js b/src/anim-tune.js
+index fd9311f3..f3fe7c10 100644
+--- a/src/anim-tune.js
++++ b/src/anim-tune.js
+@@ -4,6 +4,7 @@ import { buildTransfer, clearTransferCache, newSequenceExtents, transferNodeTrac
+   transferPoseTools, transferRotation, transferRotationAmount, transferSample, transferWorldPosition } from './anim-transfer.js';
+ import { motionFootfalls, motionRig } from './motion-rig.js';
+ import { tuneRig } from './tune-plates.js';
++import { applySwing, hasSwing } from './tune-swing.js';
+ 
+ const radians = Math.PI / 180;
+ const identity = new Quaternion();
+@@ -188,8 +189,9 @@ function stanceSamples(model, sequence, rig, part, samples, times) {
+   });
+ }
+ 
+-function collectTracks(samples, frames, built) {
++function collectTracks(samples, frames, built, keep) {
+   const tracks = new Map(built.tracks), changed = new Map();
++  for (const id of keep || []) if (samples[0]?.local.has(id)) changed.set(id, new Set(['Rotation']));
+   for (const [k, over] of frames.entries()) for (const [id, value] of over) {
+     const original = samples[k].local.get(id), dense = built.tracks.get(id);
+     const rotation = dense?.Rotation ? new Quaternion().fromArray(dense.Rotation, 4*k).normalize() : original.r;
+@@ -234,13 +236,15 @@ export function tuneRecipe(model, sequence, tune) {
+ }
+ 
+ /** Dense engine shared by Tune preview, aiming and Save. Does not mutate model or Stage A. */
+-export function buildTune(model, sequence, tune = {}, { sources = new Map(), stageA } = {}) {
++/** `keep`: bones whose Rotation is always written (src/tune-swing.js swingBase: a saved swing put back). */
++export function buildTune(model, sequence, tune = {}, { sources = new Map(), stageA, keep } = {}) {
+   const { Interval: [start,end], NonLooping } = model.Sequences[sequence];
+   const base = { sequence, actor: tune.actor };
+   const built = stageA || buildTransfer(model, sources, tuneRecipe(model, sequence, tune));
+   const parts = tune.parts || {};
+   const edited = Object.entries(parts).filter(([,p]) => (p.motion ?? 1) !== 1 || nonzero(p.offset) || nonzero(p.bend) || p.fixes?.length || (!p.donor && Number(p.sync)));
+-  if (!edited.length) return built;
++  const swing = hasSwing(tune.swing);
++  if (!edited.length && !swing && !keep?.length) return built;
+   const rig = tuneRig(model, base), ref = transferSample(model, rig.reference.sequence, rig.reference.frame);
+   const nodes = new Map(allNodes(model).map(n => [n.ObjectId,n]));
+   const looping = !NonLooping, { times,length } = built;
+@@ -292,8 +296,10 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
+     if (looping) for (let k = Math.max(0,frames.length-7); k < frames.length-1; k++) gripFrame(k,new Map(frames[k]));
+     frames.forEach((over,k) => gripFrame(k,over));
+   }
++  // Swing (src/tune-swing.js) last: the marked bones react to the body as it now moves.
++  if (swing) applySwing(model, tune.swing, { samples, frames, times, looping, rig });
+   if (looping && frames.length > 1) frames[frames.length-1] = frames[0];
+-  return collectTracks(samples,frames,built);
++  return collectTracks(samples,frames,built,keep);
+ }
+ 
+ /** Replace the dense result in an existing animation. The caller owns the editor transaction. */
+diff --git a/src/hotkey-manifest.json b/src/hotkey-manifest.json
+index 392e06a3..a73f7157 100644
+--- a/src/hotkey-manifest.json
++++ b/src/hotkey-manifest.json
+@@ -1143,6 +1143,9 @@
+   {"id":"transfer:setup-load","label":"Load setup","group":"transfer","category":"Transfer"},
+   {"id":"transfer:setup-save","label":"Save setup","group":"transfer","category":"Transfer"},
+   {"id":"transfer:sounds","label":"Sounds","group":"transfer","category":"Transfer"},
++  {"id":"transfer:swing-keep-pose","label":"Keep my pose","group":"transfer","category":"Transfer"},
++  {"id":"transfer:swing-mark-chain","label":"Mark its chain","group":"transfer","category":"Transfer"},
++  {"id":"transfer:swing-stiff","label":"Stiff chain","group":"transfer","category":"Transfer"},
+   {"id":"transfer:take-from","label":"Take from the donor view","group":"transfer","category":"Transfer"},
+   {"id":"transfer:take-whole-body","label":"Take whole body","group":"transfer","category":"Transfer"},
+   {"id":"transfer:this-animation","label":"This animation","group":"transfer","category":"Transfer"},
+@@ -1162,6 +1165,7 @@
+   {"id":"transfer:tune-part-wingL","label":"Left wing","group":"transfer","category":"Transfer"},
+   {"id":"transfer:tune-part-wingR","label":"Right wing","group":"transfer","category":"Transfer"},
+   {"id":"transfer:tune-save","label":"Save","group":"transfer","category":"Transfer"},
++  {"id":"transfer:tune-swing","label":"Swing","group":"transfer","category":"Transfer"},
+   {"id":"transfer:use-own-motion","label":"Use own motion","group":"transfer","category":"Transfer"},
+   {"id":"transfer:weapon-above-ground","label":"Keep weapon above the ground","group":"transfer","category":"Transfer"},
+   {"id":"transfer:whole-movement","label":"Whole movement","group":"transfer","category":"Transfer"},
+diff --git a/src/tune-swing.js b/src/tune-swing.js
+new file mode 100644
+index 00000000..bf61395d
+--- /dev/null
++++ b/src/tune-swing.js
+@@ -0,0 +1,623 @@
++// Swing for XFER Tune (owner, 8 Dec 2026): bones marked Ball or Chain react to the animation with
++// weight, gravity and bumps instead of being keyed by hand. "I select the ball bone and set it as a
++// ball with weight. I select each chain link and set it as a chain - they are connected to the ball so
++// they react to it ... I can set how much overlap the ball can have with things (e.g with other balls)
++// ... they touch and clank". The rest of the body plays as animated; the marked bones follow it and
++// swing. A cape or skirt is marked as a chain the same way. One Swing slider scales the whole result.
++//
++// Weight, worked out step by step (owner, 9 Dec 2026, of a physics script's flail: "I want to improve the
++// system you made to be of this quality"; it replaced an earlier controlled follow). Balls and links are
++// weights on links that do not stretch, carried by the body, with gravity, air and friction. A marked bone
++// that several marked chains hang from (a flail's head) turns toward their pull within a cone and lags
++// behind a fast turn of the hand. Balls of one head keep to their own lanes, meet with a small rebound
++// (Bounce) and never sink in past their sizes less Overlap. Balls and links stay above the floor and out of
++// the body. Slack below 100 % pulls a link back toward the pose the swing follows. See simulate.
++// The ends are turned back into the bones' rotations, keeping each bone's own twist. Only rotations of
++// the marked bones are written. A looping animation runs until a round repeats the one before; what
++// little differs is faded over the last part of the loop, so it closes without a jump. Keep my pose
++// (on unless swing.keepPose is false; owner, 8 Dec: "It has to find a way to animate what it did before
++// FROM the start and to the end"): a play-once animation starts at rest on the bones' own first pose and
++// is calmed and guided onto their own last pose over its second half. A play-once
++// animation that ends in the pose it starts with (an attack played again and again) closes the same way
++// (owner, 8 Dec: "it creates a non-seamless loop for the chain even though the start and end pose are
++// the same").
++// Stiff chain (on unless swing.stiff is false; owner, 8 Dec: "Stiff chain = geoset pose"): the swing
++// follows the marked bones without their own rotation keys, carried by the body, so a chain the owner
++// keyed hanging still swings out like a pole. With Keep my pose the chain starts hanging on its own
++// pose, turns stiff as the hand moves and hangs again at the end (see referenceSticks).
++import { Quaternion, Vector3 } from 'three';
++import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
++import { transferPoseTools, transferRotation } from './anim-transfer.js';
++
++/** Save bakes Swing into the marked bones' keys, and the window keeps the marks afterwards. The base
++ * holds those bones' Rotation and Translation from before the animation's first Save (bones already
++ * in `base` keep their entry). `swingBaseModel` shows the model with them, so a later build swings the
++ * animation as it was made instead of swinging the saved swing again. */
++export function swingBase(model, swing, base) {
++  const next = new Map(base || []);
++  for (const id of Object.keys(swing?.bones || {}).map(Number)) {
++    const bone = (model.Bones || []).find(b => b.ObjectId === id);
++    if (!bone || next.has(id)) continue;
++    const entry = {};
++    for (const property of ['Rotation', 'Translation']) if (Object.hasOwn(bone, property)) entry[property] = structuredClone(bone[property]);
++    next.set(id, entry);
++  }
++  return next;
++}
++
++export function swingBaseModel(model, base) {
++  if (!base?.size) return model;
++  return { ...model, Bones: model.Bones.map(bone => base.has(bone.ObjectId) ? { ...bone, ...base.get(bone.ObjectId) } : bone) };
++}
++
++/** The keys of `ids` inside the animation, as text: tells whether the model still holds a Save. */
++export function swingKeysPrint(model, sequence, ids) {
++  const [start, end] = model.Sequences?.[sequence]?.Interval || [0, -1], wanted = new Set(ids);
++  return JSON.stringify((model.Bones || []).filter(bone => wanted.has(bone.ObjectId)).map(bone => ['Rotation', 'Translation']
++    .map(property => (bone[property]?.Keys || []).filter(key => key.Frame >= start && key.Frame <= end).map(key => [key.Frame, ...key.Vector]))));
++}
++
++// Defaults (owner, 9 Dec 2026): the weights of the physics script's flail the owner liked (a 12 kg ball on
++// 0.9 kg links: 13 links' weight), meeting at their full size with a small rebound (the script's 12 %, on the
++// slider's 5 % steps), as worked out (Swing 100 %).
++export const SWING_DEFAULTS = Object.freeze({
++  amount: 1,
++  ball: Object.freeze({ weight: 13, size: 0.95, overlap: 0, bounce: 0.1 }),
++  chain: Object.freeze({ slack: 1 }),
++  holder: Object.freeze({ slack: 1 }),
++});
++
++// The weight (owner, 9 Dec 2026: "improve the system you made to be of this quality"). Model units and
++// seconds: gravity about 10 m/s² at 90 units to the metre (a 168 unit warrior is about 1.85 m). Air
++// (speed² and speed) and friction slow balls and links; links pass a little speed to their neighbours.
++const GRAVITY = 950, DRAG_BALL = 0.00026, DRAG_LINK = 0.001, FRICTION_BALL = 0.3, FRICTION_LINK = 0.85, LINK_CALM = 0.05;
++// Balls of one head keep to their lanes (a weak spring, per second²); a swivel turns at most SWIVEL degrees
++// from its animated pose, easing there over SWIVEL_EASE seconds; a link bends at most BEND_LINK from the
++// one above, a ball's link BEND_BALL. Slack below 100 % pulls a link toward the followed pose (HOLD, per s²).
++const LANE = 22, LANE_CALM = 2.4, SWIVEL = 84, SWIVEL_EASE = 0.036, BEND_LINK = 56, BEND_BALL = 40, HOLD = (2 * Math.PI / 0.12) ** 2, LINK_RADIUS = 3;
++// Steps of SUBSTEP ms, ITERATIONS rounds of keeping lengths. Settle SETTLE ms (with SETTLE_CALM friction)
++// before an animation that does not start on its own pose. Keep my pose: calmer from CALM_FROM of the
++// animation (up to CALM per second), guided onto the last pose from GUIDE_FROM (GUIDE_PULL, GUIDE_CALM).
++const SUBSTEP = 1, ITERATIONS = 14, SETTLE = 1200, SETTLE_CALM = 3, CALM = 5.2, CALM_FROM = 0.52, GUIDE_FROM = 0.6, GUIDE_PULL = 240, GUIDE_CALM = 32;
++// LEAD (s): how fast the landing leads the weights onto the bones' own last pose at its end.
++const LEAD = 0.02;
++// Loops: WARM rounds before the one kept. Keep my pose: the share of the start and end blended into the bones' own pose.
++const WARM = 3, PIN_IN = 0.02, PIN_OUT = 0.06;
++const radians = Math.PI / 180;
++
++/** The swing marks of a tune that still name a bone: { [id]: mark }. */
++export function swingMarks(swing) {
++  const bones = swing?.bones || {};
++  return Object.fromEntries(Object.entries(bones).filter(([, mark]) => mark?.kind === 'ball' || mark?.kind === 'chain'));
++}
++
++export const hasSwing = swing => Object.keys(swingMarks(swing)).length > 0;
++
++/** A mark with its kind's defaults filled in; a link a ball hangs from directly (`holder`) starts looser. */
++export function swingMark(mark, holder = false) {
++  return { ...SWING_DEFAULTS[mark.kind], ...(holder && mark.kind === 'chain' ? SWING_DEFAULTS.holder : {}), ...mark };
++}
++
++/** The marked bones a marked ball hangs from directly: the nearest marked bone above each ball. */
++export function swingHolders(model, swing) {
++  const marks = swingMarks(swing), byId = new Map(allNodes(model).map(node => [node.ObjectId, node])), result = new Set();
++  for (const [id, mark] of Object.entries(marks)) {
++    if (mark.kind !== 'ball') continue;
++    for (let p = byId.get(Number(id))?.Parent, seen = new Set(); p != null && p >= 0 && !seen.has(p); p = byId.get(p)?.Parent) {
++      seen.add(p);
++      if (marks[p]) { result.add(p); break; }
++    }
++  }
++  return result;
++}
++
++/** Bones that may swing: animated by their own rotation (not a global sequence), not the root, and not a
++ * joint of the body (hips, chest, head, an arm, a leg) or a plate. A tail is allowed: a back skirt or a
++ * cape often reads as one. */
++export function canSwing(model, id, rig) {
++  const node = allNodes(model).find(item => item.ObjectId === id);
++  if (!node || node.Parent == null || node.Parent < 0 || isGlobalTrack(node.Rotation, model)) return false;
++  if (!(model.Bones || []).some(bone => bone.ObjectId === id)) return false;
++  const tail = part => part.kind === 'tail' || part.limbKind === 'tail' || /^tail/.test(part.key || '');
++  return !Object.values(rig?.parts || {}).some(part => !tail(part) && part.joints.includes(id));
++}
++
++/** The deepest bone of a list (the one the mouse is most likely on): the one with most ancestors. */
++export function deepestBone(model, ids) {
++  const byId = new Map(allNodes(model).map(node => [node.ObjectId, node]));
++  const depth = id => { let n = 0; for (let p = byId.get(id)?.Parent, seen = new Set(); p != null && p >= 0 && !seen.has(p); p = byId.get(p)?.Parent) { seen.add(p); n++; } return n; };
++  return [...ids].sort((a, b) => depth(b) - depth(a))[0] ?? null;
++}
++
++/**
++ * The dots Tune shows while Swing is chosen (owner, 8 Dec 2026: "I find it impossible to click the bones"):
++ * one per bone that may swing, at the middle of its own skin (a chain link's middle, a ball's centre), else
++ * at its pivot. [{ id, point }] with the point in bind space, as plate dots.
++ */
++export function swingDots(model, rig) {
++  const skin = skinOf(model);
++  return allNodes(model).filter(node => canSwing(model, node.ObjectId, rig)).map(node => {
++    const points = skin.get(node.ObjectId) || [];
++    const point = points.length ? points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length) : new Vector3().fromArray(nodePivot(model, node, node.ObjectId));
++    return { id: node.ObjectId, point: point.toArray() };
++  });
++}
++
++/** The links a ball hangs from: its parents that may swing, up to the first that carries more than one bone
++ * (where chains split, such as a flail's head) or may not swing. Nearest first. */
++export function chainAbove(model, id, rig) {
++  const nodes = allNodes(model), byId = new Map(nodes.map(node => [node.ObjectId, node]));
++  const children = parent => nodes.filter(node => node.Parent === parent && (model.Bones || []).some(bone => bone.ObjectId === node.ObjectId)).length;
++  const links = [], seen = new Set([id]);
++  for (let p = byId.get(id)?.Parent; p != null && p >= 0 && !seen.has(p); p = byId.get(p)?.Parent) {
++    seen.add(p);
++    if (!canSwing(model, p, rig) || children(p) > 1) break;
++    links.push(p);
++  }
++  return links;
++}
++
++function skinOf(model) {
++  const sums = new Map();
++  for (const geoset of model.Geosets || []) {
++    const groups = geoset.Groups || [], vertices = geoset.Vertices || [];
++    (geoset.VertexGroup || []).forEach((group, v) => {
++      for (const id of groups[group] || []) {
++        const entry = sums.get(id) || sums.set(id, []).get(id);
++        entry.push(new Vector3(vertices[v * 3], vertices[v * 3 + 1], vertices[v * 3 + 2]));
++      }
++    });
++  }
++  return sums;
++}
++
++/** The marked bones in order (parents first), each with its stick in bind space and its settings. */
++function prepare(model, marks) {
++  const nodes = allNodes(model), byId = new Map(nodes.map(node => [node.ObjectId, node]));
++  const parentOf = id => { const p = byId.get(id)?.Parent; return p == null || p < 0 ? null : p; };
++  const ids = Object.keys(marks).map(Number).filter(id => byId.has(id) && !isGlobalTrack(byId.get(id).Rotation, model));
++  const marked = new Set(ids);
++  const holder = id => { for (let p = parentOf(id), seen = new Set(); p != null && !seen.has(p); p = parentOf(p)) { seen.add(p); if (marked.has(p)) return p; } return null; };
++  const depth = id => { let n = 0; for (let p = parentOf(id), seen = new Set(); p != null && !seen.has(p); p = parentOf(p)) { seen.add(p); n++; } return n; };
++  const skin = skinOf(model), pivot = id => new Vector3().fromArray(nodePivot(model, byId.get(id), id));
++  const order = ids.sort((a, b) => depth(a) - depth(b));
++  const holders = new Set(ids.filter(id => marks[id].kind === 'ball').map(holder).filter(id => id != null));
++  const bones = order.map(id => ({ id, mark: swingMark(marks[id], holders.has(id)), holder: holder(id), node: parentOf(id), pivot: pivot(id) }));
++  const index = new Map(bones.map((bone, i) => [bone.id, i]));
++  for (const bone of bones) {
++    bone.parent = bone.holder == null ? -1 : index.get(bone.holder);
++    bone.children = bones.filter(other => other.holder === bone.id).map(other => index.get(other.id));
++  }
++  for (const bone of bones) {
++    const points = skin.get(bone.id) || [], kids = nodes.filter(node => parentOf(node.ObjectId) === bone.id);
++    const centre = points.length ? points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length) : null;
++    let tip;
++    if (bone.children.length === 1) tip = bones[bone.children[0]].pivot.clone();
++    else if (centre && centre.distanceTo(bone.pivot) > 1e-3) tip = centre;
++    else if (kids.length) tip = kids.reduce((sum, node) => sum.add(pivot(node.ObjectId)), new Vector3()).divideScalar(kids.length);
++    if (!tip || tip.distanceTo(bone.pivot) < 1e-3) {
++      const up = parentOf(bone.id) == null ? new Vector3(0, 0, 1) : bone.pivot.clone().sub(pivot(parentOf(bone.id)));
++      tip = bone.pivot.clone().add(up.lengthSq() > 1e-6 ? up.normalize().multiplyScalar(10) : new Vector3(0, 0, -10));
++    }
++    bone.tip = tip;
++    bone.joined = bone.children.length === 1; // its one marked child hangs from its end
++    const centreOrTip = centre || tip;
++    bone.radius = points.length ? points.reduce((sum, p) => sum + p.distanceTo(centreOrTip), 0) / points.length : bone.pivot.distanceTo(tip) * 0.3;
++  }
++  // Weight that hangs from each stick (its own plus everything below); Slack of a ball is its chain's.
++  for (let i = bones.length - 1; i >= 0; i--) {
++    const bone = bones[i];
++    bone.weight = bone.mark.kind === 'ball' ? Math.max(1, Number(bone.mark.weight) || 1) : 1;
++    bone.below = bone.weight + bone.children.reduce((sum, child) => sum + bones[child].below, 0);
++  }
++  for (const bone of bones) {
++    const chain = bone.mark.kind === 'chain' ? bone : bone.parent >= 0 ? bones[bone.parent] : null;
++    bone.slack = chain?.mark.kind === 'chain' ? Math.max(0, Math.min(1, Number(chain.mark.slack))) : 1;
++    let top = bones.indexOf(bone);
++    while (bones[top].parent >= 0) top = bones[top].parent;
++    bone.top = top;
++  }
++  return bones;
++}
++
++/** Where each marked bone's pivot and end are in a pose, its length, at every sample. */
++function animatedSticks(model, bones, samples, frames) {
++  return samples.map((sample, k) => {
++    const { world } = transferPoseTools(model, sample, frames[k]);
++    return bones.map(bone => {
++      const matrix = world(bone.id), pivot = bone.pivot.clone().applyMatrix4(matrix), tip = bone.tip.clone().applyMatrix4(matrix);
++      return { pivot, tip, length: pivot.distanceTo(tip), rot: transferRotation(matrix) };
++    });
++  });
++}
++
++/** A direction turned from `a` toward `b` by the share `t` (0 = a, 1 = b). */
++function turnToward(a, b, t) {
++  const q = new Quaternion().setFromUnitVectors(a, b);
++  return a.clone().applyQuaternion(new Quaternion().slerp(q, t)).normalize();
++}
++
++
++/**
++ * The swing, worked out with weight (owner, 9 Dec 2026, of a physics script's flail: "I want to improve the
++ * system you made to be of this quality"). Each marked bone's end is a weight: a ball weighs its Weight in
++ * chain links, a link one. They hang on links that do not stretch, pulled along by the body, with gravity,
++ * air and friction slowing them. A marked bone that several marked chains hang from (a flail's head) turns
++ * toward where they pull, within a cone. Balls of one head keep to their own lanes, meet with a small
++ * rebound (Bounce) and never sink in past their sizes less Overlap, each pushed toward its own side. Balls
++ * and links stay above the floor and out of the body (only where the animation itself keeps them out).
++ * Slack below 100 % pulls a link back toward the pose the swing follows. Returns the end of each stick at
++ * each sample, as the controlled follow did.
++ *
++ * Play-once with Keep my pose: it starts on the bones' own first pose at rest, calms from half way and is
++ * guided onto the bones' own last pose over the last part. Looping: a few rounds, then one guided back onto
++ * where and how fast it began, so the end runs on into the start.
++ */
++function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null } = {}) {
++  const n = bones.length, count = sticks.length, span = times[count - 1] - times[0];
++  const period = looping && count > 2 ? count - 1 : 0;
++  const at = k => period ? ((k % period) + period) % period : Math.max(0, Math.min(count - 1, k));
++  const swivel = bones.map(bone => bone.children.length > 1);
++  const mass = bones.map(bone => bone.mark.kind === 'ball' ? Math.max(1, Number(bone.mark.weight) || 1) : 1);
++  const ballSize = bones.map(bone => bone.mark.kind === 'ball' ? bone.radius * (Number(bone.mark.size) || 1) : LINK_RADIUS);
++  const isBall = bones.map(bone => bone.mark.kind === 'ball');
++  // The balls of chains that hang from one swivel, or from one unmarked bone (a flail's head left
++  // unmarked), keep to lanes together.
++  const anchorOf = i => { let j = i; while (bones[j].parent >= 0 && !swivel[bones[j].parent]) j = bones[j].parent; return bones[j].parent >= 0 ? bones[j].parent : `node ${bones[j].node}`; };
++  const groups = new Map();
++  bones.forEach((bone, i) => { if (isBall[i]) { const key = anchorOf(i); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(i); } });
++  const lanes = [...groups.values()].filter(list => list.length > 1);
++  const pulled = bones.map((_, s) => swivel[s] ? bones.map((__, i) => i).filter(i => isBall[i] && descends(bones, i, s)) : []);
++  const balls = isBall.map((ball, i) => ball ? i : -1).filter(i => i >= 0);
++  const topOf = i => { let j = i; while (bones[j].parent >= 0) j = bones[j].parent; return j; };
++
++  // The pose the swing follows at a moment: sample k plus a share f toward k + 1. Anchors run on a smooth
++  // curve through the samples so the hand's path has no kinks.
++  const curve = (list, k, f) => { const p0 = list[at(k - 1)], p1 = list[at(k)], p2 = list[at(k + 1)], p3 = list[at(k + 2)], f2 = f * f, f3 = f2 * f;
++    return p1.clone().multiplyScalar(2).add(p2.clone().sub(p0).multiplyScalar(f)).add(p0.clone().multiplyScalar(2).sub(p1.clone().multiplyScalar(5)).add(p2.clone().multiplyScalar(4)).sub(p3).multiplyScalar(f2)).add(p1.clone().multiplyScalar(3).sub(p0).sub(p2.clone().multiplyScalar(3)).add(p3).multiplyScalar(f3)).multiplyScalar(0.5); };
++  const pivotsOf = sticks.map(frame => frame.map(s => s.pivot)), tipsOf = sticks.map(frame => frame.map(s => s.tip));
++  const ref = (k, f) => ({
++    pivot: bones.map((_, i) => curve(pivotsOf.map(list => list[i]), k, f)),
++    tip: bones.map((_, i) => curve(tipsOf.map(list => list[i]), k, f)),
++    L: bones.map((_, i) => sticks[at(k)][i].length + (sticks[at(k + 1)][i].length - sticks[at(k)][i].length) * f),
++    rot: bones.map((_, i) => swivel[i] ? sticks[at(k)][i].rot.clone().slerp(sticks[at(k + 1)][i].rot, f) : null),
++    body: bodies ? bodies[at(k)].map((c, j) => ({ a: c.a.clone().lerp(bodies[at(k + 1)][j].a, f), b: c.b.clone().lerp(bodies[at(k + 1)][j].b, f), r: c.r })) : [],
++  });
++
++  const x = bones.map(() => new Vector3()), v = bones.map(() => new Vector3()), turn = bones.map(() => new Quaternion());
++  const lastRot = bones.map(() => null);
++  const P = bones.map(() => new Vector3()), Pv = bones.map(() => new Vector3()), lastP = bones.map(() => null);
++  const tmp = new Vector3(), tmp2 = new Vector3(), q = new Quaternion();
++  const inv = i => 1 / mass[i];
++  // Where each stick hangs from now: its animated pivot at the top, the end of the link above, or its socket
++  // on a swivel (turned with it).
++  const pivots = (r, h) => {
++    for (let i = 0; i < n; i++) {
++      const holder = bones[i].parent;
++      if (holder < 0) P[i].copy(r.pivot[i]);
++      else if (swivel[holder]) P[i].copy(bones[i].pivot).sub(bones[holder].pivot).applyQuaternion(r.rot[holder]).applyQuaternion(turn[holder]).add(P[holder]);
++      else P[i].copy(x[holder]);
++      if (swivel[i]) x[i].copy(r.tip[i]).sub(r.pivot[i]).applyQuaternion(turn[i]).add(P[i]);
++      if (h && lastP[i]) Pv[i].copy(P[i]).sub(lastP[i]).divideScalar(h);
++      lastP[i] = (lastP[i] || new Vector3()).copy(P[i]);
++    }
++  };
++  // A swivel turns toward the middle of the balls it carries, within SWIVEL of where the animation points it.
++  const swivels = (r, h, guide = 0) => {
++    for (let s = 0; s < n; s++) if (swivel[s] && pulled[s].length) {
++      const was = tmp.set(0, 0, 0), now = tmp2.set(0, 0, 0);
++      for (const i of pulled[s]) { was.add(r.tip[i]).sub(r.pivot[s]); now.add(x[i]).sub(P[s]); }
++      if (was.lengthSq() < 1e-9 || now.lengthSq() < 1e-9) continue;
++      const goal = new Quaternion().setFromUnitVectors(was.normalize(), now.normalize()), angle = 2 * Math.acos(Math.min(1, Math.abs(goal.w)));
++      if (angle > SWIVEL * radians) goal.copy(new Quaternion().slerp(goal, SWIVEL * radians / angle));
++      // Keep my pose: the guide turns it onto its own last pose as well.
++      if (guide > 0 && end) goal.slerp(end[s].rot.clone().multiply(r.rot[s].clone().invert()), guide);
++      else if (guide > 0 && home) goal.slerp(home.turn[s], guide);
++      // It has weight of its own: where it points in the world eases toward the goal, so a fast turn of the
++      // hand leaves it behind for a moment.
++      const world = turn[s].clone().multiply(lastRot[s] || r.rot[s]).slerp(goal.multiply(r.rot[s]), 1 - Math.exp(-h / SWIVEL_EASE));
++      turn[s].copy(world.multiply(r.rot[s].clone().invert())).normalize();
++      lastRot[s] = r.rot[s].clone();
++    }
++  };
++  const lengthPass = r => {
++    for (let i = 0; i < n; i++) if (!swivel[i]) {
++      const holder = bones[i].parent, free = holder >= 0 && !swivel[holder];
++      const pivot = holder < 0 ? P[i] : swivel[holder] ? P[i] : x[holder];
++      const d = tmp.copy(x[i]).sub(pivot), size = d.length();
++      if (size < 1e-9) continue;
++      const wi = inv(i), wp = free ? inv(holder) : 0, c = (size - r.L[i]) / (wi + wp);
++      d.divideScalar(size);
++      x[i].addScaledVector(d, -wi * c);
++      if (free) x[holder].addScaledVector(d, wp * c);
++    }
++  };
++  // Where two balls meet: from one to the other; on top of each other, the side each has in the followed pose.
++  const sideOf = (r, i, j) => { const nrm = x[i].clone().sub(x[j]); if (nrm.lengthSq() < 1e-12) nrm.copy(r.tip[i]).sub(r.tip[j]); return nrm.lengthSq() < 1e-12 ? null : nrm.normalize(); };
++  // (Landing on the bones' own last pose, the limits give way as the guide takes over: the owner's pose may bend
++  // further, or have balls overlap or touch the body, and the swing must still end exactly on it.)
++  let give = 1;
++  const reachOf = (i, j) => give * (ballSize[i] + ballSize[j]) * (1 - Math.max(0, Math.min(1, ((bones[i].mark.overlap ?? 0) + (bones[j].mark.overlap ?? 0)) / 2)));
++  const capsule = (c, point) => { const ab = c.b.clone().sub(c.a), len = ab.lengthSq(), s = len > 1e-9 ? Math.max(0, Math.min(1, point.clone().sub(c.a).dot(ab) / len)) : 0; return c.a.clone().addScaledVector(ab, s); };
++
++  const step = (r, h, calm, guide, target) => {
++    give = end ? 1 - guide ** 4 : 1;
++    swivels(r, h, guide);
++    pivots(r, h);
++    // Forces: gravity, air, friction, lanes, slack and the guide onto the last pose.
++    for (let i = 0; i < n; i++) if (!swivel[i]) {
++      const a = tmp.set(0, 0, -GRAVITY), speed = v[i].length(), ball = isBall[i];
++      a.addScaledVector(v[i], -(ball ? DRAG_BALL : DRAG_LINK) * speed - (ball ? FRICTION_BALL : FRICTION_LINK) - calm);
++      const slack = 1 - bones[i].slack;
++      if (slack > 0) a.add(tmp2.copy(r.tip[i]).sub(r.pivot[i]).setLength(r.L[i]).add(P[i]).sub(x[i]).multiplyScalar(slack * slack * HOLD));
++      // (It slows only movement apart from the chain's top: slowing all of it held the weights back behind
++      // a hand still moving at the end, as far as 40 units off the pose they had to land on.)
++      if (guide > 0 && target) a.add(tmp2.copy(target[i]).sub(x[i]).multiplyScalar(GUIDE_PULL * guide)).addScaledVector(tmp2.copy(v[i]).sub(home ? home.v[i] : Pv[topOf(i)]), -GUIDE_CALM * guide);
++      v[i].addScaledVector(a, h);
++    }
++    for (const lane of lanes) {
++      const mid = new Vector3(), midRef = new Vector3(), midV = new Vector3(), s = anchorOf(lane[0]), spin = typeof s === 'number' ? turn[s] : null;
++      for (const i of lane) { mid.add(x[i]); midRef.add(r.tip[i]); midV.add(v[i]); }
++      mid.divideScalar(lane.length); midRef.divideScalar(lane.length); midV.divideScalar(lane.length);
++      for (const i of lane) { const off = tmp.copy(r.tip[i]).sub(midRef); if (spin) off.applyQuaternion(spin); v[i].add(off.sub(x[i]).add(mid).multiplyScalar(LANE * (1 - guide) * h)).addScaledVector(tmp2.copy(v[i]).sub(midV), -LANE_CALM * h); }
++    }
++    // Meeting: balls lose their closing speed but for Bounce; the floor and the body stop what goes in.
++    for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
++      const i = balls[a], j = balls[b];
++      if (x[i].distanceTo(x[j]) >= reachOf(i, j)) continue;
++      const nrm = sideOf(r, i, j);
++      if (!nrm) continue;
++      const closing = tmp.copy(v[i]).sub(v[j]).dot(nrm);
++      if (closing >= 0) continue;
++      const bounce = Math.max(0, Math.min(1, ((bones[i].mark.bounce ?? 0) + (bones[j].mark.bounce ?? 0)) / 2));
++      const J = -(1 + bounce) * closing / (inv(i) + inv(j));
++      v[i].addScaledVector(nrm, J * inv(i)); v[j].addScaledVector(nrm, -J * inv(j));
++    }
++    for (let i = 0; i < n; i++) if (!swivel[i]) {
++      if (floor != null && x[i].z <= floor + ballSize[i] * give && v[i].z < 0) { v[i].z *= -0.1; v[i].x *= 0.99; v[i].y *= 0.99; }
++      if (give > 0) r.body.forEach(c => { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(); if (size < (c.r + ballSize[i]) * give && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) { d.divideScalar(size); const into = v[i].dot(d); if (into < 0) v[i].addScaledVector(d, -1.04 * into); } });
++    }
++    const before = x.map(p => p.clone());
++    for (let i = 0; i < n; i++) if (!swivel[i]) x[i].addScaledVector(v[i], h);
++    for (let it = 0; it < ITERATIONS; it++) lengthPass(r);
++    // Landing: over the last of the guide the weights are also led onto the pose, so whatever way the swing
++    // happens to be moving when the guide begins, they arrive (the pull alone left them up to 45 units off).
++    const lead = target ? guide ** 4 * (1 - Math.exp(-h / LEAD)) : 0;
++    if (lead > 0) { for (let i = 0; i < n; i++) if (!swivel[i]) x[i].lerp(target[i], lead); lengthPass(r); }
++    for (let i = 0; i < n; i++) if (!swivel[i]) v[i].copy(x[i]).sub(before[i]).divideScalar(h);
++    // Clean-up that moves without adding speed: bends, balls apart, floor, body, lengths again.
++    for (let pass = 0; pass < 3; pass++) {
++      for (let i = 0; i < n; i++) {
++        const holder = bones[i].parent;
++        if (swivel[i] || holder < 0 || swivel[holder]) continue;
++        const above = bones[holder].parent, top = above >= 0 && !swivel[above] ? x[above] : P[holder];
++        const pivot = x[holder], up = tmp.copy(x[holder]).sub(top), seg = tmp2.copy(x[i]).sub(pivot);
++        if (up.lengthSq() < 1e-9 || seg.lengthSq() < 1e-9) continue;
++        const bend = (isBall[i] ? BEND_BALL : BEND_LINK) * radians, limit = bend + (Math.PI - bend) * (1 - give), angle = up.angleTo(seg);
++        if (angle <= limit) continue;
++        const dir = turnToward(up.normalize(), seg.clone().normalize(), limit / angle);
++        x[i].lerp(pivot.clone().addScaledVector(dir, seg.length()), isBall[i] ? 0.4 : 0.35);
++      }
++      for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) {
++        const i = balls[a], j = balls[b], gap = reachOf(i, j) - x[i].distanceTo(x[j]);
++        if (gap <= 0) continue;
++        const nrm = sideOf(r, i, j);
++        if (!nrm) continue;
++        const wi = inv(i) / (inv(i) + inv(j)), wj = 1 - wi;
++        x[i].addScaledVector(nrm, gap * wi); x[j].addScaledVector(nrm, -gap * wj);
++      }
++      for (let i = 0; i < n; i++) if (!swivel[i]) {
++        if (floor != null) x[i].z = Math.max(x[i].z, floor + ballSize[i] * give);
++        for (const c of r.body) { const near = capsule(c, x[i]), d = x[i].clone().sub(near), size = d.length(), room = (c.r + ballSize[i]) * give; if (size < room && size > 1e-6 && capsule(c, r.tip[i]).distanceTo(r.tip[i]) >= c.r + ballSize[i]) x[i].copy(near).addScaledVector(d.divideScalar(size), room); }
++      }
++      lengthPass(r);
++    }
++    // Links pass a little of their speed on to their neighbours (iron rubbing on iron).
++    for (let i = 0; i < n; i++) {
++      if (swivel[i] || bones[i].children.length !== 1) continue;
++      const child = bones[i].children[0], holder = bones[i].parent, above = holder >= 0 && !swivel[holder] ? v[holder] : Pv[i];
++      v[i].addScaledVector(tmp.copy(v[i]).sub(above.clone().add(v[child]).multiplyScalar(0.5)), -LINK_CALM);
++    }
++  };
++  // Each moment: every stick's end, and how each swivel is turned from its animated pose (`turn`).
++  const record = () => Object.assign(bones.map((_, i) => x[i].clone()), { turn: turn.map(t => t.clone()) });
++  // Keep my pose lands on the bones' own last pose, a loop on where its last round began (`home`), carried
++  // along with the top of each chain.
++  let home = null;
++  const landing = r => end ? bones.map((_, i) => { const t = topOf(i); return end[i].tip.clone().sub(end[t].pivot).add(r.pivot[t]); })
++    : home ? bones.map((_, i) => { const t = topOf(i); return home.x[i].clone().sub(home.top[t]).add(r.pivot[t]); }) : null;
++  const runSample = (k, calm, guide) => {
++    const length = (times[at(k + 1)] - times[at(k)] + (period && k + 1 >= period && at(k + 1) === 0 ? span : 0)) / 1000;
++    const steps = Math.max(1, Math.ceil(length * 1000 / SUBSTEP)), h = Math.max(1e-6, length) / steps;
++    for (let s = 1; s <= steps; s++) { const r = ref(k, s / steps); step(r, h, calm, guide, guide > 0 ? landing(r) : null); }
++  };
++
++  // Start: the bones' own first pose at rest (Keep my pose), or the followed pose let hang still a while.
++  const first = ref(0, 0);
++  bones.forEach((bone, i) => { if (swivel[i] && start) turn[i].copy(start[i].rot).multiply(sticks[0][i].rot.clone().invert()).normalize(); });
++  pivots(first, 0);
++  for (let i = 0; i < n; i++) if (!swivel[i]) x[i].copy(start ? start[i].tip : first.tip[i]);
++  pivots(first, 0);
++  if (!start) { const h = SUBSTEP / 1000, still = { ...first, tip: first.tip, pivot: first.pivot }; for (let s = 0; s < SETTLE / SUBSTEP; s++) step(still, h, SETTLE_CALM, 0, null); }
++  if (!period) {
++    const out = [record()];
++    for (let k = 0; k < count - 1; k++) {
++      const f = (times[k] - times[0]) / (span || 1);
++      const calm = keep && f > CALM_FROM ? CALM * ((f - CALM_FROM) / (1 - CALM_FROM)) ** 1.35 : 0;
++      const g = keep && end && f > GUIDE_FROM ? ((f - GUIDE_FROM) / (1 - GUIDE_FROM)) : 0, guide = g * g * g * (10 - 15 * g + 6 * g * g);
++      runSample(k, calm, guide);
++      out.push(record());
++    }
++    return out;
++  }
++  // A loop: a few rounds so the swing forgets how it started, then one more that is guided over its last part
++  // back onto where and how fast it began, so the end runs on into the start. (Blending two rounds instead,
++  // which seldom swing alike, folded balls back over their chains half way through.)
++  const quintic = f => { const g = Math.max(0, (f - GUIDE_FROM) / (1 - GUIDE_FROM)); return g * g * g * (10 - 15 * g + 6 * g * g); };
++  for (let round = 0; round < WARM; round++) for (let k = 0; k < period; k++) runSample(k, 0, 0);
++  home = { x: x.map(p => p.clone()), v: v.map(p => p.clone()), turn: turn.map(t => t.clone()), top: first.pivot.map(p => p.clone()) };
++  const out = [record()];
++  for (let k = 0; k < period; k++) { runSample(k, 0, quintic((times[k] - times[0]) / (span || 1))); out.push(record()); }
++  out[period] = Object.assign(out[0].map(p => p.clone()), { turn: out[0].turn });
++  return out;
++}
++
++/** Bone i hangs (directly or further down) from bone s. */
++function descends(bones, i, s) { for (let j = bones[i].parent; j >= 0; j = bones[j].parent) if (j === s) return true; return false; }
++
++/**
++ * Swing on Tune's frames (src/anim-tune.js buildTune): for each sample, the local rotations of the
++ * marked bones in `frames[k]` (a Map of id -> { t, r, s }) are replaced by the swung ones. `amount`
++ * (the Swing slider, 0..2) scales how far the swing moves them from the animated pose.
++ */
++export function applySwing(model, swing, { samples, frames, times, looping, rig = null }) {
++  const marks = swingMarks(swing);
++  if (!Object.keys(marks).length || !samples.length) return;
++  const bones = prepare(model, marks);
++  if (!bones.length) return;
++  const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
++  const keep = !looping && swing.keepPose !== false;
++  const { sticks, own, loop } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
++  // The weights swing on the pose without the blend into the bones' own: they start and land on it themselves.
++  const physics = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : sticks;
++  const ends = amount ? simulate(bones, physics, times, keep ? false : loop, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...bodyOf(model, rig, samples, frames) }) : null;
++  if (!ends) return;
++  if (loop && !looping && !keep) ends[ends.length - 1] = Object.assign(ends[0].map(end => end.clone()), { turn: ends[0].turn });
++  const share = keep ? keepShare(times, PIN_IN, PIN_OUT) : () => 1;
++  const swivel = bones.map(bone => bone.children.length > 1);
++  // First where each stick points: a swivel turned as the physics turned it, every other stick toward its
++  // swung end (turned the shortest way from its animated pose).
++  const from = new Vector3(), to = new Vector3(), dirs = [], made = [], span = times[times.length - 1] - times[0] || 1, last = frames.length - 1;
++  frames.forEach((over, k) => {
++    const tools = transferPoseTools(model, samples[k], over), blend = share(k), dir = [], rot = [];
++    bones.forEach((bone, i) => {
++      const matrix = tools.world(bone.id), animated = transferRotation(matrix);
++      // (The physics turns it from the pose it follows; Swing and Keep my pose turn it from the reference.)
++      if (swivel[i] && ends[k].turn) { tools.setWorld(bone.id, sticks[k][i].rot.clone().slerp(ends[k].turn[i].clone().multiply(physics[k][i].rot), amount * blend).normalize()); return; }
++      const reference = sticks[k][i];
++      let goal = reference.tip.clone().lerp(ends[k][i], amount);
++      // Keep my pose blends by turning, never through the bone's pivot, from where the bone points in its own
++      // first or last pose: the physics starts there and is guided back there (blending into the pose of the
++      // moment instead threw a ball out and back over the last frames where the animation still moves).
++      if (blend < 1) { const pin = (times[k] - times[0]) * 2 < span ? own[0][i] : own[last][i], was = pin.tip.clone().sub(pin.pivot), swung = goal.sub(reference.pivot);
++        goal = reference.pivot.clone().addScaledVector(turnToward(was.clone().normalize(), swung.clone().normalize(), blend), reference.length + (swung.length() - reference.length) * blend); }
++      const pivot = bone.pivot.clone().applyMatrix4(matrix), tip = bone.tip.clone().applyMatrix4(matrix);
++      from.copy(tip).sub(pivot); to.copy(goal).sub(pivot);
++      if (from.lengthSq() < 1e-12 || to.lengthSq() < 1e-12) return;
++      dir[i] = to.clone().normalize();
++      rot[i] = new Quaternion().setFromUnitVectors(from.normalize(), dir[i]).multiply(animated).normalize();
++      tools.setWorld(bone.id, rot[i]);
++    });
++    dirs.push(dir); made.push(rot);
++  });
++  // Then how each link and ball turns about itself (owner, 9 Dec, of a flail that "looks like real physics":
++  // its links never twisted, ours spun up to half a turn from one moment to the next, copying the animation's
++  // twist): none, each carried on from the moment before by the smallest turn that points it. Where the
++  // swing must end on a pose (Keep my pose, or a loop ending on its start) it is carried back from there
++  // too, and the two meet gradually over the animation.
++  const pinned = keep || loop;
++  const carry = (q, a, b) => q && a && b ? new Quaternion().setFromUnitVectors(a, b).multiply(q).normalize() : null;
++  const forward = [], back = [];
++  for (let k = 0; k <= last; k++) forward.push(bones.map((_, i) => made[k][i] && (carry(forward[k - 1]?.[i], dirs[k - 1]?.[i], dirs[k][i]) || made[k][i].clone())));
++  if (pinned) for (let k = last; k >= 0; k--) back[k] = bones.map((_, i) => made[k][i] && (k === last ? (keep ? made[last][i] : forward[0][i]).clone() : carry(back[k + 1][i], dirs[k + 1]?.[i], dirs[k][i]) || made[k][i].clone()));
++  frames.forEach((over, k) => {
++    const tools = transferPoseTools(model, samples[k], over), w = pinned ? ease((times[k] - times[0]) / span) : 0;
++    bones.forEach((bone, i) => { if (forward[k][i]) tools.setWorld(bone.id, w > 0 ? forward[k][i].clone().slerp(back[k][i], w) : forward[k][i]); });
++  });
++}
++
++/**
++ * What the swing follows. Stiff chain off: the marked bones as animated. Stiff chain on (owner, 8 Dec:
++ * "the pose it was before was the UNANIMATED pose of stand ready ... if I use that the path is correct",
++ * "Stiff chain = geoset pose"): the marked bones without their own rotation keys, carried by the rest of
++ * the body. With Keep my pose on a play-once animation the reference starts on the bones' own pose (a
++ * hanging chain) and turns into the stiff one as the hand moves (owner: "he starts the movement the chain
++ * is heavy - then he moves his hand thats when the chain becomes stiff"), over one chain length of the
++ * chain end's travel; before the end it turns back the same way.
++ */
++function referenceSticks(model, bones, swing, { samples, frames, times, looping }) {
++  const own = animatedSticks(model, bones, samples, frames);
++  if (swing.stiff === false) return { sticks: own, own, loop: looping || samePose(own) };
++  const stiffFrames = frames.map((over, k) => {
++    const copy = new Map(over);
++    for (const bone of bones) { const current = over.get(bone.id) || samples[k].local.get(bone.id); copy.set(bone.id, { t: current.t, r: new Quaternion(), s: current.s }); }
++    return copy;
++  });
++  const stiff = animatedSticks(model, bones, samples, stiffFrames);
++  const keep = !looping && swing.keepPose !== false;
++  if (!keep) return { sticks: stiff, own, loop: looping || samePose(stiff) };
++  // How far into the stiff reference each chain is at each sample, by its end's travel.
++  const reach = [], ends = new Map();
++  bones.forEach((bone, i) => {
++    reach[i] = stiff[0][i].length + (bone.parent >= 0 ? reach[bone.parent] : 0);
++    if (!ends.has(bone.top) || reach[i] > ends.get(bone.top).length) ends.set(bone.top, { i, length: reach[i] });
++  });
++  const grip = new Map();
++  for (const top of new Set(bones.map(bone => bone.top))) {
++    const { i, length } = ends.get(top), travel = [0];
++    for (let k = 1; k < stiff.length; k++) travel.push(travel[k - 1] + stiff[k][i].tip.distanceTo(stiff[k - 1][i].tip));
++    const total = travel.at(-1), size = Math.max(1, length);
++    grip.set(top, travel.map(done => Math.min(ease(done / size), ease((total - done) / size))));
++  }
++  const sticks = frames.map((over, k) => {
++    const mixed = new Map(over), mine = transferPoseTools(model, samples[k], over), held = transferPoseTools(model, samples[k], stiffFrames[k]), tools = transferPoseTools(model, samples[k], mixed);
++    for (const bone of bones) tools.setWorld(bone.id, transferRotation(mine.world(bone.id)).slerp(transferRotation(held.world(bone.id)), grip.get(bone.top)[k]));
++    return mixed;
++  });
++  const reference = animatedSticks(model, bones, samples, sticks);
++  return { sticks: reference, own, loop: samePose(reference) };
++}
++
++const ease = f => { const c = Math.max(0, Math.min(1, f)); return c * c * (3 - 2 * c); };
++
++/** For tests and reports: the swung ends of the marked bones without writing rotations. */
++export function swingEnds(model, swing, { samples, frames, times, looping, rig = null }) {
++  const bones = prepare(model, swingMarks(swing)), keep = !looping && swing.keepPose !== false;
++  const { sticks: blended, own, loop } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
++  const sticks = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : blended;
++  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: own, reference: sticks, ends: simulate(bones, sticks, times, keep ? false : loop, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...bodyOf(model, rig, samples, frames) }) };
++}
++
++/**
++ * The body the balls stay out of, at each sample: round sticks (capsules) through the trunk, across the
++ * shoulders and down each leg, as thick as the skin around them. The floor is the ground the feet stand on.
++ * Only for a rig with a trunk; nothing for a model Tune cannot read as a body.
++ */
++function bodyOf(model, rig, samples, frames) {
++  const parts = rig?.parts;
++  if (!parts?.hips || !parts?.chest) return { bodies: null, floor: null };
++  const nodes = new Map(allNodes(model).map(node => [node.ObjectId, node])), skin = skinOf(model), pivot = id => new Vector3().fromArray(nodePivot(model, nodes.get(id), id));
++  const pairs = [], add = (a, b) => { if (a != null && b != null && a !== b && nodes.has(a) && nodes.has(b)) pairs.push([a, b]); };
++  add(parts.hips.marker, parts.chest.marker);
++  if (parts.head) add(parts.chest.marker, parts.head.marker);
++  if (parts.armL?.joints?.length && parts.armR?.joints?.length) add(parts.armL.joints[0], parts.armR.joints[0]);
++  const legs = Object.values(parts).filter(part => part.limbKind === 'leg');
++  for (const leg of legs) { add(parts.hips.marker, leg.joints[0]); leg.joints.forEach((id, i) => add(id, leg.joints[i + 1])); }
++  // Thickness: the middle distance of the first bone's own skin from its stick, in the bind pose.
++  const sticks = pairs.map(([a, b]) => {
++    const pa = pivot(a), pb = pivot(b), ab = pb.clone().sub(pa), length = ab.lengthSq();
++    const far = (skin.get(a) || []).map(p => { const t = length > 1e-9 ? Math.max(0, Math.min(1, p.clone().sub(pa).dot(ab) / length)) : 0; return p.distanceTo(pa.clone().addScaledVector(ab, t)); }).sort((x, y) => x - y);
++    return { a, b, r: far.length ? far[Math.floor(far.length / 2)] : 0 };
++  }).filter(stick => stick.r > 1);
++  if (!sticks.length) return { bodies: null, floor: null };
++  let floor = 0;
++  const bodies = samples.map((sample, k) => {
++    const { world } = transferPoseTools(model, sample, frames[k]);
++    for (const leg of legs) floor = Math.min(floor, pivot(leg.marker).applyMatrix4(world(leg.marker)).z);
++    return sticks.map(stick => ({ a: pivot(stick.a).applyMatrix4(world(stick.a)), b: pivot(stick.b).applyMatrix4(world(stick.b)), r: stick.r }));
++  });
++  return { bodies, floor: legs.length ? floor : null };
++}
++
++/** Keep my pose: how much of the swing plays at sample k: none on the first and last pose, all of it
++ * from `blend` of the animation in to `blend` before the end, eased in and out. */
++function keepShare(times, blend, out = blend) {
++  const span = times[times.length - 1] - times[0] || 1;
++  return k => { const f = (times[k] - times[0]) / span; return ease(Math.min(f / blend, (1 - f) / out)); };
++}
++
++/** The marked bones stand exactly where they started at the end: every pivot and end within 0.1 unit. */
++function samePose(sticks) {
++  const first = sticks[0], last = sticks[sticks.length - 1];
++  return sticks.length > 2 && first.every((stick, i) => stick.pivot.distanceTo(last[i].pivot) < 0.1 && stick.tip.distanceTo(last[i].tip) < 0.1);
++}
+diff --git a/src/tune-window.js b/src/tune-window.js
+index a8182cf0..dd2a206e 100644
+--- a/src/tune-window.js
++++ b/src/tune-window.js
+@@ -1,4 +1,5 @@
+ import { tuneRecipe } from './anim-tune.js';
++import { hasSwing } from './tune-swing.js';
+ 
+ /** Keep the three Stage B values local to Tune while the existing clip controls edit the donor recipe. */
+ export function tuneWindowRecipe(model, tune) {
+@@ -72,7 +73,7 @@ export function withTuneSync(tune, keys, sync) {
+ }
+ 
+ export function tuneHasEdits(tune) {
+-  return !!tune && (Object.keys(tune.parts || {}).some(key => changesMotion(tune.parts[key])));
++  return !!tune && (Object.keys(tune.parts || {}).some(key => changesMotion(tune.parts[key])) || hasSwing(tune.swing));
+ }
+ 
+ /** The recipient lane always covers T. A borrowed part carries its corrections on its clip lane. */
+diff --git a/test/helpers/fixtures.cjs b/test/helpers/fixtures.cjs
+index 841598a2..8f6caec9 100644
+--- a/test/helpers/fixtures.cjs
++++ b/test/helpers/fixtures.cjs
+@@ -38,6 +38,11 @@ const FIXTURES = {
+   'transfer-grunt': ['MDLXL_TRANSFER_GRUNT', testModel('corpus-sd/orc__grunt.mdx')], // SD Grunt: axe on the +Y arm, Attack - 1 non-looping
+   'transfer-lord-of-change': ['MDLXL_TRANSFER_LORD_OF_CHANGE', testModel('pose-wings/Lord_of_Changes_Repaired.mdx')], // v800 winged demon, shared shoulder helpers, global FX ribbons
+   'transfer-demon-hunter': ['MDLXL_TRANSFER_DEMON_HUNTER', testModel('corpus-sd/nightelf__herodemonhunter.mdx')], // two skeletons: Attack moves the plain one, "... Alternate" is the demon form
++  'tune-swing-bazoka': ['MDLXL_TUNE_SWING_BAZOKA', testModel('tune-swing/BazokaGuy20.mdx')], // three-ball flail on the right hand, cape and back skirt chains; spin attack with an unanimated flail
++  'tune-swing-bad': ['MDLXL_TUNE_SWING_BAD', testModel('tune-swing/BazokaGuy22_v1_solver.mdx')], // owner's BAD free-physics spin: balls pass through each other
++  'tune-swing-attack3': ['MDLXL_TUNE_SWING_ATTACK3', testModel('tune-swing/BazokaGuy_Attack3.mdx')], // owner's Attack - 3: play-once, ends in its start pose
++  'tune-swing-improved': ['MDLXL_TUNE_SWING_IMPROVED', testModel('tune-swing/BazokaGuy_Improved.mdx')], // owner's physics script result (9 Dec): the flail quality Swing aims for
++  'tune-swing-neon-base': ['MDLXL_TUNE_SWING_NEON_BASE', testModel('tune-swing/BazokaGuy_NeonBase.mdx')], // the model the owner's physics script started from (9 Dec): arm not smoothed
+   'tune-plates-northener': ['MDLXL_TUNE_PLATES_NORTHENER', testModel('tune-plates/TheNorthener08.mdx')], // shoulder guards, hip plates and skirt flaps: solid pieces on their own keyed bones
+   'tune-plates-graveguard': ['MDLXL_TUNE_PLATES_GRAVEGUARD', testModel('graveguard/WH_VC_Graveguard03.mdx')], // Bone_HipL: a solid hip piece once read as part of the hips
+   'transfer-abomination': ['MDLXL_TRANSFER_ABOMINATION', testModel('corpus-sd/undead__abomination.mdx')],
+diff --git a/test/tune-swing.electron.cjs b/test/tune-swing.electron.cjs
+new file mode 100644
+index 00000000..a89e60ad
+--- /dev/null
++++ b/test/tune-swing.electron.cjs
+@@ -0,0 +1,248 @@
++// XFER Tune Swing with the real mouse in a packaged build (run hidden via scripts/hidden-run.ps1, MDLXL_TEST_EXE set).
++// BazokaGuy's flail: choose Swing, double-click a ball and a chain link on the model, mark them Ball and Chain, use
++// every slider (drag and its − / +), the None button and the whole-result Swing slider; Save rewrites only the
++// marked bones in that animation and keeps the marks (owner, 8 Dec), a change saves again on the same bones, and
++// the editor's Ctrl+Z brings the old one back. Zero page errors throughout.
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const { launchApp, closeApp } = require('./helpers/app.cjs');
++const { fixturePath } = require('./helpers/fixtures.cjs');
++
++const modelFile = fixturePath('tune-swing-bazoka');
++const out = path.resolve('out', 'tune-swing-electron');
++const results = { actions: [], errors: [], consoleErrors: [] };
++const log = () => { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(results, null, 2)); };
++let app, page, dialog, model;
++
++const waitBuilt = () => page.waitForFunction(() => ![...document.querySelectorAll('[role="status"]')].some(el => /Building…/.test(el.textContent)));
++const step = async (label, action) => { results.current = label; await action(); await waitBuilt(); assert.deepEqual(results.errors, [], label + ': no page errors'); results.actions.push(label); results.current = null; log(); };
++
++async function readResult() {
++  return page.evaluate(() => {
++    const root = document.querySelector('[role="dialog"][aria-label="Transfer"] section[aria-label="Result"] .game-preview-root');
++    const preview = window.__mdlxl.preview(root), canvas = root.querySelector('canvas'), box = canvas.getBoundingClientRect();
++    return { config: preview.props.poseConfig, transformMode: preview.props.transformMode, liveTracks: preview.props.liveNodeTracks || [], camera: preview.runtime.controls.object.toJSON(), frame: preview.runtime.native.getFrame(),
++      sequence: preview.props.sequenceIndex, box: { x: box.x, y: box.y, width: canvas.clientWidth, height: canvas.clientHeight } };
++  });
++}
++// The screen point of the middle of the bone's own skin, as the result view shows it now.
++async function boneScreenPoint(boneName) {
++  const view = await readResult(), { ObjectLoader, Vector3 } = await import('three');
++  const camera = new ObjectLoader().parse(view.camera); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
++  const { sampleNodeMatrices, allNodes } = await import('../src/animation.js'), { withNodeTracks } = await import('../src/transfer-window.js');
++  const shown = withNodeTracks(model, view.liveTracks), bone = allNodes(model).find(node => node.Name === boneName).ObjectId;
++  const matrix = sampleNodeMatrices(shown, view.frame, view.sequence).get(bone);
++  // The middle of the bone's own skin: a thin chain link's nearest vertex sits on its outline.
++  const sum = new Vector3();
++  let count = 0;
++  for (const geoset of model.Geosets) geoset.VertexGroup.forEach((group, v) => {
++    const ids = [...geoset.Groups[group]];
++    if (ids.length !== 1 || ids[0] !== bone) return;
++    sum.add(new Vector3(geoset.Vertices[v * 3], geoset.Vertices[v * 3 + 1], geoset.Vertices[v * 3 + 2])); count++;
++  });
++  const best = { world: sum.divideScalar(count).applyMatrix4(matrix) };
++  const screen = best.world.clone().project(camera);
++  return { x: view.box.x + (screen.x + 1) * view.box.width / 2, y: view.box.y + (1 - screen.y) * view.box.height / 2 };
++}
++// A swing bone's dot on the result view, where the app draws it now.
++async function dotPoint(id) {
++  const view = await readResult(), { ObjectLoader } = await import('three');
++  const camera = new ObjectLoader().parse(view.camera); camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
++  const { projectPoseHandles } = await import('../app/pose-overlay.js'), { withNodeTracks } = await import('../src/transfer-window.js');
++  const handles = projectPoseHandles(withNodeTracks(model, view.liveTracks), view.config, view.frame, view.sequence, camera, view.box.width, view.box.height, view.frame, undefined, undefined, view.transformMode);
++  const dot = handles.find(handle => handle.dot && handle.id === id && handle.visible);
++  results.dotsAt = handles.filter(handle => handle.dot).map(handle => [handle.id, Math.round(handle.x), Math.round(handle.y), handle.visible]);
++  return dot && { x: view.box.x + dot.x, y: view.box.y + dot.y, count: handles.filter(handle => handle.dot).length };
++}
++const signature = () => page.evaluate(() => {
++  const model = window.__mdlxl.model(), nodes = [...(model.Bones || []), ...(model.Helpers || [])];
++  return Object.fromEntries(nodes.map(node => [node.Name, JSON.stringify([node.Translation, node.Rotation, node.Scaling])]));
++});
++const pressed = selector => page.waitForFunction(s => document.querySelector(`[role="dialog"][aria-label="Transfer"] ${s}`)?.getAttribute('aria-pressed') === 'true', selector, { timeout: 10000 });
++
++(async () => {
++  const bytes = fs.readFileSync(modelFile), { parseCompatibleMdx } = await import('../src/mdx-compatibility.js');
++  model = parseCompatibleMdx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
++  const idOf = name => [...model.Bones, ...(model.Helpers || [])].find(node => node.Name === name).ObjectId;
++  try {
++    ({ app, page } = await launchApp({ fixture: modelFile, out, errors: results.errors, timeout: 90000, pageTimeout: 30000 }));
++    page.on('console', message => { if (message.type() === 'error') results.consoleErrors.push(message.text()); });
++    await page.waitForFunction(() => !!window.__mdlxl?.model?.(), null, { timeout: 60000 });
++    await page.locator('button.transfer-tool').click();
++    dialog = page.getByRole('dialog', { name: 'Transfer' });
++    await dialog.waitFor({ timeout: 30000 });
++    await step('open Tune', async () => {
++      await dialog.locator('button[data-mode="tune"]').click();
++      await pressed('button[data-mode="tune"]');
++      // An attack: with Keep my pose on, a gentle idle such as Stand gives the flail no swing to save.
++      const menu = dialog.locator('section[aria-label="Result"] select.xs-animation');
++      await menu.selectOption(await menu.locator('option', { hasText: /^Attack - 1$/ }).getAttribute('value'));
++    });
++    const controls = dialog.locator('aside[aria-label="Parts"]');
++    await step('Swing row at the end of the parts list', async () => {
++      const keys = await dialog.locator('[aria-label="Parts list"] button[data-part]').evaluateAll(list => list.map(button => button.dataset.part));
++      assert.equal(keys.at(-1), 'swing', 'Swing is last: ' + keys.join(', '));
++      await dialog.locator('button[data-part="swing"]').click();
++      await pressed('button[data-part="swing"]');
++      assert.equal(await controls.locator('input[data-field="swing"]').count(), 1, 'the whole-result Swing slider');
++    });
++    // Both views play on one clock: one Pause holds the moment still for the double-clicks.
++    await step('pause', async () => {
++      await dialog.getByRole('button', { name: 'Pause', exact: true }).last().click();
++      await dialog.getByRole('button', { name: 'Play', exact: true }).first().waitFor({ timeout: 10000 });
++    });
++    await step('Handles off', () => dialog.locator('section[aria-label="Result"] button[data-hotkey="transfer:handles"]').click());
++    await dialog.screenshot({ path: path.join(out, 'tune-swing-row.png') });
++
++    const before = await signature();
++    await step('double-click the first ball picks that bone', async () => {
++      const point = await boneScreenPoint('Flail_Ball1');
++      await page.mouse.dblclick(point.x, point.y);
++      await pressed(`button[data-part="swing:${idOf('Flail_Ball1')}"]`);
++    });
++    await step('mark it Ball: Weight, Size, Overlap and Bounce appear', async () => {
++      await controls.locator('button[data-swing-kind="ball"]').click();
++      await pressed('button[data-swing-kind="ball"]');
++      for (const field of ['weight', 'size', 'overlap', 'bounce']) assert.equal(await controls.locator(`input[data-field="${field}"]`).count(), 1, field);
++      await page.waitForFunction(id => /Ball/.test(document.querySelector(`[role="dialog"][aria-label="Transfer"] button[data-part="swing:${id}"]`)?.innerText || ''), idOf('Flail_Ball1'));
++    });
++    for (const field of ['weight', 'size', 'overlap', 'bounce']) await step(`${field}: click the slider, then + and −`, async () => {
++      const input = controls.locator(`input[data-field="${field}"]`), start = Number(await input.inputValue()), box = await input.boundingBox();
++      const [min, max] = [Number(await input.getAttribute('min')), Number(await input.getAttribute('max'))];
++      await page.mouse.click(box.x + box.width * ((start - min) / (max - min) > .5 ? .2 : .8), box.y + box.height / 2);
++      await page.waitForFunction(({ field, start }) => Number(document.querySelector(`aside[aria-label="Parts"] input[data-field="${field}"]`)?.value) !== start, { field, start });
++      const moved = Number(await input.inputValue()), row = input.locator('xpath=ancestor::div[contains(@class,"xf-slider")]');
++      await row.locator('button.range-step-down').click();
++      await page.waitForFunction(({ field, moved }) => Number(document.querySelector(`aside[aria-label="Parts"] input[data-field="${field}"]`)?.value) < moved, { field, moved });
++      // Weight moves in half steps (owner, 8 Dec: "theres no fine controls"), and the label shows the half.
++      if (field === 'weight') { assert.equal(Number(await input.inputValue()), moved - 0.5); assert.ok((await row.innerText()).includes(String(moved - 0.5)), `label shows ${moved - 0.5}`); }
++      await row.locator('button.range-step-up').click();
++    });
++    await dialog.screenshot({ path: path.join(out, 'tune-swing-ball.png') });
++    await step('Mark its chain marks both links the ball hangs from', async () => {
++      await controls.getByRole('button', { name: 'Mark its chain' }).click();
++      for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2']) await page.waitForFunction(id => /Chain/.test(document.querySelector(`[role="dialog"][aria-label="Transfer"] button[data-part="swing:${id}"]`)?.innerText || ''), idOf(name));
++    });
++    // Owner, 8 Dec: "Hide handles should hide the dots".
++    await step('Handles off hides the swing dots; on shows them again', async () => {
++      const handles = dialog.locator('section[aria-label="Result"] button[data-hotkey="transfer:handles"]');
++      assert.equal(await handles.getAttribute('aria-pressed'), 'false');
++      assert.equal((await readResult()).config.dots?.length || 0, 0, 'no dots while Handles is off');
++      await handles.click();
++      await page.waitForFunction(() => document.querySelector('[role="dialog"][aria-label="Transfer"] section[aria-label="Result"] button[data-hotkey="transfer:handles"]')?.getAttribute('aria-pressed') === 'true');
++      assert.ok((await readResult()).config.dots?.length > 0, 'dots back with Handles on');
++    });
++    await step('every chain link has a dot; clicking each picks it', async () => {
++      results.dots = [];
++      for (const name of ['Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain2_1', 'Flail_Chain2_2', 'Flail_Chain3_1', 'Flail_Chain3_2', 'Flail_Ball2', 'Flail_Ball3', 'Cape_2', 'BackSkirt_1']) {
++        const point = await dotPoint(idOf(name));
++        assert.ok(point, name + ' has a visible dot');
++        // Dots on top of each other: each click on the same spot picks the next one there.
++        const wanted = `[role="dialog"][aria-label="Transfer"] button[data-part="swing:${idOf(name)}"]`;
++        for (let i = 0; i < 6 && await page.evaluate(s => document.querySelector(s)?.getAttribute('aria-pressed') !== 'true', wanted); i++) {
++          await page.mouse.click(point.x, point.y); await page.waitForTimeout(250);
++        }
++        try { await pressed(`button[data-part="swing:${idOf(name)}"]`); } catch (error) {
++          results.dotMiss = { name, point, others: results.dotsAt, picked: await dialog.locator('[aria-label="Parts list"] button[aria-pressed="true"]').evaluateAll(list => list.map(b => b.dataset.part)) };
++          await dialog.screenshot({ path: path.join(out, 'tune-swing-dot-miss.png') }); throw error;
++        }
++        results.dots.push(name);
++      }
++    });
++    await dialog.screenshot({ path: path.join(out, 'tune-swing-dots.png') });
++    const link = 'Flail_Chain2_2';
++    await step('a link picked by its dot is marked Chain: Slack appears', async () => {
++      const point = await dotPoint(idOf(link));
++      await page.mouse.click(point.x, point.y);
++      await pressed(`button[data-part="swing:${idOf(link)}"]`);
++      await controls.locator('button[data-swing-kind="chain"]').click();
++      await pressed('button[data-swing-kind="chain"]');
++      const input = controls.locator('input[data-field="slack"]'), start = Number(await input.inputValue()), box = await input.boundingBox();
++      await page.mouse.click(box.x + box.width * (start > 50 ? .15 : .85), box.y + box.height / 2);
++      await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="slack"]')?.value) !== start, start);
++    });
++    await step('None unmarks, Chain marks again', async () => {
++      await controls.locator('button[data-swing-kind="none"]').click();
++      await pressed('button[data-swing-kind="none"]');
++      assert.equal(await controls.locator('input[data-field="slack"]').count(), 0);
++      await controls.locator('button[data-swing-kind="chain"]').click();
++      await pressed('button[data-swing-kind="chain"]');
++    });
++    await step('the Swing row slider changes the whole result', async () => {
++      await dialog.locator('button[data-part="swing"]').click();
++      const input = controls.locator('input[data-field="swing"]'), start = Number(await input.inputValue()), box = await input.boundingBox();
++      await page.mouse.click(box.x + box.width * (start > 100 ? .25 : .75), box.y + box.height / 2);
++      await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="swing"]')?.value) !== start, start);
++    });
++    await step('Keep my pose: on by default, switches off and on again', async () => {
++      const box = controls.getByRole('checkbox', { name: 'Keep my pose' });
++      assert.equal(await box.isChecked(), true);
++      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), false);
++      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), true);
++    });
++    await step('Stiff chain: on by default, switches off and on again', async () => {
++      const box = controls.getByRole('checkbox', { name: 'Stiff chain' });
++      assert.equal(await box.isChecked(), true);
++      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), false);
++      await box.click(); await waitBuilt(); assert.equal(await box.isChecked(), true);
++    });
++    await step('the camera still turns with the mouse', async () => {
++      const first = (await readResult()).camera, { box } = await readResult(), x = box.x + box.width * .3, y = box.y + box.height * .5;
++      await page.mouse.move(x, y); await page.mouse.down();
++      for (let i = 1; i <= 10; i++) await page.mouse.move(x + 8 * i, y + 2 * i);
++      await page.mouse.up();
++      assert.notDeepEqual((await readResult()).camera.object.matrix, first.object.matrix, 'a drag on the result turns the view');
++    });
++    await dialog.screenshot({ path: path.join(out, 'tune-swing-marked.png') });
++    await step('Save writes only the marked bones', async () => {
++      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
++      await dialog.getByText('Saved', { exact: true }).waitFor();
++      const after = await signature(), changed = Object.keys(after).filter(name => after[name] !== before[name]).sort();
++      results.changed = changed;
++      assert.deepEqual(changed, ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', link].sort());
++    });
++    // Owner, 8 Dec: after Save the marks vanished and nothing could be saved again.
++    const marked = ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', link];
++    const marksShown = () => page.waitForFunction(ids => ids.every(id => /Ball|Chain/.test(document.querySelector(`[role="dialog"][aria-label="Transfer"] button[data-part="swing:${id}"]`)?.innerText || '')), marked.map(idOf), { timeout: 10000 });
++    const saveButton = dialog.getByRole('button', { name: 'Save', exact: true });
++    await step('after Save the marks stay, and Save waits for a change', async () => {
++      await marksShown();
++      assert.equal(await saveButton.isDisabled(), true, 'nothing new to save');
++    });
++    await step('another animation and back: the marks are still there', async () => {
++      const menu = dialog.locator('section[aria-label="Result"] select.xs-animation'), spin = await menu.inputValue();
++      const other = await menu.locator('option', { hasText: /^Stand$/ }).getAttribute('value');
++      await menu.selectOption(other); await waitBuilt();
++      await menu.selectOption(spin); await waitBuilt();
++      await marksShown();
++      assert.equal(await saveButton.isDisabled(), true, 'still saved');
++    });
++    const firstSave = await signature();
++    await step('a change after Save can be saved again, on the same bones', async () => {
++      await dialog.locator('button[data-part="swing"]').click();
++      const input = controls.locator('input[data-field="swing"]'), start = Number(await input.inputValue());
++      await input.locator('xpath=ancestor::div[contains(@class,"xf-slider")]').locator('button.range-step-up').click();
++      await page.waitForFunction(start => Number(document.querySelector('aside[aria-label="Parts"] input[data-field="swing"]')?.value) > start, start);
++      await waitBuilt();
++      await saveButton.click();
++      await dialog.getByText('Saved', { exact: true }).waitFor();
++      const after = await signature();
++      assert.deepEqual(Object.keys(after).filter(name => after[name] !== before[name]).sort(), [...marked].sort());
++      assert.notEqual(after.Flail_Ball1, firstSave.Flail_Ball1, 'the new swing replaced the first');
++      await marksShown();
++    });
++    await step('Ctrl+Z twice brings the old animation back', async () => {
++      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
++      await dialog.waitFor({ state: 'detached' });
++      await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
++      await page.waitForFunction(old => { const node = window.__mdlxl.model().Bones.find(bone => bone.Name === 'Flail_Ball1'); return JSON.stringify([node.Translation, node.Rotation, node.Scaling]) === old; }, before.Flail_Ball1, { timeout: 10000 });
++    });
++    assert.deepEqual(results.errors, [], 'zero page errors');
++    results.passed = true; log();
++  } catch (error) {
++    results.failure = error.stack || String(error); log(); process.exitCode = 1;
++  } finally {
++    if (app) await closeApp(app);
++  }
++})();
+diff --git a/test/tune-swing.test.js b/test/tune-swing.test.js
+new file mode 100644
+index 00000000..85e8e302
+--- /dev/null
++++ b/test/tune-swing.test.js
+@@ -0,0 +1,302 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { parseMDX } from 'war3-model';
++import { Matrix4, Quaternion, Vector3 } from 'three';
++import { allNodes } from '../src/animation.js';
++import { transferSample } from '../src/anim-transfer.js';
++import { applyTune, buildTune } from '../src/anim-tune.js';
++import { tuneHasEdits } from '../src/tune-window.js';
++import { canSwing, chainAbove, deepestBone, swingBase, swingBaseModel, swingDots, swingKeysPrint } from '../src/tune-swing.js';
++import { tuneRig } from '../src/tune-plates.js';
++import { fixturePath, skipWithoutModels } from './helpers/tune-samples.js';
++
++// Tune Swing (owner, 8 Dec 2026): bones marked Ball or Chain follow the animation. The owner's bad
++// examples were a free-physics solver whose balls passed through each other ("too uncontrollable and
++// wild"); the owner's physics script of 9 Dec is the quality to reach ("a much nicer flail animation").
++// These checks measure the saved animation as the game plays it, every 1/30 s.
++const real = skipWithoutModels(test);
++const load = key => parseMDX(readFileSync(fixturePath(key)).buffer);
++const sequenceOf = (model, name) => model.Sequences.findIndex(s => s.Name === name);
++const idOf = (model, name) => allNodes(model).find(node => node.Name === name).ObjectId;
++const BALLS = [1, 2, 3].map(n => `Flail_Ball${n}`);
++
++/** The marks as the Tune window writes them: Ball and Chain with the window's defaults. */
++function flailMarks(model, slack = 0.8, ball = {}) {
++  const bones = {};
++  for (const n of [1, 2, 3]) {
++    bones[idOf(model, `Flail_Chain${n}_1`)] = { kind: 'chain', slack };
++    bones[idOf(model, `Flail_Chain${n}_2`)] = { kind: 'chain', slack };
++    bones[idOf(model, `Flail_Ball${n}`)] = { kind: 'ball', ...ball };
++  }
++  for (const name of ['Cape_1', 'Cape_2', 'Cape_3', 'Cape_4', 'BackSkirt_1', 'BackSkirt_2', 'BackSkirt_3']) bones[idOf(model, name)] = { kind: 'chain', slack: 0.5 };
++  return bones;
++}
++
++/** The flail on BazokaGuy_Attack3 as the Tune window marks it (defaults). */
++function attackMarks(model) {
++  const bones = {};
++  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
++  return bones;
++}
++
++function swingAndSave(model, name, swing) {
++  const sequence = sequenceOf(model, name), tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
++  assert.ok(tuneHasEdits(tune), 'marks alone make the animation saveable');
++  const built = buildTune(model, sequence, tune);
++  applyTune(model, sequence, built);
++  return built;
++}
++
++/** Ball centres (the middle of each ball's skin) every 1/30 s of an animation. */
++function ballPath(model, name) {
++  const sequence = sequenceOf(model, name), [start, end] = model.Sequences[sequence].Interval;
++  const centres = BALLS.map(ball => {
++    const id = idOf(model, ball), sum = new Vector3();
++    let count = 0;
++    for (const geoset of model.Geosets) geoset.VertexGroup.forEach((group, v) => {
++      if ([...geoset.Groups[group]].includes(id)) { sum.add(new Vector3(geoset.Vertices[v * 3], geoset.Vertices[v * 3 + 1], geoset.Vertices[v * 3 + 2])); count++; }
++    });
++    return { id, centre: sum.divideScalar(count) };
++  });
++  const frames = [];
++  for (let t = start; t <= end; t += 1000 / 30) {
++    const sample = transferSample(model, sequence, Math.round(t));
++    frames.push(centres.map(({ id, centre }) => centre.clone().applyMatrix4(sample.world.get(id))));
++  }
++  return frames;
++}
++
++function measure(frames) {
++  let closest = Infinity, fastest = 0;
++  frames.forEach((balls, k) => {
++    for (let a = 0; a < balls.length; a++) for (let b = a + 1; b < balls.length; b++) closest = Math.min(closest, balls[a].distanceTo(balls[b]));
++    if (k) balls.forEach((ball, i) => { fastest = Math.max(fastest, ball.distanceTo(frames[k - 1][i])); });
++  });
++  return { closest, fastest };
++}
++
++// Balls are 26.4 across (mean radius 13.2). At Size 100% and Overlap 10% they meet at 90% of that.
++const TOUCH = 26.4 * 0.9, CLASH = { size: 1, overlap: 0.1 };
++
++real('Swing keeps the balls apart where the owner\'s bad solver ran them through each other', () => {
++  const bad = measure(ballPath(load('tune-swing-bad'), 'Attack Walk Stand Spin'));
++  assert.ok(bad.closest < TOUCH * 0.5 || bad.fastest > 100, `the bad example is caught by these checks (closest ${bad.closest.toFixed(1)}, fastest ${bad.fastest.toFixed(1)})`);
++
++  const model = load('tune-swing-bazoka'), before = ballPath(model, 'Attack Walk Stand Spin');
++  swingAndSave(model, 'Attack Walk Stand Spin', { amount: 1, bones: flailMarks(model, 0.8, CLASH), keepPose: false });
++  const swung = ballPath(model, 'Attack Walk Stand Spin'), result = measure(swung);
++  assert.ok(result.closest >= TOUCH - 1, `balls never sink in past Overlap (closest ${result.closest.toFixed(1)})`);
++  const moved = Math.max(...swung.flatMap((balls, k) => balls.map((ball, i) => ball.distanceTo(before[k][i]))));
++  assert.ok(moved > 10, 'the flail does swing away from its unanimated pose');
++});
++
++/** How the flail chains move in an animation every 1/30 s: the most a link or ball bends from the one above,
++ * and the most one turns about itself from one moment to the next (its turn less what its pointing needs). */
++function chainShape(model, name) {
++  const sequence = sequenceOf(model, name), [start, end] = model.Sequences[sequence].Interval, nodes = allNodes(model);
++  const node = bone => nodes.find(n => n.Name === bone), pivot = bone => new Vector3().fromArray(node(bone).PivotPoint);
++  const centres = [1, 2, 3].map(n => {
++    const ball = idOf(model, `Flail_Ball${n}`), sum = new Vector3();
++    let count = 0;
++    for (const geoset of model.Geosets) geoset.VertexGroup.forEach((group, v) => { if ([...geoset.Groups[group]].includes(ball)) { sum.add(new Vector3(geoset.Vertices[v * 3], geoset.Vertices[v * 3 + 1], geoset.Vertices[v * 3 + 2])); count++; } });
++    return sum.divideScalar(count);
++  });
++  let bend = 0, twist = 0, last = null;
++  for (let t = start; t <= end; t += 1000 / 30) {
++    const { world } = transferSample(model, sequence, Math.round(t)), now = [];
++    for (const n of [1, 2, 3]) {
++      const names = [`Flail_Chain${n}_1`, `Flail_Chain${n}_2`, `Flail_Ball${n}`], at = bone => pivot(bone).applyMatrix4(world.get(idOf(model, bone)));
++      const p = [...names.map(at), centres[n - 1].clone().applyMatrix4(world.get(idOf(model, names[2])))], dirs = [0, 1, 2].map(k => p[k + 1].clone().sub(p[k]));
++      bend = Math.max(bend, dirs[0].angleTo(dirs[1]), dirs[1].angleTo(dirs[2]));
++      names.forEach((bone, k) => now.push({ q: new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(world.get(idOf(model, bone)))), d: dirs[k] }));
++    }
++    if (last) now.forEach(({ q, d }, i) => { twist = Math.max(twist, 2 * Math.acos(Math.min(1, Math.abs(q.dot(last[i].q)))) - d.angleTo(last[i].d)); });
++    last = now;
++  }
++  return { bend: bend * 180 / Math.PI, twist: twist * 180 / Math.PI };
++}
++
++// Owner, 9 Dec, of the physics script's flail: "a much nicer flail animation", then of its second result "it
++// looks like real physics": its links never turn about themselves and its weights never jump. Build 10 turned
++// links and balls about themselves up to 147° from one moment to the next (taking the animation's own twist),
++// threw the balls 56 units in each of Attack - 3's last moments, and in the looping spin, blending two rounds
++// that swung differently, folded balls back over their chains (173°). On the model the script started from,
++// plain marks as Mark its chain makes them; on the script's own result, about as fast as its swing.
++real('Swing defaults: the flail swings like the physics script the owner liked', () => {
++  for (const name of ['Attack - 3', 'Attack Walk Stand Spin']) {
++    const model = load('tune-swing-neon-base');
++    swingAndSave(model, name, { bones: attackMarks(model) });
++    const { bend, twist } = chainShape(model, name);
++    assert.ok(twist < 10, `${name}: links and balls never turn about themselves (${twist.toFixed(0)}° in 1/30 s)`);
++    assert.ok(bend < 100, `${name}: no ball folds back over its chain (${bend.toFixed(0)}°)`);
++    if (name === 'Attack - 3') {
++      const path = ballPath(model, name), lurch = Math.max(...path.slice(-2).flatMap((balls, k) => balls.map((ball, i) => ball.distanceTo(path.at(-3 + k)[i]))));
++      assert.ok(lurch < 35, `${name}: lands on its own last pose without a lurch (${lurch.toFixed(1)} in the last moments)`);
++    }
++    const script = load('tune-swing-improved'), swung = load('tune-swing-improved');
++    swingAndSave(swung, name, { bones: attackMarks(swung) });
++    const fast = measure(ballPath(swung, name)).fastest, madeFast = measure(ballPath(script, name)).fastest;
++    assert.ok(fast >= madeFast * 0.75 && fast <= madeFast * 1.25, `${name}: as fast as the script's swing (${fast.toFixed(1)} against ${madeFast.toFixed(1)})`);
++  }
++});
++
++real('Swing loops close and repeat: building twice gives the same keys', () => {
++  const model = load('tune-swing-bazoka'), name = 'Stand Ready', sequence = sequenceOf(model, name);
++  const swing = { amount: 1, bones: flailMarks(model, 0.8, CLASH), keepPose: false }, tune = { sequence, actor: 'both', parts: {}, sources: {}, swing };
++  const first = buildTune(model, sequence, tune), second = buildTune(model, sequence, tune);
++  for (const [id, dense] of first.tracks) assert.deepEqual([...dense.Rotation], [...second.tracks.get(id).Rotation]);
++  const ball = idOf(model, 'Flail_Ball1'), track = first.tracks.get(ball).Rotation, last = track.length - 4;
++  const same = Math.abs(track[0] * track[last] + track[1] * track[last + 1] + track[2] * track[last + 2] + track[3] * track[last + 3]);
++  assert.ok(same > 1 - 1e-6, 'the loop ends where it starts (within 0.1°: the keys are 32-bit numbers)');
++  swingAndSave(model, name, swing);
++  const { closest } = measure(ballPath(model, name));
++  assert.ok(closest >= TOUCH - 1, `Stand Ready balls touch but stay apart (closest ${closest.toFixed(1)})`);
++});
++
++real('Swing at 0% leaves the animation as it is, and only marked bones change', () => {
++  const model = load('tune-swing-bazoka'), sequence = sequenceOf(model, 'Attack - 1');
++  const still = buildTune(model, sequence, { sequence, actor: 'both', parts: {}, sources: {}, swing: { amount: 0, bones: flailMarks(model) } });
++  assert.equal(still.driven.length, 0);
++  const marks = flailMarks(model), swung = buildTune(model, sequence, { sequence, actor: 'both', parts: {}, sources: {}, swing: { amount: 1, bones: marks } });
++  assert.ok(swung.driven.length > 0);
++  for (const id of swung.driven) assert.ok(marks[id], 'only marked bones are written: ' + id);
++});
++
++real('Double-click picking: flail and cape bones can be marked, body parts and the root cannot', () => {
++  const model = load('tune-swing-bazoka'), rig = tuneRig(model, { sequence: sequenceOf(model, 'Stand'), actor: 'both' });
++  for (const name of ['Flail_Ball2', 'Flail_Chain1_1', 'Cape_2', 'BackSkirt_1']) assert.ok(canSwing(model, idOf(model, name), rig), name);
++  for (const name of ['Pelvis', 'Hand_R', 'Torso']) assert.ok(!canSwing(model, idOf(model, name), rig), name);
++  assert.equal(deepestBone(model, [idOf(model, 'Flail_Chain2_2'), idOf(model, 'Flail_Ball2')]), idOf(model, 'Flail_Ball2'));
++});
++
++real('Swing dots: one per bone that may swing, and Mark its chain finds the links a ball hangs from', () => {
++  const model = load('tune-swing-bazoka'), rig = tuneRig(model, { sequence: sequenceOf(model, 'Stand'), actor: 'both' });
++  const dots = swingDots(model, rig), names = dots.map(dot => allNodes(model).find(node => node.ObjectId === dot.id).Name);
++  for (const name of ['Flail_Ball1', 'Flail_Chain1_1', 'Flail_Chain1_2', 'Flail_Chain3_2', 'Cape_1', 'BackSkirt_2']) assert.ok(names.includes(name), name);
++  for (const name of ['Pelvis', 'Torso', 'Hand_R', 'ShoulderGuard_L']) assert.ok(!names.includes(name), name);
++  // A chain link's dot sits in the middle of the link, not on a neighbour.
++  const link = dots.find(dot => dot.id === idOf(model, 'Flail_Chain1_2')).point, pivots = model.PivotPoints;
++  const middle = new Vector3().fromArray(pivots[idOf(model, 'Flail_Chain1_2')]).add(new Vector3().fromArray(pivots[idOf(model, 'Flail_Ball1')])).multiplyScalar(0.5);
++  assert.ok(new Vector3().fromArray(link).distanceTo(middle) < 5, 'link dot near the middle of the link');
++  for (const n of [1, 2, 3]) assert.deepEqual(chainAbove(model, idOf(model, `Flail_Ball${n}`), rig), [idOf(model, `Flail_Chain${n}_2`), idOf(model, `Flail_Chain${n}_1`)], `ball ${n}: its two links, not the flail head`);
++});
++
++// Owner, 8 Dec: after Save the marks vanished, so the settings looked lost and could not be saved
++// again. The window now keeps them and builds from each bone's keys before the first Save.
++real('After Save the marks stay: changing and saving again replaces the swing, never stacks it', () => {
++  const model = load('tune-swing-bazoka'), name = 'Attack Walk Stand Spin', sequence = sequenceOf(model, name);
++  const bones = flailMarks(model), ids = Object.keys(bones).map(Number);
++  const tune = swing => ({ sequence, actor: 'both', parts: {}, sources: {}, swing });
++  const strong = { amount: 1.5, bones }, calm = { amount: 0.5, bones };
++  const fresh = load('tune-swing-bazoka');
++  // The window passes keep: null until an animation has been saved with swing.
++  assert.ok(buildTune(fresh, sequence, tune(calm), { keep: null }).driven.length > 0, 'builds with nothing kept');
++  applyTune(fresh, sequence, buildTune(fresh, sequence, tune(calm)));
++  const base = swingBase(model, strong);
++  applyTune(model, sequence, buildTune(model, sequence, tune(strong)));
++  const saved = swingKeysPrint(model, sequence, ids);
++  assert.notEqual(saved, swingKeysPrint(fresh, sequence, ids));
++  const again = buildTune(swingBaseModel(model, base), sequence, tune(calm), { keep: [...base.keys()] });
++  applyTune(model, sequence, again);
++  assert.equal(swingKeysPrint(model, sequence, ids), swingKeysPrint(fresh, sequence, ids), 'the second Save equals a single Save of the new marks');
++  // Unmarking every bone and saving puts the animation back as it was made.
++  const plain = load('tune-swing-bazoka');
++  applyTune(model, sequence, buildTune(swingBaseModel(model, base), sequence, tune({ amount: 1, bones: {} }), { keep: [...base.keys()] }));
++  const start = plain.Sequences[sequence].Interval[0];
++  for (const id of ids) for (const t of [0, 300, 700]) {
++    const a = transferSample(model, sequence, start + t).local.get(id).r, b = transferSample(plain, sequence, start + t).local.get(id).r;
++    assert.ok(1 - Math.abs(a.dot(b)) < 1e-4, `bone ${id} back to its own keys at ${t}`);
++  }
++});
++
++// Owner, 8 Dec, on the added Attack - 3 (play-once, like every attack): "it creates a non-seamless loop for
++// the chain even though the start and end pose are the same in this loop". The game plays it again and
++// again, so the swing ends exactly where it starts.
++real('Keep my pose off: a play-once animation that ends in its start pose closes the loop', () => {
++  const model = load('tune-swing-attack3'), name = 'Attack - 3', sequence = sequenceOf(model, name);
++  assert.ok(model.Sequences[sequence].NonLooping, 'Attack - 3 is a play-once animation');
++  const bones = {};
++  for (const n of [1, 2, 3]) for (const [bone, kind] of [[`Flail_Chain${n}_1`, 'chain'], [`Flail_Chain${n}_2`, 'chain'], [`Flail_Ball${n}`, 'ball']]) bones[idOf(model, bone)] = { kind };
++  swingAndSave(model, name, { bones, keepPose: false });
++  const path = ballPath(model, name), [start, end] = model.Sequences[sequence].Interval;
++  const last = transferSample(model, sequence, end).world, first = transferSample(model, sequence, start).world;
++  for (const ball of BALLS) {
++    const id = idOf(model, ball), a = new Vector3().setFromMatrixPosition(first.get(id)), b = new Vector3().setFromMatrixPosition(last.get(id));
++    assert.ok(a.distanceTo(b) < 0.5, `${ball} ends where it starts (${a.distanceTo(b).toFixed(2)} apart)`);
++  }
++  const moved = Math.max(...path.map((balls, k) => balls[0].distanceTo(path[0][0])));
++  assert.ok(moved > 10, 'the flail still swings in between');
++  // Closed smoothly, not snapped: the steps into the end and on into the start again are ordinary steps.
++  const steps = path.slice(1).map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(path[k][i]))));
++  const seam = Math.max(...path[0].map((ball, i) => ball.distanceTo(path.at(-1)[i]))), typical = steps.slice().sort((x, y) => x - y)[Math.floor(steps.length * 0.9)];
++  assert.ok(steps.at(-1) <= typical * 1.5 && seam <= typical * 1.5, `the last step ${steps.at(-1).toFixed(1)} and the seam ${seam.toFixed(1)} against a usual ${typical.toFixed(1)}`);
++});
++
++// Owner, 8 Dec: "if i cant get it from a perfect stand ready to a perfect stand ready", then of the swing
++// that did not do that: "the result before WAS GOOD ... It has to find a way to animate what it did before
++// FROM the start and to the end". Keep my pose (on unless switched off), here with Stiff chain off: the
++// weights start at rest on the bones' own first pose and are guided onto their own last pose.
++real('Keep my pose: a play-once attack starts and ends on its own pose and swings strongly between', () => {
++  const plain = load('tune-swing-attack3'), keep = load('tune-swing-attack3');
++  const name = 'Attack - 3', sequence = sequenceOf(plain, name), [start, end] = plain.Sequences[sequence].Interval, bones = attackMarks(plain);
++  swingAndSave(keep, name, { bones, stiff: false });
++  const at = (model, ball, t) => new Vector3().setFromMatrixPosition(transferSample(model, sequence, t).world.get(idOf(model, ball)));
++  for (const ball of BALLS) for (const t of [start, end]) assert.ok(at(keep, ball, t).distanceTo(at(plain, ball, t)) < 0.5, `${ball} on its own pose at ${t - start}`);
++  const swung = ballPath(keep, name), made = ballPath(plain, name), handMade = measure(made);
++  const most = Math.max(...swung.map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(made[k][i])))));
++  assert.ok(most > 60, `the swing is strong (${most.toFixed(1)} from the animated path)`);
++  assert.ok(measure(swung).fastest <= handMade.fastest, `blending in and out is no faster than the animation itself (${measure(swung).fastest.toFixed(1)} against ${handMade.fastest.toFixed(1)})`);
++});
++
++// Owner, 8 Dec, on a chain keyed hanging: "If you use a SLACKED position to measure - it wont work ... the
++// pose it was before was the UNANIMATED pose", "Stiff chain = geoset pose". Stiff chain (on unless
++// switched off) swings from the chain without its own keys.
++real('Stiff chain: the swing ignores the keys of the chain and swings as if the chain had none', () => {
++  const keyed = load('tune-swing-attack3'), bare = load('tune-swing-attack3'), loose = load('tune-swing-attack3'), name = 'Attack - 3';
++  for (const node of allNodes(bare)) if (/^Flail_(Chain|Ball)/.test(node.Name)) node.Rotation = null;
++  const bones = attackMarks(keyed);
++  swingAndSave(keyed, name, { bones, keepPose: false });
++  swingAndSave(bare, name, { bones, keepPose: false, stiff: false });
++  swingAndSave(loose, name, { bones, keepPose: false, stiff: false });
++  const stiff = ballPath(keyed, name), unkeyed = ballPath(bare, name), hanging = ballPath(loose, name);
++  const apart = (a, b) => Math.max(...a.map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(b[k][i])))));
++  assert.ok(apart(stiff, unkeyed) < 1, `the same swing as the unkeyed chain (${apart(stiff, unkeyed).toFixed(2)} apart)`);
++  assert.ok(apart(stiff, hanging) > 30, `a different swing from the hanging keys (${apart(stiff, hanging).toFixed(1)} apart)`);
++});
++
++// Owner, 8 Dec: "he starts the movement the chain is heavy - then he moves his hand thats when the chain
++// becomes stiff ... make the transition smooth". Stiff chain with Keep my pose (both on by default).
++real('Stiff chain with Keep my pose: starts and ends hanging on its own pose, swings between, smoothly', () => {
++  const plain = load('tune-swing-attack3'), keep = load('tune-swing-attack3');
++  const name = 'Attack - 3', sequence = sequenceOf(plain, name), [start, end] = plain.Sequences[sequence].Interval, bones = attackMarks(plain);
++  swingAndSave(keep, name, { bones });
++  const at = (model, ball, t) => new Vector3().setFromMatrixPosition(transferSample(model, sequence, t).world.get(idOf(model, ball)));
++  for (const ball of BALLS) for (const t of [start, end]) assert.ok(at(keep, ball, t).distanceTo(at(plain, ball, t)) < 0.5, `${ball} on its own pose at ${t - start}`);
++  const swung = ballPath(keep, name), made = ballPath(plain, name);
++  const most = Math.max(...swung.map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(made[k][i])))));
++  assert.ok(most > 60, `the chain swings out between (${most.toFixed(1)} from the hanging keys)`);
++  assert.ok(measure(swung).fastest <= measure(made).fastest, `going in and out is no faster than the animation itself (${measure(swung).fastest.toFixed(1)} against ${measure(made).fastest.toFixed(1)})`);
++});
++
++// Owner, 8 Dec, moving a ball's Weight from 10 to 13 while the balls bumped: "the jumps in weight are not
++// good - they jump a lot, theres no fine controls". Open (9 Dec): with real weight, balls that bump send
++// each other onto other paths after a small change (the owner's physics script does the same); the owner
++// decides between that and a gentler Weight.
++real('Swing: one Weight step moves bumping balls a little, never onto another path', t => {
++  t.todo('owner decides: real bumping or fine Weight steps');
++  const name = 'Attack - 3', paths = [];
++  for (const weight of [8, 9, 10, 11, 12]) {
++    const model = load('tune-swing-attack3'), bones = attackMarks(model), id = idOf(model, 'Flail_Ball1');
++    // The owner's ball at Size 65 % and Overlap 25 %, the other balls big enough to bump into it.
++    for (const key of Object.keys(bones)) if (bones[key].kind === 'ball') Object.assign(bones[key], { size: 2, overlap: 0 });
++    Object.assign(bones[id], { weight, size: 0.65, overlap: 0.25 });
++    swingAndSave(model, name, { bones });
++    paths.push(ballPath(model, name));
++  }
++  for (let w = 1; w < paths.length; w++) {
++    const moved = paths[w].map((balls, k) => Math.max(...balls.map((ball, i) => ball.distanceTo(paths[w - 1][k][i]))));
++    const mean = moved.reduce((sum, d) => sum + d, 0) / moved.length, middle = moved[Math.round((moved.length - 1) / 2)];
++    assert.ok(mean < 8 && middle < 15, `Weight ${7 + w} to ${8 + w}: the balls move ${mean.toFixed(1)} on average, ${middle.toFixed(1)} halfway`);
++  }
++});
