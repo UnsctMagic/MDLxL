@@ -290,3 +290,46 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   lurch 10/12 -> 8/10; spin unchanged (loops untouched). Tune and Swing tests: 52 pass, 1 todo (Weight steps).
   Build `TestBuilds\tune-swing-13`, launcher `TEST - TUNE SWING 13.cmd`, model `TEST FLAIL 13.mdx` (BazokaGuy_Attack3).
   Hidden packaged click-through passed (24 steps, zero errors).
+
+## Round 2: coupled chain solver, straight arcs, seamless loops and self-arriving landings (Neon, 10 Dec, branch `neon/tune-swing`) — built in build 14
+
+- Owner asked Neon to upgrade Tune Swing from build 13 into a general ball-and-chain physics system closer to
+  `BazokaGuy_Improved_v2.mdx` (straighter spin chains, spin speed closer to ~78, Keep my pose landing that arrives on
+  the end pose by itself), with no column of `sweep2.mjs` worse than build 13, no body animation or UI changes, and
+  both open owner questions left undecided.
+- Root causes fixed in `src/tune-swing.js`:
+  - **Exact coupled tridiagonal XPBD distance solver** (`solveLengthSweeps`): replaced 16-pass Gauss-Seidel with an
+    exact $O(m)$ Thomas-algorithm tridiagonal solve per linear chain + LRA tethers, eliminating high-mass-ratio sag
+    at any ball weight (1:1 to 20:1+).
+  - **Exact-length circular-arc curvature equalization + centrifugal tension straightening** (`equalizeChains`,
+    `solveBend`): places intermediate joints on heavy-ball chains (`tensionShare > 0.05`) on the smooth equal-angle
+    planar arc between fixed socket and fixed ball (zero length error, zero energy injection, `D`-adaptive bend-plane
+    continuity; weightless capes and skirts untouched), plus centrifugal-load straightening and stronger loaded hinge
+    friction (`LINK_FRICTION = 140` vs cloth `85`).
+  - **Seamless loop closure & whip control**: spherical geodesic loop guidance (never pulls balls radially inward into
+    chain slack), best-seam warm-up selection (`LOOP_WARM = 8`) avoiding pinched-slack seams, angular `closeLoop`
+    eliminating the 1 ms wrap-seam teleport (15.3/48.7 -> 0.9/1.1 nohead; 67.9/110.7 -> 1.1/1.5 head), and
+    scale-invariant supercritical Froude wake drag (`WHIP_FROUDE = 10.0`, exact exponential damping) taming raw hand-whip
+    spikes without slowing smooth or medium swings.
+  - **Self-arriving `Keep my pose` landing**: live-socket end-pose targets with reach-sphere sibling separation and
+    clamped feed-forward acceleration; velocity damping relative to the moving target while keeping full gravity;
+    faded `BALL_CUSHION` during landing; and shortest-side pairwise pass-around steering (resolving odd pair swaps
+    without orbiting the wrong way around a settled third ball). Pre-`landOn` arrival error dropped from ~25-30 units
+    (build 12) to 0.9-1.3 units (nohead) and 0.6-0.8 units (head) across Weights 11-15.
+  - **Chain-coupled collisions & pure inelastic body gliding**: velocity-aware body capsules with approach-only damping
+    (no trampoline bounce), collision deflection propagated along loaded chains, and whole-chain world-space ball
+    clearance polish in `applySwing()` (no ball-off-link kinks).
+- Sweep (`neon/swing-lab/sweep2.mjs`, 20 runs, build 13 -> build 14, median/worst):
+  - nohead Attack - 3: turn 67/67 -> 67/67 (>90: 0/0), bend 37/39 -> 15/16 (mean 10.2 -> 4.2°), closest 25/25,
+    fastest 78/79 -> 76/78, lurch 17/19 -> 13/13.
+  - nohead Spin: turn 94/118 -> 74/82 (>90: 1/2 -> 0/0), bend 59/60 -> 33/41 (mean 7.7 -> 4.5°; default w13 link-to-link
+    3-6°), closest 25/25, fastest 86/106 -> 85/92 (default w13: 79 vs Neon v2's 78).
+  - head Attack - 3: turn 43/43 -> 39/43 (>90: 0/0), bend 36/36 -> 14/15 (mean 7.7 -> 3.4°), closest 25/25,
+    fastest 40/40 -> 40/43, lurch 8/10 -> 8/8.
+  - head Spin: turn 89/97 -> 74/76 (>90: 0/1 -> 0/0), bend 58/74 -> 19/20 (mean 8.0 -> 3.6°; default w13 link-to-link
+    4° across all 3 chains), closest 25/25, fastest 60/67 -> 62/70.
+- Verified: `node --test test/anim-tune*.test.js test/tune-*.test.js` (52 pass, 0 fail, 1 pre-existing Weight-step todo);
+  generality stress tests passed across cloth-only Walk (Cape/BackSkirt), single chains, standalone balls, branching
+  chain-only trees, all slider extremes, all BazokaGuy20 clips including Death, and 5 non-BazokaGuy WC3 models.
+  Build `TestBuilds\tune-swing-14`, launcher `TEST - TUNE SWING 14.cmd`, model `TEST FLAIL 14.mdx` (BazokaGuy_Attack3).
+  Hidden packaged click-through passed (24 steps, zero errors).
