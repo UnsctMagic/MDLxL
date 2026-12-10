@@ -8777,6 +8777,7 @@
   "Clip timeline": "Línea de clips",
   "A moment fix. Click to go there; Delete removes it.": "Un ajuste de momento. Haz clic para ir allí; Supr lo quita.",
   "Drag to make this moment fix last longer or shorter. Double-click puts it back.": "Arrastra para que este ajuste de momento dure más o menos. Doble clic lo restablece.",
+  "Drag to choose when this part's changes apply. Double-click puts this end back.": "Arrastra para elegir cuándo se aplican los cambios de esta parte. Doble clic restablece este extremo.",
   "Copy to the other side": "Copiar al otro lado",
   "Sync": "Sincronía",
   "Plus swings this part between its own furthest poses in time with the chest's rise and fall; minus moves it off that beat, early or late. 0 leaves it as it is.": "Con más, esta parte oscila entre sus propias poses extremas al ritmo con que el pecho sube y baja; con menos, se sale de ese ritmo, antes o después. 0 la deja como está.",

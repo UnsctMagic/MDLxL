@@ -14,18 +14,21 @@ const rulerStep = length => [100, 250, 500, 1000, 2000, 5000, 10000].find(step =
  * edge puts that end back; Ease ramps sit at its ends; moment fixes are diamonds. A chained clip's
  * lane has a small x that removes it. The selected part's (`fixKey`) moment fixes also show how long
  * they last: a band `width` ms either side, whose edges drag like a clip's (both ends move together,
- * `onFixWidth(fix, width, live)`) and a double-click puts back. Pointer events only record; the work runs once per display frame
+ * `onFixWidth(fix, width, live)`) and a double-click puts back. In Tune the body lane also carries the
+ * selected own part's range (`bodyLane.range` {from, to, looping}): outside it the part's slider changes
+ * do not count. Its two edges drag on their own (`onRange([from, to], live)`), a double-click puts that
+ * end back, and Ease ramps show where it fades. Pointer events only record; the work runs once per display frame
  * (docs/ARCHITECTURE.md "Only do work someone can see"). Times are result ms, 0..length.
  * `dimmed`: the result view shows another animation; any press on the timeline first calls `onUse`
  * (which brings the view back to the new animation) and then works as usual.
  */
-export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes, selectedLanes = [], onLaneSelect, onLaneChange, onLaneRemove, onFixSelect, onFixDelete, onFixWidth, fixKey = null, limitClips = false, readout, dimmed = false, onUse }) {
+export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes, selectedLanes = [], onLaneSelect, onLaneChange, onLaneRemove, onFixSelect, onFixDelete, onFixWidth, onRange, fixKey = null, limitClips = false, readout, dimmed = false, onUse }) {
   const track = useRef(null), drag = useRef(null), apply = useRef(null), frame = useRef(null);
   frame.current ||= createFrameCoalescer(() => apply.current());
   useEffect(() => () => frame.current.cancel(), []);
   const span = Math.max(1, length), pct = t => `${Math.max(0, Math.min(100, t / span * 100))}%`, widthPct = (a, b) => `${Math.max(0, (Math.min(b, span) - Math.max(a, 0)) / span * 100)}%`;
   const timeAt = (clientX, box) => Math.max(0, Math.min(span, (clientX - box.left) / Math.max(1, box.width) * span));
-  const cancel = () => { const d = drag.current; drag.current = null; frame.current.cancel(); if (d?.lane) onLaneChange(d.lane, null, false); if (d?.fix) onFixWidth(d.fix, null, false); };
+  const cancel = () => { const d = drag.current; drag.current = null; frame.current.cancel(); if (d?.lane) onLaneChange(d.lane, null, false); if (d?.fix) onFixWidth(d.fix, null, false); if (d?.range) onRange(null, false); };
   useWindowKeyClaim(({ event }) => { if (event.key !== 'Escape' || !drag.current) return false; cancel(); return true; }, 0);
   useMousePressLost(() => { if (drag.current) cancel(); });
 
@@ -53,6 +56,13 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { fix, side, box: track.current.getBoundingClientRect(), origin: event.clientX, x: event.clientX, width: fix.width > 0 ? fix.width : FIX_WIDTH, value: null };
   };
+  // The selected part's range (Tune): each edge moves on its own, like a clip's trim.
+  const rangeEdgeDown = (event, range, side) => {
+    if (event.button !== 0) return;
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { range: [range.from, range.to], side, box: track.current.getBoundingClientRect(), origin: event.clientX, x: event.clientX, value: null };
+  };
   const clipDoubleClick = (event, lane) => {
     const edge = edgeAt(event, event.currentTarget.getBoundingClientRect());
     if (!edge || !lane.editable) return;
@@ -73,6 +83,12 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
       onFixWidth(d.fix, d.value, true);
       return;
     }
+    if (d.range) {
+      const moved = (d.x - d.origin) / Math.max(1, d.box.width) * span, [from, to] = d.range, snap = t => Math.round(t / 10) * 10;
+      d.value = d.side === 'left' ? [Math.max(0, Math.min(to - FIX_MIN, snap(from + moved))), to] : [from, Math.min(span, Math.max(from + FIX_MIN, snap(to + moved)))];
+      onRange(d.value, true);
+      return;
+    }
     const dt = (d.x - d.origin) / Math.max(1, d.box.width) * span;
     d.value = d.edge
       ? trimmedClip(d.lane, d.edge, dt)
@@ -86,6 +102,7 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
     const d = drag.current; drag.current = null;
     if (d?.lane) onLaneChange(d.lane, d.value, false);
     if (d?.fix) onFixWidth(d.fix, d.value, false);
+    if (d?.range) onRange(d.value, false);
   };
   const ticks = [];
   // No tick crammed against the right end, where its number would be cut.
@@ -106,6 +123,16 @@ export default function TransferTimeline({ length, time, onSeek, bodyLane, lanes
           </div>;
         })}
         <i className="xt-cursor" style={{ left: pct(time) }}/>
+        {body && onRange && lane.range && (() => {
+          const { from, to, looping } = lane.range, cut = from > 0 || to < span, fade = `${Math.min(50, Math.min(250, (to - from) / 2) / Math.max(1, to - from) * 100)}%`;
+          const edge = side => <i className={'xt-edge xt-edge-' + side} data-range-edge={side} title="Drag to choose when this part's changes apply. Double-click puts this end back."
+            onPointerDown={event => rangeEdgeDown(event, lane.range, side)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={event => { event.stopPropagation(); onRange(side === 'left' ? [0, to] : [from, span], false); }}/>;
+          return <div className={'xt-range' + (cut ? ' xt-range-cut' : '')} data-range={`${Math.round(from)}:${Math.round(to)}`} style={{ left: pct(from), width: widthPct(from, to) }}>
+            {cut && (from > 0 || looping) && <i className="xt-ease xt-ease-in" style={{ width: fade }}/>}
+            {cut && (to < span || looping) && <i className="xt-ease xt-ease-out" style={{ width: fade }}/>}
+            {edge('left')}{edge('right')}
+          </div>;
+        })()}
         {onFixWidth && (lane.fixes || []).filter(fix => fix.key === fixKey).map(fix => {
           const width = fix.width > 0 ? fix.width : FIX_WIDTH, edge = side => <i className={'xt-edge xt-edge-' + side} data-fix-edge={side} title="Drag to make this moment fix last longer or shorter. Double-click puts it back."
             onPointerDown={event => fixEdgeDown(event, fix, side)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDoubleClick={event => { event.stopPropagation(); onFixWidth(fix, FIX_WIDTH, false); }}/>;

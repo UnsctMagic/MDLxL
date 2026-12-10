@@ -25,7 +25,7 @@ import { deleteSequence, standSequenceIndex } from '../src/sequence-editor.js';
 import { allNodes } from '../src/animation.js';
 import { applyTune, buildTune, tuneAim, tuneEndPoint, tuneInnerJoints } from '../src/anim-tune.js';
 import { withTunePlates } from '../src/tune-plates.js';
-import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync } from '../src/tune-window.js';
+import { tuneFromRecipe, tuneWindowRecipe, tuneHasEdits, withTunePart, tuneBodyLane, tuneSequenceKeys, movedSequence, remapTunes, otherSideKey, mirrorTunePart, tuneSyncFollowers, withTuneSync, withTuneRange } from '../src/tune-window.js';
 import { transferForm } from '../src/anim-transfer.js';
 import { applyTransfer, buildTransfer, clearTransferCache, defaultTransferPart, transferAim, transferEndPoint, transferFeatures, transferNodeTracks, transferPartLabel, transferPreviewModel, transferRestoreTracks } from '../src/anim-transfer.js';
 import { transplantSkeleton } from '../src/skeleton-transplant.js';
@@ -1029,10 +1029,10 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   const bodyLane = useMemo(() => {
     const clock = built?.baseClock, sequence = model.Sequences[effective.base.sequence];
     if (!clock || !sequence) return null;
-    if (tuning) return tuneBodyLane(activeTune,sequenceName(model,effective.base.sequence),axis);
+    if (tuning) return tuneBodyLane(activeTune,sequenceName(model,effective.base.sequence),axis,selectedPart && !selectedTaken ? selected : null,!sequence.NonLooping);
     const period = clock.looping ? clock.length / (clock.rate || 1) : clock.length;
     return { id: 'body', label: sequenceName(model, effective.base.sequence), title: 'Body animation', blocks: clipBlocks(0, period, clock.looping, axis) };
-  }, [built, axis, effective.base.sequence, model, tuning, activeTune]);
+  }, [built, axis, effective.base.sequence, model, tuning, activeTune, selected, selectedPart, selectedTaken]);
   const lanes = useMemo(() => clipLanes(effective.parts, clip => { const s = modelOf(clip.source)?.Sequences?.[clip.sequence]; return s?.Interval ? { length: s.Interval[1] - s.Interval[0], looping: !s.NonLooping } : null; }, chipOrder(taken)).map(lane => ({
     ...lane, fixes: tuning ? lane.keys.flatMap(key => (activeTune.parts[key].fixes || []).map((fix,index) => ({key,index,time:fix.time,...(fix.width > 0 ? {width:fix.width} : {})}))) : lane.fixes, editable: true, label: `${sequenceName(modelOf(lane.source), lane.sequence)} - ${nameOf(lane.source)}`, parts: lane.keys.map(transferPartLabel).join(', '),
     title: `${sequenceName(modelOf(lane.source), lane.sequence)} - ${nameOf(lane.source)}: ${lane.keys.map(transferPartLabel).join(', ')}`, blocks: clipBlocks(lane.start, lane.span, lane.looping, axis),
@@ -1077,6 +1077,8 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
       return;
     }
     const part = recipe.parts[fix.key]; if (part?.fixes) setPart(fix.key, { fixes: part.fixes.filter((_, i) => i !== fix.index) }); };
+  // When the selected part's slider changes apply (Tune): live once per frame while an edge of its range drags, one history step on release.
+  const partRange = (range, live) => { if (range == null) endDrag(); else writeTune(withTuneRange(ownTune, selected, range, axis), live); };
   // How long a moment fix lasts (ms either side of it): live once per frame while its band edge drags, one history step on release.
   const fixWidth = (fix, width, live) => {
     if (width == null) { endDrag(); return; }
@@ -1180,7 +1182,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
             </section>}
           </div>
           {!transplanting && <TransferTimeline length={axis} time={viewSeq == null ? time0 - (preview?.start || 0) : 0} onSeek={t => { setPlaying(false); if (preview) setTime(preview.start + t); }} dimmed={viewSeq != null} onUse={showNew}
-            bodyLane={bodyLane} lanes={lanes} limitClips={tuning} selectedLanes={selectedLanes} onLaneSelect={selectLane} onLaneChange={changeLane} onLaneRemove={removeClip} onFixSelect={selectFix} onFixDelete={deleteFix} onFixWidth={fixWidth} fixKey={selected}
+            bodyLane={bodyLane} lanes={lanes} limitClips={tuning} selectedLanes={selectedLanes} onLaneSelect={selectLane} onLaneChange={changeLane} onLaneRemove={removeClip} onFixSelect={selectFix} onFixDelete={deleteFix} onFixWidth={fixWidth} onRange={tuning ? partRange : undefined} fixKey={selected}
             readout={`${preview && viewSeq == null ? ((time0 - preview.start) / 1000).toFixed(2) : '0.00'} s`}/>}
         </main>
         {transplanting ? <aside className="xf-controls xf-transplant" aria-label="Transplant">

@@ -230,3 +230,7 @@
 /* How long the selected part's moment fix lasts: a faint band; its edges drag like a clip's. */
 .transfer-xl .xt-fix-span{position:absolute;top:1px;bottom:1px;background:rgba(255,210,63,.4);border:1px solid #6b4e00;box-sizing:border-box;z-index:3;pointer-events:none}
 .transfer-xl .xt-fix-span>.xt-edge{pointer-events:auto}
+/* Tune: when the selected part's slider changes apply. Only its two edges show until one is moved. */
+.transfer-xl .xt-range{position:absolute;top:1px;bottom:1px;box-sizing:border-box;z-index:2;pointer-events:none;overflow:hidden}
+.transfer-xl .xt-range.xt-range-cut{background:color-mix(in srgb,var(--ui-accent,#71b5f3) 55%,transparent);border:1px solid var(--ui-text,#16191e)}
+.transfer-xl .xt-range>.xt-edge{pointer-events:auto}

@@ -116,6 +116,33 @@ function prepareSync(rig, samples, nodes, model, part, sync, beat, looping) {
   };
 }
 
+const RANGE_FADE = 250;
+
+/** A part's own range [from, to] in ms, or null when its changes cover the whole animation. */
+export function tuneRange(range, length) {
+  if (!Array.isArray(range)) return null;
+  const from = Math.max(0, Number(range[0]) || 0), end = Number(range[1]);
+  const to = Math.min(length, Number.isFinite(end) ? end : length);
+  return from <= 0 && to >= length ? null : [from, Math.max(from, to)];
+}
+
+/**
+ * How much of a part's slider changes (Motion, Sync, Raise / Turn / Roll, Bend) counts at `time`:
+ * 1 inside its range, 0 outside, fading smoothly over up to 250 ms inside each edge. An edge on the
+ * animation's own start or end does not fade, unless the animation loops: a loop's first and last
+ * moment are the same one, so both stay untouched. No range: 1 everywhere.
+ */
+export function tuneRangeWeight(range, time, length, looping) {
+  const span = tuneRange(range, length);
+  if (!span) return 1;
+  const [from, to] = span, fade = Math.min(RANGE_FADE, (to - from) / 2);
+  if (!(fade > 0)) return 0;
+  const smooth = x => { const c = Math.max(0, Math.min(1, x)); return c * c * (3 - 2 * c); };
+  const rise = from <= 0 && !looping ? 1 : smooth((time - from) / fade);
+  const fall = to >= length && !looping ? 1 : smooth((to - time) / fade);
+  return Math.min(rise, fall);
+}
+
 function preparePart(model, rig, ref, samples, nodes, part, edit, beat, looping) {
   const rotationAllowed = id => !isGlobalTrack(nodes.get(id)?.Rotation, model);
   const motion = edit.donor ? 1 : edit.motion ?? 1;
@@ -141,7 +168,14 @@ function preparePart(model, rig, ref, samples, nodes, part, edit, beat, looping)
   const degrees = edit.donor ? [0,0,0] : edit.offset;
   const offsets = transferPartOffsets(model, rig, part, ref, { offset: degrees, fixes: edit.fixes });
   const top = part.joints[0], refAnchor = part.anchor == null ? identity : transferRotation(ref.world.get(part.anchor));
-  const apply = (sample, over, time, length, looping, k) => {
+  const turnTop = (sample, over, offset) => {
+    if (!rotationAllowed(top) || offset.equals(identity)) return;
+    const tools = transferPoseTools(model, sample, over);
+    const frame = part.anchor == null ? identity.clone() : transferRotation(tools.world(part.anchor)).multiply(refAnchor.clone().invert());
+    const turn = frame.clone().multiply(offset).multiply(frame.invert());
+    tools.setWorld(top, turn.multiply(transferRotation(tools.world(top))));
+  };
+  const moveJoints = (sample, over, k) => {
     const local = id => over.get(id) || sample.local.get(id);
     if (sync) sync(k, over);
     for (const [id, mean] of means) over.set(id, { ...local(id), r: transferRotationAmount(mean, local(id).r, motion) });
@@ -149,17 +183,38 @@ function preparePart(model, rig, ref, samples, nodes, part, edit, beat, looping)
       const current = local(rig.body);
       over.set(rig.body, { ...current, t: centre.clone().lerp(current.t, motion) });
     }
-    const offset = offsets.offsetAt(time, length, looping);
-    if (rotationAllowed(top) && !offset.equals(identity)) {
-      const tools = transferPoseTools(model, sample, over);
-      const frame = part.anchor == null ? identity.clone() : transferRotation(tools.world(part.anchor)).multiply(refAnchor.clone().invert());
-      const turn = frame.clone().multiply(offset).multiply(frame.invert());
-      tools.setWorld(top, turn.multiply(transferRotation(tools.world(top))));
-    }
+  };
+  const bendJoints = (sample, over) => {
     for (const [id, delta] of bends) {
-      const current = local(id);
+      const current = over.get(id) || sample.local.get(id);
       over.set(id, { ...current, r: current.r.clone().multiply(delta).normalize() });
     }
+  };
+  // The part's own range (not for a borrowed part: its clip has its own start, end and ease).
+  const ranged = !edit.donor && Array.isArray(edit.range);
+  const touched = ranged ? [...new Set([...part.joints, ...(part.key === 'hips' && rig.body != null ? [rig.body] : [])])] : [];
+  const fixesOnly = ranged ? transferPartOffsets(model, rig, part, ref, { offset: [0,0,0], fixes: edit.fixes }) : null;
+  const apply = (sample, over, time, length, looping, k) => {
+    const weight = ranged ? tuneRangeWeight(edit.range, time, length, looping) : 1;
+    if (weight >= 1) {
+      moveJoints(sample, over, k);
+      turnTop(sample, over, offsets.offsetAt(time, length, looping));
+      bendJoints(sample, over);
+      return;
+    }
+    // Outside the range, or in its fade: the sliders count for `weight`; moment fixes keep their own time.
+    if (weight > 0) {
+      const before = new Map(touched.map(id => [id, over.get(id) || sample.local.get(id)]));
+      moveJoints(sample, over, k);
+      bendJoints(sample, over);
+      for (const [id, was] of before) {
+        const now = over.get(id);
+        if (!now || now === was) continue;
+        over.set(id, { ...now, r: was.r.clone().slerp(now.r, weight), t: was.t.clone().lerp(now.t, weight) });
+      }
+    }
+    const scaled = weight > 0 ? transferPartOffsets(model, rig, part, ref, { offset: (degrees || [0,0,0]).map(value => (Number(value) || 0) * weight), fixes: edit.fixes }) : fixesOnly;
+    turnTop(sample, over, scaled.offsetAt(time, length, looping));
   };
   return { part, edit, apply };
 }
@@ -364,7 +419,10 @@ export function tuneAim(model,sources,tune,key,time,point,{scope='whole'} = {}) 
   const ref = transferSample(model,rig.reference.sequence,rig.reference.frame);
   const target = new Vector3().fromArray(point), initial = tune.parts[key] || {};
   let edit = initial, clamped = false;
-  const evaluate = () => tuneMoment(model,sources,{ ...tune, parts:{...tune.parts,[key]:edit} },key,time,rig,ref);
+  // Whole movement sets the sliders, which count in full only inside the part's range: solve them
+  // there (the range left out), so the values are right wherever the range lets them through.
+  const inFull = value => scope === 'whole' && value.range ? { ...value, range: undefined } : value;
+  const evaluate = () => tuneMoment(model,sources,{ ...tune, parts:{...tune.parts,[key]:inFull(edit)} },key,time,rig,ref);
   let pose = evaluate();
   const bounded = v => { const c = Math.max(-90,Math.min(90,v)); if (Math.abs(v-c)>1e-6) clamped=true; return c; };
   if (scope === 'whole' && pose.middle) {
@@ -391,7 +449,9 @@ export function tuneAim(model,sources,tune,key,time,point,{scope='whole'} = {}) 
     return Math.min(wrapped, pose.length-wrapped);
   };
   const index = scope === 'moment' ? fixes.findIndex(f => distance(f)<(f.width || 250)) : -1;
-  const others = [...base];
+  // A moment fix sits on top of the sliders as they count at this moment (the part's range).
+  const share = scope === 'moment' && !edit.donor ? tuneRangeWeight(edit.range, time, pose.length, pose.looping) : 1;
+  const others = base.map(value => (Number(value) || 0) * share);
   for (const [i,f] of fixes.entries()) {
     if (i===index) continue;
     const x = Math.max(0,1-distance(f)/(f.width || 250)), w=x*x*(3-2*x);
