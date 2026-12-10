@@ -49,6 +49,8 @@ const assert = require('node:assert/strict');
   await page.getByLabel('Material Properties',{exact:true}).selectOption('Color Tint');
   await page.getByLabel('Tint color',{exact:true}).selectOption('12');
   const textureFields=page.getByLabel('Texture',{exact:true});
+  assert.equal(await textureFields.count(),2);
+  await page.getByLabel('Material Properties',{exact:true}).selectOption('Team Color Overlay');
   const middleTexture=await textureFields.nth(1).inputValue();
   await textureFields.nth(0).selectOption('4');assert.equal(await textureFields.nth(2).inputValue(),'4');
   await textureFields.nth(2).selectOption('10');assert.equal(await textureFields.nth(0).inputValue(),'10');assert.equal(await textureFields.nth(1).inputValue(),middleTexture);
