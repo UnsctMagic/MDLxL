@@ -333,3 +333,18 @@ of the ball, ball centre ~14 below, mean radius 13.2; chain links ~20 long.
   chain-only trees, all slider extremes, all BazokaGuy20 clips including Death, and 5 non-BazokaGuy WC3 models.
   Build `TestBuilds\tune-swing-14`, launcher `TEST - TUNE SWING 14.cmd`, model `TEST FLAIL 14.mdx` (BazokaGuy_Attack3).
   Hidden packaged click-through passed (24 steps, zero errors).
+
+## Round 3: flails without keys of their own, on any model (Opus, 13 Dec, branch `neon/tune-swing`) - build 15
+
+- One commit per step, so each can be taken out from the end backwards. A part is a "flail" when its chain ends in a ball
+  and has no rotation keys in the animation; keyed flails, capes and skirts stay bit-identical to build 14
+  (`neon/flail-lab/frozen.mjs`: BazokaGuy Attack - 3 and Spin, head marked or not, difference 0).
+- 1 rest hanging; 2 gravity and limits grow with the chain; 3 fast hand turns drag a lone ball; 4 body from the mesh
+  (`meshBody`); 5 a way round the body only where plain contact fails (`findRoutes`); 6 dips between keys (`clearDips`);
+  7 a slack chain while the ball lies under a low hand (`findLying`); 8 Slack and Swing count from hanging.
+- Tools: `neon/flail-lab/measure.mjs` (30 clips against the hand-made originals), `sheet.sh` (strips), `matrix.mjs`.
+- 23 -> 11 of 30 clips miss a mark; attacks 87 -> 52 degrees off the originals. Still weak: Behemot Attack wind-up, Gor's
+  hard landings, Behemot Hold-Walk, several balls on one hand (no drive, laid route or dips).
+- A swing saved, then the model reopened, counts as keyed: it is then treated like build 14.
+- Build `TestBuilds\tune-swing-15`, launchers `TEST - TUNE SWING 15*.cmd`. Hidden: 24 steps and all four rigged models
+  marked, previewed and saved, zero errors. Open for the owner: whether BazokaGuy gets steps 2, 4 and 5 too.
