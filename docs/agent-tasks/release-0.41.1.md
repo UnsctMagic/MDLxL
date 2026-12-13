@@ -1,6 +1,6 @@
 # Release 0.41.1
 
-Status: in progress (owner, 13 Dec 2026: "showcase goes in, speed fixes goes in ... streamline release, I am afk - that means you run until Gairthos Post.")
+Status: completed, published 13 Dec 2026. Merge `1db28347` (PR #739), tag `v0.41.1`.
 Owner / consolidator: Claude Code session `local_d76c56c9-eac6-4316-9fbb-bcbdc57c018f`
 Updated: 13 Dec 2026
 
@@ -8,7 +8,7 @@ Updated: 13 Dec 2026
 
 - Owner, 7 Dec: 0.42.0 was released by mistake from the Mac session and recalled (PR #734). Ship a
   patch instead: "its just a few extra features and the tune tutorial". "go ahead and do it all".
-- Ships: main at `2576eb5f` (PRs #727, #728, #729, #732, #733; Mac work from #730 is out).
+- 7 Dec plan: main at `2576eb5f` (PRs #727, #728, #729, #732, #733; Mac work from #730 is out).
 - Version 0.41.1 (0.42.0 is burned; users who briefly got 0.42.0 are not offered 0.41.1).
 - Tune tutorial: LowPolyWorks branch `claude/tune-tutorial` (`D:\Claude\LowPolyWorks-tune-tutorial`),
   rebased on LPW main, plus `dist/mdlxl/releases/0.41.1.json` (`24f19609a`). gh-pages copy prepared
@@ -65,5 +65,16 @@ PR #699), updater-bootstrap (needs the 0.20.1 ZIP), updater-release-gate (manual
 
 ## Publishing
 
-Merge PR #739, tag `v0.41.1`, draft, FFmpeg source ZIP from v0.41.0, website (LPW PR and gh-pages), publish, verify
-the public ZIP and the Discord post. Results are in the follow-up PR that completes this note.
+- CI ZIP SHA-256 `301f2102227b1a5e1ac83cd070c9554f5e5b0fe35e15f0e3eb03b2495c1b6c5c`; the public download matches.
+- 15 packaged tests on the CI ZIP pass. `updater-packaged` is flaky: one 30 s restart timeout, then two passes alone.
+- FFmpeg source ZIP reused from v0.41.0 (SHA-256 `01b14874...`). Updater gate skipped: updater, installer and package
+  layout unchanged since 0.41.0.
+- Website: LowPolyWorks PR #113 (`cf1f1192`), gh-pages `90c7769ee`; all 68 files compared with the live site.
+- Discord announcement run 49106469228 succeeded; the post holds the whole release text.
+- Not published: ZIP credits (`claude/credits-and-signup`). Parked: `claude/tune-when`, both flail engines.
+
+## Left over
+
+- `toolbar-modes`: a window closed while it is still opening can show "The interface could not finish drawing". Also in 0.41.0.
+- Stale tests that fail since 0.41.0 or earlier: bone-tools, citadel-studio, fx-emitter-options, manager-menu-hotkeys,
+  particle-picture, particle-prototype (Play step), particle-world-effects (needs more than 900 s), performance-plumbing.
