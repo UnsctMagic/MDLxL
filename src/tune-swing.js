@@ -105,6 +105,8 @@ const ROUTE_PULL = 3000, ROUTE_CALM = 0.8, ROUTE_EASE = 140, ROUTE_TURN = 3, ROU
 // In the last part of the clip (from ROUTE_LAND) a turn over ROUTE_SNAP in a 30th of a second counts as whipping round to
 // the end, anywhere one over ROUTE_JUMP as jumping; the route brakes over ROUTE_BRAKE ms and comes to rest over ROUTE_REST ms.
 const ROUTE_SNAP = 30 * Math.PI / 180, ROUTE_JUMP = 130 * Math.PI / 180, ROUTE_LAND = 0.65, ROUTE_BRAKE = 110, ROUTE_REST = 150;
+// Dips between keys (clearDips): how often they are looked for, and how far one key may turn (radians).
+const DIP_ROUNDS = 4, DIP_MOST = 0.35;
 const SKIN_FULL = 0.8; // share of a bone's skin inside its capsule (meshBody)
 const ANCHOR_SMOOTH_MS = 26; // zero-phase time-domain smoothing of driving anchor (body bones stay untouched)
 const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 780, GUIDE_CALM = 56;
@@ -1614,7 +1616,7 @@ function swungPart(model, bones, swing, { samples, frames, times, looping, rig =
     }
     return best.trouble < found.trouble * 0.8 ? best.ends : own;
   };
-  return { keep: landed, sticks, own: rest, loop: looping, physics, run };
+  return { keep: landed, sticks, own: rest, loop: looping, physics, body, run };
 }
 
 /** The way round the body for each ball of a flail, with its links: { dirs, weight } per bone, or null where the swing is free. */
@@ -1637,6 +1639,97 @@ function findRoutes(bones, physics, free, { bodies, floor }, times, looping) {
     if (route.dirs) for (const j of links) routes[j] = route;
   });
   return { trouble, routes: routes.some(Boolean) ? routes : null };
+}
+
+/**
+ * The finished keys of a flail, seen as the game plays them: the chain turns evenly between two keys, so the ball cuts the
+ * corner of its arc and can dip into the body or the ground where both keys are clear. The keys around such a dip turn
+ * outward by its depth, their neighbours a little with them. The first and the last key stay.
+ */
+function clearDips(bones, dirs, made, sticks, { bodies, floor }, times, looping, most) {
+  const swivel = bones.map(bone => bone.children.length > 1), last = dirs.length - 1, p = new Vector3(), away = new Vector3(), near = new Vector3(), push = new Vector3(), d = new Vector3();
+  if (last < 2) return;
+  bones.forEach((bone, i) => {
+    if (bone.mark.kind !== 'ball') return;
+    const links = [i];
+    while (bones[links[0]].parent >= 0 && !swivel[bones[links[0]].parent]) links.unshift(bones[links[0]].parent);
+    const holder = bones[links[0]].parent, lengths = links.map(j => sticks[0][j].length), reach = lengths.reduce((sum, l) => sum + l, 0);
+    if (holder >= 0 || dirs.some(frame => links.some(j => !frame[j]))) return; // (a chain on a marked head hangs from that head's own swing)
+    const dt = times.slice(1).map((t, k) => (t - times[k]) / 1000), hand = makeHermiteTrack(sticks.map(frame => frame[links[0]].pivot), dt, looping ? last : 0);
+    const radius = links.map(j => j === i ? bone.radius * (Number(bone.mark.size) || 1) : bones[j].linkRadius), root = new Vector3(), side = new Vector3(), still = reach / 1000;
+    const spent = dirs.map(() => 0);
+    for (let round = 0; round < DIP_ROUNDS * most / DIP_MOST; round++) {
+      const turn = dirs.map(() => new Vector3());
+      let dips = false;
+      for (let k = 0; k < last; k++) {
+        const steps = Math.max(1, Math.ceil(dt[k] * 240));
+        for (let s = 0; s < steps; s++) {
+          const f = s / steps;
+          hand(k, f, root);
+          p.copy(root); push.set(0, 0, 0);
+          links.forEach((j, at) => {
+            d.copy(dirs[k][j]).lerp(dirs[k + 1][j], f).normalize();
+            p.addScaledVector(d, lengths[at]);
+            const ball = j === i;
+            if (!ball && at === 0 && links.length > 2) return;
+            const carry = ball ? 1 : reach / Math.max(1e-6, p.distanceTo(root));
+            const low = Math.min(floor + radius[at], root.z + reach * 0.95) - p.z;
+            if (low > still) push.z = Math.max(push.z, low * carry);
+            if (bodies) for (let c = 0; c < bodies[k].length; c++) {
+              const a = bodies[k][c], b = bodies[k + 1][c];
+              closestBetween(a, b, f, p, near);
+              away.copy(p).sub(near);
+              const far = away.length(), room = a.r + radius[at];
+              if (far >= room - still || far < 1e-6) continue;
+              side.copy(away.divideScalar(far)).multiplyScalar((room - far) * carry);
+              const has = push.dot(away);
+              if (has < (room - far) * carry) push.addScaledVector(away, (room - far) * carry - Math.max(0, has));
+            }
+          });
+          if (push.length() < 2 * still) continue;
+          dips = true;
+          const both = (1 - f) * (1 - f) + f * f;
+          for (const [key, w] of [[k, (1 - f) / both], [k + 1, f / both]]) if (w > 0) {
+            side.copy(push).multiplyScalar(w);
+            if (side.lengthSq() > turn[key].lengthSq()) turn[key].copy(side);
+          }
+        }
+      }
+      if (!dips) break;
+      if (looping) (turn[0].lengthSq() > turn[last].lengthSq() ? turn[last] : turn[0]).copy(turn[0].lengthSq() > turn[last].lengthSq() ? turn[0] : turn[last]);
+      const eased = turn.map((own, k) => {
+        const best = own.clone();
+        for (const [step, share] of [[-2, 0.3], [-1, 0.65], [1, 0.65], [2, 0.3]]) {
+          const n = looping ? (k + step + 2 * last) % last : k + step;
+          if (turn[n] && turn[n].length() * share > best.length()) best.copy(turn[n]).multiplyScalar(share);
+        }
+        return best;
+      });
+      eased.forEach((shift, k) => {
+        if (shift.length() < 0.2 * still || !looping && (k === 0 || k === last)) return;
+        p.set(0, 0, 0);
+        links.forEach((j, at) => p.addScaledVector(dirs[k][j], lengths[at]));
+        const was = p.clone().normalize(), limit = p.length() * (most - spent[k]), raw = shift.length();
+        shift.addScaledVector(was, -shift.dot(was));
+        const across = shift.length();
+        if (across < 1e-6 || limit <= 0) return;
+        const moved = Math.min(limit, raw * Math.min(2.2, raw / across));
+        shift.multiplyScalar(moved / across);
+        spent[k] += moved / p.length();
+        const q = unitTurn(was, p.add(shift).normalize());
+        for (const j of links) { dirs[k][j].applyQuaternion(q).normalize(); made[k][j].premultiply(q).normalize(); }
+      });
+    }
+  });
+}
+
+const betweenA = new Vector3(), betweenB = new Vector3();
+/** The point nearest to p on the middle line of a body stick, f of the way from where it is (a) to where it is next (b). */
+function closestBetween(a, b, f, p, out) {
+  betweenA.copy(a.a).lerp(b.a, f);
+  betweenB.copy(a.b).lerp(b.b, f).sub(betweenA);
+  const long = betweenB.lengthSq(), t = long > 1e-9 ? Math.max(0, Math.min(1, out.copy(p).sub(betweenA).dot(betweenB) / long)) : 0;
+  return out.copy(betweenA).addScaledVector(betweenB, t);
 }
 
 /** The swing with each led chain turned, as it is, onto its way round, as firmly as it is held to it there. */
@@ -1667,7 +1760,7 @@ function swingPart(model, swing, context) {
   if (!bones.length) return;
   const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
   if (!amount) return;
-  const { keep, sticks, own, loop, physics, run } = swungPart(model, bones, swing, context), ends = run();
+  const { keep, sticks, own, loop, physics, body, run } = swungPart(model, bones, swing, context), ends = run();
   if (loop && !looping && !keep) ends[ends.length - 1] = Object.assign(ends[0].map(end => end.clone()), { pivots: ends[0].pivots, turn: ends[0].turn });
   const share = keep ? keepShare(times, PIN_IN, PIN_OUT) : () => 1;
   const swivel = bones.map(bone => bone.children.length > 1);
@@ -1775,6 +1868,7 @@ function swingPart(model, swing, context) {
     }
     dirs.push(dir); made.push(rot);
   });
+  if (swing.flail && ballIndices.length === 1) clearDips(bones, dirs, made, physics, body, times, looping, DIP_MOST);
   // Parallel-transport twist removal: carry each link/ball's orientation along its direction path with zero
   // axial spin; where start and end poses are pinned (Keep my pose or loop), carry backward too and blend.
   const pinned = keep || loop;
