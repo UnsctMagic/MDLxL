@@ -19,9 +19,9 @@ export function AppUVWorkspace({
   assignUVMaterial, changeSensitivity, commitUVChanges, commitUVCorners, doc, edit, finishUVPreview, model, openLibrary, preferences, previewModel,
   previewSuspended, saving, closeUVWindow, session, setActiveGeoset, setLiveUV, setSelection, setUVEntrySelection,
   setUvSet, teamColor, texturedModel, toggleMiddleCamera, uncoupleUVSelection, uvEntryId, uvEntrySelection,
-  validSelection, view, uvMinimized, rgbShown, rgbSequence, toggleRGBPreview
+  validSelection, view, uvMinimized, rgbShown, rgbSequence, toggleRGBPreview, hideExtras, setHideExtras
 }) {
-  return (<Suspense fallback={null}><UVWorkspace key={session.id+':'+uvEntryId} sketchDocument={session.id} model={model} materialModel={texturedModel} previewModel={previewModel} revision={doc.revision} activeGeoset={activeGeoset} eligibleSelection={uvEntrySelection} selectionByGeoset={validSelection}
+  return (<Suspense fallback={null}><UVWorkspace key={session.id+':'+uvEntryId} hideExtras={hideExtras} onHideExtras={setHideExtras} sketchDocument={session.id} model={model} materialModel={texturedModel} previewModel={previewModel} revision={doc.revision} activeGeoset={activeGeoset} eligibleSelection={uvEntrySelection} selectionByGeoset={validSelection}
         onSelectionChange={next => setSelection(filterVertexSelection(next, new Set(Object.keys(uvEntrySelection).map(Number)), doc.model))}
         onPreviewSelectionChange={next => {
           setUVEntrySelection(previous => {

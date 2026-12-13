@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {createDemoDocument,openDocument} from '../src/editor-document.js';
+import {createDemoDocument,createNode,openDocument} from '../src/editor-document.js';
 import {applyMaterialPreset,materialPreset,tintTexturePath,setMaterialLayerTexture,MATERIAL_FILTER_MODES} from '../src/material-presets.js';
 import {TEAM_COLORS} from '../src/team-colors.js';
 import {beginUVPreview,uvPreviewModel,applyUVPreviews} from '../src/uv-preview.js';
@@ -10,13 +10,14 @@ const fixture=()=>{const doc=createDemoDocument();doc.apply('base',['Materials',
 // MDX stores static alpha as float32 and adds parser-only defaults to tracks.
 const layerSettings=({_MdxDefaults,...layer})=>({...layer,Alpha:typeof layer.Alpha==='number'?Math.fround(layer.Alpha):layer.Alpha});
 
-test('overlay and fixed tint reproduce the archer armor settings and preserve unrelated data',()=>{
+test('overlay reproduces the archer armor stack and Color Tint builds a 2-layer Modulate2x stack while preserving unrelated data',()=>{
  const doc=fixture(),before=structuredClone(doc.model),base=doc.model.Materials[0].Layers[0].TextureID;
  for(const preset of ['Team Color Overlay','Color Tint']){
   doc.apply(preset,['Materials','Textures'],m=>applyMaterialPreset(m,0,preset,12));
   const layers=doc.model.Materials[0].Layers;
-  assert.deepEqual(layers.map(l=>[l.FilterMode,l.Shading,l.Alpha]),[[0,16,1],[3,0,.05],[5,16,1]]);
-  assert.equal(layers[0].TextureID,base);assert.equal(layers[2].TextureID,base);
+  assert.deepEqual(layers.map(l=>[l.FilterMode,l.Shading,l.Alpha]),preset==='Color Tint'?[[0,16,1],[6,17,1]]:[[0,16,1],[3,0,.05],[5,16,1]]);
+  assert.equal(layers[0].TextureID,base);
+  if(preset==='Team Color Overlay')assert.equal(layers[2].TextureID,base);
   const middle=doc.model.Textures[layers[1].TextureID];
   assert.equal(middle.ReplaceableId,preset==='Color Tint'?0:1);
   if(preset==='Color Tint')assert.equal(middle.Image,tintTexturePath(12));
@@ -93,7 +94,8 @@ test('new direct filters preserve base settings and a returning filter restores 
   doc.apply(preset,['Materials','Textures'],m=>applyMaterialPreset(m,0,preset));
   const expected=preset==='Transparent'?remembered:{...base,FilterMode:mode};
   const check=m=>{assert.deepEqual(m.Materials[0].Layers.map(layerSettings),[layerSettings(expected)]);assert.equal(materialPreset(m,0).preset,preset);assert.equal(m.Textures[m.Materials[0].Layers[0].TextureID].ReplaceableId,0);};
-  check(doc.model);assert.deepEqual(doc.model.Textures,textures);
+  const expectedTextures=previous==='Color Tint'?textures.filter(t=>t.Image!==tintTexturePath(12)):textures;
+  check(doc.model);assert.deepEqual(doc.model.Textures,expectedTextures);
   check(openDocument(doc.serialize('mdx'),'filter.mdx').model);
   doc.undo();assert.deepEqual(doc.serialize('mdx'),before);doc.redo();check(doc.model);
  }
@@ -166,12 +168,106 @@ test('returning to a previous setting restores its last complete material config
  doc.undo();assert.equal(materialPreset(doc.model,0).preset,'Add');doc.redo();assert.deepEqual(doc.model.Materials[0],tinted);
  assert.deepEqual(openDocument(doc.serialize('mdx'),'restored.mdx').model.Materials[0].Layers.map(layerSettings),tinted.Layers.map(layerSettings));
 });
-test('manager changes to either base pass keep static and animated textures paired, without changing the tint',()=>{
- const doc=fixture();applyMaterialPreset(doc.model,0,'Color Tint',12);const mat=doc.model.Materials[0],middle=structuredClone(mat.Layers[1]);
+test('manager changes to either base pass of a 3-layer stack keep static and animated textures paired, without changing the middle layer',()=>{
+ const doc=fixture();applyMaterialPreset(doc.model,0,'Team Color Overlay');const mat=doc.model.Materials[0],middle=structuredClone(mat.Layers[1]);
  doc.model.Textures.push({Image:'Other.blp',ReplaceableId:0,Flags:0});const id=doc.model.Textures.length-1;
  setMaterialLayerTexture(mat,2,id);assert.equal(mat.Layers[0].TextureID,id);assert.deepEqual(mat.Layers[1],middle);
  mat.Layers[1].TextureID=0;mat.Layers[1].Alpha=.25;
  const track={LineType:0,GlobalSeqId:null,Keys:[{Frame:0,Vector:new Uint32Array([id])}]};
  setMaterialLayerTexture(mat,0,track);assert.deepEqual(mat.Layers[2].TextureID,track);assert.notEqual(mat.Layers[0].TextureID,mat.Layers[2].TextureID);
  setMaterialLayerTexture(mat,1,id);assert.deepEqual(mat.Layers[0].TextureID,track);assert.deepEqual(mat.Layers[2].TextureID,track);
+});
+
+test('Color Tint visibly tints grey and colored textures across colors and still recognises legacy saved stacks',()=>{
+ const renderTint=(baseRgb,tint)=>{
+  const doc=fixture();
+  doc.apply('Tint',['Materials','Textures'],m=>applyMaterialPreset(m,0,'Color Tint',tint));
+  const color=TEAM_COLORS[tint],mat=doc.model.Materials[0];
+  assert.equal(materialPreset(doc.model,0).preset,'Color Tint');
+  assert.equal(materialPreset(doc.model,0).tint,tint);
+  const layers=mat.Layers.map(layer=>{
+   const isTint=doc.model.Textures[layer.TextureID]?.Image===tintTexturePath(color.index);
+   return {pixels:new Uint8ClampedArray([...(isTint?color.rgb:baseRgb),255]),filterMode:layer.FilterMode,alpha:layer.Alpha};
+  });
+  return {pixel:Array.from(compositeMaterialPixels(layers,1,1)),tintLayer:mat.Layers.find(l=>doc.model.Textures[l.TextureID]?.Image===tintTexturePath(color.index))};
+ };
+ // Neutral grey and GargoyleSpire-like purple stone with 6 · Green must visibly turn green.
+ const greenGrey=renderTint([128,128,128],6);
+ assert.ok(greenGrey.pixel[1]-greenGrey.pixel[0]>100 && greenGrey.pixel[1]-greenGrey.pixel[2]>100,`green tint on grey was barely visible: ${greenGrey.pixel}`);
+ const greenStone=renderTint([100,75,130],6);
+ assert.ok(greenStone.pixel[1]>greenStone.pixel[0]*2 && greenStone.pixel[1]>greenStone.pixel[2]*2,`green tint on purple stone stayed untinted: ${greenStone.pixel}`);
+ assert.ok((greenGrey.tintLayer?.Shading&17)===17,'tint layer is unshaded and two-sided for 3D previews');
+ const redGrey=renderTint([128,128,128],0).pixel;
+ assert.ok(redGrey[0]-redGrey[1]>100 && redGrey[0]-redGrey[2]>100,`red tint on grey was barely visible: ${redGrey}`);
+ const blueGrey=renderTint([128,128,128],1).pixel;
+ assert.ok(blueGrey[2]-blueGrey[0]>100 && blueGrey[2]-blueGrey[1]>100,`blue tint on grey was barely visible: ${blueGrey}`);
+ const blackGrey=renderTint([128,128,128],24).pixel,snowGrey=renderTint([128,128,128],21).pixel;
+ assert.ok(blackGrey[0]<70 && snowGrey[0]>200,`black and snow tints must separate clearly: black=${blackGrey}, snow=${snowGrey}`);
+ // Legacy 3-layer saved Color Tint stacks remain recognised before and after MDX round-trip.
+ const legacy=fixture();
+ legacy.apply('Legacy tint',['Materials','Textures'],m=>{
+  const base=m.Materials[0].Layers[0],id=m.Textures.push({Image:tintTexturePath(6),ReplaceableId:0,Flags:0})-1;
+  m.Materials[0].Layers=[
+   {...structuredClone(base),FilterMode:0,Shading:16,Alpha:1},
+   {FilterMode:3,Shading:0,TextureID:id,TVertexAnimId:null,CoordId:0,Alpha:.05},
+   {...structuredClone(base),FilterMode:5,Shading:16,Alpha:1},
+  ];
+ });
+ assert.deepEqual(materialPreset(legacy.model,0),{preset:'Color Tint',tint:6});
+ assert.deepEqual(materialPreset(openDocument(legacy.serialize('mdx'),'legacy.mdx').model,0),{preset:'Color Tint',tint:6});
+});
+
+test('changing or disabling Color Tint drops unused added tint textures, remaps all TextureIDs, preserves pre-existing ones, and undoes cleanly',()=>{
+ const doc=fixture();
+ let extraMatId,animMatId;
+ doc.apply('Setup pre-existing tint and extra material',['Materials','Textures'],m=>{
+  m.Textures.push({Image:tintTexturePath(4),ReplaceableId:0,Flags:0}); // pre-existing unused TeamColor04
+  extraMatId=m.Materials.push({PriorityPlane:0,RenderMode:0,Layers:[{TextureID:1,FilterMode:0,Shading:0,CoordId:0,Alpha:1,TVertexAnimId:null}]})-1;
+ });
+ const preExistingPath=tintTexturePath(4);
+ doc.apply('Color Tint Red',['Materials','Textures'],m=>applyMaterialPreset(m,0,'Color Tint',0));
+ // Add a texture AFTER TeamColor00 and reference it from a material, an animated TextureID track, a ribbon material, and a ParticleEmitter2.
+ doc.apply('Add higher-index texture consumers',['Materials','Textures','Nodes','PivotPoints'],m=>{
+  const trailId=m.Textures.push({Image:'Textures\\Trail.blp',ReplaceableId:0,Flags:0})-1;
+  animMatId=m.Materials.push({PriorityPlane:0,RenderMode:0,Layers:[{
+   TextureID:{LineType:0,GlobalSeqId:null,Keys:[{Frame:0,Vector:new Int32Array([trailId])}]},
+   _MdxDefaults:{TextureID:trailId},FilterMode:0,Shading:0,CoordId:0,Alpha:1,TVertexAnimId:null,
+  }]})-1;
+  const ribbonMatId=m.Materials.push({PriorityPlane:0,RenderMode:0,Layers:[{TextureID:trailId,FilterMode:3,Shading:17,CoordId:0,Alpha:1,TVertexAnimId:null}]})-1;
+  const ribbon=createNode(m,'RibbonEmitter');ribbon.MaterialID=ribbonMatId;
+  const sparks=createNode(m,'ParticleEmitter2');sparks.TextureID=trailId;
+ });
+ const afterTrailAdd=doc.serialize('mdx');
+ const tintImages=m=>m.Textures.filter(t=>!t.ReplaceableId && /TeamColor\d+\.blp$/i.test(t.Image)).map(t=>t.Image);
+ const assertTrailValid=m=>{
+  const trailIndex=m.Textures.findIndex(t=>t.Image==='Textures\\Trail.blp');
+  assert.ok(trailIndex>=0,'Trail.blp must remain in Textures');
+  const animLayer=m.Materials[animMatId].Layers[0];
+  assert.equal(animLayer.TextureID.Keys[0].Vector[0],trailIndex,'animated TextureID key remapped');
+  assert.equal(animLayer._MdxDefaults.TextureID,trailIndex,'_MdxDefaults.TextureID remapped');
+  const ribbonMat=m.Materials[m.RibbonEmitters[0].MaterialID];
+  assert.equal(ribbonMat.Layers[0].TextureID,trailIndex,'ribbon material TextureID remapped');
+  assert.equal(m.ParticleEmitters2[0].TextureID,trailIndex,'ParticleEmitter2 TextureID remapped');
+ };
+ // Cycle through several colours: TeamColor00 must be dropped and Trail.blp references remapped.
+ for(const tint of [6,1,4,12]) doc.apply('Color Tint',['Materials','Textures'],m=>applyMaterialPreset(m,0,'Color Tint',tint));
+ assert.deepEqual(tintImages(doc.model).sort(),[preExistingPath,tintTexturePath(12)].sort());
+ assertTrailValid(doc.model);
+ // Another material shares TeamColor12: turning Color Tint off on Material 0 must keep TeamColor12.
+ doc.apply('Mat extra Maroon',['Materials','Textures'],m=>applyMaterialPreset(m,extraMatId,'Color Tint',12));
+ doc.apply('Mat 0 None',['Materials','Textures'],m=>applyMaterialPreset(m,0,'None'));
+ assert.deepEqual(tintImages(doc.model).sort(),[preExistingPath,tintTexturePath(12)].sort());
+ assertTrailValid(doc.model);
+ // Turning Color Tint off on the second material drops TeamColor12, while keeping pre-existing TeamColor04.
+ doc.apply('Mat extra None',['Materials','Textures'],m=>applyMaterialPreset(m,extraMatId,'None'));
+ assert.deepEqual(tintImages(doc.model),[preExistingPath]);
+ assertTrailValid(doc.model);
+ // Undo all the way back to afterTrailAdd restores TeamColor00 and all Trail.blp indices cleanly.
+ for(let i=0;i<7;i++) assert.equal(doc.undo(),true);
+ assert.deepEqual(doc.serialize('mdx'),afterTrailAdd);
+ assertTrailValid(doc.model);
+ // Redo back to the cleaned state works cleanly too.
+ for(let i=0;i<7;i++) assert.equal(doc.redo(),true);
+ assert.deepEqual(tintImages(doc.model),[preExistingPath]);
+ assertTrailValid(doc.model);
 });

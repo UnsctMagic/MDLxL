@@ -274,7 +274,10 @@ export default function App() {
   const [checkedGeosets, setSelectable] = useState(new Set()), [selection, setSelection] = useState({}), [activeGeoset, setActiveGeoset] = useState(0), [uvSet, setUvSet] = useState(0);
   const [normalizer, setNormalizer] = useState(null), normalizerKeepRef = useRef(null);
   const [forgeToolsOpen,setForgeToolsOpen]=useState(false),[forgePreview,setForgePreview]=useState(null),[forgePicking,setForgePicking]=useState(null);
-  const [showAllGeosets, setShowAllGeosets] = useState(true), [hideExtras, setHideExtras] = useState(false);
+  const [showAllGeosets, setShowAllGeosets] = useState(true);
+  // Hide extras is one saved setting shared by the Vertex, Bones and Movement editors and the UV Wrapper.
+  const hideExtras = preferences.hideExtras === true;
+  const setHideExtras = value => changePreferences(previous => ({ ...previous, hideExtras: typeof value === 'function' ? value(previous.hideExtras === true) : value === true }));
   const [activeGeosetTab, setActiveGeosetTab] = useState('all');
   const [viewHoveredGeoset, setViewHoveredGeoset] = useState(null), [selectionHoveredGeoset, setSelectionHoveredGeoset] = useState(null);
   useEffect(() => { setViewHoveredGeoset(null); setSelectionHoveredGeoset(null); }, [mode, preferences.highlightSelection, preferences.viewportAppearance.geosetHighlight.viaView, preferences.viewportAppearance.geosetHighlight.viaSelection]);
@@ -1522,7 +1525,7 @@ export default function App() {
     setBitReplacement({
       original: session, revision: doc.revision, history: selectionHistory, before: selectionState, survivingGeosets,
       geosets: new Set(result.geosetIndices.map(index => draftDoc.model.Geosets[index])),
-      editorView: { view, quadView, tool, cameraMode, storedWorkplane, storedWorkplaneEnabled, overlayModes, cleanViews, hideExtras,
+      editorView: { view, quadView, tool, cameraMode, storedWorkplane, storedWorkplaneEnabled, overlayModes, cleanViews,
         viewport: viewportCaptureAPI.current?.snapshotView() },
     });
     sketchStore.clearTool(); clearZoomAnchor(); setSession(draft); restoreSessionView(draft);
@@ -1568,7 +1571,7 @@ export default function App() {
     setStoredView(editorView.view); setQuadView(editorView.quadView); setVertexViewRequest(null); setCameraAnglesRequest(null);
     setTool(editorView.tool); setCameraMode(editorView.cameraMode);
     setStoredWorkplane(editorView.storedWorkplane); setStoredWorkplaneEnabled(editorView.storedWorkplaneEnabled);
-    setOverlayModes(editorView.overlayModes); setCleanViews(editorView.cleanViews); setHideExtras(editorView.hideExtras);
+    setOverlayModes(editorView.overlayModes); setCleanViews(editorView.cleanViews);
     if (close) { setDialog(null); closeModelTab(original); }
   }
 
@@ -2060,7 +2063,7 @@ export default function App() {
     changeSensitivity, commitUVChanges, commitUVCorners, doc, edit, finishUVPreview, model, openLibrary, preferences, previewModel,
     previewSuspended: previewSuspended || !!uvWindow?.minimized, saving, closeUVWindow, session, setActiveGeoset, setLiveUV, setSelection, setUVEntrySelection,
     setUvSet, teamColor, texturedModel, toggleMiddleCamera, uncoupleUVSelection, uvEntryId, uvEntrySelection,
-    validSelection, view, uvMinimized: !!uvWindow?.minimized, rgbShown, rgbSequence: rgbSequence >= 0 ? rgbSequence : attachematorStandSequence(model), toggleRGBPreview
+    validSelection, view, uvMinimized: !!uvWindow?.minimized, rgbShown, rgbSequence: rgbSequence >= 0 ? rgbSequence : attachematorStandSequence(model), toggleRGBPreview, hideExtras, setHideExtras
   }}/>;
   const textureLibraryDialog = dialog?.type === 'library' && <AppTextureLibrary {...{
     addTexture, dialog, doc, importPart, model, openGameModel, preferences, previewSelection, previewTexture, session, setDialog
