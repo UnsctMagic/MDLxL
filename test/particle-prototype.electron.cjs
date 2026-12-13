@@ -111,10 +111,13 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
     assert.notEqual(afterWidth.model.ParticleEmitters2[0].Width,beforeWidth.model.ParticleEmitters2[0].Width);
     assert.equal(afterWidth.model.ParticleEmitters2[0].Length,beforeWidth.model.ParticleEmitters2[0].Length);
     assert.equal(afterWidth.undo,beforeWidth.undo+1);
-    // The main editor's Rotate handles (fresh profile: Lines). Grab each axis's shaft (its tip
-    // may sit under another handle, as in the main editor) and swing it sideways with the real
+    // The main editor's Rotate handles (fresh profile: Lines). Grab each axis's shaft (where
+    // no other handle covers it, as in the main editor) and swing it sideways with the real
     // mouse: every axis turns the emitter, one undo step each.
-    const turnTip=async(axis,escape)=>{const handle=page.getByRole('slider',{name:'Rotate '+axis,exact:true}),[x1,y1,x2,y2]=await handle.locator('line').evaluate(l=>['x1','y1','x2','y2'].map(k=>Number(l.getAttribute(k)))),box=await handle.evaluate(el=>{const b=el.ownerSVGElement.getBoundingClientRect();return {x:b.x,y:b.y};}),x=box.x+x1+(x2-x1)*.6,y=box.y+y1+(y2-y1)*.6,length=Math.hypot(x2-x1,y2-y1)||1;
+    const turnTip=async(axis,escape)=>{const handle=page.getByRole('slider',{name:'Rotate '+axis,exact:true}),[x1,y1,x2,y2]=await handle.locator('line').evaluate(l=>['x1','y1','x2','y2'].map(k=>Number(l.getAttribute(k)))),box=await handle.evaluate(el=>{const b=el.ownerSVGElement.getBoundingClientRect();return {x:b.x,y:b.y};}),length=Math.hypot(x2-x1,y2-y1)||1,
+        spots=await handle.evaluate((el,[bx,by,x1,y1,x2,y2])=>[.6,.75,.9,.45,.3].map(t=>{const x=bx+x1+(x2-x1)*t,y=by+y1+(y2-y1)*t,hit=document.elementFromPoint(x,y);return {t,x,y,own:el.contains(hit),over:hit?.closest('[aria-label]')?.getAttribute('aria-label')||''};}),[box.x,box.y,x1,y1,x2,y2]),
+        spot=spots.find(s=>s.own);assert.ok(spot,axis+' handle can be grabbed: '+JSON.stringify(spots));
+      const {x,y}=spot;
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-(y2-y1)/length*40,y+(x2-x1)/length*40,{steps:8});if(escape)await page.keyboard.press('Escape');await page.mouse.up();};
     // Key vectors are Float32Arrays, read back through JSON as {0:…,1:…}.
     const turnOf=lab=>Object.values(lab.model.ParticleEmitters2[0].Rotation?.Keys?.[0]?.Vector||[0,0,0,1]).map(Number);
