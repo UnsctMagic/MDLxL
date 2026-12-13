@@ -1,0 +1,16 @@
+import fs from 'node:fs';import zlib from 'node:zlib';import {createRequire} from 'node:module';const W='D:/Claude/MDLxL/.claude/worktrees/neon-tune-swing/';
+const viteDir=fs.realpathSync(W+'node_modules/.bin/..'),req=createRequire(W+'package.json');let esb;try{esb=req('esbuild')}catch{esb=createRequire(fs.realpathSync(W+'node_modules/vite/package.json'))('esbuild')}
+const js=(await esb.build({entryPoints:['D:/Claude/tmp/flails/opus/sbs/entry.js'],bundle:true,minify:true,write:false,format:'iife',nodePaths:[W+'node_modules']})).outputFiles[0].text;
+const J=k=>JSON.parse(fs.readFileSync(`D:/Claude/tmp/flails/opus/sbs/${k}.json`)),o=J('orig'),a=J('old'),n=J('new'),D={},z=v=>v&&{...v,pos:zlib.gzipSync(Buffer.from(v.pos,'base64'),{level:9}).toString('base64')};
+const att=k=>/Attack|Spell|Spin/.test(k),keys=Object.keys(n).sort((x,y)=>0);for(const k of keys)D[k]={orig:z(o[k]),old:z(a[k]),new:z(n[k])};
+const groups={};for(const k of keys){const[m,s]=k.split('|');(groups[m]??=[]).push([k,s])}for(const g of Object.values(groups))g.sort((x,y)=>att(y[0])-att(x[0]));
+const btn=Object.entries(groups).map(([m,l])=>`<div class="row"><b>${m}</b>${l.map(([k,s])=>`<button class="clip" data-k="${k}">${s}</button>`).join('')}</div>`).join('');
+fs.writeFileSync('D:/Claude/tmp/flails/flail-side-by-side.html',`<!doctype html><html lang="en"><meta charset="utf-8"><title>Flails side by side</title><style>
+html,body{margin:0;height:100%}body{display:flex;flex-direction:column;font:14px/1.3 "Segoe UI",sans-serif;background:#f6f7f8;color:#1d2125}
+button{font:inherit;padding:3px 9px;border:1px solid #b9bfc6;border-radius:4px;background:#fff;color:inherit;cursor:pointer}button:hover{background:#eef2f6}button.on{background:#1f5fbf;border-color:#1f5fbf;color:#fff}button:focus-visible{outline:2px solid #1f5fbf;outline-offset:1px}
+#top{padding:8px 12px 4px}.row{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-bottom:5px}.row b{width:110px}.heads{display:grid;grid-template-columns:repeat(3,1fr);font-weight:600;padding:4px 0}.heads span{padding:0 12px}
+#c{flex:1;min-height:0;width:100%;display:block;cursor:grab}#bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px}#scrub{flex:1;min-width:200px}#time{width:52px;font-variant-numeric:tabular-nums}#play{width:66px}.gap{width:10px}</style>
+<div id="top">${btn}</div><div class="heads"><span id="l0">Hand-made</span><span>Old engine (build 14)</span><span>New engine (build 15)</span></div><canvas id="c"></canvas>
+<div id="bar"><button id="play">Pause</button><button class="speed on" data-s="1">Normal</button><button class="speed" data-s="0.5">1/2</button><button class="speed" data-s="0.25">1/4</button><button class="speed" data-s="0.1">1/10</button><span class="gap"></span><button class="view" data-d="0.62,-0.95,0.3">Angle</button><button class="view" data-d="0,-1,0.05">Side</button><button class="view" data-d="1,0,0.05">Front</button><button class="view" data-d="-1,0,0.15">Back</button><input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time"><span id="time"></span></div>
+<script>window.DATA=${JSON.stringify(D)}</script><script>${js.replace(/<\/script/g,'<\\/script')}</script></html>`);
+console.log((fs.statSync('D:/Claude/tmp/flails/flail-side-by-side.html').size/1e6).toFixed(1)+' MB');

@@ -1,5 +1,16 @@
 # Tune Swing: Ball and Chain bones (owner, 8 Dec 2026)
 
+**PAUSED by the owner, 13 Dec 2026. Do not merge and do not ship** either flail engine (the older one on
+`claude/tune-swing`, and the newer one, build 15, on `neon/tune-swing`). Leave both out of every release
+until the owner names them. `neon/tune-swing` is online as a backup only, with no pull request; its history
+also holds the older engine (`74cd4cc8`).
+
+To resume: review notes, plan and build 15 results are in `neon/flail-lab/notes/` (start with
+`opus-build.md`); the side-by-side page is made by `neon/flail-lab/side-by-side/`. Waiting on the owner:
+his look at the side-by-side page, above all BazokaGuy20's Spin, the one BazokaGuy result that changed.
+Known gap: after saving a swing and reopening the model, that clip counts as keyed and swings as build 14.
+Test models stay on his PC in `MDLxL-TestModels/tune-swing` and are not in this backup.
+
 Owner's request: in XFER **Tune**, select bones and mark them **Ball** (weight, size, overlap with other
 balls, bounce/clank) or **Chain** (slack), so a flail, cape or skirt reacts to the hand-made body motion
 instead of being keyed by hand; one **Swing** slider scales the whole result. Owner chose option 2:
