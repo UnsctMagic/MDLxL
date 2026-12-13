@@ -14,42 +14,56 @@ Updated: 13 Dec 2026
   rebased on LPW main, plus `dist/mdlxl/releases/0.41.1.json` (`24f19609a`). gh-pages copy prepared
   in `D:\Claude\tmp\rel0411\lpw-ghpages` (branch `claude/gh-pages-0-41-1`, identical blobs checked).
 
-## State
-
-- Branch `claude/release-0-41-1`, worktree `.claude/worktrees/release-0-41-1`, commit `d8006c7d`
-  (version, README, six-language notes). Package `out/pkg` built from it.
-- Release material: `D:\Claude\tmp\rel0411\material` (body 1,788 characters).
-- QA chain `D:\Claude\tmp\rel0411\run-suite.ps1`, progress `out/qa-chain.log`. Flail01 passes;
-  Flail03 differs only in mounted-spheres, same hashes as 0.41.0 (accepted). `default all` was
-  running when the PC shut down: resume it with `SUITE_RESUME=1`, then the three core variants and
-  the footman sweep.
-- Then: classify non-passes (0.40.4 comparison build in `.claude/worktrees/v0-40-4-check`), PR, merge,
-  tag, draft, FFmpeg source ZIP from v0.41.0, LPW PR + gh-pages push, publish, verify, Discord.
-
-## 7 Dec update
-
-- Added on the owner's request: Showcase **Open folder** under RECORD, as big as RECORD, opens this
-  model's `Showcase Recordings/<model>` folder (made if missing). Commits `6ebf1520`, `da9ea1bf`;
-  notes line in six languages (`59a94736`); LPW 0.41.1.json updated to match. Hidden packaged check
-  `out/qa/showcase-folder-check.cjs` passes.
-- QA on the final package (owner chose: keep the 81 results from the build before the button, rerun
-  Showcase-touching tests): `default all` reached 108/323 when paused. Resume with
-  `D:\Claude	mp
-el0411
-un-suite2.ps1` (SUITE_RESUME), then core variants and the footman sweep.
-  Failures so far: bone-tools, citadel-studio (both already broken at 0.41.0).
-
 ## 13 Dec: final build
 
 - Ships: main at `112b451a` (adds PRs #735, #736, #737, #738), Showcase Open folder, speed fixes
   (`claude/perf-small-batch` `faefaf41`). Out: Tune When (parked on `origin/claude/tune-when`), both flail
   engines, Mac, HD models.
-- Release PR #739. Tested package built from `95564a06`. Earlier 0.41.1 results no longer count.
-- QA chain `D:/Claude/tmp/rel0411/chain.sh`, progress `out/qa-chain.log`, per step `out/qa-*.log`.
-  Compare failures with the 0.41.0 package in `.claude/worktrees/wonderful-poincare-3c04b1/out/pkg`.
+- Release PR #739.
 - Flail01 passes; Flail03 differs only in `mounted-spheres` (accepted, 11 Nov).
 - New controls clicked hidden in the package (`D:/Claude/tmp/rel0411/check`): Open folder, UV camera lock
   (three mouse buttons and wheel), Hide extras shared and remembered after a restart. No page errors.
 - Website: LPW `claude/tune-tutorial` and gh-pages copy `claude/gh-pages-0-41-1` hold the tutorial and the
   finished notes; push them just before publishing. ZIP credits (`claude/credits-and-signup`) stay offline:
   the owner did not name them.
+
+## Regressions the suite found in this release, fixed before shipping
+
+- FX: each pick built the preview twice (speed batch). Fixed in `3e2bc8c2`.
+- XFER: choosing another donor moved the result view's camera (PR #727). Fixed in `18ae14bc`
+  (`joinKeepsView` on the shared camera; only Transfer sets it).
+
+## Release standard
+
+| # | Result |
+| --- | --- |
+| 1, 2 | CI green on PR #739 |
+| 3 | `default all` (323) on `95564a06`: 296 pass, 8 skip, 19 other. Affected tests rerun on the app code of `18ae14bc` (no app change since). All classified below |
+| 4 | no-gpu-warp 23/27 (bone-tools, citadel-studio, particle-picture, showcase), slow-cpu 25/27 (bone-tools, citadel-studio), hidpi 24/27 (bone-tools, citadel-studio, particle-picture); each measured the same on 0.41.0 on 13 Dec |
+| 5 | Footman sweep: 997 clicks, 0 errors, 0 freezes, 0 failed Undo, 0 stuck, 0 unreached; 30 dead judged correct (Reset view/Fit already there, blocked file pickers, menu items with nothing to act on). Global Sequence Manager has no menu entry on the footman. FX click sweep on the fixed FX code: 16,357 clicks, 0 failures |
+| 6, 7 | Open folder, UV camera lock, shared Hide extras clicked hidden; `transfer`, `transfer-tune`, `uv-*`, `fx-*` pass |
+| 8 | Save/reopen tests in `default all` pass |
+| 9 | Six languages; no new PDF guides |
+| 10 | See Publishing |
+| 11 | Flail01 passes; Flail03 differs only in `mounted-spheres` (accepted) |
+
+### Non-passes of `default all`
+
+| Tests | Class |
+| --- | --- |
+| bone-tools, citadel-studio, fx-emitter-options, manager-menu-hotkeys, particle-picture, particle-world-effects (900 s timeout), toolbar-modes, performance-plumbing | Pre-existing: same failure measured on the 0.41.0 package on 13 Dec |
+| particle-prototype | Stale grab point (width handle moved to the Y side with PR #729), fixed; then stops at the same later step (no Play button, the preview already plays) as 0.41.0 |
+| fx-responsiveness, fx-uv-click-threshold, transfer | Real regressions above, fixed, pass |
+| material-presets, transfer-tune, uv-controls, uv-grabthrough, uv-preview-visibility | Stale tests for owner-ordered changes, updated, pass |
+| particle-library-copy, particle-library-previews | Interference from parallel runs; pass alone |
+
+`transfer` freeze check: one click took 204 ms (limit 200) beside two other runs; 28-56 ms on two reruns alone.
+
+Skipped: ai-live, ai-live-tabs (need a signed-in AI), model-maker-reference-study (manual), particle-library-indexing
+(needs a copied profile), particle-performance (needs an old baseline), transplant-autofix (feature removed in
+PR #699), updater-bootstrap (needs the 0.20.1 ZIP), updater-release-gate (manual; updater unchanged since 0.41.0).
+
+## Publishing
+
+Merge PR #739, tag `v0.41.1`, draft, FFmpeg source ZIP from v0.41.0, website (LPW PR and gh-pages), publish, verify
+the public ZIP and the Discord post. Results are in the follow-up PR that completes this note.
