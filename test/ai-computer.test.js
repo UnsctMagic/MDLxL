@@ -207,6 +207,7 @@ for (const [name, run] of [['claude', runClaude], ['codex', runCodex]])
     } else {
       assert.ok(launch.args.includes('features.shell_tool=true'));
       assert.ok(launch.args.includes('sandbox_workspace_write.network_access=true'));
+      assert.equal(launch.args.includes('windows.sandbox="unelevated"'), process.platform === 'win32', 'Windows Codex refuses every command without a sandbox');
       assert.equal(launch.thread.sandbox, 'workspace-write');
       assert.equal(launch.thread.approvalPolicy, 'never');
       assert.equal(path.resolve(launch.thread.cwd), path.resolve(work));

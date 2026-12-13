@@ -1019,6 +1019,9 @@ class CodexProcess {
     // with local network for the MDLxL bridge and package installs); without it, no shell.
     const args = ['app-server', '-c', `features.shell_tool=${this.workDirectory ? 'true' : 'false'}`, '-c', `web_search="${this.web ? 'live' : 'disabled'}"`];
     if (this.workDirectory) args.push('-c', 'sandbox_workspace_write.network_access=true');
+    // On Windows Codex refuses every command until it is told which sandbox keeps it in the
+    // folder; this one needs no administrator setup.
+    if (this.workDirectory && process.platform === 'win32') args.push('-c', 'windows.sandbox="unelevated"');
     if (effortFor(this.settings)) args.push('-c', `model_reasoning_effort="${effortFor(this.settings)}"`);
     const env = { ...(await prepareEnvironment(this.directory, 'codex')), ...(this.shellVariables || {}) };
     if (this.mcp) {
