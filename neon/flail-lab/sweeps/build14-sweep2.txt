@@ -1,0 +1,8 @@
+nohead Attack - 3             turn 67/67 >90:0/0 bend 15/16 closest 25/25 fastest 76/78 lurch 13/13
+nohead Attack Walk Stand Spin turn 74/82 >90:0/0 bend 33/41 closest 25/25 fastest 85/92
+head   Attack - 3             turn 39/43 >90:0/0 bend 14/15 closest 25/25 fastest 40/43 lurch 8/8
+head   Attack Walk Stand Spin turn 74/76 >90:0/0 bend 19/20 closest 25/25 fastest 62/70
+
+real	0m8.249s
+user	0m0.015s
+sys	0m0.000s
