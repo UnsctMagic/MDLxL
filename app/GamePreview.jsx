@@ -1469,7 +1469,8 @@ export default function GamePreview(inputProps) {
       // The first browsed model is framed again once its animation choice has arrived.
       else if (latest.current.glideCamera) { glidedKey.current = latest.current.glideKey; glideFrame = requestPreviewFrame(() => { if (!disposed) fit(); }); }
       // fitBox: frame the posed mesh once its first frame is drawn (a new model only; rebuilds keep the camera).
-      else if (latest.current.fitBox) {
+      // A view that joins a shared camera with joinKeepsView takes it as it is: framing here would move the others.
+      else if (latest.current.fitBox && !(latest.current.compareCamera?.joinKeepsView && latest.current.compareCamera.saved)) {
         let tries = 0;
         const stopRefit = () => { cancelPreviewFrame(glideFrame); controls.removeEventListener('start', stopRefit); };
         const refit = () => { if (disposed) return; if (posedBox() || ++tries > 120) { stopRefit(); fit(); return; } glideFrame = requestPreviewFrame(refit); };

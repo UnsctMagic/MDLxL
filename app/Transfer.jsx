@@ -578,7 +578,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
   // The two views share one camera through GamePreview's compareCamera (owner, 6 Dec 2026: "if i zoom one
   // the other zooms, move one the other moves"). A newly chosen donor takes the camera the views already
   // have, so picking a model never moves the result's viewpoint; Reset view frames both.
-  const viewCamera = useRef(null); viewCamera.current ||= { saved: null, listeners: new Set(), home: null };
+  const viewCamera = useRef(null); viewCamera.current ||= { saved: null, listeners: new Set(), home: null, joinKeepsView: true };
   const latestHandlers = useRef({});
   latestHandlers.current.donorHandle = target => {
     if (transplanting) return;
