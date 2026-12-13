@@ -1,0 +1,12 @@
+import fs from 'node:fs';import {pathToFileURL} from 'node:url';import {createRequire} from 'node:module';
+export const R=(process.env.SWING_REPO||'D:/Claude/MDLxL/.claude/worktrees/neon-tune-swing')+'/';
+const imp=f=>import(pathToFileURL(R+f));
+export const THREE=createRequire(R+'package.json')('three');
+export const {generateMDX}=createRequire(R+'package.json')('war3-model');
+export const {parseCompatibleMdx}=await imp('src/mdx-compatibility.js');
+export const {transferSample}=await imp('src/anim-transfer.js');
+export const {buildTune,applyTune}=await imp('src/anim-tune.js');
+export const read=f=>{const b=fs.readFileSync(f);return parseCompatibleMdx(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))};
+export const nodes=m=>[...m.Bones,...(m.Helpers||[])];
+export const idOf=(m,n)=>nodes(m).find(x=>x.Name===n)?.ObjectId;
+export const W=(m,i,t)=>{const w=transferSample(m,i,t).world;return id=>w.get?w.get(id):w[id]};

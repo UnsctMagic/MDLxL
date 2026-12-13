@@ -1,0 +1,76 @@
+settings {"slack":0.5}   speed u/s | acc k u/s² | sharpest turn °/frame at speed | gap ball surface→body | % frames inside | chain→body | start-end | path length | floor
+Behemot / Stand (loop)
+   original    79     6     0    -8     0    18     0   107    18
+   engine     267     6     2    82     0    64     0   351   223   mean direction off original 150°
+Behemot / Stand - 2 (loop)
+   original   221    11     0    -0     0    21     0   181    14
+   engine     440    19     9    83     0    63     0   394   190   mean direction off original 136°
+Behemot / Walk Fast (loop)
+   original   251    16     0    22     0    37     0    97    24
+   engine     764    21    14    81     0    62     0   303   195   mean direction off original 146°
+Behemot / Attack
+   original  5167   187    57   -17    20    10     0   953     4
+   engine    4579   250    96    19     0    18     0   922   150   mean direction off original 123°
+Behemot / Spell Slam
+   original  3721   193    53    -3     0     4     0  1207    29
+   engine    2423   104   156    14     0    11     0   821   220   mean direction off original 115°
+Behemot / Hold- Walk (loop)
+   original     0     0     0    13     0    10     0     0   105
+   engine     110     3     0    11     0     2     0    89    95   mean direction off original 3°
+Wolfrider / Stand (loop)
+   original    18     1     0    -0     0    10     0    20    22
+   engine      11     1     0    41     0    37     0    16   115   mean direction off original 122°
+Wolfrider / Walk (loop)
+   original   261    25     2    -7    19     2     0    98     5
+   engine     495    35   106    12     0    16     0   177    52   mean direction off original 112°
+Wolfrider / Spell
+   original   124    10     0    -0     0    12     0    95    24
+   engine     277    17     0    12     0    10     0   159   120   mean direction off original 136°
+Wolfrider / Attack -1
+   original  2607    93    96     4     0    13     0   866     1
+   engine    2865   130   107    -1     0     3     0   921   -16   mean direction off original 77°
+Wolfrider / Attack -2
+   original  3168   167   167    -0     0     9     0  1163    10
+   engine    3071   102    67    19     0     7     0  1125    32   mean direction off original 77°
+Gor / Stand -1 (loop)
+   original    29     2     0    16     0    20     0    46    60
+   engine     897    27    30   -10     4     4     0   375    51   mean direction off original 39°
+Gor / Stand - 2 (loop)
+   original   155     8     0    24     0    14     0   194    24
+   engine     298    10    13    27     0    25     0   284    25   mean direction off original 18°
+Gor / walk (loop)
+   original   320    18     4    17     0    11     0   146    60
+   engine     625    13    26    -3     0     9     0   232    76   mean direction off original 52°
+Gor / Stand Ready (loop)
+   original   109     4     0     8     0    20     0    68    67
+   engine     892    26    28    -6     2     2     0   195    66   mean direction off original 60°
+Gor / Attack - 1
+   original  3117   131    98    -8     2     1    18   613    13
+   engine    3510   163    48    11     0     7    11   791     4   mean direction off original 33°
+Gor / Attack - 2
+   original  3080   168    86    -6     2     4     0   763    12
+   engine    3920   205    88    19     0    20     0  1085    -9   mean direction off original 46°
+Gor / Attack - 3
+   original  2375    89   122     6     0     4     0   774    -1
+   engine    2950    93    97    -3     0     2     0  1016   -14   mean direction off original 42°
+Gor / Attack Slam
+   original   723    28    55    20     0    16     0   255    17
+   engine    1428    43    57    14     0    17     0   351     9   mean direction off original 34°
+Gor / Spell
+   original  1739    57    60    -1     0     8     0   279    75
+   engine    2784    99    53    -7     7     3     0   501    67   mean direction off original 50°
+Gor / Stand - 3 (loop)
+   original   347    11     6    20     0    15     0   272    -5
+   engine    1593   100    92    -9     3     6     0   810   -13   mean direction off original 31°
+Tauren / Stand - 1 (loop)
+   original    44     2     0    23     0    32     1    51    14
+   engine      63     3     0    54     0    42     3    76   102   mean direction off original 119°
+Tauren / Walk (loop)
+   original   489    29    77    -5     0    19     0   171    29
+   engine     825    21    14    69     0    58     3   238    98   mean direction off original 123°
+Tauren / Stand Ready (loop)
+   original    29     1     0    63     0    87     0    42    71
+   engine      32     1     0   133     0   118     0    23   177   mean direction off original 136°
+Tauren / Attack - 1
+   original  5517   364   110   -12     9     4     1  1364   -10
+   engine    6090   249    51    42     0    36     6  1776    -4   mean direction off original 103°
