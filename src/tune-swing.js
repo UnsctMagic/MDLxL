@@ -95,6 +95,8 @@ const SUBSTEP = 1, ITERATIONS = 16, SETTLE = 1200, SETTLE_CALM = 3.5;
 // 55.6 unit chain the numbers above were set on, so a chain twice as long takes the same time to swing. Its ball settles
 // like a heavy pendulum, losing the share FLAIL_DAMPING of critical damping.
 const FLAIL_REACH = 55.6, FLAIL_DAMPING = 0.15;
+// The hand's own turn drives a flail from DRIVE_FROM radians per second, in full at DRIVE_FULL.
+const DRIVE = 0.45, DRIVE_FROM = 2.5, DRIVE_FULL = 9;
 const ANCHOR_SMOOTH_MS = 26; // zero-phase time-domain smoothing of driving anchor (body bones stay untouched)
 const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 780, GUIDE_CALM = 56;
 const LOOP_WARM = 8, LOOP_GUIDE_FROM = 0.5, LOOP_GUIDE_PULL = 240, LOOP_GUIDE_CALM = 34;
@@ -402,6 +404,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   // How big each chain is against the one the units below were set on (1 for everything that is not a flail).
   const chainLength = bones.map((_, i) => Math.max(...bones.map((__, j) => chainTop[j] === chainTop[i] && !swivel[j] ? chainAncestors[j].reduce((sum, m) => sum + sticks[0][m].length, 0) : 0)));
   const size = bones.map((_, i) => flail && !swivel[i] ? Math.max(0.15, chainLength[i] / FLAIL_REACH) : 1);
+  // Several balls on one hand would all be dragged onto the same line and burst apart there.
+  const lone = flail && isBall.filter(Boolean).length === 1;
   const ballFriction = bones.map((_, i) => flail ? 2 * FLAIL_DAMPING * Math.sqrt(GRAVITY * size[i] / Math.max(1e-3, chainLength[i])) : FRICTION_BALL);
 
   // Group sibling balls under the same swivel or unmarked parent bone for lane keeping, and sibling
@@ -501,6 +505,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   const P = bones.map(() => new Vector3()), Pv = bones.map(() => new Vector3()), lastP = bones.map(() => null);
   const rTipV = bones.map(() => new Vector3()), lastRTip = bones.map(() => null);
   // How fast the pole each link was modelled as turns with the hand (radians per second), for a flail's drive.
+  const poleTurn = new Float64Array(n), poleDir = new Vector3(), lastPole = bones.map(() => null);
   const laneAxes = lanes.map(() => new Vector3());
   const laneQuats = lanes.map(() => new Quaternion());
   const laneInited = lanes.map(() => false);
@@ -520,6 +525,11 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       if (h > 0 && lastRTip[i]) rTipV[i].copy(r.tip[i]).sub(lastRTip[i]).divideScalar(h);
       else rTipV[i].set(0, 0, 0);
       lastRTip[i] = (lastRTip[i] || new Vector3()).copy(r.tip[i]);
+      if (flail) {
+        poleDir.copy(r.tip[i]).sub(r.pivot[i]).normalize();
+        poleTurn[i] = h > 0 && lastPole[i] ? poleDir.angleTo(lastPole[i]) / h : 0;
+        lastPole[i] = (lastPole[i] || new Vector3()).copy(poleDir);
+      }
     }
   };
 
@@ -977,7 +987,9 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
         const shortScale = Math.max(0, 1 - r.L[i] / (40 * size[i]));
         if (shortScale > 0) a.addScaledVector(tmp2, -(2.5 + 0.018 * relSp / Math.max(6 * size[i], r.L[i])) * shortScale);
       }
-      const stiff = 1 - bones[i].slack;
+      // A fast turn of the hand drags a flail along with it, as a grip does; a still or slow hand leaves it hanging.
+      const turning = lone ? Math.max(0, Math.min(1, (poleTurn[i] - DRIVE_FROM) / (DRIVE_FULL - DRIVE_FROM))) : 0;
+      const drive = DRIVE * turning * turning * (1 - guide), stiff = Math.max(1 - bones[i].slack, drive);
       if (stiff > 0) {
         const kHold = stiff * stiff * HOLD, cHold = 1.6 * Math.sqrt(kHold);
         const refPos = tmp2.copy(r.tip[i]).sub(r.pivot[i]);
