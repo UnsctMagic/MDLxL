@@ -91,6 +91,10 @@ const BODY_BALL_SCALE = 0.72, BALL_CUSHION = 0.10, BODY_CUSHION = 0.18;
 // damping. Loops: warm rounds, then guided smoothly onto the previous round's natural trajectory so the
 // end runs on into the start without fighting the motion.
 const SUBSTEP = 1, ITERATIONS = 16, SETTLE = 1200, SETTLE_CALM = 3.5;
+// A flail (swingParts) keeps the same swing at any size: gravity and every limit in units grow with its chain, against the
+// 55.6 unit chain the numbers above were set on, so a chain twice as long takes the same time to swing. Its ball settles
+// like a heavy pendulum, losing the share FLAIL_DAMPING of critical damping.
+const FLAIL_REACH = 55.6, FLAIL_DAMPING = 0.15;
 const ANCHOR_SMOOTH_MS = 26; // zero-phase time-domain smoothing of driving anchor (body bones stay untouched)
 const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 780, GUIDE_CALM = 56;
 const LOOP_WARM = 8, LOOP_GUIDE_FROM = 0.5, LOOP_GUIDE_PULL = 240, LOOP_GUIDE_CALM = 34;
@@ -395,6 +399,11 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     return list;
   });
 
+  // How big each chain is against the one the units below were set on (1 for everything that is not a flail).
+  const chainLength = bones.map((_, i) => Math.max(...bones.map((__, j) => chainTop[j] === chainTop[i] && !swivel[j] ? chainAncestors[j].reduce((sum, m) => sum + sticks[0][m].length, 0) : 0)));
+  const size = bones.map((_, i) => flail && !swivel[i] ? Math.max(0.15, chainLength[i] / FLAIL_REACH) : 1);
+  const ballFriction = bones.map((_, i) => flail ? 2 * FLAIL_DAMPING * Math.sqrt(GRAVITY * size[i] / Math.max(1e-3, chainLength[i])) : FRICTION_BALL);
+
   // Group sibling balls under the same swivel or unmarked parent bone for lane keeping, and sibling
   // intermediate chain links at the same depth for link-link anti-tangle separation.
   const anchorOf = i => {
@@ -486,18 +495,12 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     return refBuf;
   };
 
-  // Precompute which body capsules each bone is already clear of in the reference pose (per sample).
-  const bodyActive = bodies ? sticks.map((frame, k) => bones.map((_, i) => bodies[k].map(c => {
-    const ab = c.b.clone().sub(c.a), len = ab.lengthSq();
-    const s = len > 1e-9 ? Math.max(0, Math.min(1, frame[i].tip.clone().sub(c.a).dot(ab) / len)) : 0;
-    return c.a.clone().addScaledVector(ab, s).distanceTo(frame[i].tip) >= c.r + bodyClear[i];
-  }))) : null;
-
   const x = bones.map(() => new Vector3()), v = bones.map(() => new Vector3());
   const before = bones.map(() => new Vector3());
   const turn = bones.map(() => new Quaternion()), lastRot = bones.map(() => null), lastSwivelAxis = bones.map(() => new Vector3(0, 1, 0));
   const P = bones.map(() => new Vector3()), Pv = bones.map(() => new Vector3()), lastP = bones.map(() => null);
   const rTipV = bones.map(() => new Vector3()), lastRTip = bones.map(() => null);
+  // How fast the pole each link was modelled as turns with the hand (radians per second), for a flail's drive.
   const laneAxes = lanes.map(() => new Vector3());
   const laneQuats = lanes.map(() => new Quaternion());
   const laneInited = lanes.map(() => false);
@@ -585,6 +588,13 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     if (velOut) velOut.copy(c.va).lerp(c.vb, s);
     return out.copy(c.a).addScaledVector(tmp4, s);
   };
+
+  // Precompute which body capsules each bone is already clear of in the reference pose (per sample).
+  const bodyActive = bodies ? sticks.map((frame, k) => bones.map((_, i) => bodies[k].map(c => {
+    const ab = c.b.clone().sub(c.a), len = ab.lengthSq();
+    const s = len > 1e-9 ? Math.max(0, Math.min(1, frame[i].tip.clone().sub(c.a).dot(ab) / len)) : 0;
+    return c.a.clone().addScaledVector(ab, s).distanceTo(frame[i].tip) >= c.r + bodyClear[i];
+  }))) : null;
 
   // Prebuild linear non-swivel chains (every non-swivel bone has at most one marked child) for exact
   // coupled tridiagonal XPBD distance solves (zero mass-ratio sag at any ball weight, 1:1 to 20:1+).
@@ -764,7 +774,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     const soft = 1.8 * radians;
     if (tShare > 0.05 && angle > soft) {
       const relSp = tmp3.copy(v[i]).sub(Pv[chainTop[i]]).length();
-      const centrip = Math.min(1, (relSp * relSp) / (Math.max(10, r.maxReach[i]) * GRAVITY * 2.1));
+      const centrip = Math.min(1, (relSp * relSp) / (Math.max(10 * size[i], r.maxReach[i]) * GRAVITY * size[i] * 2.1));
       const relax = tShare * (0.05 + 0.27 * centrip) * ((angle - soft) / Math.max(1e-4, limit - soft));
       const dir = turnToward(up.normalize(), seg.clone().normalize(), (soft + (angle - soft) * (1 - relax)) / angle);
       x[i].copy(pivot).addScaledVector(dir, seg.length());
@@ -779,10 +789,10 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
 
   const floorOf = i => {
     if (floor == null) return -Infinity;
-    const full = groundClear[i];
-    if (!endFloorClear || guideAmt <= 0) return floor + full;
+    const full = groundClear[i], ground = floor;
+    if (!endFloorClear || guideAmt <= 0) return ground + full;
     const target = Math.min(full, endFloorClear[i]);
-    return floor + full + (target - full) * (guideAmt * guideAmt);
+    return ground + full + (target - full) * (guideAmt * guideAmt);
   };
 
   const solveCollisions = (r, capMask, doLinks) => {
@@ -914,7 +924,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       if (hasPrevTargetV && h > 0) {
         tmp.copy(targetVBuf[i]).sub(prevTargetVBuf[i]).divideScalar(h);
         const mag = tmp.length();
-        if (mag > 4500) tmp.multiplyScalar(4500 / mag);
+        if (mag > 4500 * size[i]) tmp.multiplyScalar(4500 * size[i] / mag);
         targetABuf[i].lerp(tmp, aBlend);
       } else {
         targetABuf[i].set(0, 0, 0);
@@ -938,18 +948,18 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     // 1. External forces: gravity, realistic drag/friction, critically-damped Slack, and moving-target Guide.
     for (let i = 0; i < n; i++) if (!swivel[i]) {
       const ball = isBall[i], loaded = hasBall[i];
-      const drag = ball ? DRAG_BALL : loaded ? DRAG_CHAIN_LOADED : DRAG_CLOTH;
-      const fric = ball ? FRICTION_BALL : loaded ? FRICTION_CHAIN_LOADED : FRICTION_CLOTH;
+      const drag = (ball ? DRAG_BALL : loaded ? DRAG_CHAIN_LOADED : DRAG_CLOTH) / size[i];
+      const fric = ball ? ballFriction[i] : loaded ? FRICTION_CHAIN_LOADED : FRICTION_CLOTH;
       // During Keep my pose landing, damp velocity relative to the moving target/hand so a hand still moving
       // at the end never drags the balls behind their end pose, while keeping full gravity so chains stay taut.
       if (end && guide > 0 && targetV) tmp2.copy(v[i]).addScaledVector(targetV[i], -guide);
       else tmp2.copy(v[i]);
       const spAir = tmp2.length();
-      const a = tmp.set(0, 0, -GRAVITY).addScaledVector(tmp2, -drag * spAir - fric);
+      const a = tmp.set(0, 0, -GRAVITY * size[i]).addScaledVector(tmp2, -drag * spAir - fric);
       if (ball && spAir > 1) {
         // Scale-invariant supercritical wake drag on fast-swinging balls: leaves normal/lively swings
         // untouched while smoothly capping supersonic whip cracks from raw unsmoothed hand jolts.
-        const frEx = spAir / Math.sqrt(GRAVITY * Math.max(12, r.maxReach[i])) - WHIP_FROUDE;
+        const frEx = spAir / Math.sqrt(GRAVITY * size[i] * Math.max(12 * size[i], r.maxReach[i])) - WHIP_FROUDE;
         if (frEx > 0) {
           const wRate = WHIP_DRAG * frEx * frEx;
           a.addScaledVector(tmp2, -(1 - Math.exp(-wRate * h)) / h);
@@ -964,8 +974,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       if (bones[i].parent < 0 && bones[i].children.length === 0 && r.L[i] > 1e-3) {
         tmp2.copy(v[i]).sub(Pv[i]);
         const relSp = tmp2.length();
-        const shortScale = Math.max(0, 1 - r.L[i] / 40);
-        if (shortScale > 0) a.addScaledVector(tmp2, -(2.5 + 0.018 * relSp / Math.max(6, r.L[i])) * shortScale);
+        const shortScale = Math.max(0, 1 - r.L[i] / (40 * size[i]));
+        if (shortScale > 0) a.addScaledVector(tmp2, -(2.5 + 0.018 * relSp / Math.max(6 * size[i], r.L[i])) * shortScale);
       }
       const stiff = 1 - bones[i].slack;
       if (stiff > 0) {
@@ -1094,6 +1104,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
           const i = lane[a], j = lane[b], reach = reachOf(i, j);
           const sep = tmp.copy(x[j]).sub(x[i]), dist = sep.length();
           if (dist < 1e-4 || dist > reach * 1.5) continue;
+          const unit = size[i];
           sep.divideScalar(dist);
           const errI = tmp2.copy(target[i]).sub(x[i]);
           const errJ = tmp4.copy(target[j]).sub(x[j]);
@@ -1102,21 +1113,21 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
           if (tmp3.lengthSq() < 1e-6) continue;
           tmp3.normalize();
           const prox = Math.min(1, (reach * 1.5 - dist) / (reach * 0.5));
-          if (wantI > 4 && wantJ > 4) {
+          if (wantI > 4 * unit && wantJ > 4 * unit) {
             pairCrossing = true;
             const pref = errI.dot(tmp3) - errJ.dot(tmp3);
-            const passSign = Math.abs(pref) > 1 ? (pref >= 0 ? 1 : -1) : 1;
+            const passSign = Math.abs(pref) > unit ? (pref >= 0 ? 1 : -1) : 1;
             const cross = wantI + wantJ;
-            const jam = Math.min(14000, kG * cross * 0.5 * prox) * h;
+            const jam = Math.min(14000 * unit, kG * cross * 0.5 * prox) * h;
             v[i].addScaledVector(sep, -jam * 0.5).addScaledVector(tmp3, jam * 0.85 * passSign);
             v[j].addScaledVector(sep, jam * 0.5).addScaledVector(tmp3, -jam * 0.85 * passSign);
-          } else if (wantI > 10 && errJ.length() < 12) {
+          } else if (wantI > 10 * unit && errJ.length() < 12 * unit) {
             const sideSign = errI.dot(tmp3) >= 0 ? 1 : -1;
-            const steer = Math.min(9000, kG * wantI * 0.5 * prox) * h;
+            const steer = Math.min(9000 * unit, kG * wantI * 0.5 * prox) * h;
             v[i].addScaledVector(sep, -steer * 0.4).addScaledVector(tmp3, steer * 0.85 * sideSign);
-          } else if (wantJ > 10 && errI.length() < 12) {
+          } else if (wantJ > 10 * unit && errI.length() < 12 * unit) {
             const sideSign = errJ.dot(tmp3) >= 0 ? 1 : -1;
-            const steer = Math.min(9000, kG * wantJ * 0.5 * prox) * h;
+            const steer = Math.min(9000 * unit, kG * wantJ * 0.5 * prox) * h;
             v[j].addScaledVector(sep, steer * 0.4).addScaledVector(tmp3, steer * 0.85 * sideSign);
           }
         }
@@ -1138,8 +1149,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
             // past the target slot once sibling balls begin orbiting smoothly around each other.
             tmp.crossVectors(laneAxis, relPerp).normalize().multiplyScalar(laneSwirl[li]);
             const vOrb = tmp3.copy(v[i]).sub(laneMidV).dot(tmp);
-            const targetOrb = 420 * Math.max(0.35, guide);
-            if (vOrb < targetOrb) laneAcc.addScaledVector(tmp, Math.min(9000, (targetOrb - vOrb) * 26));
+            const targetOrb = 420 * size[i] * Math.max(0.35, guide);
+            if (vOrb < targetOrb) laneAcc.addScaledVector(tmp, Math.min(9000 * size[i], (targetOrb - vOrb) * 26));
           }
         } else {
           laneAcc.addScaledVector(off.sub(rel), laneScale);
@@ -1174,7 +1185,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       }
     }
     for (let i = 0; i < n; i++) if (!swivel[i]) {
-      if (floor != null && x[i].z <= floorOf(i) + 0.1 && v[i].z < 0) {
+      if (floor != null && x[i].z <= floorOf(i) + 0.1 * size[i] && v[i].z < 0) {
         v[i].z *= -0.08;
         const dragF = Math.exp(-h * 12);
         v[i].x *= dragF; v[i].y *= dragF;
@@ -1200,7 +1211,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
                 }
               }
             }
-            if (dist < room + 0.1) {
+            if (dist < room + 0.1 * size[i]) {
               const intoNow = tmp2.copy(v[i]).sub(capVel).dot(d);
               if (intoNow < 0) v[i].addScaledVector(d, -1.02 * intoNow);
             }
@@ -1452,6 +1463,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
 
   // Looping animation: warm up until periodic (or LOOP_WARM rounds), keeping the round with the smallest
   // natural seam error, then guide smoothly onto that round's trajectory and close any tiny residual seam.
+  const closed = 0.25 * Math.max(...size);
   let bestRound = null, bestScore = Infinity, bestSeam = Infinity;
   for (let round = 0; round < LOOP_WARM; round++) {
     const roundRec = [record()];
@@ -1468,10 +1480,10 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     }
     const score = seam + seamSlack * 200;
     if (round >= 1 && score < bestScore) { bestScore = score; bestSeam = seam; bestRound = roundRec; }
-    if (round >= 1 && seam < 0.25 && seamSlack < 0.02) break;
+    if (round >= 1 && seam < closed && seamSlack < 0.02) break;
   }
   prevRound = bestRound;
-  if (bestSeam < 0.25) {
+  if (bestSeam < closed) {
     bestRound[period] = Object.assign(bestRound[0].map(p => p.clone()), { v: bestRound[0].v, pivots: bestRound[0].pivots.map(p => p.clone()), turn: bestRound[0].turn.map(t => t.clone()) });
     return bestRound;
   }
@@ -1482,6 +1494,9 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   closeLoop(out);
   return out;
 }
+
+/** How far bone i's end can be from where its chain starts. */
+const reachOfBone = (bones, i) => { let sum = 0; for (let j = i; j >= 0; j = bones[j].parent) sum += bones[j].length; return sum; };
 
 /** Bone i hangs (directly or further down) from bone s. */
 function descends(bones, i, s) { for (let j = bones[i].parent; j >= 0; j = bones[j].parent) if (j === s) return true; return false; }
@@ -1514,7 +1529,7 @@ function swingParts(model, swing, { samples, frames, looping }) {
 }
 
 /** The poses and limits one part swings between, and its swung ends. */
-function swungPart(model, bones, swing, { samples, frames, times, looping, rig = null }) {
+function swungPart(model, bones, swing, { samples, frames, times, looping, rig = null, sequence = null }) {
   const keep = !looping && swing.keepPose !== false, { sticks, own, loop: closes } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
   // The weights swing on the pose without the blend into the bones' own: they start and land on it themselves.
   const physics = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : sticks;
@@ -1525,9 +1540,10 @@ function swungPart(model, bones, swing, { samples, frames, times, looping, rig =
   }
   // An animation played once starts on the settled hang. It ends there too with Keep my pose, and without it when
   // the holding bone ends where it began, so an attack played again and again has no seam.
-  const landed = !looping && (keep || samePose(physics)), rest = own.map(frame => frame);
+  const landed = !looping && (keep || samePose(physics, 0.005 * Math.max(...bones.map((_, i) => reachOfBone(bones, i))))), rest = own.map(frame => frame);
   if (!looping) for (const k of new Set([0, own.length - 1])) rest[k] = settledHang(bones, physics[k], body, k);
-  const run = () => simulate(bones, physics, times, looping, { keep: landed, start: looping ? null : rest[0], end: landed ? rest.at(-1) : null, ...body, flail: true });
+  const options = { keep: landed, start: looping ? null : rest[0], end: landed ? rest.at(-1) : null, ...body, flail: true };
+  const run = () => simulate(bones, physics, times, looping, options);
   return { keep: landed, sticks, own: rest, loop: looping, physics, run };
 }
 
@@ -1709,8 +1725,8 @@ function referenceSticks(model, bones, swing, { samples, frames, times, looping 
 const ease = f => { const c = Math.max(0, Math.min(1, f)); return c * c * (3 - 2 * c); };
 
 /** For tests and reports: the swung ends of the marked bones without writing rotations. */
-export function swingEnds(model, swing, { samples, frames, times, looping, rig = null }) {
-  const context = { samples, frames, times, looping, rig }, all = { ids: [], radius: [], animated: frames.map(() => []), reference: frames.map(() => []), ends: frames.map(() => []) };
+export function swingEnds(model, swing, { samples, frames, times, looping, rig = null, sequence = null }) {
+  const context = { samples, frames, times, looping, rig, sequence }, all = { ids: [], radius: [], animated: frames.map(() => []), reference: frames.map(() => []), ends: frames.map(() => []) };
   for (const part of swingParts(model, swing, context)) {
     const bones = prepare(model, swingMarks(part)), { own, physics, run } = swungPart(model, bones, part, context), ends = run();
     all.ids.push(...bones.map(bone => bone.id));
@@ -1758,8 +1774,8 @@ function keepShare(times, blend, out = blend) {
   return k => { const f = (times[k] - times[0]) / span; return ease(Math.min(f / blend, (1 - f) / out)); };
 }
 
-/** The marked bones stand exactly where they started at the end: every pivot and end within 0.1 unit. */
-function samePose(sticks) {
+/** The marked bones stand exactly where they started at the end: every pivot and end within `near` units. */
+function samePose(sticks, near = 0.1) {
   const first = sticks[0], last = sticks[sticks.length - 1];
-  return sticks.length > 2 && first.every((stick, i) => stick.pivot.distanceTo(last[i].pivot) < 0.1 && stick.tip.distanceTo(last[i].tip) < 0.1);
+  return sticks.length > 2 && first.every((stick, i) => stick.pivot.distanceTo(last[i].pivot) < near && stick.tip.distanceTo(last[i].tip) < near);
 }
