@@ -300,3 +300,82 @@ real('Swing: one Weight step moves bumping balls a little, never onto another pa
     assert.ok(mean < 8 && middle < 15, `Weight ${7 + w} to ${8 + w}: the balls move ${mean.toFixed(1)} on average, ${middle.toFixed(1)} halfway`);
   }
 });
+
+// The four flails of D:/Claude/MDLxL-TestModels/tune-swing/flails: marked chain, chain, ball, no keys of their own.
+const FLAILS = { behemot: [40, 41, 42], wolfrider: [26, 28, 27], gor: [2, 3, 9], tauren: [23, 36, 37] };
+function flailSwing(key, name, { scale = 1, swing = {}, slack } = {}) {
+  const model = load(`tune-swing-flail-${key}`), [top, link, ball] = FLAILS[key], chain = { kind: 'chain', ...(slack == null ? {} : { slack }) };
+  if (scale !== 1) {
+    for (const geoset of model.Geosets) geoset.Vertices.forEach((v, i) => { geoset.Vertices[i] = v * scale; });
+    for (const pivot of model.PivotPoints) for (let i = 0; i < 3; i++) pivot[i] *= scale;
+    for (const node of allNodes(model)) {
+      if (node.PivotPoint && !model.PivotPoints.includes(node.PivotPoint)) for (let i = 0; i < 3; i++) node.PivotPoint[i] *= scale;
+      for (const frame of node.Translation?.Keys || []) for (const f of ['Vector', 'InTan', 'OutTan']) if (frame[f]) for (let i = 0; i < 3; i++) frame[f][i] *= scale;
+    }
+  }
+  swingAndSave(model, name, { bones: { [top]: { ...chain }, [link]: { ...chain }, [ball]: { kind: 'ball' } }, ...swing });
+  return flailPath(model, name, top, ball);
+}
+
+/** The ball as the game plays it, 120 times a second: its middle, its direction from the chain's top, its radius. */
+function flailPath(model, name, top, ball) {
+  const sequence = sequenceOf(model, name), [start, end] = model.Sequences[sequence].Interval, skin = [];
+  for (const geoset of model.Geosets) geoset.VertexGroup.forEach((group, v) => { const ids = geoset.Groups[group]; if (ids.length === 1 && ids[0] === ball) skin.push(new Vector3().fromArray(geoset.Vertices, v * 3)); });
+  const middle = skin.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(skin.length), radius = skin.reduce((sum, p) => sum + p.distanceTo(middle), 0) / skin.length;
+  const pivot = new Vector3().fromArray(model.PivotPoints[top]), frames = [], count = Math.round((end - start) / 1000 * 120);
+  for (let k = 0; k <= count; k++) {
+    const sample = transferSample(model, sequence, start + (end - start) * k / count), at = middle.clone().applyMatrix4(sample.world.get(ball));
+    frames.push({ at, sample, dir: at.clone().sub(pivot.clone().applyMatrix4(sample.world.get(top))).normalize() });
+  }
+  return { model, frames, radius };
+}
+const fromDown = dir => Math.acos(Math.max(-1, Math.min(1, -dir.z))) * 180 / Math.PI;
+const degrees = (a, b) => a.angleTo(b) * 180 / Math.PI;
+
+// A flail's modelled pole is how it was drawn, not how it rests: build 14 began and ended every attack on it, with the
+// ball standing up beside the rider (163 degrees from hanging).
+real('Swing on a flail without keys: an attack starts and ends hanging, at any Slack', () => {
+  for (const [key, name, slack] of [['behemot', 'Attack'], ['wolfrider', 'Attack -1'], ['tauren', 'Attack - 1'], ['gor', 'Attack - 2'], ['behemot', 'Attack', 0.5]]) {
+    const { frames } = flailSwing(key, name, { slack });
+    for (const frame of [frames[0], frames.at(-1)]) assert.ok(fromDown(frame.dir) < 25, `${key} ${name} Slack ${slack ?? 'as set'}: rests ${fromDown(frame.dir).toFixed(0)} degrees from hanging`);
+  }
+});
+
+real('Swing on a flail: the same swing on the same model at twice the size', () => {
+  const one = flailSwing('wolfrider', 'Attack -2').frames, two = flailSwing('wolfrider', 'Attack -2', { scale: 2 }).frames;
+  const off = one.reduce((sum, frame, k) => sum + degrees(frame.dir, two[k].dir), 0) / one.length;
+  assert.ok(off < 3, `twice the size swings ${off.toFixed(1)} degrees elsewhere`);
+});
+
+real('Swing on a flail: the ball stays out of the mount and the ground, also between keys', () => {
+  const walk = flailSwing('behemot', 'Walk Fast'), nodes = new Map(allNodes(walk.model).map(node => [node.ObjectId, node]));
+  const held = id => { for (let n = nodes.get(id); n; n = nodes.get(n.Parent)) if (/^Arm\d_R$/.test(n.Name) || FLAILS.behemot.includes(n.ObjectId)) return true; return false; };
+  // (the first mesh is the rider on his mount)
+  const body = [];
+  const geoset = walk.model.Geosets.reduce((big, g) => g.Vertices.length > big.Vertices.length ? g : big);
+  geoset.VertexGroup.forEach((group, v) => { const ids = [...geoset.Groups[group]]; if (!ids.some(held)) body.push([new Vector3().fromArray(geoset.Vertices, v * 3), ids]); });
+  let deepest = Infinity;
+  for (const { at, sample } of walk.frames) for (const [point, ids] of body) {
+    const p = ids.reduce((sum, id) => sum.add(point.clone().applyMatrix4(sample.world.get(id))), new Vector3()).divideScalar(ids.length);
+    deepest = Math.min(deepest, p.distanceTo(at) - walk.radius);
+  }
+  assert.ok(deepest > -0.25 * walk.radius, `the ball sinks ${(-deepest).toFixed(1)} into the mount (its radius is ${walk.radius.toFixed(1)})`);
+  for (const [key, name] of [['tauren', 'Attack - 1'], ['wolfrider', 'Attack -1']]) {
+    const { frames, radius } = flailSwing(key, name), low = Math.min(...frames.map(frame => frame.at.z)) - radius;
+    assert.ok(low > -0.25 * radius, `${key} ${name}: the ball sinks ${(-low).toFixed(1)} into the ground (its radius is ${radius.toFixed(1)})`);
+  }
+});
+
+real('Swing on a flail: no whipping round at the end of an attack, and no rattling on the ground', () => {
+  const { frames } = flailSwing('gor', 'Attack - 2');
+  const turns = frames.slice(4).map((frame, k) => degrees(frame.dir, frames[k].dir)).slice(Math.round(frames.length * 0.7));
+  assert.ok(Math.max(...turns) < 60, `the ball whips ${Math.max(...turns).toFixed(0)} degrees in a 30th of a second while it lands`);
+  const rest = flailSwing('gor', 'Stand - 3').frames, fastest = Math.max(...rest.slice(1).map((frame, k) => frame.at.distanceTo(rest[k].at) * 120));
+  assert.ok(fastest < 700, `a ball lying on the ground moves ${fastest.toFixed(0)} units a second`);
+});
+
+real('Swing on a flail: the Swing slider scales it from hanging, not from the modelled pole', () => {
+  const full = flailSwing('behemot', 'Attack').frames, half = flailSwing('behemot', 'Attack', { swing: { amount: 0.5 } }).frames;
+  const wide = frames => frames.reduce((sum, frame) => sum + fromDown(frame.dir), 0) / frames.length;
+  assert.ok(wide(half) < wide(full) * 0.75, `at 50% it stands ${wide(half).toFixed(0)} degrees from hanging, at 100% ${wide(full).toFixed(0)}`);
+});

@@ -43,6 +43,10 @@ const FIXTURES = {
   'tune-swing-attack3': ['MDLXL_TUNE_SWING_ATTACK3', testModel('tune-swing/BazokaGuy_Attack3.mdx')], // owner's Attack - 3: play-once, ends in its start pose
   'tune-swing-improved': ['MDLXL_TUNE_SWING_IMPROVED', testModel('tune-swing/BazokaGuy_Improved.mdx')], // owner's physics script result (9 Dec): the flail quality Swing aims for
   'tune-swing-neon-base': ['MDLXL_TUNE_SWING_NEON_BASE', testModel('tune-swing/BazokaGuy_NeonBase.mdx')], // the model the owner's physics script started from (9 Dec): arm not smoothed
+  'tune-swing-flail-behemot': ['MDLXL_TUNE_SWING_FLAIL_BEHEMOT', testModel('tune-swing/flails/rigged/Behemot.mdx')], // flail on a rider, its mount beside the ball; the chain has no keys of its own
+  'tune-swing-flail-wolfrider': ['MDLXL_TUNE_SWING_FLAIL_WOLFRIDER', testModel('tune-swing/flails/rigged/Wolfrider.mdx')],
+  'tune-swing-flail-gor': ['MDLXL_TUNE_SWING_FLAIL_GOR', testModel('tune-swing/flails/rigged/Gor.mdx')], // short flail on a raised handle
+  'tune-swing-flail-tauren': ['MDLXL_TUNE_SWING_FLAIL_TAUREN', testModel('tune-swing/flails/rigged/Tauren.mdx')], // long flail on a stick
   'tune-plates-northener': ['MDLXL_TUNE_PLATES_NORTHENER', testModel('tune-plates/TheNorthener08.mdx')], // shoulder guards, hip plates and skirt flaps: solid pieces on their own keyed bones
   'tune-plates-graveguard': ['MDLXL_TUNE_PLATES_GRAVEGUARD', testModel('graveguard/WH_VC_Graveguard03.mdx')], // Bone_HipL: a solid hip piece once read as part of the hips
   'transfer-abomination': ['MDLXL_TRANSFER_ABOMINATION', testModel('corpus-sd/undead__abomination.mdx')],
