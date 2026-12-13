@@ -116,7 +116,7 @@ MDLxL does not fabricate credentials or attestation tokens.
 Every chat has its own work folder (`<profile>/ai/work/<chat>`). Its files stay for every later prompt of that chat and are deleted with the chat. There is no switch and no question: the AI works there as it would on its own computer.
 
 - **Claude Code** uses its own Bash, Read, Write, Edit, Glob and Grep tools there without asking.
-- **Codex** uses its own shell, limited to writing in the work folder, with local network access.
+- **Codex** uses its own shell, limited to writing in the work folder, with local network access. On Windows this needs `windows.sandbox="unelevated"`; without a chosen sandbox Codex refuses every command ("blocked by policy").
 - **Claude API** gets Anthropic's bash and text editor tools; **OpenAI API** and compatible servers get shell, read, write and edit tools. MDLxL runs them in the work folder (PowerShell on Windows), with a time limit, a cap on long output, and Stop ends the command.
 - Every command sees the job's MDLxL connection. `mdlxl.py` and `mdlxl.mjs` in the folder call any editor tool from a script: `call`, `context`, `script`, `capture` (saves PNG files in `pictures/` instead of sending them to the AI), `export_model` and `apply_file`. The AI opens only the pictures it needs.
 - `mdlxl_document` export writes the model into the folder as MDL text or MDX; `mdlxl_document` apply puts such a file back onto the model as one Undo step and reports what changed.
@@ -587,7 +587,9 @@ that came with a desktop app), so on Windows MDLxL also searches, in order:
 - the copy kept by the desktop app: Codex in `%LOCALAPPDATA%\OpenAI\Codex\bin\<hash>`,
   Claude in `%LOCALAPPDATA%\Claude-Data\<package>\claude-code\<version>\<hash>` or
   `%APPDATA%\Claude\claude-code\<version>`, including their Store-virtualized
-  `%LOCALAPPDATA%\Packages\…\LocalCache` folders. The newest file wins by modification time.
+  `%LOCALAPPDATA%\Packages\…\LocalCache` folders. Newer ChatGPT/Codex apps run Codex from their own Windows
+  package instead (`app\resources\codex.exe`) and may leave an old copy behind; MDLxL reads the package folder from the
+  registry, at every launch. The newest file wins by modification time.
 
 A working chosen path takes priority; if a saved path disappears after an update,
 MDLxL searches again each time it launches the CLI. The saved setting and MDLxL's
