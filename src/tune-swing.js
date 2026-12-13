@@ -787,9 +787,16 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     }
   };
 
+  // A ball on the ground under a hand too low to hang from: its chain goes slack, as chains do. Kept nearly straight
+  // instead, the ball cannot pass under the hand and is thrown from one side of it to the other.
+  const lying = bones.map(() => false);
+  const findLying = r => {
+    for (const i of balls) lying[chainTop[i]] = x[i].z <= floorOf(i) + size[i] && P[chainTop[i]].z - floorOf(i) < r.maxReach[i];
+  };
+
   const solveBend = (r, i, strength) => {
     const holder = bones[i].parent;
-    if (swivel[i] || holder < 0 || swivel[holder]) return;
+    if (swivel[i] || holder < 0 || swivel[holder] || lying[chainTop[i]]) return;
     const above = bones[holder].parent, top = above >= 0 && !swivel[above] ? x[above] : P[holder];
     const pivot = x[holder], up = tmp.copy(pivot).sub(top), seg = tmp2.copy(x[i]).sub(pivot);
     if (up.lengthSq() < 1e-9 || seg.lengthSq() < 1e-9) return;
@@ -907,6 +914,20 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
             }
           }
         }
+      }
+    }
+  };
+
+  // What lies on the ground or the body has no speed into it: kept, it bounces the ball back every step and a flail that
+  // only leans there rattles.
+  const restOnContact = (r, capMask) => {
+    for (let i = 0; i < n; i++) if (!swivel[i]) {
+      if (floor != null && x[i].z <= floorOf(i) + 0.02 * size[i] && v[i].z < 0) v[i].z = 0;
+      if (capMask) for (let cIdx = 0; cIdx < r.body.length; cIdx++) if (capMask[i][cIdx]) {
+        const spot = capSpot.copy(x[i]).sub(r.shift[bones[i].top]), near = closestOnSeg(r.body[cIdx], spot, capNear, capVel), d = tmp.copy(spot).sub(near), dist = d.length();
+        if (dist > bodyRoomOf(r.body[cIdx], i) + 0.02 * size[i] || dist < 1e-6) continue;
+        const into = tmp2.copy(v[i]).sub(capVel).dot(d.divideScalar(dist));
+        if (into < 0) v[i].addScaledVector(d, -into);
       }
     }
   };
@@ -1276,6 +1297,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       }
     }
 
+    if (flail && floor != null) findLying(r);
+
     // 4. Predict positions & solve pure distance + LRA constraints before velocity update (inextensible tension).
     for (let i = 0; i < n; i++) if (!swivel[i]) {
       before[i].copy(x[i]);
@@ -1294,6 +1317,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     solveCollisions(r, capMask, false);
     solveLengthSweeps(r, 6);
     equalizeChains(r);
+    if (flail) restOnContact(r, capMask);
 
     // 6. Length-weighted hinge friction: damps transverse chain whip while preserving straight rigid rotation.
     const hingeLoaded = 1 - Math.exp(-h * LINK_FRICTION);
