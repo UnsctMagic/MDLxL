@@ -387,7 +387,7 @@ function makeHermiteTrack(pts, dt, period) {
  *   damping. Loops: warm rounds, then guided smoothly onto the previous round's natural trajectory so the
  *   end runs on into the start without fighting the motion.
  */
-function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null, flail = false, route = null } = {}) {
+function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null, flail = false, hang = null, route = null } = {}) {
   const n = bones.length, count = sticks.length, span = times[count - 1] - times[0];
   const period = looping && count > 2 ? count - 1 : 0;
   const at = k => period ? ((k % period) + period) % period : Math.max(0, Math.min(count - 1, k));
@@ -1009,6 +1009,13 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     a.addScaledVector(routeDir.multiplyScalar(reach).add(root).sub(x[i]), pull).addScaledVector(routeV, 2 * ROUTE_CALM * Math.sqrt(ROUTE_PULL) * w * (isBall[i] ? 1 : 0.25));
   };
 
+  const carriedHang = bones.map((bone, i) => {
+    if (!flail || bone.slack >= 1) return null;
+    const first = sticks[0][i].rot.clone().invert(), still = hang ? hang[i].tip.clone().sub(hang[i].pivot).normalize() : HANG, dirs = sticks.map(frame => still.clone().applyQuaternion(frame[i].rot.clone().multiply(first)));
+    const v = new Vector3();
+    return { v, sample: out => { const k0 = at(routeK), k1 = at(routeK + 1); v.copy(dirs[k1]).sub(dirs[k0]).divideScalar(segDt[k0] || 1); return out.copy(dirs[k0]).lerp(dirs[k1], routeF); } };
+  });
+
   const step = (r, h, frac, calm, guide, target, targetV, targetA, targetTurn, capMask) => {
     guideAmt = guide;
     swivels(r, h, frac, guide, targetTurn);
@@ -1052,7 +1059,13 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       }
       // A fast turn of the hand drags a flail along with it, as a grip does; a still or slow hand leaves it hanging.
       const turning = lone ? Math.max(0, Math.min(1, (poleTurn[i] - DRIVE_FROM) / (DRIVE_FULL - DRIVE_FROM))) : 0;
-      const drive = DRIVE * turning * turning * (1 - guide), stiff = Math.max(1 - bones[i].slack, drive);
+      const drive = DRIVE * turning * turning * (1 - guide), stiff = flail ? drive : 1 - bones[i].slack;
+      // Less Slack on a flail: a stiffer chain, carried by the hand the way it hangs at the start, not stood up on the pole.
+      if (flail && bones[i].slack < 1) {
+        const kHold = (1 - bones[i].slack) ** 2 * HOLD, cHold = 1.6 * Math.sqrt(kHold);
+        carriedHang[i].sample(tmp2).normalize().multiplyScalar(r.L[i]).add(P[i]);
+        a.addScaledVector(tmp2.sub(x[i]), kHold).addScaledVector(tmp3.copy(carriedHang[i].v).multiplyScalar(r.L[i]).add(Pv[i]).sub(v[i]), cHold);
+      }
       if (stiff > 0) {
         const kHold = stiff * stiff * HOLD, cHold = 1.6 * Math.sqrt(kHold);
         const refPos = tmp2.copy(r.tip[i]).sub(r.pivot[i]);
@@ -1623,7 +1636,7 @@ function swungPart(model, bones, swing, { samples, frames, times, looping, rig =
   // the holding bone ends where it began, so an attack played again and again has no seam.
   const landed = !looping && (keep || samePose(physics, 0.005 * Math.max(...bones.map((_, i) => reachOfBone(bones, i))))), rest = own.map(frame => frame);
   if (!looping) for (const k of new Set([0, own.length - 1])) rest[k] = settledHang(bones, physics[k], body, k);
-  const options = { keep: landed, start: looping ? null : rest[0], end: landed ? rest.at(-1) : null, ...body, flail: true };
+  const options = { keep: landed, start: looping ? null : rest[0], end: landed ? rest.at(-1) : null, ...body, flail: true, hang: looping ? settledHang(bones, physics[0], body, 0) : rest[0] };
   const run = () => {
     // The body turns the swing aside by itself; only where that fails (the hand drags the ball across it) a way round is
     // looked for, and kept when it does better.
@@ -1774,7 +1787,7 @@ function ontoRoute(bones, ends, routes) {
 
 /** One moment's pose with the chain hanging at rest from its holder, clear of the body and the ground. */
 function settledHang(bones, pose, { bodies, floor }, k) {
-  const [hang] = simulate(bones, [pose, pose], [0, 1], false, { bodies: bodies && [bodies[k], bodies[k]], floor, flail: true });
+  const [hang] = simulate(bones.map(bone => ({ ...bone, slack: 1 })), [pose, pose], [0, 1], false, { bodies: bodies && [bodies[k], bodies[k]], floor, flail: true });
   return pose.map((stick, i) => ({ pivot: hang.pivots[i].clone(), tip: hang[i].clone(), length: stick.length, rot: hang.turn[i].clone().multiply(stick.rot).normalize() }));
 }
 
@@ -1829,6 +1842,8 @@ function swingPart(model, swing, context) {
       simDir.copy(ends[k][i]).sub(simPivot);
       if (simDir.lengthSq() < 1e-12) simDir.copy(refDir);
       if (refDir.lengthSq() < 1e-12) refDir.copy(simDir);
+      // A flail's modelled pole is not a pose: Swing scales how far it swings from hanging.
+      if (swing.flail) refDir.copy(HANG);
       let targetDir = amount === 1 ? simDir.clone().normalize() : turnToward(refDir.normalize(), simDir.normalize(), amount);
       // Keep my pose blends cleanly in direction space into the bones' own first/last pose.
       if (blend < 1) {
@@ -1892,7 +1907,7 @@ function swingPart(model, swing, context) {
     }
     dirs.push(dir); made.push(rot);
   });
-  if (swing.flail && ballIndices.length === 1) clearDips(bones, dirs, made, physics, body, times, looping, DIP_MOST);
+  if (swing.flail && ballIndices.length === 1) clearDips(bones, dirs, made, physics, body, times, looping, amount === 1 ? DIP_MOST : 3 * DIP_MOST);
   // Parallel-transport twist removal: carry each link/ball's orientation along its direction path with zero
   // axial spin; where start and end poses are pinned (Keep my pose or loop), carry backward too and blend.
   const pinned = keep || loop;
