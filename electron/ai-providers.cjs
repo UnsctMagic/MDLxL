@@ -214,7 +214,7 @@ function toolSummary(text) {
 function listedPrice(prices, model) {
   return prices[model] || prices[String(model || '').replace(/-\d{4}-?\d{2}-?\d{2}$/, '')] || null;
 }
-// Anthropic API list prices in US$ per million tokens (checked 2026-11-17). Cache
+// Anthropic API list prices in US$ per million tokens (checked 2026-12-13). Cache
 // writes cost 1.25x input. Unlisted models show tokens only and have no limit.
 const ANTHROPIC_PRICES = {
   'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2 },
@@ -223,10 +223,16 @@ const ANTHROPIC_PRICES = {
   'claude-fable-5': { input: 10, output: 50, cacheRead: 1 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2 },
   'claude-opus-5': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-7': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-6': { input: 5, output: 25, cacheRead: 0.5 },
+  'claude-opus-4-5': { input: 5, output: 25, cacheRead: 0.5 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1 },
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2 },
+  'claude-sonnet-4-6': { input: 3, output: 15, cacheRead: 0.3 },
   // Above 100K prompt tokens a request is billed at the long-context rates.
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, long: { above: 100000, input: 0.5, output: 2.5, cacheRead: 0.05 } },
+  'claude-haiku-4-5': { input: 1, output: 5, cacheRead: 0.1 },
 };
 // Cost of one request (or the sum of several at one rate). A request is priced on its own
 // prompt size, so tiered models never bill a small request at the big-prompt rate.
@@ -244,10 +250,12 @@ function anthropicCost(model, spent) {
   );
 }
 
-// OpenAI API list prices in US$ per million tokens (checked 2026-11-17):
-// [input, cached input, output], then the same above 272K input tokens.
+// OpenAI API list prices in US$ per million tokens (checked 2026-12-13):
+// [input, cached input, output], then the same above 272K input tokens where the
+// model has such a price. Models without a cached price pay the full input price.
 const OPENAI_LONG_CONTEXT = 272000;
 const OPENAI_PRICES = {
+  'gpt-6.3-astra': [8, 0.4, 40, 16, 0.8, 60],
   'gpt-6.2-astra': [8, 0.4, 40, 16, 0.8, 60],
   'gpt-6.2-sol': [2, 0.1, 10, 4, 0.2, 15],
   'gpt-6.1-sol': [2, 0.1, 10, 4, 0.2, 15],
@@ -255,24 +263,40 @@ const OPENAI_PRICES = {
   'gpt-6-astra': [10, 1, 50, 20, 2, 75],
   'gpt-6-sol': [2, 0.2, 10, 4, 0.4, 15],
   'gpt-6-luna': [0.1, 0.01, 0.5, 0.2, 0.02, 0.75],
-  'gpt-5.6-sol': [4, 0.4, 20, 8, 0.8, 30],
+  'gpt-5.6-sol': [5, 0.5, 30, 10, 1, 45],
   'gpt-5.6-terra': [2, 0.2, 12, 4, 0.4, 18],
   'gpt-5.6-luna': [0.2, 0.02, 1.2, 0.4, 0.04, 1.8],
+  'gpt-5.5': [5, 0.5, 30, 10, 1, 45],
+  'gpt-5.5-pro': [30, 30, 180, 60, 60, 270],
+  'gpt-5.4': [2.5, 0.25, 15, 5, 0.5, 22.5],
+  'gpt-5.4-pro': [30, 30, 180, 60, 60, 270],
+  'gpt-5.4-mini': [0.75, 0.075, 4.5],
+  'gpt-5.4-nano': [0.2, 0.02, 1.25],
+  'gpt-5.3-codex': [1.75, 0.175, 14],
+  'gpt-5.2': [1.75, 0.175, 14],
+  'gpt-5.2-pro': [21, 21, 168],
+  'gpt-5.1': [1.25, 0.125, 10],
+  'gpt-4.1': [2, 0.5, 8],
+  'gpt-4.1-mini': [0.4, 0.1, 1.6],
+  'gpt-4o': [2.5, 1.25, 10],
+  'gpt-4o-mini': [0.15, 0.075, 0.6],
 };
+// Gemini 3.6 and 3.8 Flash double on 1 January 2027.
+const GEMINI_FLASH = Date.now() < Date.UTC(2027, 0, 1) ? [0.75, 0.075, 3.75] : [1.5, 0.15, 7.5];
 // List prices of the providers on the chat-completions route, in US$ per million
-// tokens (checked 2026-11-19 on each provider's own price page): [input, cached
+// tokens (checked 2026-12-13 on each provider's own price page): [input, cached
 // input, output], then the same above the provider's long-prompt mark where it has
 // one. Unlisted models show tokens only and have no limit. DeepSeek is listed at its
 // peak rate (off-peak is half), so its limit never undercounts.
 const PROVIDER_PRICES = {
   google: {
     long: 200000,
-    'gemini-4-carbon': [2, 0.1, 10],
-    'gemini-4-argon': [2, 0.1, 10],
+    'gemini-4-carbon': [4, 0.2, 20],
+    'gemini-4-argon': [4, 0.2, 20],
     'gemini-4-neon': [3, 0.15, 15],
     'gemini-4-hydrogen': [1.5, 0.075, 7.5],
-    'gemini-3.8-flash': [0.75, 0.075, 3.75],
-    'gemini-3.6-flash': [0.75, 0.075, 3.75],
+    'gemini-3.8-flash': GEMINI_FLASH,
+    'gemini-3.6-flash': GEMINI_FLASH,
     'gemini-3.5-flash-lite': [0.3, 0.03, 2.5],
     'gemini-3.1-pro-preview': [2, 0.2, 12, 4, 0.4, 18],
     'gemini-3.1-flash-lite': [0.25, 0.025, 1.5],
@@ -287,15 +311,26 @@ const PROVIDER_PRICES = {
     'grok-4.6': [2, 0.5, 6, 4, 1, 12],
     'grok-4.5': [2, 0.3, 6, 4, 0.6, 12],
     'grok-4.3': [1.25, 0.2, 2.5, 2.5, 0.4, 5],
+    'grok-4.20-multi-agent-0309': [1.25, 0.2, 2.5, 2.5, 0.4, 5],
+    'grok-4.20-0309-reasoning': [1.25, 0.2, 2.5, 2.5, 0.4, 5],
+    'grok-4.20-0309-non-reasoning': [1.25, 0.2, 2.5, 2.5, 0.4, 5],
     'grok-build-0.1': [1, 0.2, 2, 2, 0.4, 4],
   },
-  mistral: { 'mistral-large-latest': [0.5, 0.05, 1.5] },
+  // Mistral does not say which Large its "latest" name means; it is priced as the dearer one.
+  mistral: {
+    'mistral-large-latest': [0.7, 0.07, 2.1],
+    'mistral-large': [0.7, 0.07, 2.1],
+    'mistral-large-4-0': [0.7, 0.07, 2.1],
+    'mistral-small-latest': [0.15, 0.15, 0.6],
+    'mistral-small-2603': [0.15, 0.15, 0.6],
+    'mistral-small-4-0-26-03': [0.15, 0.15, 0.6],
+  },
   deepseek: {
     'deepseek-flash': [0.3, 0.006, 1.2],
     'deepseek-v4-flash': [0.3, 0.006, 1.2],
     'deepseek-v4-pro': [1.32, 0.044, 3.96],
   },
-  groq: { 'openai/gpt-oss-120b': [0.15, 0.15, 0.6], 'openai/gpt-oss-20b': [0.075, 0.075, 0.3] },
+  groq: { 'openai/gpt-oss-120b': [0.33, 0.17, 0.71], 'openai/gpt-oss-20b': [0.17, 0.09, 0.36], 'qwen/qwen3.8-27b': [0.8, 0.8, 4] },
 };
 // Cost of one chat-completions response, or null when the model has no listed price.
 // The prompt count includes the cached part (OpenAI's and DeepSeek's field names).
@@ -330,7 +365,7 @@ function openaiCost(model, usage) {
   if (!price) return null;
   const input = usage.input_tokens || 0,
     cached = Math.min(usage.input_tokens_details?.cached_tokens || 0, input);
-  const [rate, cachedRate, outputRate] = input > OPENAI_LONG_CONTEXT ? price.slice(3) : price;
+  const [rate, cachedRate, outputRate] = input > OPENAI_LONG_CONTEXT && price.length > 3 ? price.slice(3) : price;
   return ((input - cached) * rate + cached * cachedRate + (usage.output_tokens || 0) * outputRate) / 1e6;
 }
 
@@ -984,6 +1019,9 @@ class CodexProcess {
     // with local network for the MDLxL bridge and package installs); without it, no shell.
     const args = ['app-server', '-c', `features.shell_tool=${this.workDirectory ? 'true' : 'false'}`, '-c', `web_search="${this.web ? 'live' : 'disabled'}"`];
     if (this.workDirectory) args.push('-c', 'sandbox_workspace_write.network_access=true');
+    // On Windows Codex refuses every command until it is told which sandbox keeps it in the
+    // folder; this one needs no administrator setup.
+    if (this.workDirectory && process.platform === 'win32') args.push('-c', 'windows.sandbox="unelevated"');
     if (effortFor(this.settings)) args.push('-c', `model_reasoning_effort="${effortFor(this.settings)}"`);
     const env = { ...(await prepareEnvironment(this.directory, 'codex')), ...(this.shellVariables || {}) };
     if (this.mcp) {

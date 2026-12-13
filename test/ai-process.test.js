@@ -12,16 +12,24 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('../electron/ai-process.cjs', import.meta.url), 'utf8');
 // Run the Windows discovery branch on every CI host with real temporary files.
 // Only child spawning and the platform are substituted; path/fs use the host OS.
-function processModule(platform = 'win32') {
+// `registry` answers reg.exe the way Windows prints it: package name -> its folder.
+function processModule(platform = 'win32', registry = {}) {
   const module = { exports: {} }, spawns = [];
   vm.runInNewContext(source, {
     module,
     process: { platform, env: {} },
     require: name => name === 'node:child_process'
-      ? { spawn: (...args) => { spawns.push(args); return { fixture: true }; } }
+      ? { spawn: (...args) => { spawns.push(args); return { fixture: true }; }, spawnSync: (file, args) => ({ stdout: regQuery(registry, args) }) }
       : require(name),
   });
   return { ...module.exports, spawns };
+}
+const PACKAGES = 'HKEY_CURRENT_USER\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages\\';
+function regQuery(registry, [, key]) {
+  const name = Object.keys(registry).find(entry => key.endsWith('\\' + entry));
+  return name
+    ? `\r\n${PACKAGES}${name}\r\n    PackageRootFolder    REG_SZ    ${registry[name]}\r\n\r\n`
+    : '\r\n' + Object.keys(registry).map(entry => PACKAGES + entry + '\r\n').join('');
 }
 async function fixture(t) {
   const directory = tempDir('mdlxl-ai-path-');
@@ -112,7 +120,7 @@ test('a removed candidate during an update is skipped and the remaining Codex bi
   vm.runInNewContext(source, {
     module,
     process: { platform: 'win32', env: {} },
-    require: name => name === 'node:fs' ? {
+    require: name => name === 'node:child_process' ? { spawnSync: () => ({ stdout: '' }) } : name === 'node:fs' ? {
       ...realFs,
       statSync: full => {
         if (full === candidate) throw Object.assign(Error('Removed by updater'), { code: 'ENOENT' });
@@ -209,6 +217,26 @@ test('Codex in a Store-virtualized folder is found', async t => {
   const bin = path.join('Packages', 'OpenAI.Codex_2p2n', 'LocalCache', 'Local', 'OpenAI', 'Codex', 'bin');
   const expected = await f.file(path.join(bin, 'abc', 'codex.exe'));
   assert.equal(resolveExecutable('codex', f.env), expected);
+});
+
+test('the Codex a newer desktop app runs from its own package wins over the old copy it left behind', async t => {
+  const f = await homes(t), name = 'OpenAI.Codex_26.1209.5187.0_x64__2p2nqsd0c76g0';
+  const registry = {
+    'OpenAI.CodexPrimaryRuntime.v26_26.1130.87.0_x64__3k8s': path.join(f.directory, 'Runtime app'),
+    'OpenAI.Codex_26.1101.1.0_x64__2p2nqsd0c76g0': path.join(f.directory, 'Removed app'),
+    [name]: path.join(f.directory, 'Windows Apps', name),
+  };
+  const { resolveExecutable } = processModule('win32', registry);
+  await f.file(path.join('Runtime app', 'app', 'resources', 'codex.exe'), 9000);
+  const copy = await f.file(path.join(f.bin, '5449c1f0f26f1f98', 'codex.exe'), 2000);
+  assert.equal(resolveExecutable('codex', f.env), copy, 'a package without Codex is passed over');
+  const current = await f.file(path.join('Windows Apps', name, 'app', 'resources', 'codex.exe'), 3000);
+  assert.equal(resolveExecutable('codex', f.env), current);
+  assert.equal(resolveExecutable(path.join(f.directory, 'removed', 'codex.exe'), f.env), current);
+  // A copy newer than the package still wins, and other providers never look there.
+  const newer = await f.file(path.join(f.bin, 'newer', 'codex.exe'), 4000);
+  assert.equal(resolveExecutable('codex', f.env), newer);
+  assert.throws(() => resolveExecutable('claude', f.env), /Cannot find claude/);
 });
 
 test('each provider only ever finds its own CLI', async t => {
