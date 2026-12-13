@@ -117,18 +117,18 @@ export default function SurfaceEffects({doc,edit,initialGeoset,initialGroup=[],s
  const captureReady=useCallback(api=>{capture.current=api;setReady(false);if(api)api.whenReady().then(()=>{if(capture.current!==api)return;if(firstFit.current){api.frameGeosets(selectionForFit.current);firstFit.current=false;}setReady(true);},cause=>{if(capture.current===api)setPreviewError(cause.message);});},[]);
  useEffect(()=>{let active=true;setError('');setPreviewError('');loadGlobal(assetKey,textureAssets).then(value=>{if(active)setLoaded({...value,assetKey});},cause=>{if(active)setError(cause.message);});return()=>{active=false;};},[assetKey,textureAssets,loadGlobal]);
  const loading=loaded?.assetKey!==assetKey;
- // A new stack compiles one painted frame later, so "Working…" shows before the heavy compile and preview rebuild.
- const [compileStack,setCompileStack]=useState(previewStack),working=compileStack!==previewStack;
- // While its assets load the stack waits too, so the compile after loading still gets its painted frame.
- useEffect(()=>{if(loading||compileStack===previewStack)return;let timer=0;const frame=requestAnimationFrame(()=>{timer=setTimeout(()=>setCompileStack(previewStack));});return()=>{cancelAnimationFrame(frame);clearTimeout(timer);};},[loading,previewStack,compileStack]);
- const compileLoading=loaded?.assetKey!==globalAssetKey(compileStack);
+ // A new pick compiles one painted frame later, so "Working…" shows before the heavy compile and preview rebuild.
+ // The stack, its assets and the part change together: changed one by one, each would rebuild the preview again.
+ const [compiled,setCompiled]=useState(()=>({stack:previewStack,loaded:null,part})),working=compiled.stack!==previewStack||compiled.loaded!==loaded||compiled.part!==part;
+ // While its assets load the pick waits too, so the compile after loading still gets its painted frame.
+ useEffect(()=>{if(loading||!working)return;let timer=0;const frame=requestAnimationFrame(()=>{timer=setTimeout(()=>setCompiled({stack:previewStack,loaded,part}));});return()=>{cancelAnimationFrame(frame);clearTimeout(timer);};},[loading,working,previewStack,loaded,part]);
  // Skin-attachment samples of this model revision, shared by every compile until the model changes.
  const attachments=useMemo(()=>new Map(),[doc,doc.revision]);
- const graph=useMemo(()=>{if(compileLoading||wraith)return null;try{const model=structuredClone(doc.model);return {model,...compileAnimation(model,part,compileStack,{...loaded,attachments})};}catch(cause){return {error:cause.message};}},[doc,doc.revision,part,compileStack,loaded,compileLoading,attachments,wraith]);
+ const graph=useMemo(()=>{if(!compiled.loaded||wraith)return null;try{const model=structuredClone(doc.model);return {model,...compileAnimation(model,compiled.part,compiled.stack,{...compiled.loaded,attachments})};}catch(cause){return {error:cause.message};}},[doc,doc.revision,compiled,attachments,wraith]);
  // Select emitter by group: the emitters of every layer that sit where the selected one does.
  const group=useMemo(()=>groupSelect&&selectedSite&&graph?.layers?emitterGroup(graph,stack.layers,selectedLayer,selectedSite):[],[groupSelect,selectedSite,selectedLayer,graph,stack]);
  const recipeFrameCache=useRef(null);
- if(graph?.frame)recipeFrameCache.current={doc,revision:doc.revision,part,members,frame:graph.frame};
+ if(graph?.frame&&compiled.part===part)recipeFrameCache.current={doc,revision:doc.revision,part,members,frame:graph.frame};
  const cachedRecipe=recipeFrameCache.current;
  const recipeFrame=cachedRecipe?.doc===doc&&cachedRecipe.revision===doc.revision&&cachedRecipe.part===part&&cachedRecipe.members===members?cachedRecipe.frame:null;
  const lastModel=useRef(doc.model);if(graph?.model)lastModel.current=graph.model;
@@ -149,8 +149,8 @@ export default function SurfaceEffects({doc,edit,initialGeoset,initialGroup=[],s
   if(!drag||drag.api!==api||drag.index!==index){
    const original=graph.model.Materials[index].Layers,glow=!!layer.glyphs||layer.type==='Glow';
    // Recover the native unit-strength curve once, including the case where the drag starts at zero.
-   const unitModel=structuredClone(doc.model),unitStack={...compileStack,layers:compileStack.layers.map(l=>l.id===layer.id?{...l,strength:1}:l)};
-   const result=compileAnimation(unitModel,part,unitStack,{...loaded,attachments});
+   const unitModel=structuredClone(doc.model),unitStack={...compiled.stack,layers:compiled.stack.layers.map(l=>l.id===layer.id?{...l,strength:1}:l)};
+   const result=compileAnimation(unitModel,compiled.part,unitStack,{...compiled.loaded,attachments});
    const unit=unitModel.Materials[unitModel.Geosets[result.layers[layer.id].geoset].MaterialID].Layers;
    strengthDrag.current=drag={api,index,original,glow,unit};
   }
@@ -165,12 +165,12 @@ export default function SurfaceEffects({doc,edit,initialGeoset,initialGroup=[],s
   const api=capture.current,index=graph?.layers?.[layer.id]?.geoset,geo=graph?.model?.Geosets[index];
   if(!api||!geo)return;
   if(next==null){layoutFrame.current?.cancel();if(layoutDrag.current)api.previewGeosetUV(index,geo.TVertices[0]);layoutDrag.current=null;return;}
-  layoutDrag.current={api,index,layer:next,model:doc.model,part,stack:compileStack};
+  layoutDrag.current={api,index,layer:next,model:doc.model,part:compiled.part,stack:compiled.stack};
   if(!layoutFrame.current||layoutFrame.current.api!==api){layoutFrame.current?.cancel();layoutFrame.current=Object.assign(createFrameCoalescer(()=>applyLayout(),api.frames),{api});}
   layoutFrame.current.schedule();
  }
  useEffect(()=>()=>layoutFrame.current?.cancel(),[]);
- const assets=useMemo(()=>new Map([...textureAssets,...(loaded?.assets||[])]),[textureAssets,loaded]);
+ const assets=useMemo(()=>new Map([...textureAssets,...(compiled.loaded?.assets||[])]),[textureAssets,compiled.loaded]);
  const geosetOptions=useMemo(()=>doc.model.Geosets.map((g,i)=>{const name=imageTextureLayers(doc.model,i)[0]?.path?.split(/[\\/]/).at(-1)?.replace(/\.[^.]+$/,'');return {value:i,label:'Geoset '+(i+1)+' · '+(name||g.Vertices.length/3+' vertices')};}),[doc,doc.revision]);
  const targetOptions=groupChoice.length>1?[{value:-1,label:'Selected geosets ('+groupChoice.length+')'},...geosetOptions]:geosetOptions;
  const pickTarget=value=>value===-1?pickGeoset(groupChoice.includes(part)?part:groupChoice[0],true):pickGeoset(value);
