@@ -31,14 +31,16 @@ const assert = require('node:assert/strict');
   await uvw.getByLabel('Tint color',{exact:true}).selectOption('1');
   await uv.waitForFunction(()=>{const n=nativeState(),l=n?.model.Materials[4].Layers[1];return n?.model.Textures[l?.TextureID]?.Image.endsWith('TeamColor01.blp');});
   await uv.waitForFunction(()=>!document.querySelector('.uv-workspace-warning'));
-  const tinted=await uv.evaluate(()=>JSON.stringify(uvState().model));
+  // Every value must come back; the order of an object's fields may differ after Undo.
+  await uv.evaluate(()=>{window.modelValues=()=>JSON.stringify(uvState().model,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v);});
+  const tinted=await uv.evaluate(()=>modelValues());
   await uv.screenshot({path:path.join(out,'uv-blue.png')});
   const placement=await uv.evaluate(()=>{const side=document.querySelector('.uv-side-panel')||document.querySelector('.uv-live-preview');return {material:document.querySelector('[aria-label="UV material"]').getBoundingClientRect().toJSON(),properties:document.querySelector('[aria-label="Material Properties"]').getBoundingClientRect().toJSON(),header:document.querySelector('.uv-tab-window>header').getBoundingClientRect().toJSON(),side:side?.getBoundingClientRect().toJSON()};});
   assert.ok(Math.abs(placement.material.x-placement.side.x)<20,'material controls open the right column');assert.ok(placement.properties.x>placement.material.x);assert.ok(placement.material.y>=placement.header.bottom, 'material controls sit below the UV Wrapper title bar');
   await uvw.getByLabel('Material Properties',{exact:true}).selectOption('Team Color');
   await uv.waitForFunction(()=>nativeState()?.model.Materials[4].Layers.length===2);
   assert.equal(await uvw.getByLabel('Tint color',{exact:true}).count(),0);
-  await uv.keyboard.press('Control+z');await uv.waitForFunction(v=>JSON.stringify(uvState().model)===v,tinted);
+  await uv.keyboard.press('Control+z');await uv.waitForFunction(v=>modelValues()===v,tinted);
   await uv.keyboard.press('Control+y');await uv.waitForFunction(()=>nativeState()?.model.Materials[4].Layers.length===2);
   await uvw.getByLabel('Material Properties',{exact:true}).selectOption('Team Color Overlay');
   await uv.waitForFunction(()=>nativeState()?.model.Materials[4].Layers.length===3);
