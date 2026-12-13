@@ -11,6 +11,8 @@ import { createStarterDocument } from '../src/starter-model.js';
 import { openDocument } from '../src/editor-document.js';
 import { collectPart, commitPart } from '../src/bits-and-parts.js';
 import { tempDir } from './helpers/fixtures.cjs';
+// A button name is plain text, or the idle name of its BusyLabel.
+const buttonText = node => typeof node.props.children === 'string' ? node.props.children : node.props.children?.props?.idle;
 const require = createRequire(import.meta.url);
 const { BitsAndPartsLibrary } = require('../electron/bits-and-parts.cjs');
 const built = await build({ entryPoints: [fileURLToPath(new URL('../app/CollectBit.jsx', import.meta.url))], bundle: true, write: false, format: 'cjs', platform: 'node', packages: 'external', logLevel: 'silent', plugins: [{ name: 'preview-only', setup(build) { build.onResolve({ filter: /\/(Viewport|PartRgb)\.jsx$/ }, args => ({ path: args.path, external: true })); } }] });
@@ -31,7 +33,7 @@ for (const image of ['Textures\\Native.blp', 'Custom/My Skin.PNG', '_hd.w3mod:Te
   let payload, saved;
   globalThis.window = { desktop: { savePart: async value => { payload = value; return library.save(value); } } };
   const tree = module.exports.default({ source, preferences: {}, textureAssets: new Map(), teamColor: '#ff0000', onClose() {}, onSaved: entry => { saved = entry; } });
-  const find = node => { if (!node || typeof node !== 'object') return null; if (node.type === 'button' && node.props.children === 'Save Bit') return node; return React.Children.toArray(node.props?.children).map(find).find(Boolean); };
+  const find = node => { if (!node || typeof node !== 'object') return null; if (node.type === 'button' && buttonText(node) === 'Save Bit') return node; return React.Children.toArray(node.props?.children).map(find).find(Boolean); };
   await find(tree).props.onClick();
   assert.ok(saved, state[4]);
   assert.deepEqual(Object.keys(payload).sort(), ['bytes', 'name']);
@@ -61,7 +63,7 @@ test('Collect Bit asks to fix values Warcraft III keeps only as keyframes, then 
   t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
   globalThis.window = { desktop: { savePart: value => library.save(value) } };
   const render = () => { cursor = 0; return module.exports.default({ source, textureAssets: new Map(), teamColor: '#ff0000', onClose() {}, onSaved: entry => { saved = entry; } }); };
-  const button = (node, label) => { if (!node || typeof node !== 'object') return null; if (node.type === 'button' && node.props.children === label) return node; return React.Children.toArray(node.props?.children).map(child => button(child, label)).find(Boolean); };
+  const button = (node, label) => { if (!node || typeof node !== 'object') return null; if (node.type === 'button' && buttonText(node) === label) return node; return React.Children.toArray(node.props?.children).map(child => button(child, label)).find(Boolean); };
   await button(render(), 'Save Bit').props.onClick();
   assert.equal(saved, undefined); assert.deepEqual(state[5].labels, ['Texture animation 1 · Translation']);
   await button(render(), 'Fix and save').props.onClick();

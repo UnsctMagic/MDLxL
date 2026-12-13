@@ -1,4 +1,5 @@
 import { useWindowHotkeys } from './Hotkeys.jsx';
+import BusyLabel from './BusyLabel.jsx';
 import { windowCommandActions } from '../src/commands.js';
 import ModelManager from './ModelManager.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -110,8 +111,8 @@ function NodeAddOptions({ catalog, catalogError, modelPath, getSpawnChoices, tea
     </fieldset>
     {type && <>
       {catalog ? <EventDataPicker key={type} type={type} id={id} modelPath={modelPath} catalog={catalog} spawnLookup={spawnLookup} teamColor={teamColor} error={catalogError} onSelect={setId}/> :
-        <p role="status">{catalogError || 'Loading event data…'}</p>}
-      {type === 'SPN' && catalog && !spawnLookup && <p role="status">Loading event data…</p>}
+        <p role="status">{catalogError || <BusyLabel busy>Loading event data…</BusyLabel>}</p>}
+      {type === 'SPN' && catalog && !spawnLookup && <p className="busy-delay" role="status">Loading event data…</p>}
       {catalog && !catalogError && choices && !choices.length && <p role="status">No entries in the configured game files.</p>}
     </>}
     <div className="re-node-add-actions">

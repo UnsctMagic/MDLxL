@@ -48,7 +48,7 @@ export function previewAssets(textures){
 /** Center stage: one persistent preview. A new model replaces the old one when it has loaded and the camera glides to it. */
 function ModelStage({shown,sequence,time,setTime,playing,setPlaying,isolated,hidden,hovered,highlight,onHover}){
   if(!shown)return null;
-  return <Suspense fallback={<span className="gf-stage-note">Loading preview…</span>}><GamePreview presentation="preview" fitModel glideCamera glideKey={shown.key} fitSequenceExtent isolatedGeosets={isolated} frameKey={shown.key+':'+(isolated||[]).join(',')} hiddenGeosets={hidden} interactivePreview hoveredGeoset={highlight?hovered:null} highlightSelection={highlight} onHoverGeoset={highlight?onHover:undefined} model={shown.doc.model} revision={shown.revision} textureAssets={shown.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing&&sequence>=0} onPlayingChange={setPlaying} showParticles mode="textured" view="perspective"/></Suspense>;
+  return <Suspense fallback={<span className="gf-stage-note busy-delay">Loading preview…</span>}><GamePreview presentation="preview" fitModel glideCamera glideKey={shown.key} fitSequenceExtent isolatedGeosets={isolated} frameKey={shown.key+':'+(isolated||[]).join(',')} hiddenGeosets={hidden} interactivePreview hoveredGeoset={highlight?hovered:null} highlightSelection={highlight} onHoverGeoset={highlight?onHover:undefined} model={shown.doc.model} revision={shown.revision} textureAssets={shown.assets} sequenceIndex={sequence} time={time} onTimeChange={setTime} playing={playing&&sequence>=0} onPlayingChange={setPlaying} showParticles mode="textured" view="perspective"/></Suspense>;
 }
 function FileStage({entry,signature}){
   const [state,setState]=useState({loading:true});
@@ -64,7 +64,7 @@ function FileStage({entry,signature}){
     return()=>{active=false;if(url)URL.revokeObjectURL(url);};
   },[entry.id,signature]);
   if(state.error)return <p className="tl-error gf-stage-note" role="alert">{state.error}</p>;
-  if(state.loading)return <span className="gf-stage-note">Loading…</span>;
+  if(state.loading)return <span className="gf-stage-note busy-delay">Loading…</span>;
   if(state.image)return <img className="gf-stage-image" src={state.image} alt={entry.name}/>;
   if(state.media&&AUDIO[entry.extension])return <div className="gf-stage-sound"><Music size={56} aria-hidden="true"/><audio key={state.media} className="gf-audio" aria-label="Sound preview" controls autoPlay src={state.media} onError={()=>setState({error:'This sound format cannot be played here.'})}/></div>;
   if(state.media)return <video key={state.media} className="gf-stage-video" aria-label="Video preview" controls src={state.media} onError={()=>setState({error:'This video format cannot be played here.'})}/>;
@@ -289,10 +289,10 @@ function GameFiles({preset='all',onOpenGameModel,onImportGameGeosets,importTarge
       worldEditorTitle={preset==='sounds'?'Units by race, campaign dialogue, music, ambient sounds and effects':preset==='all'?'Grouped by file type, with World Editor sound categories':undefined} resetKey={filters}
       status={results&&(results.total>results.rows.length?`${results.rows.length.toLocaleString()} of ${results.total.toLocaleString()} matches`:`${results.total.toLocaleString()} matches`)}
       empty={empty}/>} stage={<>
-        <div className={'gf-stage-layer'+(showsModel?'':' hidden')}><ModelStage shown={shown} sequence={sequence} time={time} setTime={setTime} playing={playing} setPlaying={setPlaying} isolated={selectedOnly&&current?isolation.isolated:undefined} hidden={selectedOnly&&current?isolation.hidden:undefined} hovered={current?hoveredGeoset:null} highlight={highlightGeoset} onHover={setHoveredGeoset}/>{loadingModel&&<span className="gf-stage-busy">Loading model…</span>}</div>
+        <div className={'gf-stage-layer'+(showsModel?'':' hidden')}><ModelStage shown={shown} sequence={sequence} time={time} setTime={setTime} playing={playing} setPlaying={setPlaying} isolated={selectedOnly&&current?isolation.isolated:undefined} hidden={selectedOnly&&current?isolation.hidden:undefined} hovered={current?hoveredGeoset:null} highlight={highlightGeoset} onHover={setHoveredGeoset}/>{loadingModel&&<span className="gf-stage-busy busy-delay">Loading model…</span>}</div>
         {!showsModel&&<div className="gf-stage-layer gf-stage-content">
           {selectedEntry&&selectedEntry.type!=='models'?<FileStage key={selectedEntry.id} entry={selectedEntry} signature={signature}/>
-            :loadingModel?<span className="gf-stage-note">Loading model…</span>
+            :loadingModel?<span className="gf-stage-note busy-delay">Loading model…</span>
             :<span className="gf-stage-note">{preset==='models'?'Choose a model on the left. Drag to turn the camera; it glides to each model you pick.':preset==='sounds'?'Choose a sound on the left to hear it. Arrow keys step through a folder.':'Choose a file on the left to view it.'}</span>}
         </div>}
       </>} info={selected&&!selected.folder?<>
@@ -310,7 +310,7 @@ function GameFiles({preset='all',onOpenGameModel,onImportGameGeosets,importTarge
           </div>
           {fileMessage&&<p className={fileMessage.error?'tl-error':'tl-success'} role="status">{fileMessage.text}</p>}
         </>}
-        {showsModel&&!current&&loadingModel&&<p className="tl-note">Loading model…</p>}
+        {showsModel&&!current&&loadingModel&&<p className="tl-note busy-delay">Loading model…</p>}
         {current&&<>
           {shown.doc.model.Sequences.length>0&&<div className="gf-transport">
             <button data-hotkey="game-files:play" data-hotkey-manual data-hotkey-label="Play / pause" type="button" onClick={()=>setPlaying(value=>!value)}>{playing?'Pause':'Play'}</button>

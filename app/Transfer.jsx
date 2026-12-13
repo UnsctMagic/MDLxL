@@ -1,4 +1,5 @@
 import { useMousePressLost, useWindowHotkeys, useWindowKeyClaim } from './Hotkeys.jsx';
+import BusyLabel from './BusyLabel.jsx';
 import { windowCommandActions } from '../src/commands.js';
 import { partBones } from '../src/part-bones.js';
 import React, { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -125,7 +126,7 @@ const DonorStage = memo(function DonorStage({ donor, sequence, onSequence, poseC
   const options = useMemo(() => (donor.model.Sequences || []).map((s, i) => ({ value: String(i), label: sequenceName(donor.model, i), own: true })), [donor.model]);
   return <>
     <div className="xf-preview">
-      <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
+      <Suspense fallback={<span className="xf-note busy-delay">Loading preview…</span>}>
         <GamePreview key={previewKey.current} presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView model={donor.model} revision={donor.revision} textureAssets={donor.assets} sequenceIndex={sequence} {...clock} compareCamera={viewCamera}
           cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={poseConfig} poseDocumentModel={donor.model} onPoseSelect={onPoseSelect} onPartBones={onPartBones} onPoseCommit={noop} onCaptureReady={onViewReady} overlayPaths={overlay}/>
       </Suspense>
@@ -1140,16 +1141,16 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                 scope={methodScope} onScope={value => { setMethodScope(value); if (value === 'this' && engineAnimation && !engineOwn) setEngineChoice({ context: tpContext, value: { ...engineState, animations: { ...engineState.animations, [engineAnimation]: { ...engineState.base } } } }); }}
                 animation={engineAnimation} more={moreItems} onMore={changeRepair} warnings={tpWarnings.map(([key, part]) => ({ key, label: translate(transferPartLabel(key)), reason: part.still ? translate('This part did not follow the donor.') : translate('The donor has no {0}. Keeps its own movement.').replace('{0}', () => translate(transferPartLabel(key)).toLowerCase()) }))} disabled={!methodParts.length}/>}
               <div className="xf-preview" data-transplant-view="" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); tpPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; }}>
-                {tpShown && tpSeq >= 0 ? <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
+                {tpShown && tpSeq >= 0 ? <Suspense fallback={<span className="xf-note busy-delay">Loading preview…</span>}>
                   <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={tpShown.model} revision={tpShown.own ? `own|${doc.revision}` : tpShowsModel ? `doc|${doc.revision}` : tpBuilt.key} textureAssets={tpAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={tpSeq} time={tpTime} onTimeChange={setTpTime} playing={tpPlaying} onPlayingChange={setTpPlaying} playbackSpeed={tpSpeed} compareCamera={viewCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={tpShowsModel || tpBuilding ? null : tpMarks} poseDocumentModel={tpShown.model} onPoseSelect={onTpHandle} onPartBones={tpShowsModel || tpBuilding ? undefined : onTpPart} onPoseCommit={noop} onCaptureReady={onResultCapture}/>
-                </Suspense> : <div className="xf-placeholder">{!tpDonor ? 'Choose a model under From.' : tpBuilding ? 'Building…' : 'Loading preview…'}</div>}
+                </Suspense> : <div className="xf-placeholder">{!tpDonor ? 'Choose a model under From.' : <BusyLabel busy>{tpBuilding ? 'Building…' : 'Loading preview…'}</BusyLabel>}</div>}
                 {tpChip && <PartChip chip={{ label: transferPartLabel(tpChip.key), x: tpChip.x, y: tpChip.y, avoid: tpChip.avoid, region: tpChip.region, value: tpEngines[tpChip.region] === 2 ? 2 : 1, weapon: tpChip.weapon, weaponValue: tpEngines.weapon === 2 ? 2 : 1, reason: tpChip.reason }}
                   onPick={choosePart} onClose={() => setTpChip(null)} sameAsAll={methodScope === 'this' && engineOwn ? sameAsAll : null}
                   frontLegs={frontLegChoice && /^leg/.test(tpChip.key) && (tpChip.reason || /2$/.test(tpChip.key)) ? <FrontLegs mirrorLegs={selectedRepairs.includes('mirrorLegs')} useArms={selectedRepairs.includes('useArms')} onChange={changeRepair}
                     legTiming={tpLegTiming} onLegTiming={value => setLegTiming({ context: tpContext, value })} labels={AUTO_FIX_LABELS}/> : null}/>}
                 {tpDonor && tpBuilt?.key === tpKey && tpBuilt.error && <div className="xf-overlay-note" role="status">{tpBuilt.error}</div>}
-                {tpDonor && tpShown && tpBuilding && <div className="xf-overlay-note xf-message" role="status" data-transplant-building="">Building…</div>}
+                {tpDonor && tpShown && tpBuilding && <div className="xf-overlay-note xf-message busy-delay" role="status" data-transplant-building="">Building…</div>}
               </div>
               <TransferViewStrip name="Result view" playing={tpPlaying} onPlay={() => setTpPlaying(v => !v)} onReset={() => capture.current?.resetView()} playTitle="Play or pause this view."
                 interval={tpInterval || null} time={tpTime} onSeek={value => { setTpPlaying(false); setTpTime(value); }} speed={tpSpeed} onSpeed={setTpSpeed}
@@ -1165,7 +1166,7 @@ export default function Transfer({ doc, edit, textureAssets, teamColor, modelPat
                 </>}</div>
               {!tuning && methodLimbs.length > 0 && <MethodRow method={rtMethod} suggested={rtSuggested} onMethod={chooseRtMethod}/>}
               <div className="xf-preview" onPointerDownCapture={event => { const rect = event.currentTarget.getBoundingClientRect(); rtPointer.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }; aimDown(event); }} onPointerMoveCapture={aimMove} onPointerUpCapture={aimUp} onPointerCancelCapture={aimUp}>
-                {preview && <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
+                {preview && <Suspense fallback={<span className="xf-note busy-delay">Loading preview…</span>}>
                   <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox showGrid={false} showAxes={false} preserveCameraView cameraHandoff={resultHandoff} model={preview.model} revision={preview.shape} textureAssets={textureAssets} modelPath={modelPath} teamColor={teamColor} sequenceIndex={viewSeq ?? preview.sequenceIndex} {...(syncViews ? { time, playing: false, syncPlayback: true, playbackRunning: playing } : { time, onTimeChange: setTime, playing, onPlayingChange: setPlaying, playbackSpeed: resultSpeed })} liveNodeTracks={liveTracks} compareCamera={viewCamera.current}
                     cleanAnimationPreview emptyDragRotates transformMode="select" poseConfig={viewSeq == null ? resultPose : null} poseDocumentModel={preview.model} onPoseSelect={onResultHandle} onPartBones={viewSeq == null ? onResultPart : undefined} onPoseCommit={noop} onCaptureReady={onResultCapture} overlayPaths={viewSeq == null ? resultOverlay : undefined}/>
                 </Suspense>}

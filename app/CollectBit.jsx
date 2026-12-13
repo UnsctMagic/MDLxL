@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import BusyLabel from './BusyLabel.jsx';
 import Viewport from './Viewport.jsx';
 import { collectedPartModel, partHasGlobalAnimations, partLook, partRgbOptions, previewPart, serializeCollectedPart } from '../src/bits-and-parts.js';
 import PartRgb from './PartRgb.jsx';
@@ -32,6 +33,6 @@ export default function CollectBit({ source, textureAssets, teamColor, onClose, 
       <p className="parts-note">{source.Geosets.length} geosets · {source.Geosets.reduce((count, geoset) => count + geoset.Vertices.length / 3, 0)} selected vertices</p>
       <PartRgb options={rgbOptions} value={rgb} onChange={setRgb} busy={busy}/>
     </aside><main><div className="parts-preview"><Viewport presentation="preview" model={preview} revision={0} textureAssets={textureAssets} teamColor={teamColor} mode="textured" view="perspective" cameraMode="rotate" showGrid={false} showSkeleton={false} showVertices={false} overlays={{}} selectedGeoset={-1} sequenceIndex={-1} time={0} playing={false} shaded/></div>
-    </main></div>{error && <div className="parts-error" role="alert">{error}</div>}<footer>{asking ? <><span>Keep global animations?</span><button onClick={() => save(true)}>Yes</button><button onClick={() => save(false)}>No</button></> : fixing ? <><span>Warcraft III needs keyframes for these values:</span><span>{fixing.labels.join(', ')}</span><button onClick={() => setFixing(null)}>Cancel</button><button className="parts-import" onClick={() => save(fixing.keepGlobals, true)}>Fix and save</button></> : <><span>Saved in BitsAndParts with original texture paths.</span><button onClick={onClose} disabled={busy}>Cancel</button><button className="parts-import" disabled={busy || !name.trim()} onClick={() => save()}>{busy ? 'Saving…' : 'Save Bit'}</button></>}</footer>
+    </main></div>{error && <div className="parts-error" role="alert">{error}</div>}<footer>{asking ? <><span>Keep global animations?</span><button onClick={() => save(true)}>Yes</button><button onClick={() => save(false)}>No</button></> : fixing ? <><span>Warcraft III needs keyframes for these values:</span><span>{fixing.labels.join(', ')}</span><button onClick={() => setFixing(null)}>Cancel</button><button className="parts-import" onClick={() => save(fixing.keepGlobals, true)}>Fix and save</button></> : <><span>Saved in BitsAndParts with original texture paths.</span><button onClick={onClose} disabled={busy}>Cancel</button><button className="parts-import" disabled={busy || !name.trim()} onClick={() => save()}><BusyLabel busy={busy} idle="Save Bit">Saving…</BusyLabel></button></>}</footer>
   </section></div>;
 }
