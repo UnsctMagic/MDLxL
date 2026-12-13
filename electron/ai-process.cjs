@@ -1,4 +1,4 @@
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 // Codex keeps its sign-in, settings and session logs in MDLxL's own home folder.
@@ -50,6 +50,8 @@ function windowsInstallations(name, env) {
         [local, 'OpenAI', 'Codex', 'bin', '*', 'codex.exe'],
         [local, 'Packages', 'OpenAI.Codex_*', 'LocalCache', 'Local', 'OpenAI', 'Codex', 'bin', '*', 'codex.exe'],
       ],
+      // Newer desktop apps run Codex from their own package and leave the copies above behind.
+      store: { package: 'OpenAI.Codex_', file: ['app', 'resources', 'codex.exe'] },
     },
     claude: {
       folders: [at(home, '.local', 'bin'), ...shared],
@@ -68,7 +70,23 @@ function windowsInstallations(name, env) {
     node: { folders: [at(programs, 'nodejs')], versions: [] },
   }[name];
   if (!known) return { folders: [], versions: [] };
-  return { folders: known.folders.filter(Boolean), versions: known.versions.filter(parts => parts[0]) };
+  return { folders: known.folders.filter(Boolean), versions: known.versions.filter(parts => parts[0]), store: known.store };
+}
+// Windows does not let programs list its Store app folder, but the registry names
+// each installed package's own folder (it changes with every app update).
+const STORE_PACKAGES = 'HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\Repository\\Packages';
+function storeFiles(store, env) {
+  if (!store) return [];
+  const query = (...args) => {
+    const reg = path.join(env.SystemRoot || env.SYSTEMROOT || 'C:\\Windows', 'System32', 'reg.exe');
+    return String(spawnSync(reg, ['query', ...args], { encoding: 'utf8', windowsHide: true, timeout: 5000 })?.stdout || '').split(/\r?\n/);
+  };
+  return query(STORE_PACKAGES)
+    .map(line => line.trim())
+    .filter(key => key.slice(key.lastIndexOf('\\') + 1).startsWith(store.package))
+    .map(key => query(key, '/v', 'PackageRootFolder').map(line => /^\s*PackageRootFolder\s+REG_SZ\s+(.+?)\s*$/.exec(line)?.[1]).find(Boolean))
+    .filter(Boolean)
+    .map(folder => path.join(folder, ...store.file));
 }
 // A folder that cannot be read simply offers no candidate; an update may also
 // remove an older version while it is being scanned.
@@ -93,9 +111,9 @@ function expandPattern([root, ...parts]) {
   }
   return paths;
 }
-function newestFile(patterns) {
+function newestFile(files) {
   const candidates = [];
-  for (const executable of patterns.flatMap(expandPattern)) {
+  for (const executable of files) {
     try {
       const stat = fs.statSync(executable);
       if (stat.isFile()) candidates.push({ executable, modified: stat.mtimeMs });
@@ -130,7 +148,7 @@ function resolveExecutable(command, env = process.env) {
         if (isFile(full)) return full;
       }
   }
-  const installed = newestFile(installations.versions);
+  const installed = newestFile([...installations.versions.flatMap(expandPattern), ...storeFiles(installations.store, env)]);
   if (installed) return installed;
   throw Error(`Cannot find ${command}. Install its CLI or choose its executable in AI connection settings.`);
 }
