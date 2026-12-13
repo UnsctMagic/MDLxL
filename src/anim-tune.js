@@ -297,7 +297,7 @@ export function buildTune(model, sequence, tune = {}, { sources = new Map(), sta
     frames.forEach((over,k) => gripFrame(k,over));
   }
   // Swing (src/tune-swing.js) last: the marked bones react to the body as it now moves.
-  if (swing) applySwing(model, tune.swing, { samples, frames, times, looping, rig });
+  if (swing) applySwing(model, tune.swing, { samples, frames, times, looping, rig, sequence });
   if (looping && frames.length > 1) frames[frames.length-1] = frames[0];
   return collectTracks(samples,frames,built,keep);
 }

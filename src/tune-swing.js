@@ -28,6 +28,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { allNodes, isGlobalTrack, nodePivot } from './animation.js';
 import { transferPoseTools, transferRotation } from './anim-transfer.js';
+import { geosetAlphaTrack, geosetMaterialLayers, geosetVisibleIn } from './geoset-extras.js';
 
 /** Save bakes Swing into the marked bones' keys, and the window keeps the marks afterwards. The base
  * holds those bones' Rotation and Translation from before the animation's first Save (bones already
@@ -97,6 +98,7 @@ const SUBSTEP = 1, ITERATIONS = 16, SETTLE = 1200, SETTLE_CALM = 3.5;
 const FLAIL_REACH = 55.6, FLAIL_DAMPING = 0.15;
 // The hand's own turn drives a flail from DRIVE_FROM radians per second, in full at DRIVE_FULL.
 const DRIVE = 0.45, DRIVE_FROM = 2.5, DRIVE_FULL = 9;
+const SKIN_FULL = 0.8; // share of a bone's skin inside its capsule (meshBody)
 const ANCHOR_SMOOTH_MS = 26; // zero-phase time-domain smoothing of driving anchor (body bones stay untouched)
 const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 780, GUIDE_CALM = 56;
 const LOOP_WARM = 8, LOOP_GUIDE_FROM = 0.5, LOOP_GUIDE_PULL = 240, LOOP_GUIDE_CALM = 34;
@@ -386,7 +388,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   const mass = bones.map(bone => isBall[bones.indexOf(bone)] ? Math.max(1, Number(bone.mark.weight) || 1) : 1);
   const invMass = mass.map(m => 1 / m);
   const ballSize = bones.map((bone, i) => isBall[i] ? bone.radius * (Number(bone.mark.size) || 1) : bone.linkRadius);
-  const bodyClear = bones.map((bone, i) => isBall[i] ? ballSize[i] * BODY_BALL_SCALE : bone.linkRadius);
+  const bodyClear = bones.map((bone, i) => isBall[i] ? ballSize[i] * (flail ? 1 : BODY_BALL_SCALE) : bone.linkRadius);
   const groundClear = bones.map((bone, i) => isBall[i] ? ballSize[i] : bone.linkRadius * 1.4);
 
   // Chain root below any swivel (for LRA tether): every non-swivel link measures max reach from its chain root.
@@ -456,6 +458,9 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     return bone.parent < 0 ? smoothPoints(raw, times, period, swivel[i] ? ANCHOR_SMOOTH_MS * 0.80 : ANCHOR_SMOOTH_MS) : raw;
   });
   const pivotTracks = bones.map((_, i) => makeHermiteTrack(simPivots[i], segDt, period));
+  // The flail is drawn on the hand itself, not on the smoothed path the weights hang from: what it must stay clear of is
+  // looked up that much to the side.
+  const handTracks = bones.map((bone, i) => flail && bone.parent < 0 ? makeHermiteTrack(sticks.map(f => f[i].pivot), segDt, period) : null);
   const tipTracks = bones.map((_, i) => makeHermiteTrack(sticks.map(f => f[i].tip), segDt, period));
   // Align quaternion signs along each swivel track for smooth slerp.
   const swivelRots = bones.map((_, i) => {
@@ -472,6 +477,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     L: new Float64Array(n),
     maxReach: new Float64Array(n),
     rot: bones.map((_, i) => swivel[i] ? new Quaternion() : null),
+    shift: bones.map(() => new Vector3()),
     body: bodies ? bodies[0].map(c => ({ a: new Vector3(), b: new Vector3(), va: new Vector3(), vb: new Vector3(), r: c.r })) : [],
   };
   const evalRef = (k, f) => {
@@ -481,6 +487,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       tipTracks[i](k0, f, refBuf.tip[i]);
       refBuf.L[i] = sticks[k0][i].length + (sticks[k1][i].length - sticks[k0][i].length) * f;
       if (swivel[i]) refBuf.rot[i].copy(swivelRots[i][k0]).slerp(swivelRots[i][k1], f).normalize();
+      if (handTracks[i]) refBuf.shift[i].copy(refBuf.pivot[i]).sub(handTracks[i](k0, f, tmp));
     }
     for (let i = 0; i < n; i++) if (!swivel[i]) {
       let sum = 0;
@@ -499,6 +506,11 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     return refBuf;
   };
 
+  const nearestBody = new Vector3();
+  function nearBody(c, next, hand, nextHand, reach) {
+    const off = (cap, p) => { closestOnSeg(cap, p, nearestBody); return nearestBody.distanceTo(p) - cap.r; };
+    return Math.min(off(c, hand), off(next, nextHand)) < reach * 1.1;
+  }
   const x = bones.map(() => new Vector3()), v = bones.map(() => new Vector3());
   const before = bones.map(() => new Vector3());
   const turn = bones.map(() => new Quaternion()), lastRot = bones.map(() => null), lastSwivelAxis = bones.map(() => new Vector3(0, 1, 0));
@@ -599,8 +611,10 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     return out.copy(c.a).addScaledVector(tmp4, s);
   };
 
+  const treeReach = bones.map((_, t) => Math.max(...bones.map((bone, i) => { let sum = 0; if (bone.top === t) for (let j = i; j >= 0; j = bones[j].parent) sum += sticks[0][j].length; return sum; })));
   // Precompute which body capsules each bone is already clear of in the reference pose (per sample).
-  const bodyActive = bodies ? sticks.map((frame, k) => bones.map((_, i) => bodies[k].map(c => {
+  // A flail's modelled pole says nothing about where the chain may be: the whole body counts for it.
+  const bodyActive = bodies ? flail ? bodies.map((caps, k) => bones.map((bone, i) => caps.map((c, j) => nearBody(c, bodies[at(k + 1)][j], sticks[k][bone.top].pivot, sticks[at(k + 1)][bone.top].pivot, treeReach[bone.top] + bodyClear[i])))) : sticks.map((frame, k) => bones.map((_, i) => bodies[k].map(c => {
     const ab = c.b.clone().sub(c.a), len = ab.lengthSq();
     const s = len > 1e-9 ? Math.max(0, Math.min(1, frame[i].tip.clone().sub(c.a).dot(ab) / len)) : 0;
     return c.a.clone().addScaledVector(ab, s).distanceTo(frame[i].tip) >= c.r + bodyClear[i];
@@ -792,15 +806,20 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   };
 
   const bodyRoomOf = (c, i) => {
-    const full = c.r + bodyClear[i];
-    if (!end || guideAmt <= 0) return full;
+    let full = c.r + bodyClear[i];
+    if (flail) {
+      // A hand held inside the body cannot have its first links outside it: no link is asked for more than it can reach.
+      const top = chainTop[i], root = tmp3.copy(P[top]).sub(refBuf.shift[bones[i].top]);
+      full = Math.min(full, 0.95 * (root.distanceTo(closestOnSeg(c, root, rootNear)) + refBuf.maxReach[i]));
+    }
+    if (!end || flail || guideAmt <= 0) return full; // (a flail's last pose is already clear of the body)
     return full * (1 - 0.5 * guideAmt * guideAmt * guideAmt);
   };
 
   const floorOf = i => {
     if (floor == null) return -Infinity;
-    const full = groundClear[i], ground = floor;
-    if (!endFloorClear || guideAmt <= 0) return ground + full;
+    const full = groundClear[i], ground = floor + refBuf.shift[bones[i].top].z;
+    if (!endFloorClear || flail || guideAmt <= 0) return ground + full;
     const target = Math.min(full, endFloorClear[i]);
     return ground + full + (target - full) * (guideAmt * guideAmt);
   };
@@ -856,8 +875,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
         const mask = capMask[i];
         for (let cIdx = 0; cIdx < r.body.length; cIdx++) {
           if (!mask[cIdx]) continue;
-          const c = r.body[cIdx], near = closestOnSeg(c, x[i], tmp2);
-          const d = tmp.copy(x[i]).sub(near), dist = d.length(), room = bodyRoomOf(c, i);
+          const c = r.body[cIdx], spot = capSpot.copy(x[i]).sub(r.shift[bones[i].top]), near = closestOnSeg(c, spot, tmp2);
+          const d = tmp.copy(spot).sub(near), dist = d.length(), room = bodyRoomOf(c, i);
           if (dist < room && dist > 1e-6) {
             const push = room - dist;
             d.divideScalar(dist);
@@ -886,7 +905,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   // Scratch vectors for lane math & target tracking
   const laneMid = new Vector3(), laneMidRef = new Vector3(), laneMidV = new Vector3();
   const laneRoot = new Vector3(), laneRefRoot = new Vector3(), laneAxis = new Vector3(), laneRefAxis = new Vector3();
-  const capNear = new Vector3(), capVel = new Vector3(), laneAcc = new Vector3();
+  const capSpot = new Vector3(), rootNear = new Vector3(), capNear = new Vector3(), capVel = new Vector3(), laneAcc = new Vector3();
 
   // Moving landing target for Keep my pose: world end pose carried by each chain's live socket P[chainTop]
   // (works identically for marked swivels and unmarked parents), projected so sibling ball targets stay
@@ -1206,8 +1225,8 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
         const mask = capMask[i];
         for (let cIdx = 0; cIdx < r.body.length; cIdx++) {
           if (!mask[cIdx]) continue;
-          const c = r.body[cIdx], near = closestOnSeg(c, x[i], capNear, capVel);
-          const d = tmp.copy(x[i]).sub(near), dist = d.length(), room = bodyRoomOf(c, i);
+          const c = r.body[cIdx], spot = capSpot.copy(x[i]).sub(r.shift[bones[i].top]), near = closestOnSeg(c, spot, capNear, capVel);
+          const d = tmp.copy(spot).sub(near), dist = d.length(), room = bodyRoomOf(c, i);
           const bodyCush = room * BODY_CUSHION * (end ? 1 - guide : 1);
           if (dist < room + bodyCush && dist > 1e-6) {
             d.divideScalar(dist);
@@ -1545,7 +1564,7 @@ function swungPart(model, bones, swing, { samples, frames, times, looping, rig =
   const keep = !looping && swing.keepPose !== false, { sticks, own, loop: closes } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
   // The weights swing on the pose without the blend into the bones' own: they start and land on it themselves.
   const physics = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : sticks;
-  const body = bodyOf(model, rig, samples, frames);
+  const body = swing.flail ? meshBody(model, rig, sequence, bones, samples, frames) : bodyOf(model, rig, samples, frames);
   if (!swing.flail) {
     const run = () => simulate(bones, physics, times, keep ? false : closes, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...body });
     return { keep, sticks, own, loop: closes, physics, run };
@@ -1777,6 +1796,64 @@ function bodyOf(model, rig, samples, frames) {
     return sticks.map(stick => ({ a: pivot(stick.a).applyMatrix4(world(stick.a)), b: pivot(stick.b).applyMatrix4(world(stick.b)), r: stick.r }));
   });
   return { bodies, floor: legs.length ? floor : null };
+}
+
+/**
+ * The body a flail stays out of, read from the mesh itself, so it works for any build and any mount: one round stick
+ * (capsule) per skinned bone along its skin's longest way, as thick as most of that skin. Left out: meshes not shown in
+ * this animation (gore, backgrounds), see-through and glowing ones, the flail with all it carries, and what holds it
+ * (the whole arm when the rig knows it). The ground is always there.
+ */
+function meshBody(model, rig, sequence, bones, samples, frames) {
+  const nodes = new Map(allNodes(model).map(node => [node.ObjectId, node])), parts = Object.values(rig?.parts || {});
+  const above = id => { const list = []; for (let p = nodes.get(id)?.Parent; p != null && p >= 0 && !list.includes(p); p = nodes.get(p)?.Parent) list.push(p); return list; };
+  const left = new Set(bones.map(bone => bone.id)), trunk = new Set(parts.filter(part => part.kind === 'trunk').flatMap(part => part.joints));
+  for (const bone of bones) if (bone.parent < 0 && bone.node != null) {
+    const holders = [bone.node, ...above(bone.node)], arm = parts.find(part => part.limbKind === 'arm' && part.joints.some(id => holders.includes(id)));
+    if (arm) arm.joints.forEach(id => left.add(id));
+    else if (!trunk.has(bone.node)) left.add(bone.node);
+  }
+  for (const id of nodes.keys()) if (above(id).some(p => left.has(p))) left.add(id);
+  const skin = new Map(), shown = model.Sequences?.[sequence];
+  (model.Geosets || []).forEach((geoset, index) => {
+    const alpha = geosetAlphaTrack(model, index), layers = geosetMaterialLayers(model, geoset);
+    if (shown && !isGlobalTrack(alpha, model) && !geosetVisibleIn(model, alpha, shown)) return;
+    if (!layers.length || layers[0].FilterMode >= 2 || layers.every(layer => model.Textures?.[layer.TextureID]?.ReplaceableId === 2)) return;
+    (geoset.VertexGroup || []).forEach((group, v) => {
+      const ids = [...(geoset.Groups[group] || [])];
+      if (!ids.length || ids.some(id => left.has(id))) return;
+      (skin.get(ids[0]) || skin.set(ids[0], []).get(ids[0])).push(new Vector3().fromArray(geoset.Vertices, v * 3));
+    });
+  });
+  const tall = Math.max(1, ...[...skin.values()].flat().map(p => p.z)), capsules = [];
+  for (const [id, points] of skin) {
+    const capsule = points.length >= 4 && nodes.has(id) && skinCapsule(points);
+    if (capsule && capsule.r > tall * 0.01) capsules.push({ id, ...capsule });
+  }
+  let floor = 0;
+  const legs = parts.filter(part => part.limbKind === 'leg'), foot = leg => new Vector3().fromArray(nodePivot(model, nodes.get(leg.marker), leg.marker));
+  const bodies = samples.map((sample, k) => {
+    const { world } = transferPoseTools(model, sample, frames[k]);
+    for (const leg of legs) if (nodes.has(leg.marker)) floor = Math.min(floor, foot(leg).applyMatrix4(world(leg.marker)).z);
+    return capsules.map(({ id, a, b, r }) => ({ a: a.clone().applyMatrix4(world(id)), b: b.clone().applyMatrix4(world(id)), r }));
+  });
+  return { bodies: capsules.length ? bodies : null, floor };
+}
+
+/** The round stick that fills a bone's skin: along its longest way, SKIN_FULL of the points inside its thickness. */
+function skinCapsule(points) {
+  const middle = points.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(points.length), d = new Vector3();
+  let axis = new Vector3(1, 0.7, 0.4).normalize();
+  for (let pass = 0; pass < 30; pass++) {
+    const next = new Vector3();
+    for (const p of points) { d.copy(p).sub(middle); next.addScaledVector(d, d.dot(axis)); }
+    if (next.lengthSq() < 1e-9) break;
+    axis = next.normalize();
+  }
+  const along = points.map(p => d.copy(p).sub(middle).dot(axis));
+  const out = points.map((p, k) => d.copy(p).sub(middle).addScaledVector(axis, -along[k]).length()).sort((x, y) => x - y);
+  const r = out[Math.floor((out.length - 1) * SKIN_FULL)], low = Math.min(...along), high = Math.max(...along), half = Math.max(0, (high - low) / 2 - r);
+  return { a: middle.clone().addScaledVector(axis, (low + high) / 2 - half), b: middle.clone().addScaledVector(axis, (low + high) / 2 + half), r };
 }
 
 /** Keep my pose: how much of the swing plays at sample k: none on the first and last pose, all of it
