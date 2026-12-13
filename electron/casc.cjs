@@ -119,7 +119,7 @@ const LISTINGS = {
 class CascTextures {
   constructor({ cacheDirectory, openReader = (folder,cwd) => new CascReader(folder,cwd), maxBytes = 256 * 1024 * 1024 } = {}) {
     this.directory = cacheDirectory; this.openReader = openReader; this.maxBytes = maxBytes;
-    this.readers = new Map(); this.queue = Promise.resolve(); this.indexKeys = new Map();this.byteEntries=null;this.cachedBytes=0;this.soundIndexes=new Map();
+    this.readers = new Map(); this.queue = Promise.resolve(); this.indexKeys = new Map();this.byteEntries=null;this.cachedBytes=0;this.soundIndexes=new Map();this.textureListings=new Map();
   }
   readSound(name, folders) {
     const operation = this.queue.catch(() => {}).then(async () => {
@@ -200,7 +200,10 @@ class CascTextures {
       try {
         const build = await fs.readFile(path.join(folder,'.build.info'));
         const install = installKey(folder, build);
-        const {listing, fromCache} = await this.cachedListing(folder, 'textures', LISTINGS.textures, install);
+        // Kept in memory per build like the sound index: a Library click must not re-read and re-parse the disk cache.
+        let cached = this.textureListings.get(install);
+        if (!cached) { cached = await this.cachedListing(folder, 'textures', LISTINGS.textures, install); this.textureListings.set(install, { listing: cached.listing, fromCache: true }); }
+        const {listing, fromCache} = cached;
         const names = listing.names, keys = listing.keys || {};
         this.indexKeys.set(install,keys);
         sources.push({folder,key:install,names,fromCache});

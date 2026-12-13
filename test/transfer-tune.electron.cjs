@@ -10,7 +10,7 @@ const root = path.resolve('.');
 const modelFile = 'D:\\Claude\\MDLxL\\TestBuilds\\test-models\\TEST XFER TUNE 01.mdx';
 const gruntFile = fixturePath('transfer-grunt');
 const out = path.join(root, 'out', 'xfer-tune-click-through');
-const detailLog = path.join(root, 'qa', 'item9-click-through.json');
+const detailLog = path.join(out, 'item9-click-through.json');
 const results = { actions: [], screenshots: [], errors: [], consoleErrors: [], maxCameraQuaternionDelta:0, maxCameraDistanceDelta:0 };
 let app;
 let page;
@@ -381,7 +381,8 @@ async function chooseDonorAnimation(label) {
     {
       const targets = await page.evaluate(() => ['Donor','Result'].map(name => JSON.stringify(window.__mdlxl.preview(document.querySelector(`section[aria-label="${name}"] .game-preview-root`)).props.poseConfig?.target ?? null)));
       assert.notEqual(targets[1], 'null', 'the result view rings the selected hand');
-      assert.equal(targets[0], targets[1], 'the left view rings the same hand as the result view');
+      // Owner, 6 Dec (d7cc219b): the untuned left view has no handles, only the picked limb's motion line.
+      assert.equal(targets[0], 'null', 'the untuned left view rings no hand');
     }
     await control('take Grunt right arm from Attack - 1', async () => {
       await dialog.locator('aside[aria-label="Parts"] button[data-hotkey="transfer:take-from"]').click();

@@ -9539,5 +9539,6 @@
   "Hide corpses, portrait backgrounds, hero glow and part-time effects from the preview and the UV map. Nothing is deleted.": "Oculta cadáveres, fondos de retrato, brillo de héroe y efectos temporales de la vista previa y del mapa UV. No se borra nada.",
   "Starts a new outline. What you shaped stays.": "Empieza un contorno nuevo. Lo que has modelado se queda.",
   "Attack frame": "Fotograma del ataque",
-  "Apply Wraith Strike": "Aplicar Golpe espectral"
+  "Apply Wraith Strike": "Aplicar Golpe espectral",
+  "Open this model's Showcase Recordings folder": "Abre la carpeta de grabaciones de Showcase de este modelo"
 }

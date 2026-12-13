@@ -119,6 +119,12 @@ separate and are not a shared handover.
   existing busy patterns (`LoadingWindow` in [Dialog.jsx](app/Dialog.jsx), the
   Forge button's "Working…"); do not invent a new spinner per feature. A frozen
   window with no sign of work counts as a bug.
+  **The busy text waits half a second (owner, 9 Dec 2026):** "the updating shows
+  sometimes for a half second - like a glitch, maybe only show it when its actually
+  taking time". The busy state is set at once, but its text only becomes visible
+  after half a second: write busy text with [BusyLabel.jsx](app/BusyLabel.jsx) (a
+  button keeps its name until then) or the `busy-delay` class. The delay is a CSS
+  opacity animation, so slow work still shows its label while it holds the window.
 - Show only the smallest relevant indicator by default. Explanations/editing
   controls appear after a deliberate click, remain dismissible and stay out of
   the normal layout. Verify both the uncluttered default and opened details.

@@ -99,10 +99,12 @@ const out = path.join(root, 'out', 'uv-preview-visibility');
     assert.deepEqual(await draws(), full.filter(draw => draw.index !== 6),
       'Hide Extras hides the other drawn extra and keeps the working extra and ordinary context');
     assert.deepEqual(await camera(), beforeExtras, 'Hide Extras preserves the camera');
-    assert.ok(await geoset.isChecked(), 'the working extra stays checked in the Vertex editor');
+    // PR 735: one Hide extras switch for every editor, so the Vertex editor lists no extras either while it is on.
+    assert.equal(await geoset.count(), 0, 'the Vertex editor shares the switch');
     await click(hideExtras);
     await page.waitForFunction(selector => uvMeshDraws(selector).some(draw => draw.index === 6), preview, { timeout: 5000 });
     assert.deepEqual(await draws(), full, 'turning off Hide Extras restores the other extra');
+    assert.ok(await geoset.isChecked(), 'the working extra is still checked in the Vertex editor');
     const red = wrapper.getByRole('spinbutton', { name: 'Preview RGB R', exact: true });
     const green = wrapper.getByRole('spinbutton', { name: 'Preview RGB G', exact: true });
     const blue = wrapper.getByRole('spinbutton', { name: 'Preview RGB B', exact: true });

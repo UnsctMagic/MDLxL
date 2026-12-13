@@ -38,7 +38,7 @@ export default function ModelManager({ doc, edit, assets, teamColor }) {
   };
   return <div className="model-manager" onKeyDown={event => { if (event.key === 'Escape' && hasPending()) { cancel(); event.stopPropagation(); } }}>
     <div className="mm-stage">
-      <Suspense fallback={<div className="classic-empty-view">Loading model…</div>}><GamePreview model={model} revision={doc.revision} textureAssets={assets} teamColor={teamColor} presentation="preview" sequenceIndex={-1} time={0} playing={false} preserveCameraView showGrid={false} showAxes={false} showParticles={false} mode="textured" view={view} overlays={previewOverlays} collisionShapes={shapes} collisionSelectedId={selectedId} onCollisionStage={setStage}/></Suspense>
+      <Suspense fallback={<div className="classic-empty-view busy-delay">Loading model…</div>}><GamePreview model={model} revision={doc.revision} textureAssets={assets} teamColor={teamColor} presentation="preview" sequenceIndex={-1} time={0} playing={false} preserveCameraView showGrid={false} showAxes={false} showParticles={false} mode="textured" view={view} overlays={previewOverlays} collisionShapes={shapes} collisionSelectedId={selectedId} onCollisionStage={setStage}/></Suspense>
       <div className="mm-view-controls"><select aria-label="Collision view" value={view} onChange={event => setView(event.target.value)}>{['perspective', 'front', 'side', 'top'].map(item => <option key={item}>{item}</option>)}</select></div>
       <CollisionOverlay stage={stage} selectedId={selectedId} readOnly={doc.readOnly} onSelect={setSelectedId} gesture={gesture} onRemove={() => edit('Remove collision shape', sections, m => deleteNode(m, selectedId))}/>
     </div>

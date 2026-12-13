@@ -58,6 +58,7 @@ function makerColourAttribute(values,clay) {
 }
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
+import { prepareOverlayCanvas } from './overlay-canvas.js';
 function extendClayShader(shader) {
   // Basic (unlit) layers have no view-space normal.
   if (!shader.fragmentShader.includes('#define PHONG')) return;
@@ -1093,7 +1094,10 @@ export default function Viewport({ children, ...inputProps }) {
       grid.update(p.preferences, p.workplane, overlays.grid, overlays.axes, surface.clientWidth, surface.clientHeight, quad ? { camera, target: controls.target, settings: appearance.quadView.grid } : null);
       platform.update(p.preferences, state.center, state.radius, state.floor || 0);
       const selectedMap = selections(p), editable = editableGeosets(p), active = new Set(p.visibleGeosets ?? editable);
-      const selectionKey = `${JSON.stringify(selectedMap, (_, value) => value instanceof Set ? [...value] : value)}|${[...active].join(',')}|${JSON.stringify(p.hiddenVertices, (_, value) => value instanceof Set ? [...value] : value)}|${p.mode}|${p.sequenceIndex}|${p.transformMode}|${JSON.stringify(visual)}`;
+      // Everything in the key comes from the props, which only change when React renders: serialise once per
+      // render, not once per drawn frame (orbiting draws every frame, four times over in Quad View).
+      if (state.selectionKeyProps !== p) { state.selectionKeyProps = p; state.selectionKeyText = `${JSON.stringify(selectedMap,(_, value) => value instanceof Set ? [...value] : value)}|${[...active].join(',')}|${JSON.stringify(p.hiddenVertices, (_, value) => value instanceof Set ? [...value] : value)}|${p.mode}|${p.sequenceIndex}|${p.transformMode}|${JSON.stringify(visual)}`; }
+      const selectionKey = state.selectionKeyText;
       const animated = p.vertexPreviewSequence != null, poseSequence = p.vertexPreviewSequence ?? p.sequenceIndex;
       const interval = p.model?.Sequences?.[poseSequence]?.Interval;
       const frame = animated ? p.vertexPreviewFrame : state.frame, globalTime = animated ? frame : state.globalTime;
@@ -1246,7 +1250,7 @@ export default function Viewport({ children, ...inputProps }) {
         const feedback = state.drag?.rotationDrag && state.drag.paneId === boundPane.id ? state.drag.rotationDrag : null;
         if (boundPane.gizmoHandles.length || feedback) {
           if (!gizmoCanvas) { gizmoCanvas = document.createElement('canvas'); gizmoCanvas.dataset.moveGizmo = ''; gizmoCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2'; overlayHost.appendChild(gizmoCanvas); }
-          gizmoCanvas.width = Math.round(surface.clientWidth * renderer.getPixelRatio()); gizmoCanvas.height = Math.round(surface.clientHeight * renderer.getPixelRatio());
+          prepareOverlayCanvas(gizmoCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           drawMovementGizmo(gizmoCanvas.getContext('2d'), rotationDisplayHandles(boundPane.gizmoHandles, feedback), renderer.getPixelRatio(), state.drag?.handle?.axis || boundPane.hoverAxis, appearance);
           drawGizmoRotationFeedback(gizmoCanvas.getContext('2d'), feedback, renderer.getPixelRatio());
           gizmoCanvas.dataset.activeHandle = state.drag?.handle?.axis || boundPane.hoverAxis || '';
@@ -1263,7 +1267,7 @@ export default function Viewport({ children, ...inputProps }) {
           }
           if(magnetButton.parentNode!==overlayHost)overlayHost.appendChild(magnetButton);
           const appearance=viewportAppearanceOptions(p.preferences).controllers,size=appearance.size,diameter=size*2+8,ratio=renderer.getPixelRatio(),canvas=magnetButton.firstChild;
-          magnetButton.style.width=magnetButton.style.height=diameter+'px';canvas.width=canvas.height=Math.round(diameter*ratio);canvas.style.width=canvas.style.height=diameter+'px';
+          magnetButton.style.width=magnetButton.style.height=diameter+'px';prepareOverlayCanvas(canvas,Math.round(diameter*ratio),Math.round(diameter*ratio));canvas.style.width=canvas.style.height=diameter+'px';
           magnetButton.setAttribute('aria-label',translate('Magnet'));magnetButton.setAttribute('aria-pressed',String(p.detailMagnet.enabled));
           magnetButton.title=translate(p.detailMagnet.enabled?'Magnet on: stays on this surface and stops at its edges. Click to release.':'Magnet: attach this block to the nearest surface and keep it within the edges.');
           magnetButton.dataset.shape=appearance.shape;
@@ -1278,19 +1282,19 @@ export default function Viewport({ children, ...inputProps }) {
         } else if(!p.detailMagnet&&magnetButton){magnetButton.remove();magnetButton=null;}
         if (p.presentation === 'preview' && previewOverlaySettings(p.previewOverlay).mode !== 'none') {
           if (!previewCanvas) { previewCanvas = document.createElement('canvas'); previewCanvas.dataset.geometryOverlay = ''; previewCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; overlayHost.appendChild(previewCanvas); }
-          previewCanvas.width = Math.round(surface.clientWidth * renderer.getPixelRatio()); previewCanvas.height = Math.round(surface.clientHeight * renderer.getPixelRatio());
+          prepareOverlayCanvas(previewCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           const geometry = state.entries.flatMap((entry, index) => entry?.group.visible ? [{ index, faces: entry.geoset.Faces, vertices: entry.geometry.attributes.position.array }] : []);
           drawPresentationOverlay(previewCanvas.getContext('2d'), geometry, camera, surface.clientWidth, surface.clientHeight, p.previewOverlay, renderer.getPixelRatio());
         } else if (previewCanvas) { previewCanvas.remove(); previewCanvas = null; }
         if (p.overlays?.normals || p.showNormals || p.normalChanges) {
           if (!normalCanvas) { normalCanvas = document.createElement('canvas'); normalCanvas.dataset.normalOverlay = ''; normalCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; overlayHost.appendChild(normalCanvas); }
-          normalCanvas.width = Math.round(surface.clientWidth * renderer.getPixelRatio()); normalCanvas.height = Math.round(surface.clientHeight * renderer.getPixelRatio());
+          prepareOverlayCanvas(normalCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           const geometry = state.entries.flatMap((entry, index) => entry?.group.visible && active.has(index) ? [{ index, vertices: entry.geometry.attributes.position.array, normals: entry.geometry.attributes.normal.array }] : []);
           drawPreviewGeometryOverlay(normalCanvas.getContext('2d'), geometry, camera, surface.clientWidth, surface.clientHeight, { normals: true, normalChanges: p.normalChanges, preferences: p.preferences }, state.center, state.radius, renderer.getPixelRatio());
         } else if (normalCanvas) { normalCanvas.remove(); normalCanvas = null; }
         if (showMarkers) {
           if (!nodeCanvas) { nodeCanvas = document.createElement('canvas'); nodeCanvas.dataset.nodeOverlay = ''; nodeCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; overlayHost.appendChild(nodeCanvas); }
-          nodeCanvas.width = Math.round(surface.clientWidth * renderer.getPixelRatio()); nodeCanvas.height = Math.round(surface.clientHeight * renderer.getPixelRatio());
+          prepareOverlayCanvas(nodeCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           const width = surface.clientWidth, height = surface.clientHeight;
           const nodes = projectMovementNodes(p.model, frame, poseSequence, camera, width, height, globalTime, state.matrices,p.vanilla);
           if(state.nodeDrag)for(const point of nodes)if(state.nodeDrag.ids.includes(point.node.ObjectId)){point.world.add(state.nodeDrag.delta);const projected=point.world.clone().project(camera);point.x=(projected.x+1)*width/2;point.y=(1-projected.y)*height/2;}
@@ -1301,7 +1305,7 @@ export default function Viewport({ children, ...inputProps }) {
         } else if (nodeCanvas) { nodeCanvas.remove(); nodeCanvas = null; }
         if (p.overlays?.cameras ?? p.showCameras) {
           if (!cameraCanvas) { cameraCanvas = document.createElement('canvas'); cameraCanvas.dataset.cameraOverlay = ''; cameraCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; overlayHost.appendChild(cameraCanvas); }
-          cameraCanvas.width = Math.round(surface.clientWidth * renderer.getPixelRatio()); cameraCanvas.height = Math.round(surface.clientHeight * renderer.getPixelRatio());
+          prepareOverlayCanvas(cameraCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           drawModelCameraOverlay(cameraCanvas.getContext('2d'), p.model || {}, camera, surface.clientWidth, surface.clientHeight, renderer.getPixelRatio(), frame, poseSequence, globalTime, state.radius, visual.node);
         } else if (cameraCanvas) { cameraCanvas.remove(); cameraCanvas = null; }
         const overlayPoint = value => {
@@ -1316,9 +1320,8 @@ export default function Viewport({ children, ...inputProps }) {
         const cutting = !!(cutStart(p) || state.cut.hover?.pane === boundPane.id);
         if (anchorPoint || candidatePoint || cutting) {
           if (!anchorCanvas) { anchorCanvas = document.createElement('canvas'); anchorCanvas.dataset.anchorOverlay = ''; anchorCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2'; overlayHost.appendChild(anchorCanvas); }
-          anchorCanvas.width = Math.round(surface.clientWidth * renderer.getPixelRatio()); anchorCanvas.height = Math.round(surface.clientHeight * renderer.getPixelRatio());
+          prepareOverlayCanvas(anchorCanvas, Math.round(surface.clientWidth * renderer.getPixelRatio()), Math.round(surface.clientHeight * renderer.getPixelRatio()));
           const context = anchorCanvas.getContext('2d'), pixelRatio = renderer.getPixelRatio(), width = surface.clientWidth, height = surface.clientHeight;
-          context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, anchorCanvas.width, anchorCanvas.height);
           context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
           anchorCanvas.dataset.cut = cutting && drawCut(context, p, width, height) ? (state.cut.hover?.pane === boundPane.id && state.cut.hover.kind) || 'start' : '';
           context.fillStyle = p.choosingZoomAnchor === 'align' ? '#ff4fd8' : '#39ff14';

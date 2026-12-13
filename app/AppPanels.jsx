@@ -63,7 +63,7 @@ export function AppTimeline({
 }) {
   // MDLxL Animations shows no objects, so a selection kept from Movement does not apply there.
   if (!visUI && animationPanel === 'animations' && selectedNodeIds.length) selectedNodeIds = [];
-  return (<Suspense fallback={<div>Loading keyframes…</div>}><KeyframeTimeline objectKeys={!visUI}
+  return (<Suspense fallback={<div className="busy-delay">Loading keyframes…</div>}><KeyframeTimeline objectKeys={!visUI}
     motionFindings={inspectingMotion ? motion.visible : []} motionActive={!inspectingMotion || motion.stale || motion.active?.resolved ? null : motion.active}
     motionControls={inspectingMotion && sequence >= 0 && (motion.active || motion.desiredCount > 0) ? motion : null}
     onMotionFinding={(finding, element) => { motionOrigin.current = element; setMotionAnchor(element.getBoundingClientRect().left); motion.setActive(finding); selectMotion(finding); }}

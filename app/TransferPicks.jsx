@@ -454,7 +454,7 @@ function PickSheet({ sheet, teamColor, onClose }) {
           </>}
         </div>
         <div className={`xp-views${transplantCase ? ' xp-transplant' : ''}${flip ? ' xp-flipping' : ''}`} style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
-          {!ready ? (loaded?.id === item.id && loaded.error ? <div className="xp-message" role="alert">{loaded.error}</div> : <div className="xf-placeholder xp-loading">Loading models…</div>)
+          {!ready ? (loaded?.id === item.id && loaded.error ? <div className="xp-message" role="alert">{loaded.error}</div> : <div className="xf-placeholder xp-loading busy-delay">Loading models…</div>)
             : views.map((view, position) => {
               const on = active(view), shown = !flip || view.id === shownId, start = view.interval?.[0] ?? 0, time = Math.min(view.interval?.[1] ?? 0, start + clock), marked = paths[view.id];
               const overlay = marked?.found.length ? marked.found.map(path => ({ points: path.points, motion: true, width: 3, alpha: .95, marker: pathMarker(path.frames, time) })) : undefined;
@@ -467,7 +467,7 @@ function PickSheet({ sheet, teamColor, onClose }) {
                   {!transplantCase && <span className="xp-letter" aria-hidden="true">{view.letter}</span>}
                   {view.label && <span className="xp-label">{view.label}</span>}
                   {marked?.none && <span className="xp-missing">Not in this model</span>}
-                  {view.preview ? <Suspense fallback={<span className="xf-note">Loading preview…</span>}>
+                  {view.preview ? <Suspense fallback={<span className="xf-note busy-delay">Loading preview…</span>}>
                     <GamePreview presentation="preview" resetViewButton={false} interactivePreview fitModel fitSequenceExtent fitBox={!hasOwn && (fileCase ? 'rest' : true)} showGrid={false} showAxes={false} preserveCameraView
                       model={view.preview.model} revision={view.revision ?? `${item.id}|${view.id}`} textureAssets={view.assets} modelPath={view.path} teamColor={teamColor}
                       sequenceIndex={view.preview.sequenceIndex} time={time} restPose={geosetPose} onTimeChange={!geosetPose && view === reporter ? onReport : undefined} playing={!geosetPose && playing} playbackSpeed={speed} loop

@@ -25,6 +25,7 @@ import { textureFromAsset } from './Viewport.jsx';
 import { drawGeosetHighlight } from './geoset-highlight.js';
 import { needsFit } from './ai-watch.js';
 import { createReplayStage } from './ai-replay-stage.js';
+import { prepareOverlayCanvas } from './overlay-canvas.js';
 import { motionPathInputs, motionPathMarker, motionPaths, sameInputs } from '../src/motion-path.js';
 import { allNodes, NODE_COLLECTION_KEYS, localSequenceAtFrame, sampleGeosetAnimation, sampleNodeMatrices, sampleTrack, skinGeoset, skinGeosetNormals } from '../src/animation.js';
 import { isolateGlobalSequence } from '../src/global-sequence-preview.js';
@@ -1468,7 +1469,8 @@ export default function GamePreview(inputProps) {
       // The first browsed model is framed again once its animation choice has arrived.
       else if (latest.current.glideCamera) { glidedKey.current = latest.current.glideKey; glideFrame = requestPreviewFrame(() => { if (!disposed) fit(); }); }
       // fitBox: frame the posed mesh once its first frame is drawn (a new model only; rebuilds keep the camera).
-      else if (latest.current.fitBox) {
+      // A view that joins a shared camera with joinKeepsView takes it as it is: framing here would move the others.
+      else if (latest.current.fitBox && !(latest.current.compareCamera?.joinKeepsView && latest.current.compareCamera.saved)) {
         let tries = 0;
         const stopRefit = () => { cancelPreviewFrame(glideFrame); controls.removeEventListener('start', stopRefit); };
         const refit = () => { if (disposed) return; if (posedBox() || ++tries > 120) { stopRefit(); fit(); return; } glideFrame = requestPreviewFrame(refit); };
@@ -1794,7 +1796,7 @@ export default function GamePreview(inputProps) {
       if (!captureOnly) {
       if (p.showCollisionSpheres) {
         if (!collisionCanvas) { collisionCanvas = ownerDocument.createElement('canvas'); collisionCanvas.dataset.collisionOverlay = ''; collisionCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:30'; hostElement.appendChild(collisionCanvas); }
-        collisionCanvas.width=canvas.width; collisionCanvas.height=canvas.height;
+        prepareOverlayCanvas(collisionCanvas,canvas.width,canvas.height);
         drawCollisionShapes(collisionCanvas.getContext('2d'),collisionStageSnapshot(native,camera,canvas.width,canvas.height,ownedModel.CollisionShapes,null));
       } else if (collisionCanvas) { collisionCanvas.remove(); collisionCanvas=null; }
       const overlayOptions = { ...previewOverlayOptions(p.overlays, p.showNodes, p.editorDisplayMode, p.vanilla), vanilla:p.vanilla, preferences: p.preferences, workplane: p.workplane };
@@ -2275,7 +2277,7 @@ export default function GamePreview(inputProps) {
       {portrait && !props.showcase && (composition || props.portraitSettings?.thirds) && <div aria-label="Portrait crop guides" className={'portrait-crop-guides' + (composition ? ' outside' : '') + (props.portraitSettings?.thirds ? ' thirds' : '')} style={guideStyle}/>}
       {props.showcase && <ShowcaseLayers preferences={props.preferences} ref={layerAPI} grid={props.showcaseGrid} gridDensity={props.showcaseGridDensity} crop={props.showcaseCrop} layers={props.showcaseLayers} activeId={props.showcaseActiveLayer} editing={props.showcaseLayerEditing} onSelect={props.onShowcaseLayerSelect} onChange={props.onShowcaseLayerChange} onError={props.onShowcaseLayerError} onInvalidate={()=>runtime.current?.scheduler.invalidate()}/>}
       {portrait && !hasCamera && <div className="portrait-message" role="status">Create or select a camera to view the portrait</div>}
-      {framed && frame.status === 'loading' && <div className="portrait-frame-status" role="status">Loading Human UI frame from installed Warcraft III data…</div>}
+      {framed && frame.status === 'loading' && <div className="portrait-frame-status busy-delay" role="status">Loading Human UI frame from installed Warcraft III data…</div>}
       {framed && frame.status === 'failed' && <div className="portrait-frame-status portrait-frame-error" role="status" data-alert="">{frame.error}</div>}
     </div>
     {resetViewButton && <button type="button" className="preview-reset-view" aria-label="Reset view" title="Reset view" onPointerDown={event => event.stopPropagation()} onClick={() => runtime.current?.captureApi?.resetView()}><span aria-hidden="true">↺</span></button>}
