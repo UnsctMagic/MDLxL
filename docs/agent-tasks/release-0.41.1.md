@@ -1,7 +1,8 @@
 # Release 0.41.1
 
-Status: paused by the owner (7 Dec 2026: "pause the release i dont wanna do it anymore"). Resume only when he asks.
-Owner / consolidator: Claude Code session (release 0.41.1, started 7 Dec)
+Status: in progress (owner, 13 Dec 2026: "showcase goes in, speed fixes goes in ... streamline release, I am afk - that means you run until Gairthos Post.")
+Owner / consolidator: Claude Code session `local_d76c56c9-eac6-4316-9fbb-bcbdc57c018f`
+Updated: 13 Dec 2026
 
 ## Goal
 
@@ -33,5 +34,22 @@ Owner / consolidator: Claude Code session (release 0.41.1, started 7 Dec)
   `out/qa/showcase-folder-check.cjs` passes.
 - QA on the final package (owner chose: keep the 81 results from the build before the button, rerun
   Showcase-touching tests): `default all` reached 108/323 when paused. Resume with
-  `D:\Claude	mpel0411un-suite2.ps1` (SUITE_RESUME), then core variants and the footman sweep.
+  `D:\Claude	mp
+el0411
+un-suite2.ps1` (SUITE_RESUME), then core variants and the footman sweep.
   Failures so far: bone-tools, citadel-studio (both already broken at 0.41.0).
+
+## 13 Dec: final build
+
+- Ships: main at `112b451a` (adds PRs #735, #736, #737, #738), Showcase Open folder, speed fixes
+  (`claude/perf-small-batch` `faefaf41`). Out: Tune When (parked on `origin/claude/tune-when`), both flail
+  engines, Mac, HD models.
+- Release PR #739. Tested package built from `95564a06`. Earlier 0.41.1 results no longer count.
+- QA chain `D:/Claude/tmp/rel0411/chain.sh`, progress `out/qa-chain.log`, per step `out/qa-*.log`.
+  Compare failures with the 0.41.0 package in `.claude/worktrees/wonderful-poincare-3c04b1/out/pkg`.
+- Flail01 passes; Flail03 differs only in `mounted-spheres` (accepted, 11 Nov).
+- New controls clicked hidden in the package (`D:/Claude/tmp/rel0411/check`): Open folder, UV camera lock
+  (three mouse buttons and wheel), Hide extras shared and remembered after a restart. No page errors.
+- Website: LPW `claude/tune-tutorial` and gh-pages copy `claude/gh-pages-0-41-1` hold the tutorial and the
+  finished notes; push them just before publishing. ZIP credits (`claude/credits-and-signup`) stay offline:
+  the owner did not name them.
