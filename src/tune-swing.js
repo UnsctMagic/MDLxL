@@ -96,6 +96,8 @@ const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 780, GUIDE_C
 const LOOP_WARM = 8, LOOP_GUIDE_FROM = 0.5, LOOP_GUIDE_PULL = 240, LOOP_GUIDE_CALM = 34;
 const PIN_IN = 0.03, PIN_OUT = 0.06;
 const radians = Math.PI / 180;
+// Straight down, a hair off so a chain let down exactly over its own middle still has a side to fall to.
+const HANG = new Vector3(0.02, 0.01, -1).normalize();
 
 /** The swing marks of a tune that still name a bone: { [id]: mark }. */
 export function swingMarks(swing) {
@@ -368,7 +370,7 @@ function makeHermiteTrack(pts, dt, period) {
  *   damping. Loops: warm rounds, then guided smoothly onto the previous round's natural trajectory so the
  *   end runs on into the start without fighting the motion.
  */
-function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null } = {}) {
+function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null, flail = false } = {}) {
   const n = bones.length, count = sticks.length, span = times[count - 1] - times[0];
   const period = looping && count > 2 ? count - 1 : 0;
   const at = k => period ? ((k % period) + period) % period : Math.max(0, Math.min(count - 1, k));
@@ -1346,7 +1348,12 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
   const first = evalRef(0, 0);
   bones.forEach((_, i) => { if (swivel[i] && start) turn[i].copy(start[i].rot).multiply(sticks[0][i].rot.clone().invert()).normalize(); });
   pivots(first, 0);
-  for (let i = 0; i < n; i++) if (!swivel[i]) x[i].copy(start ? start[i].tip : first.tip[i]);
+  for (let i = 0; i < n; i++) if (!swivel[i]) {
+    if (start) x[i].copy(start[i].tip);
+    // A flail without keys settles from hanging: let down from its upright modelled pole it only falls over sideways.
+    else if (flail) { pivots(first, 0); x[i].copy(P[i]).add(tmp.copy(HANG).multiplyScalar(first.L[i])); }
+    else x[i].copy(first.tip[i]);
+  }
   pivots(first, 0);
   if (!start) {
     const h = SUBSTEP / 1000, capMask0 = bodyActive ? bodyActive[0] : null;
@@ -1484,18 +1491,59 @@ function descends(bones, i, s) { for (let j = bones[i].parent; j >= 0; j = bones
  * marked bones in `frames[k]` (a Map of id -> { t, r, s }) are replaced by the swung ones. `amount`
  * (the Swing slider, 0..2) scales how far the swing moves them from the animated pose.
  */
-export function applySwing(model, swing, { samples, frames, times, looping, rig = null }) {
+export function applySwing(model, swing, context) {
+  for (const part of swingParts(model, swing, context)) swingPart(model, part, context);
+}
+
+/**
+ * Chains with a ball and no keys of their own in this animation (a flail as modelled) swing as flails: they rest
+ * hanging, not on their modelled pole. Everything else (a flail keyed by hand, a cape, a skirt) swings on its
+ * own poses as before. The two never hang from one another, so each is worked out on its own.
+ */
+function swingParts(model, swing, { samples, frames, looping }) {
   const marks = swingMarks(swing);
-  if (!Object.keys(marks).length || !samples.length) return;
+  if (!Object.keys(marks).length || !samples.length) return [];
   const bones = prepare(model, marks);
-  if (!bones.length) return;
-  const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
-  const keep = !looping && swing.keepPose !== false;
-  const { sticks, own, loop } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
+  // Played once with Keep my pose off, a stiff chain's own keys are not used anywhere: the same as no keys.
+  const ignored = !looping && swing.keepPose === false && swing.stiff !== false;
+  const keyed = bones.map(bone => !ignored && frames.some((over, k) => Math.abs((over.get(bone.id) || samples[k].local.get(bone.id)).r.w) < 1 - 1e-7));
+  const flail = top => bones.some(bone => bone.top === top && bone.mark.kind === 'ball') && !bones.some((bone, i) => bone.top === top && keyed[i]);
+  const pick = wanted => bones.filter(bone => flail(bone.top) === wanted);
+  return [false, true].map(wanted => [wanted, pick(wanted)]).filter(([, list]) => list.length)
+    .map(([wanted, list]) => ({ ...swing, flail: wanted, bones: Object.fromEntries(list.map(bone => [bone.id, marks[bone.id]])) }));
+}
+
+/** The poses and limits one part swings between, and its swung ends. */
+function swungPart(model, bones, swing, { samples, frames, times, looping, rig = null }) {
+  const keep = !looping && swing.keepPose !== false, { sticks, own, loop: closes } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
   // The weights swing on the pose without the blend into the bones' own: they start and land on it themselves.
   const physics = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : sticks;
-  const ends = amount ? simulate(bones, physics, times, keep ? false : loop, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...bodyOf(model, rig, samples, frames) }) : null;
-  if (!ends) return;
+  const body = bodyOf(model, rig, samples, frames);
+  if (!swing.flail) {
+    const run = () => simulate(bones, physics, times, keep ? false : closes, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...body });
+    return { keep, sticks, own, loop: closes, physics, run };
+  }
+  // An animation played once starts on the settled hang. It ends there too with Keep my pose, and without it when
+  // the holding bone ends where it began, so an attack played again and again has no seam.
+  const landed = !looping && (keep || samePose(physics)), rest = own.map(frame => frame);
+  if (!looping) for (const k of new Set([0, own.length - 1])) rest[k] = settledHang(bones, physics[k], body, k);
+  const run = () => simulate(bones, physics, times, looping, { keep: landed, start: looping ? null : rest[0], end: landed ? rest.at(-1) : null, ...body, flail: true });
+  return { keep: landed, sticks, own: rest, loop: looping, physics, run };
+}
+
+/** One moment's pose with the chain hanging at rest from its holder, clear of the body and the ground. */
+function settledHang(bones, pose, { bodies, floor }, k) {
+  const [hang] = simulate(bones, [pose, pose], [0, 1], false, { bodies: bodies && [bodies[k], bodies[k]], floor, flail: true });
+  return pose.map((stick, i) => ({ pivot: hang.pivots[i].clone(), tip: hang[i].clone(), length: stick.length, rot: hang.turn[i].clone().multiply(stick.rot).normalize() }));
+}
+
+function swingPart(model, swing, context) {
+  const { samples, frames, times, looping } = context;
+  const bones = prepare(model, swingMarks(swing));
+  if (!bones.length) return;
+  const amount = Math.max(0, Number(swing.amount ?? SWING_DEFAULTS.amount));
+  if (!amount) return;
+  const { keep, sticks, own, loop, physics, run } = swungPart(model, bones, swing, context), ends = run();
   if (loop && !looping && !keep) ends[ends.length - 1] = Object.assign(ends[0].map(end => end.clone()), { pivots: ends[0].pivots, turn: ends[0].turn });
   const share = keep ? keepShare(times, PIN_IN, PIN_OUT) : () => 1;
   const swivel = bones.map(bone => bone.children.length > 1);
@@ -1662,10 +1710,14 @@ const ease = f => { const c = Math.max(0, Math.min(1, f)); return c * c * (3 - 2
 
 /** For tests and reports: the swung ends of the marked bones without writing rotations. */
 export function swingEnds(model, swing, { samples, frames, times, looping, rig = null }) {
-  const bones = prepare(model, swingMarks(swing)), keep = !looping && swing.keepPose !== false;
-  const { sticks: blended, own, loop } = referenceSticks(model, bones, swing, { samples, frames, times, looping });
-  const sticks = keep ? referenceSticks(model, bones, { ...swing, keepPose: false }, { samples, frames, times, looping }).sticks : blended;
-  return { ids: bones.map(bone => bone.id), radius: bones.map(bone => bone.radius), animated: own, reference: sticks, ends: simulate(bones, sticks, times, keep ? false : loop, { keep, start: keep ? own[0] : null, end: keep ? own.at(-1) : null, ...bodyOf(model, rig, samples, frames) }) };
+  const context = { samples, frames, times, looping, rig }, all = { ids: [], radius: [], animated: frames.map(() => []), reference: frames.map(() => []), ends: frames.map(() => []) };
+  for (const part of swingParts(model, swing, context)) {
+    const bones = prepare(model, swingMarks(part)), { own, physics, run } = swungPart(model, bones, part, context), ends = run();
+    all.ids.push(...bones.map(bone => bone.id));
+    all.radius.push(...bones.map(bone => bone.radius));
+    frames.forEach((_, k) => { all.animated[k].push(...own[k]); all.reference[k].push(...physics[k]); all.ends[k].push(...ends[k]); });
+  }
+  return all;
 }
 
 /**
