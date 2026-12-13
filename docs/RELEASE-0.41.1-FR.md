@@ -7,6 +7,11 @@
 - Animations : Vitesse d’animation fonctionne avec les séquences globales.
 - FX : les émetteurs étirés sur les lames, bâtons et autres parties droites se répartissent de nouveau le long de la partie.
 - Showcase : Ouvrir le dossier, sous ENREGISTRER, ouvre le dossier des enregistrements de ce modèle.
+- Sans extras est un seul réglage enregistré pour Sommets, Os, Mouvement et l’Éditeur UV.
+- Éditeur UV : le cadenas sous l’aperçu en direct verrouille sa caméra. Les touches fonctionnent de nouveau après le choix d’une vue dans une liste.
+- Teinte colore visiblement le matériau, et les textures de teinte inutilisées sont retirées quand la couleur change.
+- Influence des os et Surface affichent les parties dont le matériau commence par une couche lumineuse.
+- Enregistrement, FX et vues 3D : moins d’attente et des glissements plus fluides. Les messages d’attente n’apparaissent que si l’opération dure plus d’une demi-seconde.
 - Nouveau tutoriel : XFER Ajuster, sur lowpolyworks.com/mdlxl/tutorials/xfer-tune/
 
 Mise à jour : Paramètres > Configuration > Rechercher des mises à jour, ou le ZIP portable.

@@ -7,6 +7,11 @@
 - Animations: Animation Speed works on global sequences.
 - FX: stretched emitters on blades, staffs and other straight parts spread along the part again.
 - Showcase: Open folder under RECORD opens this model's recordings folder.
+- Hide extras is one saved switch for Vertices, Bones, Movement and the UV Wrapper.
+- UV Wrapper: the padlock under the live preview locks its camera. Keys work again after picking a view from a list.
+- Color Tint visibly tints the material, and unused tint textures are removed when the color changes.
+- Bone influence and Surface show parts whose material starts with a glow layer.
+- Saving, FX and 3D views: less waiting and smoother drags. Busy labels show only when work takes longer than half a second.
 - New tutorial: XFER Tune, at lowpolyworks.com/mdlxl/tutorials/xfer-tune/
 
 Update: Settings > Configuration > Search for updates, or the portable ZIP.

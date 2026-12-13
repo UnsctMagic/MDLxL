@@ -7,6 +7,11 @@
 - Animaciones: Velocidad de animación funciona con las secuencias globales.
 - FX: los emisores alargados en hojas, bastones y otras partes rectas vuelven a repartirse a lo largo de la parte.
 - Exhibición: Abrir carpeta, bajo GRABAR, abre la carpeta de grabaciones de este modelo.
+- Ocultar extras es un solo ajuste guardado para Vértices, Huesos, Movimiento y el Editor UV.
+- Editor UV: el candado bajo la vista previa en vivo bloquea su cámara. Las teclas vuelven a funcionar después de elegir una vista en una lista.
+- Tinte de color tiñe el material de forma visible, y las texturas de tinte sin usar se eliminan al cambiar de color.
+- Influencia de huesos y Superficie muestran las partes cuyo material empieza con una capa de brillo.
+- Guardado, FX y vistas 3D: menos espera y arrastres más fluidos. Los avisos de trabajo solo aparecen si la tarea tarda más de medio segundo.
 - Nuevo tutorial: XFER Ajustar, en lowpolyworks.com/mdlxl/tutorials/xfer-tune/
 
 Actualizar: Ajustes > Configuración > Buscar actualizaciones, o el ZIP portátil.
