@@ -98,6 +98,13 @@ const SUBSTEP = 1, ITERATIONS = 16, SETTLE = 1200, SETTLE_CALM = 3.5;
 const FLAIL_REACH = 55.6, FLAIL_DAMPING = 0.15;
 // The hand's own turn drives a flail from DRIVE_FROM radians per second, in full at DRIVE_FULL.
 const DRIVE = 0.45, DRIVE_FROM = 2.5, DRIVE_FULL = 9;
+// The way round the body (findRoute): how strongly (per second squared) and how calmly the ball is drawn onto it, ms around
+// a blocked moment in which it may leave the free swing, what turning costs, and how deep, as a share of the ball's radius,
+// the ball may brush the body before a way round is looked for.
+const ROUTE_PULL = 3000, ROUTE_CALM = 0.8, ROUTE_EASE = 140, ROUTE_TURN = 3, ROUTE_GRAZE = 0.35;
+// In the last part of the clip (from ROUTE_LAND) a turn over ROUTE_SNAP in a 30th of a second counts as whipping round to
+// the end, anywhere one over ROUTE_JUMP as jumping; the route brakes over ROUTE_BRAKE ms and comes to rest over ROUTE_REST ms.
+const ROUTE_SNAP = 30 * Math.PI / 180, ROUTE_JUMP = 130 * Math.PI / 180, ROUTE_LAND = 0.65, ROUTE_BRAKE = 110, ROUTE_REST = 150;
 const SKIN_FULL = 0.8; // share of a bone's skin inside its capsule (meshBody)
 const ANCHOR_SMOOTH_MS = 26; // zero-phase time-domain smoothing of driving anchor (body bones stay untouched)
 const CALM = 6.0, CALM_FROM = 0.46, GUIDE_FROM = 0.48, GUIDE_PULL = 780, GUIDE_CALM = 56;
@@ -378,7 +385,7 @@ function makeHermiteTrack(pts, dt, period) {
  *   damping. Loops: warm rounds, then guided smoothly onto the previous round's natural trajectory so the
  *   end runs on into the start without fighting the motion.
  */
-function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null, flail = false } = {}) {
+function simulate(bones, sticks, times, looping, { start = null, end = null, keep = false, bodies = null, floor = null, flail = false, route = null } = {}) {
   const n = bones.length, count = sticks.length, span = times[count - 1] - times[0];
   const period = looping && count > 2 ? count - 1 : 0;
   const at = k => period ? ((k % period) + period) % period : Math.max(0, Math.min(count - 1, k));
@@ -965,6 +972,20 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
     hasPrevTarget = true;
   };
 
+  // Where the body blocks the free swing, the ball is drawn onto the way round chosen for the whole clip (findRoute). Its
+  // links follow it loosely, so the chain still hangs and bends by its own weight.
+  let routeK = 0, routeF = 0;
+  const routeDir = new Vector3(), routeV = new Vector3();
+  const routeHeld = i => { const { weight } = route[i], a = weight[at(routeK)]; return a + (weight[at(routeK + 1)] - a) * routeF; };
+  const pullOntoRoute = (r, i, a) => {
+    const { dirs } = route[i], k0 = at(routeK), k1 = at(routeK + 1), w = routeHeld(i);
+    if (w < 1e-3) return;
+    const reach = r.maxReach[i], root = P[chainTop[i]], pull = ROUTE_PULL * w * (isBall[i] ? 1 : 0.25);
+    routeDir.copy(dirs[k0]).lerp(dirs[k1], routeF).normalize();
+    routeV.copy(dirs[k1]).sub(dirs[k0]).multiplyScalar(reach / segDt[k0]).add(Pv[chainTop[i]]).sub(v[i]);
+    a.addScaledVector(routeDir.multiplyScalar(reach).add(root).sub(x[i]), pull).addScaledVector(routeV, 2 * ROUTE_CALM * Math.sqrt(ROUTE_PULL) * w * (isBall[i] ? 1 : 0.25));
+  };
+
   const step = (r, h, frac, calm, guide, target, targetV, targetA, targetTurn, capMask) => {
     guideAmt = guide;
     swivels(r, h, frac, guide, targetTurn);
@@ -1017,11 +1038,12 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
           a.addScaledVector(refPos.sub(x[i]), kHold).addScaledVector(tmp3.copy(rTipV[i]).sub(v[i]), cHold);
         }
       }
-      if (guide > 0 && target) {
+      const led = route?.[i] ? routeHeld(i) : 0;
+      if (guide > 0 && target && led < 1) {
         // Intermediate links carrying a heavy ball follow the guided ball naturally rather than kinking ahead of it.
         const gScale = !ball && loaded ? (end ? 0.35 : 0.30) : 1;
-        const kG = (end ? GUIDE_PULL : LOOP_GUIDE_PULL) * guide * gScale;
-        const cG = (end ? GUIDE_CALM : LOOP_GUIDE_CALM) * guide * gScale;
+        const kG = (end ? GUIDE_PULL : LOOP_GUIDE_PULL) * guide * gScale * (1 - led);
+        const cG = (end ? GUIDE_CALM : LOOP_GUIDE_CALM) * guide * gScale * (1 - led);
         if (!end && ball && loaded) {
           // Spherical geodesic loop guide on heavy balls: steers smoothly along the reach sphere without
           // pulling radially inward through the chord and buckling the chain slack.
@@ -1052,9 +1074,10 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
           a.addScaledVector(tmp2.copy(target[i]).sub(x[i]), kG);
           if (targetV) a.addScaledVector(tmp2.copy(targetV[i]).sub(v[i]), cG);
           else a.addScaledVector(tmp2.copy(Pv[topOf(i)]).sub(v[i]), cG);
-          if (end && targetA) a.addScaledVector(targetA[i], guide * guide * gScale);
+          if (end && targetA) a.addScaledVector(targetA[i], guide * guide * gScale * (1 - led));
         }
       }
+      if (route?.[i]) pullOntoRoute(r, i, a);
       v[i].addScaledVector(a, h);
     }
 
@@ -1375,6 +1398,7 @@ function simulate(bones, sticks, times, looping, { start = null, end = null, kee
       const calm = calmFn ? calmFn(frac) : 0;
       const guide = guideFn ? guideFn(frac) : 0;
       const r = evalRef(k, f);
+      routeK = k; routeF = f;
       let tgt = null, tgtV = null, tgtA = null, tgtT = null;
       if (guide > 0) {
         if (!end && prevRound) { evalLoopTarget(k, f); tgt = targetBuf; tgtV = targetVBuf; tgtT = targetTurnBuf; }
@@ -1574,8 +1598,61 @@ function swungPart(model, bones, swing, { samples, frames, times, looping, rig =
   const landed = !looping && (keep || samePose(physics, 0.005 * Math.max(...bones.map((_, i) => reachOfBone(bones, i))))), rest = own.map(frame => frame);
   if (!looping) for (const k of new Set([0, own.length - 1])) rest[k] = settledHang(bones, physics[k], body, k);
   const options = { keep: landed, start: looping ? null : rest[0], end: landed ? rest.at(-1) : null, ...body, flail: true };
-  const run = () => simulate(bones, physics, times, looping, options);
+  const run = () => {
+    // The body turns the swing aside by itself; only where that fails (the hand drags the ball across it) a way round is
+    // looked for, and kept when it does better.
+    const own = simulate(bones, physics, times, looping, options);
+    const found = body.bodies ? findRoutes(bones, physics, own, body, times, looping) : null;
+
+    if (!found?.routes) return own;
+    const check = ends => ({ ends, ...findRoutes(bones, physics, ends, body, times, looping) }), single = bones.filter(bone => bone.mark.kind === 'ball').length === 1;
+    let best = check(simulate(bones, physics, times, looping, { ...options, route: found.routes }));
+    // If the ball still leaves the way, it is laid onto it. (Several balls would be laid through one another.)
+    if (single) for (const from of [best, null]) {
+      const laid = from ? ontoRoute(bones, from.ends, found.routes) : best.routes ? ontoRoute(bones, best.ends, best.routes) : null, tried = laid && check(laid);
+      if (tried && tried.trouble < best.trouble - 0.1) best = tried;
+    }
+    return best.trouble < found.trouble * 0.8 ? best.ends : own;
+  };
   return { keep: landed, sticks, own: rest, loop: looping, physics, run };
+}
+
+/** The way round the body for each ball of a flail, with its links: { dirs, weight } per bone, or null where the swing is free. */
+function findRoutes(bones, physics, free, { bodies, floor }, times, looping) {
+  const swivel = bones.map(bone => bone.children.length > 1), routes = bones.map(() => null);
+  let trouble = 0;
+  bones.forEach((bone, i) => {
+    if (bone.mark.kind !== 'ball') return;
+    const links = [i];
+    while (bones[links[0]].parent >= 0 && !swivel[bones[links[0]].parent]) links.unshift(bones[links[0]].parent);
+    const lengths = links.map(j => physics[0][j].length), reach = lengths.reduce((sum, l) => sum + l, 0), ballRoom = bone.radius * (Number(bone.mark.size) || 1);
+    const spots = [];
+    for (let j = 0, from = 0; j < links.length; from += lengths[j++]) for (const f of [0.5, 1]) {
+      const s = from + lengths[j] * f;
+      if (j === links.length - 1 ? f === 1 : s > reach * 0.3 && s < reach - ballRoom) spots.push({ s, r: f === 1 && j === links.length - 1 ? ballRoom : bones[links[j]].linkRadius });
+    }
+    const hand = free.map((_, k) => bones[links[0]].parent < 0 ? physics[k][links[0]].pivot : free[k].pivots[links[0]]);
+    const route = findRoute(hand, free.map(frame => frame[i].clone().sub(frame.pivots[links[0]]).normalize()), bodies, { reach, spots, floor, times, looping });
+    trouble = Math.max(trouble, route.trouble);
+    if (route.dirs) for (const j of links) routes[j] = route;
+  });
+  return { trouble, routes: routes.some(Boolean) ? routes : null };
+}
+
+/** The swing with each led chain turned, as it is, onto its way round, as firmly as it is held to it there. */
+function ontoRoute(bones, ends, routes) {
+  const none = new Quaternion();
+  return ends.map((frame, k) => {
+    const out = Object.assign(frame.map(p => p.clone()), { v: frame.v, pivots: frame.pivots.map(p => p.clone()), turn: frame.turn });
+    bones.forEach((bone, i) => {
+      if (bone.mark.kind !== 'ball' || !routes[i]) return;
+      const links = [i];
+      while (bones[links[0]].parent >= 0 && routes[bones[links[0]].parent] === routes[i]) links.unshift(bones[links[0]].parent);
+      const root = frame.pivots[links[0]], q = none.clone().slerp(unitTurn(frame[i].clone().sub(root).normalize(), routes[i].dirs[k]), routes[i].weight[k]);
+      for (const j of links) for (const p of [out[j], out.pivots[j]]) p.sub(root).applyQuaternion(q).add(root);
+    });
+    return out;
+  });
 }
 
 /** One moment's pose with the chain hanging at rest from its holder, clear of the body and the ground. */
@@ -1854,6 +1931,188 @@ function skinCapsule(points) {
   const out = points.map((p, k) => d.copy(p).sub(middle).addScaledVector(axis, -along[k]).length()).sort((x, y) => x - y);
   const r = out[Math.floor((out.length - 1) * SKIN_FULL)], low = Math.min(...along), high = Math.max(...along), half = Math.max(0, (high - low) / 2 - r);
   return { a: middle.clone().addScaledVector(axis, (low + high) / 2 - half), b: middle.clone().addScaledVector(axis, (low + high) / 2 + half), r };
+}
+
+// Directions the ball can take around the hand, evenly spread.
+const ROUTE_DIRS = (() => {
+  const count = 162, list = [], golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < count; i++) { const z = 1 - 2 * (i + 0.5) / count, r = Math.sqrt(1 - z * z); list.push(new Vector3(Math.cos(golden * i) * r, Math.sin(golden * i) * r, z)); }
+  return list;
+})();
+
+/**
+ * One way round the body for a whole clip. The ball is thought of on a sphere around the hand (the chain stretched), where
+ * at each moment the body and the ground block some directions. `free` is the swing without a body: if it is never
+ * blocked there is nothing to do. Otherwise the cheapest path through all moments is searched: near the free swing, turning
+ * the same way, without sudden turns, and not through the body, also between two moments. Because the whole clip is weighed
+ * at once, the side is chosen once and the ball leaves its way early instead of dodging.
+ */
+function findRoute(hand, free, bodies, { reach, spots, floor, times, looping }) {
+  const count = hand.length, caps = bodies.map((list, k) => Float64Array.from(list.flatMap(c => [c.a.x, c.a.y, c.a.z, c.b.x, c.b.y, c.b.z, c.r])));
+  const ball = spots.at(-1).r, held = new Float64Array(caps[0].length / 7), here = new Float64Array(caps[0].length);
+  // Room left around the stretched chain pointing along u: negative inside the body or the ground.
+  const gap = (list, o, px, py, pz) => {
+    const ax = list[o], ay = list[o + 1], az = list[o + 2], bx = list[o + 3] - ax, by = list[o + 4] - ay, bz = list[o + 5] - az, l = bx * bx + by * by + bz * bz;
+    const t = l > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * bx + (py - ay) * by + (pz - az) * bz) / l)) : 0;
+    return Math.hypot(px - ax - bx * t, py - ay - by * t, pz - az - bz * t);
+  };
+  const place = (f, k) => { // the body and the hand between moment k and the next
+    const a = caps[k], b = caps[Math.min(count - 1, k + 1)], p = hand[k], q = hand[Math.min(count - 1, k + 1)];
+    for (let i = 0; i < here.length; i++) here[i] = a[i] + (b[i] - a[i]) * f;
+    here.x = p.x + (q.x - p.x) * f; here.y = p.y + (q.y - p.y) * f; here.z = p.z + (q.z - p.z) * f;
+    for (let c = 0, o = 0; o < here.length; o += 7, c++) held[c] = gap(here, o, here.x, here.y, here.z);
+  };
+  const clear = (ux, uy, uz) => {
+    let least = Infinity;
+    for (const { s, r } of spots) {
+      const px = here.x + ux * s, py = here.y + uy * s, pz = here.z + uz * s;
+      least = Math.min(least, pz - Math.min(floor + r, here.z + s * 0.95));
+      for (let c = 0, o = 0; o < here.length; o += 7, c++) {
+        if (held[c] - here[o + 6] > s + r) continue;
+        least = Math.min(least, gap(here, o, px, py, pz) - Math.min(here[o + 6] + r, 0.95 * (held[c] + s)));
+      }
+    }
+    return least;
+  };
+  const between = new Vector3();
+  const clearBetween = (k, a, b, angle) => { // the least room on the way from a (moment k) to b (the next)
+    const steps = Math.min(6, Math.floor(angle / 0.2) + 1);
+    let least = Infinity;
+    for (let s = 1; s <= steps; s++) { const f = s / (steps + 1); between.copy(a).lerp(b, f).normalize(); place(f, k); least = Math.min(least, clear(between.x, between.y, between.z)); }
+    return least;
+  };
+  const blocked = new Float64Array(count);
+  for (let k = 0; k < count; k++) {
+    place(0, k);
+    blocked[k] = Math.max(blocked[k], -clear(free[k].x, free[k].y, free[k].z));
+    if (k + 1 < count) { const b = -clearBetween(k, free[k], free[k + 1], free[k].angleTo(free[k + 1])); blocked[k] = Math.max(blocked[k], b); blocked[k + 1] = Math.max(blocked[k + 1], b); }
+  }
+  // A landing that whips round to its last pose (the swing ended on the wrong side of the body or the arm), and anywhere
+  // a jump to the other side: turns faster than the hand drives them.
+  let snap = 0;
+  const snaps = new Float64Array(count);
+  if (!looping) for (let k = 1; k < count; k++) {
+    const angle = free[k].angleTo(free[k - 1]), rate = angle * 33.3 / Math.max(1, times[k] - times[k - 1]);
+    if (rate < (times[k] - times[0] > ROUTE_LAND * (times[count - 1] - times[0]) ? ROUTE_SNAP : ROUTE_JUMP) || angle * reach < 2 * hand[k].distanceTo(hand[k - 1])) continue;
+    snaps[k] = snaps[k - 1] = 1;
+    snap = Math.max(snap, rate);
+  }
+  const graze = ball * ROUTE_GRAZE, depth = Math.max(0, ...blocked), trouble = (depth <= graze ? 0 : 2 * depth / ball) + snap;
+  if (!trouble) return { trouble };
+  // How near each moment is to a blocked one: the route may leave the free swing there, and is held to it elsewhere.
+  const nearTo = (moments, ease) => times.map(t => {
+    let most = 0;
+    for (let j = 0; j < count; j++) if (moments(j)) {
+      let apart = Math.abs(times[j] - t);
+      if (looping) apart = Math.min(apart, times[count - 1] - times[0] - apart);
+      most = Math.max(most, Math.exp(-((apart / ease) ** 2) / 2));
+    }
+    return most;
+  });
+  const share = nearTo(j => blocked[j] > graze, ROUTE_EASE), loose = nearTo(j => snaps[j], ROUTE_BRAKE).map(v => (1 - v) ** 2);
+  // Cheapest path, moment by moment, over all directions (dynamic programming).
+  const size = ROUTE_DIRS.length, margin = reach * 0.03, cameFrom = [];
+  const squeeze = room => room < 0 ? 60 + 60 * (room / ball) ** 2 : room < margin ? 2 * (1 - room / margin) ** 2 : 0;
+  const turns = routeTurns(), pinned = k => !looping && (k === 0 || k === count - 1);
+  // The room on the way between two moments, at three points of it.
+  const halves = routeBetween(), rooms = [0, 1, 2].map(() => []);
+  for (let k = 0; k + 1 < count; k++) for (let s = 0; s < 3; s++) {
+    place((s + 1) / 4, k);
+    rooms[s].push(Float64Array.from(ROUTE_DIRS, u => squeeze(clear(u.x, u.y, u.z))));
+  }
+  let before = null;
+  const cross = new Vector3(), step = new Vector3(), carried = new Quaternion();
+  for (let k = 0; k < count; k++) {
+    place(0, k);
+    const own = new Float64Array(size), now = new Float64Array(size).fill(Infinity), from = new Int16Array(size).fill(-1);
+    for (let j = 0; j < size; j++) {
+      const u = ROUTE_DIRS[j], off = u.angleTo(free[k]);
+      own[j] = squeeze(clear(u.x, u.y, u.z)) + (1 + 2 * (1 - share[k])) * loose[k] * off * off + (pinned(k) ? 40 * off * off : 0);
+    }
+    if (!before) own.forEach((c, j) => { now[j] = c; });
+    else {
+      // The ball keeps the turn the free swing had here (less and less of it where that only whips round at the end).
+      const wish = free[k - 1].angleTo(free[k]), keeps = wish * loose[k], allow = Math.max(0.2, wish * 1.15);
+      cross.crossVectors(free[k - 1], free[k]);
+      carried.identity();
+      if (cross.lengthSq() > 1e-8) carried.setFromAxisAngle(cross.normalize(), keeps);
+      for (let i = 0; i < size; i++) {
+        if (before[i] === Infinity) continue;
+        step.copy(ROUTE_DIRS[i]).applyQuaternion(carried);
+        for (let j = 0; j < size; j++) {
+          const u = ROUTE_DIRS[j], angle = turns[i * size + j];
+          let total = before[i] + own[j] + ROUTE_TURN * 2 * (1 - step.x * u.x - step.y * u.y - step.z * u.z) + 22 * Math.max(0, angle - allow) ** 2;
+          for (let s = 0; s < 3 && total < now[j]; s++) total += rooms[s][k - 1][halves[s][i * size + j]] / 3;
+          if (total < now[j]) { now[j] = total; from[j] = i; }
+        }
+      }
+    }
+    before = now;
+    cameFrom.push(from);
+  }
+  let pick = 0;
+  for (let j = 1; j < size; j++) if (before[j] < before[pick]) pick = j;
+  const dirs = new Array(count);
+  for (let k = count - 1; k >= 0; k--) { dirs[k] = ROUTE_DIRS[pick].clone(); pick = cameFrom[k][pick]; }
+  // Round off the steps of the search: toward the free swing where that is clear, toward both neighbours, off the body.
+  const away = new Vector3(), side = new Vector3(), other = new Vector3(), last = count - 1;
+  for (let pass = 0; pass < 24; pass++) {
+    const next = dirs.map((dir, k) => {
+      if (!looping && (k === 0 || k === last)) return free[k].clone();
+      const prev = dirs[looping ? (k - 1 + last) % last : k - 1], after = dirs[looping ? (k + 1) % last : k + 1];
+      const goal = dir.clone().multiplyScalar(0.35).addScaledVector(prev, 0.2).addScaledVector(after, 0.2).addScaledVector(free[k], 0.25 * loose[k]).normalize();
+      place(0, k);
+      const room = clear(goal.x, goal.y, goal.z);
+      if (room < margin) {
+        side.set(Math.abs(goal.x) < 0.8 ? 1 : 0, Math.abs(goal.x) < 0.8 ? 0 : 1, 0).cross(goal).normalize();
+        other.crossVectors(goal, side);
+        const along = axis => { const at = s => { away.copy(goal).addScaledVector(axis, s).normalize(); return clear(away.x, away.y, away.z); }; return at(0.04) - at(-0.04); };
+        const a = along(side), b = along(other), steep = Math.hypot(a, b);
+        if (steep > 1e-6) goal.addScaledVector(side, a / steep * Math.min(0.22, (margin - room) / reach * 1.3)).addScaledVector(other, b / steep * Math.min(0.22, (margin - room) / reach * 1.3)).normalize();
+      }
+      return goal;
+    });
+    if (looping) next[last] = next[0].clone();
+    next.forEach((dir, k) => dirs[k].copy(dir));
+  }
+  // Played once, it comes to rest on its last pose instead of arriving at full turn.
+  if (!looping) dirs.forEach((dir, k) => {
+    const left = Math.min(1, (times[last] - times[k]) / ROUTE_REST);
+    if (left < 1) dir.lerp(dirs[last], (1 - left) ** 2).normalize();
+  });
+  return { trouble, dirs, weight: routeHold(dirs, free, loose, times, looping) };
+}
+
+/** How firmly the swing is held to the route: where the two part, eased in and out. */
+function routeHold(dirs, free, loose, times, looping) {
+  const last = dirs.length - 1, apart = dirs.map((dir, k) => loose[k] < 0.5 ? 1 : Math.max(0, Math.min(1, (dir.angleTo(free[k]) - 0.1) / 0.35)));
+  return Float64Array.from(apart, (_, k) => {
+    let most = 0;
+    for (let j = k - 3; j <= k + 3; j++) { const i = looping ? (j + 2 * last) % last : j; if (i >= 0 && i <= last) most = Math.max(most, apart[i] * (1 - Math.abs(j - k) / 4)); }
+    return most;
+  });
+}
+
+let betweenTable = null;
+/** The direction a quarter, half and three quarters of the way between every two route directions. */
+function routeBetween() {
+  const size = ROUTE_DIRS.length, p = new Vector3();
+  return betweenTable ||= [0.25, 0.5, 0.75].map(f => {
+    const table = new Int16Array(size * size);
+    for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) {
+      p.copy(ROUTE_DIRS[i]).lerp(ROUTE_DIRS[j], f);
+      let most = -Infinity;
+      for (let m = 0; m < size; m++) { const d = p.dot(ROUTE_DIRS[m]); if (d > most) { most = d; table[i * size + j] = m; } }
+    }
+    return table;
+  });
+}
+
+let turnTable = null;
+/** The angle between every two route directions. */
+function routeTurns() {
+  if (!turnTable) { turnTable = new Float32Array(ROUTE_DIRS.length ** 2); ROUTE_DIRS.forEach((a, i) => ROUTE_DIRS.forEach((b, j) => { turnTable[i * ROUTE_DIRS.length + j] = a.angleTo(b); })); }
+  return turnTable;
 }
 
 /** Keep my pose: how much of the swing plays at sample k: none on the first and last pose, all of it
