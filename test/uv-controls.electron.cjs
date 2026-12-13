@@ -42,8 +42,8 @@ const click = (page, selector) => page.locator(selector).click();
     const uv = main; // the UV Wrapper is an in-app dialog of the main window since f7316110
     await uv.locator('.uv-tab-window .uv-preview-footer [aria-label="Selected Only"]').waitFor();
     await uv.locator('.uv-tab-window .game-preview-root').waitFor();
-    const buttons = await uv.evaluate(() => [...document.querySelectorAll('.uv-tab-window .uv-preview-footer>button,.uv-tab-window .uv-preview-footer>*>button[aria-label="Live Select"]')].map(e => e.textContent.trim()));
-    assert.deepEqual(buttons, ['Live Select', 'Selected Only', 'Hide RGB']); // Select New was removed in 3e35aca8; Live Select sits in a group with its options arrow
+    const buttons = await uv.evaluate(() => [...document.querySelectorAll('.uv-tab-window .uv-preview-footer>button,.uv-tab-window .uv-preview-footer>*>button[aria-label="Live Select"]')].map(e => e.textContent.trim() || e.getAttribute('aria-label')));
+    assert.deepEqual(buttons, ['Lock camera', 'Live Select', 'Selected Only', 'Hide RGB']); // Select New was removed in 3e35aca8; Live Select sits in a group with its options arrow
     await uv.evaluate(() => {
       window.uvControlsState = () => {
         const p = mdlxlProbe('.uv-tab-window .game-preview-root').props;
