@@ -55,7 +55,7 @@ const QuickDisplay = module.exports.default;
 
 for (const viewMode of Object.keys(VIEW_MENU)) test(`${viewMode}: VIS renders the classic ordered checkbox list; XL retains its icons and menu`, () => {
   for (const vanilla of [true, false]) {
-    const menu = (vanilla ? VIEW_MENU : XL_VIEW_MENU)[viewMode].filter(([, action]) => action !== 'clearDisplay' && action !== 'axes');
+    const menu = (vanilla ? VIEW_MENU : XL_VIEW_MENU)[viewMode].filter(([, action]) => action !== 'clearDisplay' && action !== 'axes' && !['grid:xy', 'grid:xz', 'grid:yz'].includes(action));
     const checks = Object.fromEntries(menu.map(([, action], i) => [action, i % 2 === 0]));
     const html = renderToStaticMarkup(React.createElement(QuickDisplay, { viewMode, vanilla, checks, isEnabled: action => action !== 'grid', onCommand() {}, onClear() {} }));
     const inputs = [...html.matchAll(/<input ([^>]+)>/g)].map(([, attrs]) => attrs);
@@ -138,7 +138,7 @@ test('desktop and browser View use the same mode rows, including Axis guides whe
   const { viewportOverlayOptions } = await import('../app/viewport-overlays.js');
   const { clearQuickDisplay, defaultEditorDisplay, defaultPoseDisplay, setEditorDisplay, storedEditorDisplay } = await import('../src/display-overlays.js');
   const load = name => { const bytes = readFileSync(fixturePath(name)); return parseCompatibleMdx(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)); };
-  const view = ['Shadows', 'Vertices', 'Normals', 'Grid'], objects = ['Bones', 'Attachment', 'Emitters', 'Skeleton'];
+  const view = ['Shadows', 'Vertices', 'Normals', 'Grid', 'XY-grid', 'XZ-grid', 'YZ-grid'], objects = ['Bones', 'Attachment', 'Emitters', 'Skeleton'];
 
   test('VIS rows per editor are MDLVis 1.40\'s, with no XL-only switches', () => {
     assert.deepEqual(VIEW_MENU.vertices.map(([label]) => label), [...view, 'Axis guides', 'Clear']);
