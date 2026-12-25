@@ -9,8 +9,8 @@ const path = require('node:path');
 const XL_MENU = require('../src/view-menu-xl.json');
 const VIS_MENU = require('../src/view-menu.json');
 
-// The quick row shows every View row except Clear (its own button) and Axis guides (View menu only).
-const quickRows = menu => Object.fromEntries(Object.entries(menu).map(([mode, rows]) => [mode, rows.filter(([, id]) => id !== 'clearDisplay' && id !== 'axes').map(([label]) => label)]));
+// The quick row shows every View row except Clear (its own button) and the menu-only axis and grid plane entries.
+const quickRows = menu => Object.fromEntries(Object.entries(menu).map(([mode, rows]) => [mode, rows.filter(([, id]) => id !== 'clearDisplay' && id !== 'axes' && !id.startsWith('grid:')).map(([label]) => label)]));
 const XL = quickRows(XL_MENU), VIS = quickRows(VIS_MENU);
 // VIS = MDLVis 1.40 (owner, 14 Nov 2026), written out so a change to view-menu.json fails here too.
 const MDLVIS_VIEW = ['Shadows', 'Vertices', 'Normals', 'Grid'], MDLVIS_RIG = [...MDLVIS_VIEW, 'Bones', 'Attachment', 'Emitters', 'Skeleton'];

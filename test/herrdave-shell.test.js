@@ -12,10 +12,10 @@ test('View menu follows each editor and keeps Skeleton independent',()=>{
   const bindings=effectiveBindings(COMMANDS,{normals:['H']});
   const expected={
     // MDLxL look, owner's revised spec (14 Nov 2026); VIS keeps main's lists.
-    vertices:['Shadows','RGB','Vertices','Normals','Wireframe Overlay','Axis guides','Grid','Clear'],
-    bones:['Shadows','Vertices','Bones','Skeleton','Objects','Lights','Wireframe Overlay','Axis guides','Grid','Clear'],
-    movement:['Shadows','Vertices','Bones','Skeleton','F.Skeleton','Objects','Lights','Axis guides','Grid','Clear'],
-    animations:['RGB','Shadows','Lights','Emitters','Events','Sounds','Grid','Clear'],
+    vertices:['Shadows','RGB','Vertices','Normals','Wireframe Overlay','Axis guides','Grid','XY-grid','XZ-grid','YZ-grid','Clear'],
+    bones:['Shadows','Vertices','Bones','Skeleton','Objects','Lights','Wireframe Overlay','Axis guides','Grid','XY-grid','XZ-grid','YZ-grid','Clear'],
+    movement:['Shadows','Vertices','Bones','Skeleton','F.Skeleton','Objects','Lights','Axis guides','Grid','XY-grid','XZ-grid','YZ-grid','Clear'],
+    animations:['RGB','Shadows','Lights','Emitters','Events','Sounds','Grid','XY-grid','XZ-grid','YZ-grid','Clear'],
   };
   for(const [viewMode,labels] of Object.entries(expected)){
     const menus=buildMenuTemplate(bindings,id=>actions.push(id),'win32',[],x=>x,{checks,viewMode,uvEnabled:false});
@@ -39,7 +39,7 @@ test('View menu follows each editor and keeps Skeleton independent',()=>{
 });
 
 test('VIS native View menu has the MDLVis 1.40 rows in every editor',()=>{
- const view=['Shadows','Vertices','Normals','Grid'],rig=[...view,'Axis guides','Bones','Attachment','Emitters','Skeleton','Clear'];
+ const view=['Shadows','Vertices','Normals','Grid','XY-grid','XZ-grid','YZ-grid'],rig=[...view,'Axis guides','Bones','Attachment','Emitters','Skeleton','Clear'];
  const expected={vertices:[...view,'Axis guides','Clear'],bones:rig,movement:rig,animations:[...view,'Clear']};
  for(const [viewMode,labels]of Object.entries(expected))assert.deepEqual(buildMenuTemplate({},()=>{},'win32',[],x=>x,{viewMode,vanilla:true}).find(menu=>menu.label==='View').submenu.map(row=>row.label),labels);
 });
