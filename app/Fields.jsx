@@ -15,7 +15,7 @@ export function parseDraftNumber(text){const trimmed=String(text??'').trim();if(
  * onCommit may return false, or a promise of false, to refuse the value.
  * Returns the props for the <input>.
  */
-export function useDraftNumber({value,format=draftText,parse=parseDraftNumber,onCommit,live=false,disabled=false}){
+export function useDraftNumber({value,format=draftText,parse=parseDraftNumber,onCommit,live=false,disabled=false,resetOnCommit=false}){
   const [draft,setDraft]=useState(()=>format(value));
   const latest=useRef(null),skipBlur=useRef(false),focused=useRef(false),emitted=useRef(value);
   latest.current={value,format,parse,onCommit,disabled};
@@ -29,7 +29,7 @@ export function useDraftNumber({value,format=draftText,parse=parseDraftNumber,on
     if(next===undefined){setDraft(shown());return;}
     if(Object.is(next,parse(shown(),true))){setDraft(format(next));return;}
     emitted.current=next;
-    const settle=accepted=>setDraft(accepted===false?shown():format(next));
+    const settle=accepted=>setDraft(accepted===false||resetOnCommit?shown():format(next));
     const result=onCommit(next);
     if(typeof result?.then==='function')result.then(settle,()=>setDraft(shown()));else settle(result);
   };

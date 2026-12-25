@@ -13,6 +13,7 @@ the current branch before using them. Historical evidence is not a fresh test re
 [App.jsx](../app/App.jsx). UI routing is split across
 [AppToolbar.jsx](../app/AppToolbar.jsx), [AppSidebar.jsx](../app/AppSidebar.jsx),
 [AppPanels.jsx](../app/AppPanels.jsx) and [AppDialogs.jsx](../app/AppDialogs.jsx).
+VertexTools in AppSidebar sends XYZ positions, rotation degrees and resize percentages through App's vertex transform. Both View menus expose grid planes. Quick Display keeps only the master Grid switch.
 Search the relevant component or dialog type before reading all of App.
 App's small state owners are [usePreferences.js](../app/usePreferences.js)
 (preferences, first-paint cache, settings tab and saves),

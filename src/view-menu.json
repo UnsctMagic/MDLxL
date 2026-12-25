@@ -1,6 +1,6 @@
 {
-  "vertices": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["Axis guides","axes"], ["Clear","clearDisplay"]],
-  "bones": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["Axis guides","axes"], ["Bones","display:bones"], ["Attachment","display:attachments"], ["Emitters","display:particles"], ["Skeleton","display:skeleton"], ["Clear","clearDisplay"]],
-  "movement": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["Axis guides","axes"], ["Bones","display:bones"], ["Attachment","display:attachments"], ["Emitters","display:particles"], ["Skeleton","display:skeleton"], ["Clear","clearDisplay"]],
-  "animations": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["Clear","clearDisplay"]]
+  "vertices": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["XY-grid","grid:xy"], ["XZ-grid","grid:xz"], ["YZ-grid","grid:yz"], ["Axis guides","axes"], ["Clear","clearDisplay"]],
+  "bones": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["XY-grid","grid:xy"], ["XZ-grid","grid:xz"], ["YZ-grid","grid:yz"], ["Axis guides","axes"], ["Bones","display:bones"], ["Attachment","display:attachments"], ["Emitters","display:particles"], ["Skeleton","display:skeleton"], ["Clear","clearDisplay"]],
+  "movement": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["XY-grid","grid:xy"], ["XZ-grid","grid:xz"], ["YZ-grid","grid:yz"], ["Axis guides","axes"], ["Bones","display:bones"], ["Attachment","display:attachments"], ["Emitters","display:particles"], ["Skeleton","display:skeleton"], ["Clear","clearDisplay"]],
+  "animations": [["Shadows","shaded"], ["Vertices","showVertices"], ["Normals","normals"], ["Grid","grid"], ["XY-grid","grid:xy"], ["XZ-grid","grid:xz"], ["YZ-grid","grid:yz"], ["Clear","clearDisplay"]]
 }

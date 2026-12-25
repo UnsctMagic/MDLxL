@@ -25,7 +25,7 @@ const rows = (menu, mode) => menu[mode].map(([label]) => label);
 // VIS = MDLVis 1.40 (owner, 14 Nov 2026): Shading, Vertices, Normals, Grid, Axes
 // everywhere (Animations keeps no Axis guides, as before); the Objects submenu only in
 // the Skeleton and Motion tabs. Copied here so a change to the VIS lists fails.
-const VIEW = [['Shadows','shaded'], ['Vertices','showVertices'], ['Normals','normals'], ['Grid','grid']];
+const VIEW = [['Shadows','shaded'], ['Vertices','showVertices'], ['Normals','normals'], ['Grid','grid'], ['XY-grid','grid:xy'], ['XZ-grid','grid:xz'], ['YZ-grid','grid:yz']];
 const OBJECTS = [['Bones','display:bones'], ['Attachment','display:attachments'], ['Emitters','display:particles'], ['Skeleton','display:skeleton']];
 const MDLVIS_VIEW_MENU = {
   vertices: [...VIEW, ['Axis guides','axes'], ['Clear','clearDisplay']],
@@ -35,10 +35,10 @@ const MDLVIS_VIEW_MENU = {
 };
 
 test('XL switch lists follow the owner\'s order in each editor; VIS has MDLVis 1.40\'s lists', () => {
-  assert.deepEqual(rows(XL_VIEW_MENU, 'vertices'), ['Shadows', 'RGB', 'Vertices', 'Normals', 'Wireframe Overlay', 'Axis guides', 'Grid', 'Clear']);
-  assert.deepEqual(rows(XL_VIEW_MENU, 'bones'), ['Shadows', 'Vertices', 'Bones', 'Skeleton', 'Objects', 'Lights', 'Wireframe Overlay', 'Axis guides', 'Grid', 'Clear']);
-  assert.deepEqual(rows(XL_VIEW_MENU, 'movement'), ['Shadows', 'Vertices', 'Bones', 'Skeleton', 'F.Skeleton', 'Objects', 'Lights', 'Axis guides', 'Grid', 'Clear']);
-  assert.deepEqual(rows(XL_VIEW_MENU, 'animations'), ['RGB', 'Shadows', 'Lights', 'Emitters', 'Events', 'Sounds', 'Grid', 'Clear']);
+  assert.deepEqual(rows(XL_VIEW_MENU, 'vertices'), ['Shadows', 'RGB', 'Vertices', 'Normals', 'Wireframe Overlay', 'Axis guides', 'Grid', 'XY-grid', 'XZ-grid', 'YZ-grid', 'Clear']);
+  assert.deepEqual(rows(XL_VIEW_MENU, 'bones'), ['Shadows', 'Vertices', 'Bones', 'Skeleton', 'Objects', 'Lights', 'Wireframe Overlay', 'Axis guides', 'Grid', 'XY-grid', 'XZ-grid', 'YZ-grid', 'Clear']);
+  assert.deepEqual(rows(XL_VIEW_MENU, 'movement'), ['Shadows', 'Vertices', 'Bones', 'Skeleton', 'F.Skeleton', 'Objects', 'Lights', 'Axis guides', 'Grid', 'XY-grid', 'XZ-grid', 'YZ-grid', 'Clear']);
+  assert.deepEqual(rows(XL_VIEW_MENU, 'animations'), ['RGB', 'Shadows', 'Lights', 'Emitters', 'Events', 'Sounds', 'Grid', 'XY-grid', 'XZ-grid', 'YZ-grid', 'Clear']);
   assert.deepEqual(VIS_VIEW_MENU, MDLVIS_VIEW_MENU);
   // The native View menu follows the look.
   for (const mode of Object.keys(MDLVIS_VIEW_MENU)) {

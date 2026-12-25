@@ -14,8 +14,8 @@ export function Tool({ icon, title, description, onClick, active, disabled, chil
 const coordinateText = value => Number.isFinite(value) ? String(Number(value.toFixed(4))) : '0';
 
 /** One axis box (X, Y or Z). `format` is the text shown for a value; `className` the label's class. */
-export function Coordinate({ axis, displayAxis=axis, value, disabled, onCommit, format = coordinateText, className = 'field' }) {
-  const field = useDraftNumber({ value, format, onCommit, disabled });
+export function Coordinate({ axis, displayAxis=axis, value, disabled, onCommit, resetOnCommit, format = coordinateText, className = 'field' }) {
+  const field = useDraftNumber({ value, format, onCommit, disabled, resetOnCommit });
   return <label className={className || undefined}><span>{displayAxis}</span><input data-hotkey={`coordinate:${axis}`} aria-label={`${axis} coordinate`} type="number" step="any" disabled={disabled} {...field}/></label>;
 }
 

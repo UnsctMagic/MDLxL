@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStor
 import { createPortal } from 'react-dom';
 import { EachPieceToggle, Tool, Coordinate, TransformTools, WorkplaneControls } from './EditorControls.jsx';
 import { translate } from '../src/localization.js';
+import { rotationPieces } from './classic-gestures.js';
 import { sketchStore } from '../src/ai-sketch.js';
 import SidebarSection from './SidebarSection.jsx';
 import GeosetTabs from './GeosetTabs.jsx';
@@ -29,17 +30,44 @@ function useFold(name) {
 /** Vertices mode: counts, coordinates, workplane and the transform / mesh tool buttons. */
 export function VertexTools({
   cameraRotating, centroid, commandEnabled, editable, lockedVertexPlane, quadView, meshAction,
-  mode, preferences, selectedFaces, selectionCount, selectMode, setContext, setDialog, setWorkplane,
+  mode, model, preferences, selectedFaces, selectionCount, selectMode, setContext, setDialog, setWorkplane,
   setWorkplaneEnabled, setWorkTool, tool, totalFaces, totalVertices, transform, uvAction, validSelection,
   workplane, workplaneEnabled
 }) {
+  const rotate = mode === 'vertices' && tool === 'rotate';
+  const resize = mode === 'vertices' && tool === 'scale';
+  const heading = rotate ? translate('Rotation') + ' °' : resize ? translate('Scale') + ' %' : 'Coords';
+  const commitAxis = (i, value) => {
+    if (resize) {
+      const scale = [1, 1, 1];
+      scale[i] = value / 100;
+      return transform({ scale, allowSingularScale: true });
+    }
+    if (rotate) {
+      const rotation = [0, 0, 0];
+      rotation[i] = value;
+      const pieces = preferences.rotation.eachPiece ? Object.fromEntries(Object.entries(validSelection).map(([gi, ids]) => {
+        const geoset = model.Geosets[gi];
+        return [gi, rotationPieces(geoset.Faces || [], ids, geoset.Vertices)];
+      })) : undefined;
+      return transform({ rotation, pieces });
+    }
+    const translation = [0, 0, 0];
+    translation[i] = value - centroid[i];
+    return transform({ translation });
+  };
   const singleTriangle = Object.values(validSelection).filter(ids => ids.length).length === 1 && selectionCount === 3;
   // While the AI console's Marker, Pen or Eraser has the left button, no editor tool shows as active.
   const drawing = !!useSyncExternalStore(sketchStore.subscribe, sketchStore.get, sketchStore.get).tool;
   const [statsOpen, toggleStats] = useFold('stats'), [coordsOpen, toggleCoords] = useFold('coords');
   const toolButton = (icon, name, title = name, condition = selectionCount > 0, extra) => <Tool look action={name} icon={icon} title={title} disabled={!editable || !condition || mode === 'uv'} onClick={() => meshAction(name)} {...extra}/>;
   return <><FoldHeader name="stats" title="Stats" tip="Vertex and triangle counts. Click to fold them into one line." summary={`${totalVertices} verts · ${selectionCount} sel · ${totalFaces} tris`} open={statsOpen} onToggle={toggleStats}/><div className="classic-counts" data-folded={statsOpen ? undefined : ''}><div>Vertices: <span>{totalVertices}</span></div><div>Selected: <span>{selectionCount}</span></div><div>Triangles: <span>{totalFaces}</span></div><div>Selected: <span>{selectedFaces}</span></div></div>
-      <FoldHeader name="coords" title="Coords" tip="Position of the selection; type a number to move it. Click to fold." open={coordsOpen} onToggle={toggleCoords}/><div className="classic-coordinates" data-folded={coordsOpen ? undefined : ''} data-label={preferences.language === 'zh' ? 'Coords:' : translate('Coords:')}>{['X', 'Y', 'Z'].map((axis, i) => <Coordinate key={axis} axis={axis} value={centroid[i]} disabled={!editable || !selectionCount || mode === 'uv'} onCommit={value => { const translation = [0, 0, 0]; translation[i] = value - centroid[i]; transform({ translation }); }}/>)}</div>
+      <FoldHeader name="coords" title={heading} tip={rotate || resize ? heading : 'Position of the selection; type a number to move it. Click to fold.'} open={coordsOpen} onToggle={toggleCoords}/>
+      <div className="classic-coordinates" data-folded={coordsOpen ? undefined : ''} data-label={rotate || resize ? heading : preferences.language === 'zh' ? 'Coords:' : translate('Coords:')}>
+        {['X', 'Y', 'Z'].map((axis, i) => <Coordinate key={heading + axis} axis={axis}
+          value={rotate ? 0 : resize ? 100 : centroid[i]} resetOnCommit={rotate || resize}
+          disabled={!editable || !selectionCount || mode === 'uv'} onCommit={value => commitAxis(i, value)}/>)}
+      </div>
       {quadView ? (mode === 'vertices' && <EachPieceToggle/>) : <WorkplaneControls enabled={workplaneEnabled} onEnabled={setWorkplaneEnabled} value={workplane} onChange={setWorkplane} locked={lockedVertexPlane} eachPiece={mode === 'vertices'}/> }
       {!cameraRotating && <div className="classic-tools"><TransformTools look value={drawing ? null : tool} onChange={setWorkTool}/><Tool look action="normalRotate" icon="sb_nrot" title="Rotate normals" disabled={!editable || !selectionCount || mode === 'uv'} onClick={() => setDialog({ type: 'normalRotate' })}/>
         {toolButton('sb_del', 'Delete vertices', 'Delete vertices')}{toolButton('sb_uncouple', 'Uncouple', 'Uncouple vertices', undefined, { description: 'Uncouple vertices. Right-click for options.', onContextMenu: event => { event.preventDefault(); event.stopPropagation(); setContext({ x: event.clientX, y: event.clientY, uncouple: true }); } })}<Tool look action="Mirror" icon="sb_mirror" title="Mirror in workplane" disabled={!editable || !selectionCount} onClick={() => mode === 'uv' ? uvAction('flip-u') : meshAction('Mirror')}/>{toolButton('b_extrude', 'Extrude', 'Extrude 10 units, then move', selectedFaces > 0)}{toolButton('b_detach', 'Detach', 'Detach as new geoset', selectedFaces > 0)}
