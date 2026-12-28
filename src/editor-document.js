@@ -219,7 +219,7 @@ function normalizeModel(model, previous) {
   for (const item of [model.Info, ...model.Sequences, ...model.Geosets, ...model.Geosets.flatMap(g=>g.Anims || [])]) if (item) {
     item.MinimumExtent ||= V3(); item.MaximumExtent ||= V3(); item.BoundsRadius ??= 0;
   }
-  if (model.Info) model.Info.BlendTime ??= 0;
+  if (model.Info) model.Info.BlendTime ??= 150;
   for (const texture of model.Textures) { texture.Image ??= ''; texture.ReplaceableId ??= 0; texture.Flags ??= 0; }
   for (const node of model.ParticleEmitters2) node.Squirt = !!node.Squirt;
   updateCounts(model);

@@ -246,7 +246,7 @@ test('unknown sound nodes and non-triangle geometry stay exact-copy read-only',(
   const g=alter(fixture(),'GEOS',p=>{const at=p.indexOf(Buffer.from('PTYP'));p.writeUInt32LE(5,at+8);return p;}),r=openDocument(g);assert.equal(r.readOnly,true);assert.deepEqual(Buffer.from(r.serialize()),g);
 });
 test('conversion that drops binary-only authored data saves and reports it',()=>{
-  const b=alter(fixture(),'MODL',p=>{p.write('external.mdx',80);return p;});const d=load(b);assert(d.serialize('mdl').length);assert.match(d.lastSaveWarnings.join(' '),/AnimationFile/);
+  const b=alter(fixture(),'SEQS',p=>{p.writeUInt32LE(0x80000080,92);return p;});const d=load(b);assert(d.serialize('mdl').length);assert.match(d.lastSaveWarnings.join(' '),/Sequences\[0\]\.Flags/);
 });
 
 for(const version of [800,900,1000,1100,1200,1300,1400,1600,1800])test(`v${version} edited material tracks survive full-document MDX saves`,()=>{

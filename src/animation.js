@@ -377,11 +377,13 @@ export function sampleGeosetAnimation(model, geosetId, frame, sequenceIndex, glo
 }
 
 /** Zero disables rarity; 1..40 encode a 1/(rarity + 1) play chance. */
-export function setSequenceOptions(model, sequenceIndex, { nonLooping, rarity } = {}) {
+export function setSequenceOptions(model, sequenceIndex, { nonLooping, rarity, syncPoint } = {}) {
   const sequence = model.Sequences?.[sequenceIndex];
   if (!sequence) throw new Error('Select an animation before editing sequence options.');
   if (nonLooping !== undefined && typeof nonLooping !== 'boolean') throw new Error('Non-looping must be enabled or disabled.');
   if (rarity !== undefined && (!Number.isInteger(rarity) || rarity < 0 || rarity > 40)) throw new Error('Rarity must be a whole number from 0 to 40.');
+  if (syncPoint !== undefined && (!Number.isInteger(syncPoint) || syncPoint < 0 || syncPoint > 0xffffffff)) throw new Error('Sync point must be a whole number from 0 to 4294967295.');
   if (nonLooping !== undefined) sequence.NonLooping = nonLooping;
   if (rarity !== undefined) sequence.Rarity = rarity;
+  if (syncPoint !== undefined) sequence.SyncPoint = syncPoint;
 }
