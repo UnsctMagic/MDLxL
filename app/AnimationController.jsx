@@ -117,12 +117,14 @@ export default function AnimationController({
   const [alpha, setAlpha] = useState(''), [rgb, setRgb] = useState(['', '', '']);
   const [startText, setStartText] = useState(''), [endText, setEndText] = useState('');
   const [moveSpeedText, setMoveSpeedText] = useState('');
+  const [syncPointText, setSyncPointText] = useState('');
   const [sequenceNameText, setSequenceNameText] = useState('');
 
   useEffect(() => {
     const stored = moveSpeedDrafts[sequenceIndex];
     setMoveSpeedText(sequence ? String(sequence.MoveSpeed > 0 ? sequence.MoveSpeed : stored ?? 0) : '');
   }, [sequenceIndex, globalSeqId, sequence?.MoveSpeed, revision]);
+  useEffect(() => setSyncPointText(sequence ? String(sequence.SyncPoint ?? 0) : ''), [sequenceIndex, globalSeqId, sequence?.SyncPoint, revision]);
   useEffect(() => setSequenceNameText(globalDomain ? String(model.GlobalSequences[globalSeqId]) : sequence?.Name ?? (sequenceIndex < 0 ? 'All line' : '')), [sequenceIndex, globalSeqId, globalDomain, sequence?.Name, model.GlobalSequences?.[globalSeqId], revision]);
   useEffect(() => {
     const owner = sequenceNameInput.current?.ownerDocument;
@@ -335,6 +337,17 @@ export default function AnimationController({
     if (commit('Set sequence move speed', ['Sequences'], current => setSequenceMoveSpeed(current, sequenceIndex, speed), 'MoveSpeed updated.')) setMoveSpeedDrafts(previous => ({ ...previous, [sequenceIndex]: speed }));
   }
 
+  function commitSyncPoint() {
+    if (noLocalSequence || !sequence) return;
+    const trimmed = syncPointText.trim();
+    const syncPoint = trimmed === '' ? 0 : Number(trimmed);
+    if (!Number.isInteger(syncPoint) || syncPoint < 0 || syncPoint > 0xffffffff) {
+      setError('Sync point must be a whole number from 0 to 4294967295.'); setNotice(''); setSyncPointText(String(sequence.SyncPoint ?? 0)); return;
+    }
+    if (syncPoint === (sequence.SyncPoint ?? 0)) { setSyncPointText(String(syncPoint)); return; }
+    if (!commit('Set sequence sync point', ['Sequences'], current => setSequenceOptions(current, sequenceIndex, { syncPoint }), 'Sync point updated.')) setSyncPointText(String(sequence.SyncPoint ?? 0));
+  }
+
   function commitSequenceName() {
     if (!sequence || sequenceNameText === sequence.Name) return;
     if (!commit('Rename animation sequence', ['Sequences'], current => setSequenceName(current, sequenceIndex, sequenceNameText), 'Sequence renamed.')) setSequenceNameText(sequence.Name);
@@ -374,6 +387,7 @@ export default function AnimationController({
       <button data-hotkey="animation-controller:adjust-all-speed" data-hotkey-manual data-hotkey-label="Adjust All Speed" disabled={disabled || !model.Sequences?.length} onClick={() => { setError(''); setSpeedMenu(true); }}>Adjust All Speed</button>
       <label title="Enable the sequence MoveSpeed ground-speed value."><input data-hotkey="animation-controller:apply-move-speed" data-hotkey-manual data-hotkey-label="Apply Move Speed" type="checkbox" checked={moveApplied} disabled={noLocalSequence} onChange={event => toggleMoveSpeed(event.target.checked)}/>Apply Move Speed</label>
       {moveApplied && <label className="ac-move-speed">Speed=<input data-hotkey="animation-controller:sequence-move-speed" data-hotkey-manual data-hotkey-label="Sequence move speed" aria-label="Sequence move speed" type="number" min="0.001" step="any" disabled={noLocalSequence} value={moveSpeedText} onChange={event => setMoveSpeedText(event.target.value)} onBlur={commitMoveSpeed} onKeyDown={enterBlurs}/></label>}
+      <label className="ac-sync-point" title="Sequence SyncPoint value stored in SEQS (0 for ordinary sequences).">Sync point=<input data-hotkey="animation-controller:sequence-sync-point" data-hotkey-manual data-hotkey-label="Sequence sync point" aria-label="Sequence sync point" type="number" min="0" max="4294967295" step="1" disabled={noLocalSequence} value={syncPointText} onChange={event => setSyncPointText(event.target.value)} onBlur={commitSyncPoint} onKeyDown={enterBlurs}/></label>
     </div>
     <div className="ac-caption ac-interval-caption"><span>Frame interval:</span>{intervalLength !== null && <span className={`ac-interval-total${globalDomain ? ' global-sequence-value' : ''}`} title="Total length: last frame minus first frame">{`${intervalLength} frames`}</span>}</div>
     <div className={`ac-interval${globalDomain ? ' global-sequence-value' : ''}`}>

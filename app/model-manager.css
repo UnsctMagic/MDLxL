@@ -11,6 +11,12 @@
 .mm-view-controls{position:absolute;top:8px;left:8px;z-index:51}
 .mm-properties{display:flex;flex-direction:column;min-width:0;gap:12px;overflow:auto;padding:4px}
 .mm-name{display:grid;gap:5px}.mm-name input{min-width:0;width:100%;box-sizing:border-box}
+.mm-properties>.field{display:grid;gap:5px;margin:0}.mm-properties>.field input{min-width:0;width:100%;box-sizing:border-box}
+.mm-bounds{border-top:1px solid var(--ui-border);padding-top:8px}.mm-bounds summary{cursor:pointer}
+.mm-bounds-fields{border:0;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.mm-bounds-fields .field{display:grid;gap:4px;margin:0}.mm-bounds-fields .field input{min-width:0;width:100%;box-sizing:border-box}
+.mm-bounds-fields .vector-field{display:grid;gap:4px;min-width:0}.mm-bounds-fields .vector-field>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.mm-bounds-fields button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
 .mm-add{display:flex;gap:6px}.mm-add button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1}
 .mm-shapes{display:flex;flex-direction:column;gap:3px;max-height:240px;overflow:auto}
 .mm-shapes button{display:flex;align-items:center;gap:7px;text-align:left;min-width:0}.mm-shapes button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

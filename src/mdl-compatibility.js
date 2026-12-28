@@ -300,6 +300,7 @@ export function finishCompatibleMdl(input,model) {
     // Unlike GEOA's disabled neutral color, a white ribbon is an authored tint.
     if(m.name==='RibbonEmitter' && o.Color instanceof Float32Array && !represented.has('Color'))extra.push(mdlProperty('Color',o.Color,true,true));
     if(m.name==='Light')for(const key of ['Color','AmbColor'])if(o[key] && !represented.has(key))extra.push(mdlProperty(key,o[key],true,true));
+    if(m.name==='Model' && o.AnimationFile && !represented.has('AnimationFile'))extra.push(mdlProperty('AnimationFile',o.AnimationFile));
     for(const key of ['BoundsRadius','MinimumExtent','MaximumExtent'])if(o[key]!=null && !represented.has(key))extra.push(mdlProperty(key,o[key]));
     if(extra.length)edits.push({start:m.close.start,end:m.close.start,text:'\n'+extra.join('\n')+'\n'});
     if(rawValue!=null)edits.push({start:m.end,end:m.end,text:' '+rawMdxComment(m,rawValue)+'\n'});
